@@ -2,6 +2,7 @@
 // Do not modify this file manually.
 
 import { z } from "zod";
+import { QueueTimeBoundsSchema } from "./queueTimeBounds";
 
 export const InsertQueueItemsRequestSchema = z.object({
     mediaPublicIds: z.array(z.string()),
@@ -12,6 +13,10 @@ export const InsertQueueItemsRequestSchema = z.object({
         z.literal("RANDOM"),
         z.literal("END"),
     ]),
+    timeBounds: z
+        .array(z.lazy(() => QueueTimeBoundsSchema))
+        .nullable()
+        .default(null),
 });
 
 export type InsertQueueItemsRequest = z.infer<

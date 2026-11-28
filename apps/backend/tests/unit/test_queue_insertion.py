@@ -15,9 +15,11 @@ from core.requests.insertQueueItemsRequest import InsertQueueItemsRequest
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.parametrize("bounded", [False, True])
 @pytest.mark.parametrize("total", [4, 100000])
 @pytest.mark.parametrize("position, expected", [("TOP", 0), ("NEXT", 3), ("END", None)])
 async def test_insert_keeps_existing_rows_and_allocates_server_occurrences(
+    bounded: bool,
     total: int,
     position: str,
     expected: int | None,
@@ -32,7 +34,15 @@ async def test_insert_keeps_existing_rows_and_allocates_server_occurrences(
         *[Mock() for _ in range(4)],
     ]
     request = InsertQueueItemsRequest.model_validate(
-        {"mediaPublicIds": ["first", "second"], "position": position}
+        {
+            "mediaPublicIds": ["concert", "concert"],
+            "position": position,
+            "timeBounds": (
+                [{"startTimeMs": 0, "endTimeMs": 10000}, {"startTimeMs": 10000}]
+                if bounded
+                else None
+            ),
+        }
     )
     result = await UserQueueAccess.insert_queue_items_async(
         session=cast(AsyncSession, session),
@@ -40,11 +50,15 @@ async def test_insert_keeps_existing_rows_and_allocates_server_occurrences(
         media_ids=[11, 12],
         list_media_id=90,
         position=request.position,
+        time_bounds=request.timeBounds,
     )
     assert result.is_ok()
     inserted = session.add_all.call_args.args[0]
     assert [row.queue_id for row in inserted] == [total + 11, total + 12]
     assert [row.media_id for row in inserted] == [11, 12]
+    assert [(row.start_time_ms, row.end_time_ms) for row in inserted] == (
+        [(0, 10000), (10000, None)] if bounded else [(None, None), (None, None)]
+    )
     assert [row.sorted_index for row in inserted] == [
         total if expected is None else expected,
         total + 1 if expected is None else expected + 1,
@@ -78,6 +92,12 @@ async def test_insert_does_not_write_when_owner_disappears() -> None:
     [
         {"mediaPublicIds": [], "position": "END"},
         {"mediaPublicIds": ["media"], "position": "INVALID"},
+        {"mediaPublicIds": ["media"], "position": "END", "timeBounds": []},
+        {
+            "mediaPublicIds": ["media"],
+            "position": "END",
+            "timeBounds": [{"startTimeMs": 2000, "endTimeMs": 1000}],
+        },
     ],
 )
 def test_insert_rejects_empty_or_unknown_operations(payload: dict[str, object]) -> None:

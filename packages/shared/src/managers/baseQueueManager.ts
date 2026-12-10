@@ -1131,10 +1131,6 @@ export class BaseQueueManager {
 
         const indexKey =
             queueType === EQueueType.RANDOM ? "randomIndex" : "sortedIndex";
-        const sourceIndex = moved[indexKey];
-        const targetIndex = target[indexKey];
-        if (sourceIndex === undefined || targetIndex === undefined)
-            return false;
 
         if (!getRockIt().userManager.loggedInAtom.get()) {
             if (!this.isQueueFullyLoaded) return false;
@@ -1152,6 +1148,11 @@ export class BaseQueueManager {
             this._reorderLoadedQueue(from, destination);
             return true;
         }
+
+        const sourceIndex = moved[indexKey];
+        const targetIndex = target[indexKey];
+        if (sourceIndex === undefined || targetIndex === undefined)
+            return false;
 
         const boundary = targetIndex + (placement === "after" ? 1 : 0);
         const destinationIndex = placement
@@ -1259,6 +1260,19 @@ export class BaseQueueManager {
         if (sortedIndex === -1) return;
 
         const removed = this.sortedQueue[sortedIndex];
+        if (!getRockIt().userManager.loggedInAtom.get()) {
+            this.sortedQueue = this.sortedQueue.filter(
+                (item) => item.queueMediaId !== removed.queueMediaId
+            );
+            this.randomQueue = this.randomQueue.filter(
+                (item) => item.queueMediaId !== removed.queueMediaId
+            );
+            this._queueTotalAtom.set(
+                Math.max(0, this._queueTotalAtom.get() - 1)
+            );
+            this.updateQueue();
+            return;
+        }
         const queueGeneration = this._queueGeneration;
         const response = await getRockIt().http.removeQueueItem(
             media.publicId,

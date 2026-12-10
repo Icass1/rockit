@@ -144,9 +144,9 @@ jobs:
               run: git diff --exit-code
 
     frontend:
-        name: Frontend contracts and component tests
+        name: Frontend contracts and unit tests
         runs-on: ubuntu-latest
-        timeout-minutes: 10
+        timeout-minutes: 2
         steps:
             - uses: actions/checkout@v4
               with:
@@ -159,8 +159,29 @@ jobs:
             - run: pnpm install --frozen-lockfile
             - name: Verify generated theme
               run: pnpm check:theme
-            - name: Run portable, browser and native contracts
+            - name: Run frontend contracts and unit tests
               run: pnpm test:frontend
+
+    frontend-platform:
+        name: Frontend native, web and lint checks
+        runs-on: ubuntu-latest
+        timeout-minutes: 2
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ github.event.pull_request.head.sha }}
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - name: Prepare frontend test reports
+              run: mkdir -p .test-build/frontend
+            - name: Run native frontend tests
+              run: pnpm test:frontend:native
+            - name: Run web tests
+              run: pnpm --filter @app/web test
             - name: Lint universal mobile
               run: pnpm --filter @app/mobile lint
             - name: Verify vocabulary workbook tooling
@@ -168,7 +189,7 @@ jobs:
             - uses: actions/upload-artifact@v4
               if: always()
               with:
-                  name: frontend-contracts-${{ github.run_number }}
+                  name: frontend-platform-${{ github.run_number }}
                   path: .test-build/frontend/*results.json
                   if-no-files-found: ignore
                   retention-days: 14

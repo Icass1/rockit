@@ -1,5 +1,5 @@
 from logging import Logger
-from typing import cast
+from typing import Literal, cast
 
 from argon2 import PasswordHasher
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, Request, UploadFile
@@ -20,6 +20,7 @@ from core.framework.user.profileImage import (
 from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
+from core.requests.insertQueueItemsRequest import InsertQueueItemsRequest
 from core.requests.likeMediaRequest import LikeMediaRequest
 from core.requests.moveQueueItemRequest import MoveQueueItemRequest
 from core.requests.notificationRequests import UpdateNotificationSubscriptionsRequest
@@ -239,6 +240,7 @@ async def get_queue(
     request: Request,
     offset: int | None = Query(default=None, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
+    queue_type: Literal["SORTED", "RANDOM"] | None = Query(default=None),
 ) -> QueueResponse:
     """Get a bounded queue page. The first page is centered near current playback."""
 
@@ -255,6 +257,7 @@ async def get_queue(
         user_id=a_result_user.result().id,
         offset=offset,
         limit=limit,
+        queue_type_override=QueueTypeEnum[queue_type] if queue_type else None,
     )
     if a_result_queue.is_not_ok():
         logger.error(f"Error getting user queue. {a_result_queue.info()}")
@@ -263,6 +266,29 @@ async def get_queue(
         )
 
     return a_result_queue.result()
+
+
+@router.post(path="/queue/items", response_model=OkResponse)
+async def insert_queue_items(
+    request: Request,
+    payload: InsertQueueItemsRequest,
+) -> OkResponse:
+    """Insert medias without receiving or loading the existing queue."""
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.error(f"Error getting current user. {user.info()}")
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await User.insert_user_queue_items_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user.result().id,
+        public_ids=payload.mediaPublicIds,
+        list_public_id=payload.listPublicId,
+        position=payload.position,
+    )
+    if result.is_not_ok():
+        logger.error(f"Error inserting queue medias. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
 
 
 @router.delete(path="/queue/{media_public_id}/{sorted_index}", response_model=OkResponse)

@@ -1727,14 +1727,25 @@ export class BaseHttp {
         );
     }
 
-    static async getQueue(offset?: number, limit?: number) {
+    static async getQueue(offset?: number, limit?: number, queueType?: string) {
         const queryParams = new URLSearchParams();
         if (offset !== undefined) queryParams.append("offset", `${offset}`);
         if (limit !== undefined) queryParams.append("limit", `${limit}`);
+        if (queueType !== undefined)
+            queryParams.append("queue_type", `${queueType}`);
         const queryString = queryParams.toString();
         return this.apiGetAsync(
             `/user/queue${queryString ? `?${queryString}` : ""}`,
             dto.QueueResponseSchema
+        );
+    }
+
+    static async insertQueueItems(payload: dto.InsertQueueItemsRequest) {
+        return this.apiPostAsync(
+            `/user/queue/items`,
+            dto.InsertQueueItemsRequestSchema,
+            dto.OkResponseSchema,
+            payload
         );
     }
 

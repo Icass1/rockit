@@ -24,13 +24,15 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     failed: bool,
 ) -> None:
     for name in [
-        "get_recently_played_songs_async",
         "get_random_songs_last_month_async",
         "get_top_media_public_ids_async",
         "get_least_recently_played_songs_async",
         "get_recently_played_songs_since_async",
     ]:
         monkeypatch.setattr(StatsAccess, name, AsyncMock(return_value=Result[list[str]].ok([])))
+    recent_list = [f"recent-{n}" for n in range(30)]
+    recent = AsyncMock(return_value=Result[list[str]].ok(recent_list))
+    monkeypatch.setattr(StatsAccess, "get_recently_played_songs_async", recent)
     monkeypatch.setattr(
         StatsAccess, "get_summary_async", AsyncMock(return_value=Result[dict[str, Any]].ok({}))
     )
@@ -46,10 +48,10 @@ async def test_home_populates_playable_counts_without_changing_pagination(
         "get_user_liked_media_public_ids_async",
         AsyncMock(return_value=Result[list[str]].ok([])),
     )
-    monkeypatch.setattr(
-        Media, "get_medias_from_public_ids_async", AsyncMock(return_value=Result[list[str]].ok([]))
-    )
-    monkeypatch.setattr(Media, "resolve_songs_from_public_ids_async", AsyncMock(return_value=[]))
+    mood_media = AsyncMock(return_value=Result[list[str]].ok([]))
+    resolve_songs = AsyncMock(return_value=[])
+    monkeypatch.setattr(Media, "get_medias_from_public_ids_async", mood_media)
+    monkeypatch.setattr(Media, "resolve_songs_from_public_ids_async", resolve_songs)
     monkeypatch.setattr(
         StatsAccess,
         "get_recently_clicked_media_public_ids_async",
@@ -100,6 +102,10 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     monkeypatch.setattr(CollectionAccess, "playable_counts_async", counts)
     session = AsyncMock(spec=AsyncSession)
     result = await Stats.get_home_stats_async(session=session, user_id=42)
+    recent.assert_awaited_once_with(session=session, user_id=42, limit=30)
+    assert mood_media.await_args is not None
+    assert mood_media.await_args.kwargs["public_ids"] == recent_list
+    resolve_songs.assert_awaited_once_with(session=session, public_ids=recent_list[:3])
     counts.assert_awaited_once_with(session=session, public_ids=["playlist", "album"], user_id=42)
     if failed:
         assert result.is_not_ok() and result.message() == "Count unavailable"

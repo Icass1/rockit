@@ -5,6 +5,8 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.collectionAccess import CollectionAccess
+from core.access.db.ormModels.image import ImageRow
+from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework.media.collection import Collection
@@ -13,6 +15,65 @@ from core.responses.baseVideoResponse import BaseVideoResponse
 from result import Result, ResultCode
 
 pytestmark = pytest.mark.unit
+
+
+async def test_collection_summaries_load_shared_and_missing_images_in_one_query() -> None:
+    cover = ImageRow(id=1, public_id="cover", storage_object_id=10)
+    cover.storage_object = StorageObjectRow(id=10, bucket="covers", key="cover.png")
+    avatar = ImageRow(id=2, public_id="avatar", storage_object_id=20)
+    avatar.storage_object = StorageObjectRow(id=20, bucket="covers", key="avatar.png")
+    rows = MagicMock()
+    rows.all.return_value = [cover, avatar]
+    session = AsyncMock(spec=AsyncSession)
+    session.scalars.return_value = rows
+    artist = dict(
+        publicId="artist",
+        name="Artist",
+        url="",
+        providerUrl="",
+        dominantColor="",
+        image_public_id="avatar",
+    )
+    albums = [
+        CollectionRecord(
+            i,
+            f"album-{i}",
+            1,
+            2,
+            f"Album {i}",
+            dict(
+                image_public_id="cover",
+                artists=[artist],
+                item_count=i,
+            ),
+        )
+        for i in range(1, 31)
+    ]
+    playlist = CollectionRecord(
+        31,
+        "playlist",
+        1,
+        3,
+        "Playlist",
+        dict(image_public_id="missing", owner_info={**artist, "provider": "Core"}),
+    )
+
+    summaries = await Collection.summaries_async(session=session, records=[*albums, playlist])
+
+    session.scalars.assert_awaited_once()
+    arguments = session.scalars.await_args
+    assert arguments is not None
+    ids = next(iter(arguments.args[0].compile().params.values()))
+    assert set(ids) == {"cover", "avatar", "missing"}
+    assert [item.publicId for item in summaries] == [item.public_id for item in [*albums, playlist]]
+    album, playlist_summary = summaries[0], summaries[-1]
+    assert album.type == "album"
+    assert album.imageUrl.endswith("/covers/cover.png")
+    assert album.artists[0].imageUrl.endswith("/covers/avatar.png")
+    assert album.songs == [] and album.total == 1
+    assert playlist_summary.type == "playlist"
+    assert playlist_summary.imageUrl == ""
+    assert playlist_summary.owner.imageUrl.endswith("/covers/avatar.png")
 
 
 @pytest.mark.parametrize("role", list(PlaylistContributorRoleEnum))

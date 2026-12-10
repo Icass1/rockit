@@ -32,7 +32,35 @@ class Collection:
     async def summary_async(
         session: AsyncSession, record: CollectionRecord
     ) -> BaseAlbumWithSongsResponse | BasePlaylistWithMediasResponse:
-        """Build collection metadata with S3 image URLs and unloaded children."""
+        return (await Collection.summaries_async(session=session, records=[record]))[0]
+
+    @staticmethod
+    async def summaries_async(
+        session: AsyncSession, records: list[CollectionRecord]
+    ) -> list[BaseAlbumWithSongsResponse | BasePlaylistWithMediasResponse]:
+        """Build summaries with one image lookup for the entire collection batch."""
+        image_ids: set[str] = set()
+        for record in records:
+            references = [record.data.get("image_public_id")]
+            if record.media_type_key == 2:
+                references.extend(
+                    artist.get("image_public_id") for artist in record.data.get("artists", [])
+                )
+            else:
+                owner = record.data.get("owner_info")
+                if owner:
+                    references.append(owner.get("image_public_id"))
+            image_ids.update(image_id for image_id in references if image_id)
+        image_urls = await Image.get_internal_image_urls_by_public_ids_async(
+            session=session, public_ids=image_ids
+        )
+        return [Collection._summary(record=record, image_urls=image_urls) for record in records]
+
+    @staticmethod
+    def _summary(
+        record: CollectionRecord, image_urls: dict[str, str]
+    ) -> BaseAlbumWithSongsResponse | BasePlaylistWithMediasResponse:
+        """Map preloaded metadata to a collection with unloaded children."""
         provider = providers.find_media_provider(provider_id=record.provider_id)
         data = record.data
         provider_url = (
@@ -48,10 +76,7 @@ class Collection:
             url=f"/{'album' if record.media_type_key == 2 else 'playlist'}/{record.public_id}",
             providerUrl=provider_url,
             name=record.name,
-            imageUrl=await Image.get_internal_image_url_by_public_id_async(
-                session=session, public_id=data.get("image_public_id")
-            )
-            or "",
+            imageUrl=image_urls.get(data.get("image_public_id") or "", ""),
         )
         if record.media_type_key == 2:
             return BaseAlbumWithSongsResponse(
@@ -62,10 +87,7 @@ class Collection:
                         **{
                             **{key: value for key, value in a.items() if key != "type"},
                             "provider": common["provider"],
-                            "imageUrl": await Image.get_internal_image_url_by_public_id_async(
-                                session=session, public_id=a.get("image_public_id")
-                            )
-                            or "",
+                            "imageUrl": image_urls.get(a.get("image_public_id") or "", ""),
                         },
                     )
                     for a in data.get("artists", [])
@@ -86,12 +108,7 @@ class Collection:
             imageUrl="",
         )
         if owner.get("image_public_id"):
-            owner["imageUrl"] = (
-                await Image.get_internal_image_url_by_public_id_async(
-                    session=session, public_id=owner.get("image_public_id")
-                )
-                or ""
-            )
+            owner = {**owner, "imageUrl": image_urls.get(owner["image_public_id"], "")}
         return BasePlaylistWithMediasResponse(
             **common,
             owner=BaseArtistResponse(**owner),
@@ -109,19 +126,22 @@ class Collection:
         """Hydrate playable media in provider batches; nested collections stay unloaded."""
         result: dict[str, Any] = {}
         groups: defaultdict[tuple[int, int], list[str]] = defaultdict(list)
+        collections: list[CollectionRecord] = []
         for record in records:
             if record.media_type_key in (2, 3):
-                item = await Collection.summary_async(session=session, record=record)
-                if isinstance(item, BasePlaylistWithMediasResponse):
-                    item = BasePlaylistForPlaylistResponse(
-                        **item.model_dump(exclude={"owner", "contributors"}),
-                        owner=item.owner.name,
-                        contributors=item.contributors,
-                        itemCount=record.data.get("item_count", 0),
-                    )
-                result[record.public_id] = item
+                collections.append(record)
             else:
                 groups[(record.provider_id, record.media_type_key)].append(record.public_id)
+        summaries = await Collection.summaries_async(session=session, records=collections)
+        for record, item in zip(collections, summaries):
+            if isinstance(item, BasePlaylistWithMediasResponse):
+                item = BasePlaylistForPlaylistResponse(
+                    **item.model_dump(exclude={"owner", "contributors"}),
+                    owner=item.owner.name,
+                    contributors=item.contributors,
+                    itemCount=record.data.get("item_count", 0),
+                )
+            result[record.public_id] = item
         methods = {4: "get_songs_async", 5: "get_videos_async", 6: "get_stations_async"}
         for (provider_id, media_type), ids in groups.items():
             provider = providers.find_media_provider(provider_id=provider_id)

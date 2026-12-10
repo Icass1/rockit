@@ -1,6 +1,7 @@
 from sqlalchemy import Result as DBResult
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 from sqlalchemy.sql import Select
 
 from core.access.db.ormModels.image import ImageRow
@@ -92,6 +93,20 @@ class ImageAccess:
         rows: list[ImageRow] = list(result.scalars().all())
 
         return Result(code=ResultCode.OK, message="OK", result={row.id: row for row in rows})
+
+    @staticmethod
+    @safe_async
+    async def get_images_by_public_ids_async(
+        session: AsyncSession, public_ids: set[str]
+    ) -> Result[list[ImageRow]]:
+        """Load images and the storage keys needed for their URLs in one query."""
+        statement = (
+            select(ImageRow)
+            .options(joinedload(ImageRow.storage_object))
+            .where(ImageRow.public_id.in_(public_ids))
+        )
+        result = await session.scalars(statement)
+        return Result[list[ImageRow]].ok(list(result.all()))
 
     @staticmethod
     @safe_async

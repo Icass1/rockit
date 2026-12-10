@@ -1738,6 +1738,13 @@ export class BaseHttp {
         );
     }
 
+    static async removeQueueItem(mediaPublicId: string, sortedIndex: number) {
+        return this.apiDeleteAsync(
+            `/user/queue/${encodeURIComponent(mediaPublicId)}/${sortedIndex}`,
+            dto.OkResponseSchema
+        );
+    }
+
     static async cycleRepeatMode() {
         return this.apiPatchAsync(`/user/repeat-mode`, dto.OkResponseSchema);
     }

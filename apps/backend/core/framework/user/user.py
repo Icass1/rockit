@@ -708,6 +708,24 @@ class User:
         return ResultCode(code=ResultCode.OK, message="OK")
 
     @staticmethod
+    async def remove_user_queue_item_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_id: str,
+        sorted_index: int,
+    ) -> ResultCode:
+        result = await UserQueueAccess.remove_queue_item_async(
+            session=session,
+            user_id=user_id,
+            media_public_id=media_public_id,
+            sorted_index=sorted_index,
+        )
+        if result.is_not_ok():
+            logger.error(f"Error removing queue item. {result.info()}")
+            return ResultCode(code=result.code(), message=result.message())
+        return ResultCode(code=ResultCode.OK, message="OK")
+
+    @staticmethod
     async def update_lang_async(
         session: AsyncSession, user_id: int, lang_code: str
     ) -> Result[bool]:

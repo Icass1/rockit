@@ -1169,25 +1169,57 @@ export class BaseQueueManager {
         this.updateQueue();
     }
 
-    removeMediaFromQueue(media: TPlayableMedia): void {
-        const currentQueueMediaId = this._currentQueueMediaIdAtom.get();
-
+    async removeMediaFromQueue(media: TPlayableMedia): Promise<void> {
         const sortedIndex = this.sortedQueue.findIndex(
             (item): boolean => item.media.publicId === media.publicId
         );
         if (sortedIndex === -1) return;
 
         const removed = this.sortedQueue[sortedIndex];
+        const queueGeneration = this._queueGeneration;
+        const response = await getRockIt().http.removeQueueItem(
+            media.publicId,
+            removed.sortedIndex
+        );
+        if (response.isNotOk()) {
+            getRockIt().notificationManager.notifyError(response.message);
+            return;
+        }
+        if (queueGeneration !== this._queueGeneration) {
+            void this._refreshQueueAsync(false);
+            return;
+        }
+        this._queueGeneration += 1;
+        this._queuePageLoads.clear();
+
+        const currentQueueMediaId = this._currentQueueMediaIdAtom.get();
         const isCurrent = removed.queueMediaId === currentQueueMediaId;
 
-        this.sortedQueue.splice(sortedIndex, 1);
-
-        const randomIndex = this.randomQueue.findIndex(
-            (item): boolean => item.media.publicId === media.publicId
+        this.sortedQueue = this.sortedQueue.filter(
+            (item): boolean => item.queueMediaId !== removed.queueMediaId
         );
-        if (randomIndex !== -1) {
-            this.randomQueue.splice(randomIndex, 1);
+        this.randomQueue = this.randomQueue.filter(
+            (item): boolean => item.queueMediaId !== removed.queueMediaId
+        );
+        for (const item of this.sortedQueue) {
+            if (item.sortedIndex > removed.sortedIndex) item.sortedIndex -= 1;
         }
+        for (const item of this.randomQueue) {
+            if (item.randomIndex > removed.randomIndex) item.randomIndex -= 1;
+        }
+        for (const [offset, page] of this._queuePages) {
+            const updated = page.filter(
+                (item): boolean => item.queueMediaId !== removed.queueMediaId
+            );
+            for (const item of updated) {
+                if (item.sortedIndex > removed.sortedIndex)
+                    item.sortedIndex -= 1;
+                if (item.randomIndex > removed.randomIndex)
+                    item.randomIndex -= 1;
+            }
+            this._queuePages.set(offset, updated);
+        }
+        this._queueTotalAtom.set(Math.max(0, this._queueTotalAtom.get() - 1));
 
         if (isCurrent) {
             if (this.sortedQueue.length > 0) {
@@ -1206,7 +1238,20 @@ export class BaseQueueManager {
             }
         }
 
-        this.updateQueue();
+        const queueType = getRockIt().userManager.queueTypeAtom.get();
+        const queue =
+            queueType === EQueueType.RANDOM
+                ? this.randomQueue
+                : this.sortedQueue;
+        this._queueAtom.set([...queue]);
+        this._sortedQueueAtom.set([...this.sortedQueue]);
+        const currentMedia = queue.find(
+            (item): boolean =>
+                item.queueMediaId === this._currentQueueMediaIdAtom.get()
+        );
+        this._currentMediaAtom.set(currentMedia?.media);
+        this._currentListAtom.set(currentMedia?.listPublicId ?? undefined);
+        if (isCurrent) void this._refreshQueueAsync(true);
     }
 
     addMediaNext(media: TPlayableMedia): void {

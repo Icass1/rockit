@@ -842,15 +842,22 @@ test("reorders the visible random queue without moving a different sorted occurr
     const e = setup({ seed: page({ ids: [0, 1, 2] }) });
     await e.queue.init();
     e.queue.randomQueue = [
-        e.queue.sortedQueue[2],
-        e.queue.sortedQueue[0],
-        e.queue.sortedQueue[1],
+        { ...e.queue.sortedQueue[2], randomIndex: 0 },
+        { ...e.queue.sortedQueue[0], randomIndex: 1 },
+        { ...e.queue.sortedQueue[1], randomIndex: 2 },
     ];
     e.runtime.userManager.queueTypeAtom.set("RANDOM");
     e.queue.updateQueue();
     const current = e.queue.currentQueueMediaId;
     const loads = e.calls.loads;
-    e.queue.reorderQueue(0, 2);
+    const moving = e.queue.reorderQueueItemsAsync(2, 1);
+    const request = e.take("moveQueueItem");
+    assert.equal(request.args[0], "song2");
+    assert.equal(request.args[1], "0");
+    assert.equal(request.args[2].destinationIndex, 2);
+    assert.equal(request.args[2].queueType, "RANDOM");
+    request.resolve(ok({}));
+    assert.equal(await moving, true);
     assert.deepEqual(
         Array.from(e.queue.queue, (i) => i.queueMediaId),
         [0, 1, 2]
@@ -864,15 +871,24 @@ test("reorders the visible random queue without moving a different sorted occurr
     e.queue.stop();
 });
 
-test("reorders paged queue items by occurrence identity after loading missing pages", async () => {
+test("reorders loaded queue items by occurrence identity without loading missing pages", async () => {
     const e = setup({ seed: page({ ids: [0, 1], total: 4 }) });
     await e.queue.init();
     const moving = e.queue.reorderQueueItemsAsync(0, 1);
-    e.take("getQueue").resolve(ok(page({ offset: 2, ids: [2, 3], total: 4 })));
+    const request = e.take("moveQueueItem");
+    assert.equal(request.args[0], "song0");
+    assert.equal(request.args[1], "0");
+    assert.equal(request.args[2].destinationIndex, 1);
+    assert.equal(request.args[2].queueType, "SORTED");
+    assert.equal(
+        e.requests.some(({ name }) => name === "getQueue"),
+        false
+    );
+    request.resolve(ok({}));
     assert.equal(await moving, true);
     assert.deepEqual(
         Array.from(e.queue.queue, (i) => i.queueMediaId),
-        [1, 0, 2, 3]
+        [1, 0]
     );
     e.queue.stop();
 });
@@ -888,10 +904,9 @@ for (const [from, to, edge, expected] of [
         await e.queue.init();
         const current = e.queue.currentQueueMediaId,
             loads = e.calls.loads;
-        assert.equal(
-            await e.queue.reorderQueueItemsAsync(from, to, edge),
-            true
-        );
+        const moving = e.queue.reorderQueueItemsAsync(from, to, edge);
+        e.take("moveQueueItem").resolve(ok({}));
+        assert.equal(await moving, true);
         assert.deepEqual(
             Array.from(e.queue.queue, (item) => item.queueMediaId),
             expected

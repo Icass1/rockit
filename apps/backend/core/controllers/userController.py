@@ -2,7 +2,7 @@ from logging import Logger
 from typing import cast
 
 from argon2 import PasswordHasher
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, Request, UploadFile
 from sqlalchemy.ext.asyncio.session import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
@@ -21,6 +21,7 @@ from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.likeMediaRequest import LikeMediaRequest
+from core.requests.moveQueueItemRequest import MoveQueueItemRequest
 from core.requests.notificationRequests import UpdateNotificationSubscriptionsRequest
 from core.requests.updateCrossfadeRequest import UpdateCrossfadeRequest
 from core.requests.updateDownloadSettingsRequest import UpdateDownloadSettingsRequest
@@ -53,7 +54,7 @@ from core.responses.userSettingsResponse import UserSettingsResponse
 from core.types.libraryMediaTypes import LibraryResponseItem
 from core.utils.timeIt import time_it
 from logger import getLogger
-from result import Result
+from result import Result, ResultCode
 
 ph = PasswordHasher(
     time_cost=2,
@@ -262,6 +263,64 @@ async def get_queue(
         )
 
     return a_result_queue.result()
+
+
+@router.delete(path="/queue/{media_public_id}/{sorted_index}", response_model=OkResponse)
+async def remove_queue_item(
+    request: Request,
+    media_public_id: str,
+    sorted_index: int = Path(ge=0),
+) -> OkResponse:
+    """Remove one queue occurrence without replacing the full queue."""
+    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
+    if a_result_user.is_not_ok():
+        logger.error(f"Error getting current user. {a_result_user.info()}")
+        raise HTTPException(
+            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
+        )
+
+    result: ResultCode = await User.remove_user_queue_item_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=a_result_user.result().id,
+        media_public_id=media_public_id,
+        sorted_index=sorted_index,
+    )
+    if result.is_not_ok():
+        logger.error(f"Error removing queue item. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
+
+
+@router.patch(
+    path="/queue/{media_public_id}/{source_index}/move",
+    response_model=OkResponse,
+)
+async def move_queue_item(
+    request: Request,
+    media_public_id: str,
+    payload: MoveQueueItemRequest,
+    source_index: int = Path(ge=0),
+) -> OkResponse:
+    """Move one queue occurrence without replacing or loading the full queue."""
+    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
+    if a_result_user.is_not_ok():
+        logger.error(f"Error getting current user. {a_result_user.info()}")
+        raise HTTPException(
+            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
+        )
+
+    result: ResultCode = await User.move_user_queue_item_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=a_result_user.result().id,
+        media_public_id=media_public_id,
+        source_index=source_index,
+        destination_index=payload.destinationIndex,
+        queue_type=payload.queueType,
+    )
+    if result.is_not_ok():
+        logger.error(f"Error moving queue item. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
 
 
 @router.get(path="/library/medias")

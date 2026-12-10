@@ -494,6 +494,10 @@ export {
     type MetadataResponse,
 } from "./metadataResponse";
 export {
+    MoveQueueItemRequestSchema,
+    type MoveQueueItemRequest,
+} from "./moveQueueItemRequest";
+export {
     NavigationPinResponseSchema,
     type NavigationPinResponse,
 } from "./navigationPinResponse";

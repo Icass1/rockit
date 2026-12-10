@@ -1120,31 +1120,115 @@ export class BaseQueueManager {
             generation === this._queueGeneration &&
             lifecycle === this._lifecycleGeneration &&
             queueType === getRockIt().userManager.queueTypeAtom.get();
-        while (!this.isQueueFullyLoaded) {
-            if (!isCurrent()) return false;
-            const count = this.queue.length;
-            const loaded = this.hasPreviousQueuePage
-                ? await this.loadPreviousQueuePageAsync()
-                : await this.loadNextQueuePageAsync();
-            if (!loaded || !isCurrent() || this.queue.length <= count)
-                return false;
-        }
         if (!isCurrent()) return false;
-        const from = this.queue.findIndex(
-            (item) => item.queueMediaId === fromId
+        const activeQueue =
+            queueType === EQueueType.RANDOM
+                ? this.randomQueue
+                : this.sortedQueue;
+        const moved = activeQueue.find((item) => item.queueMediaId === fromId);
+        const target = activeQueue.find((item) => item.queueMediaId === toId);
+        if (!moved || !target) return false;
+
+        const indexKey =
+            queueType === EQueueType.RANDOM ? "randomIndex" : "sortedIndex";
+
+        if (!getRockIt().userManager.loggedInAtom.get()) {
+            if (!this.isQueueFullyLoaded) return false;
+            const from = this.queue.findIndex(
+                (item) => item.queueMediaId === fromId
+            );
+            const to = this.queue.findIndex(
+                (item) => item.queueMediaId === toId
+            );
+            if (from < 0 || to < 0) return false;
+            const boundary = to + (placement === "after" ? 1 : 0);
+            const destination = placement
+                ? boundary - (from < boundary ? 1 : 0)
+                : to;
+            this._reorderLoadedQueue(from, destination);
+            return true;
+        }
+
+        const sourceIndex = moved[indexKey];
+        const targetIndex = target[indexKey];
+        if (sourceIndex === undefined || targetIndex === undefined)
+            return false;
+
+        const boundary = targetIndex + (placement === "after" ? 1 : 0);
+        const destinationIndex = placement
+            ? boundary - (sourceIndex < boundary ? 1 : 0)
+            : targetIndex;
+        if (sourceIndex === destinationIndex) return true;
+
+        const response = await getRockIt().http.moveQueueItem(
+            moved.media.publicId,
+            String(sourceIndex),
+            {
+                destinationIndex,
+                queueType:
+                    queueType === EQueueType.RANDOM ? "RANDOM" : "SORTED",
+            }
         );
-        const to = this.queue.findIndex((item) => item.queueMediaId === toId);
-        if (from < 0 || to < 0) return false;
-        const boundary = to + (placement === "after" ? 1 : 0);
-        const destination = placement
-            ? boundary - (from < boundary ? 1 : 0)
-            : to;
-        this.reorderQueue(from, destination);
+        if (response.isNotOk()) {
+            getRockIt().notificationManager.notifyError(response.message);
+            return false;
+        }
+        if (!isCurrent()) {
+            void this._refreshQueueAsync(false);
+            return false;
+        }
+
+        this._queueGeneration += 1;
+        this._queuePageLoads.clear();
+        const updateItem = (item: QueueMediaItem): QueueMediaItem => {
+            const index = item[indexKey];
+            if (index === undefined) return item;
+            if (item.queueMediaId === fromId)
+                return { ...item, [indexKey]: destinationIndex };
+            if (
+                sourceIndex < destinationIndex &&
+                index > sourceIndex &&
+                index <= destinationIndex
+            )
+                return { ...item, [indexKey]: index - 1 };
+            if (
+                sourceIndex > destinationIndex &&
+                index >= destinationIndex &&
+                index < sourceIndex
+            )
+                return { ...item, [indexKey]: index + 1 };
+            return item;
+        };
+        for (const [offset, page] of this._queuePages)
+            this._queuePages.set(offset, page.map(updateItem));
+        this.sortedQueue = this.sortedQueue
+            .map(updateItem)
+            .sort((a, b) => (a.sortedIndex ?? 0) - (b.sortedIndex ?? 0));
+        this.randomQueue = this.randomQueue
+            .map(updateItem)
+            .sort((a, b) => (a.randomIndex ?? 0) - (b.randomIndex ?? 0));
+        this._queueAtom.set([
+            ...(queueType === EQueueType.RANDOM
+                ? this.randomQueue
+                : this.sortedQueue),
+        ]);
+        this._sortedQueueAtom.set([...this.sortedQueue]);
         return true;
     }
 
     reorderQueue(fromIndex: number, toIndex: number): void {
-        if (!this.isQueueFullyLoaded) return;
+        if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex)) return;
+        const queue = this.queue;
+        const moved = queue[fromIndex];
+        const target = queue[toIndex];
+        if (moved && target)
+            void this.reorderQueueItemsAsync(
+                moved.queueMediaId,
+                target.queueMediaId
+            );
+    }
+
+    private _reorderLoadedQueue(fromIndex: number, toIndex: number): void {
         const queue = [...this.queue];
         if (
             !Number.isInteger(fromIndex) ||
@@ -1169,25 +1253,78 @@ export class BaseQueueManager {
         this.updateQueue();
     }
 
-    removeMediaFromQueue(media: TPlayableMedia): void {
-        const currentQueueMediaId = this._currentQueueMediaIdAtom.get();
-
+    async removeMediaFromQueue(media: TPlayableMedia): Promise<void> {
         const sortedIndex = this.sortedQueue.findIndex(
             (item): boolean => item.media.publicId === media.publicId
         );
         if (sortedIndex === -1) return;
 
         const removed = this.sortedQueue[sortedIndex];
-        const isCurrent = removed.queueMediaId === currentQueueMediaId;
-
-        this.sortedQueue.splice(sortedIndex, 1);
-
-        const randomIndex = this.randomQueue.findIndex(
-            (item): boolean => item.media.publicId === media.publicId
-        );
-        if (randomIndex !== -1) {
-            this.randomQueue.splice(randomIndex, 1);
+        if (!getRockIt().userManager.loggedInAtom.get()) {
+            this.sortedQueue = this.sortedQueue.filter(
+                (item) => item.queueMediaId !== removed.queueMediaId
+            );
+            this.randomQueue = this.randomQueue.filter(
+                (item) => item.queueMediaId !== removed.queueMediaId
+            );
+            this._queueTotalAtom.set(
+                Math.max(0, this._queueTotalAtom.get() - 1)
+            );
+            this.updateQueue();
+            return;
         }
+        const queueGeneration = this._queueGeneration;
+        const response = await getRockIt().http.removeQueueItem(
+            media.publicId,
+            String(removed.sortedIndex ?? sortedIndex)
+        );
+        if (response.isNotOk()) {
+            getRockIt().notificationManager.notifyError(response.message);
+            return;
+        }
+        if (queueGeneration !== this._queueGeneration) {
+            void this._refreshQueueAsync(false);
+            return;
+        }
+        this._queueGeneration += 1;
+        this._queuePageLoads.clear();
+
+        const currentQueueMediaId = this._currentQueueMediaIdAtom.get();
+        const isCurrent = removed.queueMediaId === currentQueueMediaId;
+        const removedSortedIndex = removed.sortedIndex ?? sortedIndex;
+        const removedRandomIndex = removed.randomIndex ?? sortedIndex;
+
+        this.sortedQueue = this.sortedQueue.filter(
+            (item): boolean => item.queueMediaId !== removed.queueMediaId
+        );
+        this.randomQueue = this.randomQueue.filter(
+            (item): boolean => item.queueMediaId !== removed.queueMediaId
+        );
+        for (const item of this.sortedQueue) {
+            const itemSortedIndex = item.sortedIndex ?? -1;
+            if (itemSortedIndex > removedSortedIndex)
+                item.sortedIndex = itemSortedIndex - 1;
+        }
+        for (const item of this.randomQueue) {
+            const itemRandomIndex = item.randomIndex ?? -1;
+            if (itemRandomIndex > removedRandomIndex)
+                item.randomIndex = itemRandomIndex - 1;
+        }
+        for (const [offset, page] of this._queuePages) {
+            const updated = page.filter(
+                (item): boolean => item.queueMediaId !== removed.queueMediaId
+            );
+            for (const item of updated) {
+                const itemSortedIndex = item.sortedIndex ?? -1;
+                const itemRandomIndex = item.randomIndex ?? -1;
+                if (itemSortedIndex > removedSortedIndex)
+                    item.sortedIndex = itemSortedIndex - 1;
+                if (itemRandomIndex > removedRandomIndex)
+                    item.randomIndex = itemRandomIndex - 1;
+            }
+            this._queuePages.set(offset, updated);
+        }
+        this._queueTotalAtom.set(Math.max(0, this._queueTotalAtom.get() - 1));
 
         if (isCurrent) {
             if (this.sortedQueue.length > 0) {
@@ -1206,7 +1343,20 @@ export class BaseQueueManager {
             }
         }
 
-        this.updateQueue();
+        const queueType = getRockIt().userManager.queueTypeAtom.get();
+        const queue =
+            queueType === EQueueType.RANDOM
+                ? this.randomQueue
+                : this.sortedQueue;
+        this._queueAtom.set([...queue]);
+        this._sortedQueueAtom.set([...this.sortedQueue]);
+        const currentMedia = queue.find(
+            (item): boolean =>
+                item.queueMediaId === this._currentQueueMediaIdAtom.get()
+        );
+        this._currentMediaAtom.set(currentMedia?.media);
+        this._currentListAtom.set(currentMedia?.listPublicId ?? undefined);
+        if (isCurrent) void this._refreshQueueAsync(true);
     }
 
     addMediaNext(media: TPlayableMedia): void {

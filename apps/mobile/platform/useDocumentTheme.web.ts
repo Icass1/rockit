@@ -14,9 +14,11 @@ export function useDocumentTheme(
             style.textContent = `body *:not(input):not(textarea):not([contenteditable="true"]) { -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none; } input,textarea,[contenteditable="true"],[contenteditable="true"] * { -webkit-user-select:text !important; user-select:text !important; -webkit-touch-callout:default; } img { -webkit-user-drag:none; }`;
             document.head.appendChild(style);
         }
-        document.documentElement.style.backgroundColor = bottomBackground;
+        document.documentElement.style.backgroundColor = background;
         document.documentElement.style.colorScheme = mode;
-        document.body.style.backgroundColor = bottomBackground;
+        document.body.style.backgroundColor = background;
+        const bottomStart = "calc(100% - env(safe-area-inset-bottom, 0px))";
+        document.body.style.backgroundImage = `linear-gradient(to bottom, ${background} ${bottomStart}, ${bottomBackground} ${bottomStart})`;
         const root = document.getElementById("root");
         if (root) root.style.backgroundColor = background;
         let meta = document.querySelector<HTMLMetaElement>(
@@ -27,6 +29,6 @@ export function useDocumentTheme(
             meta.name = "theme-color";
             document.head.appendChild(meta);
         }
-        meta.content = bottomBackground;
+        meta.content = background;
     }, [mode, background, bottomBackground]);
 }

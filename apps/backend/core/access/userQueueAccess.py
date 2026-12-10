@@ -21,6 +21,106 @@ logger: Logger = getLogger(__name__)
 class UserQueueAccess:
     @staticmethod
     @safe_async
+    async def move_queue_item_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_id: str,
+        source_index: int,
+        destination_index: int,
+        queue_type: QueueTypeEnum,
+    ) -> Result[bool]:
+        """Move one queue occurrence and shift affected indexes atomically."""
+        user_result = await session.execute(
+            select(UserRow).where(UserRow.id == user_id).with_for_update()
+        )
+        if user_result.scalar_one_or_none() is None:
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+
+        index_column = (
+            UserQueueRow.random_index
+            if queue_type == QueueTypeEnum.RANDOM
+            else UserQueueRow.sorted_index
+        )
+        source_result = await session.execute(
+            select(UserQueueRow)
+            .join(CoreMediaRow, CoreMediaRow.id == UserQueueRow.media_id)
+            .where(
+                UserQueueRow.user_id == user_id,
+                index_column == source_index,
+                CoreMediaRow.public_id == media_public_id,
+            )
+            .with_for_update()
+        )
+        source = source_result.scalar_one_or_none()
+        if source is None:
+            return Result(code=ResultCode.NOT_FOUND, message="Queue item not found")
+
+        max_index = await session.scalar(
+            select(func.max(index_column)).where(UserQueueRow.user_id == user_id)
+        )
+        if max_index is None or destination_index > max_index:
+            return Result(code=ResultCode.NOT_FOUND, message="Queue position not found")
+        if source_index == destination_index:
+            return Result(code=ResultCode.OK, message="OK", result=True)
+
+        queue_id = source.queue_id
+        offset = int(max_index) + 1
+        temporary_index = source_index + offset
+        await session.execute(
+            update(UserQueueRow)
+            .where(UserQueueRow.user_id == user_id, UserQueueRow.queue_id == queue_id)
+            .values({index_column.key: temporary_index})
+        )
+
+        if source_index < destination_index:
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column > source_index,
+                    index_column <= destination_index,
+                )
+                .values({index_column.key: index_column + offset})
+            )
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column > temporary_index,
+                    index_column <= destination_index + offset,
+                )
+                .values({index_column.key: index_column - offset - 1})
+            )
+        else:
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column >= destination_index,
+                    index_column < source_index,
+                )
+                .values({index_column.key: index_column + offset})
+            )
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column >= destination_index + offset,
+                    index_column < temporary_index,
+                )
+                .values({index_column.key: index_column - offset + 1})
+            )
+
+        await session.execute(
+            update(UserQueueRow)
+            .where(UserQueueRow.user_id == user_id, UserQueueRow.queue_id == queue_id)
+            .values({index_column.key: destination_index})
+        )
+        await session.commit()
+        return Result(code=ResultCode.OK, message="OK", result=True)
+
+    @staticmethod
+    @safe_async
     async def remove_queue_item_async(
         session: AsyncSession,
         user_id: int,

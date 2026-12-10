@@ -1738,10 +1738,23 @@ export class BaseHttp {
         );
     }
 
-    static async removeQueueItem(mediaPublicId: string, sortedIndex: number) {
+    static async removeQueueItem(mediaPublicId: string, sortedIndex: string) {
         return this.apiDeleteAsync(
-            `/user/queue/${encodeURIComponent(mediaPublicId)}/${sortedIndex}`,
+            `/user/queue/${encodeURIComponent(mediaPublicId)}/${encodeURIComponent(sortedIndex)}`,
             dto.OkResponseSchema
+        );
+    }
+
+    static async moveQueueItem(
+        mediaPublicId: string,
+        sourceIndex: string,
+        payload: dto.MoveQueueItemRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/queue/${encodeURIComponent(mediaPublicId)}/${encodeURIComponent(sourceIndex)}/move`,
+            dto.MoveQueueItemRequestSchema,
+            dto.OkResponseSchema,
+            payload
         );
     }
 

@@ -726,6 +726,28 @@ class User:
         return ResultCode(code=ResultCode.OK, message="OK")
 
     @staticmethod
+    async def move_user_queue_item_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_id: str,
+        source_index: int,
+        destination_index: int,
+        queue_type: QueueTypeEnum,
+    ) -> ResultCode:
+        result = await UserQueueAccess.move_queue_item_async(
+            session=session,
+            user_id=user_id,
+            media_public_id=media_public_id,
+            source_index=source_index,
+            destination_index=destination_index,
+            queue_type=queue_type,
+        )
+        if result.is_not_ok():
+            logger.error(f"Error moving queue item. {result.info()}")
+            return ResultCode(code=result.code(), message=result.message())
+        return ResultCode(code=ResultCode.OK, message="OK")
+
+    @staticmethod
     async def update_lang_async(
         session: AsyncSession, user_id: int, lang_code: str
     ) -> Result[bool]:

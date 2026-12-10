@@ -29,7 +29,7 @@ const manifest = {
     display: "standalone",
     orientation: "portrait",
     background_color: tokens.themes.dark.background,
-    theme_color: tokens.themes.dark.secondary,
+    theme_color: tokens.themes.dark.background,
     icons: [
         {
             src: "/icon.png",
@@ -51,7 +51,7 @@ html = html.replace(/<meta\s+name="viewport"[^>]*>/gi, "");
 html = html.replace(/<meta\s+name="theme-color"[^>]*>/gi, "");
 html = html.replace(
     "</head>",
-    `<!-- rockit-mobile-pwa:start --><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="${tokens.themes.dark.secondary}"><style>html,body{background:${tokens.themes.dark.secondary};color-scheme:dark;margin:0;height:100%;}#root{background:${tokens.themes.dark.background};}@supports(height:100dvh){html,body,#root{height:100dvh;}}</style><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><!-- rockit-mobile-pwa:end --></head>`
+    `<!-- rockit-mobile-pwa:start --><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="${tokens.themes.dark.background}"><style>html,body{background:${tokens.themes.dark.background};color-scheme:dark;margin:0;height:100%;}body{background-image:linear-gradient(to bottom,${tokens.themes.dark.background} calc(100% - env(safe-area-inset-bottom, 0px)),${tokens.themes.dark.secondary} calc(100% - env(safe-area-inset-bottom, 0px)));}#root{background:${tokens.themes.dark.background};}@supports(height:100dvh){html,body,#root{height:100dvh;}}</style><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><!-- rockit-mobile-pwa:end --></head>`
 );
 await writeFile(htmlPath, html);
 // Cache route chunks before declaring the installation ready, not just visited pages.
@@ -102,7 +102,17 @@ self.addEventListener("fetch", event => {
     const url = new URL(request.url);
     if (request.method !== "GET" || request.headers.has("range") || url.origin !== self.location.origin) return;
     if (request.mode === "navigate") {
-        event.respondWith(fetch(request).then(response => response.ok ? response : caches.match("/index.html")).catch(() => caches.match("/index.html")));
+        event.respondWith(caches.open(CACHE).then(async cache => {
+            const shell = await cache.match("/index.html");
+            if (url.pathname === "/" && !url.search && shell) return shell;
+            try {
+                const response = await fetch(request);
+                return response.ok || !shell ? response : shell;
+            } catch (error) {
+                if (shell) return shell;
+                throw error;
+            }
+        }));
         return;
     }
     // Only public build assets: never API responses, media or signed URLs.

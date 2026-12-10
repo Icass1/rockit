@@ -1,8 +1,15 @@
-export function getTime(seconds: number): string {
-    seconds = Math.round(seconds);
-
+export function getTime(seconds: number, showMilliseconds = false): string {
     if (typeof seconds !== "number" || isNaN(seconds)) {
         return "Invalid input";
+    }
+
+    let milliseconds = 0;
+    if (showMilliseconds) {
+        const totalMilliseconds = Math.round(seconds * 1000);
+        seconds = Math.floor(totalMilliseconds / 1000);
+        milliseconds = totalMilliseconds % 1000;
+    } else {
+        seconds = Math.round(seconds);
     }
 
     const hours = Math.floor(seconds / 3600);
@@ -11,13 +18,18 @@ export function getTime(seconds: number): string {
 
     const formattedSeconds = String(remainingSeconds).padStart(2, "0");
 
+    let formattedTime: string;
     if (hours > 0) {
         const formattedMinutes = String(minutes).padStart(2, "0");
-        return `${hours}:${formattedMinutes}:${formattedSeconds}`;
+        formattedTime = `${hours}:${formattedMinutes}:${formattedSeconds}`;
+    } else {
+        const formattedMinutes = String(minutes);
+        formattedTime = `${formattedMinutes}:${formattedSeconds}`;
     }
 
-    const formattedMinutes = String(minutes);
-    return `${formattedMinutes}:${formattedSeconds}`;
+    return showMilliseconds
+        ? `${formattedTime}.${String(milliseconds).padStart(3, "0")}`
+        : formattedTime;
 }
 
 export function getDate(timeStamp: number | string): string {

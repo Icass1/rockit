@@ -334,6 +334,29 @@ class Image:
         return Result(code=ResultCode.OK, message="OK", result=urls)
 
     @staticmethod
+    async def get_internal_image_urls_by_public_ids_async(
+        session: AsyncSession, public_ids: set[str]
+    ) -> dict[str, str]:
+        """Resolve public image references together, omitting unavailable images."""
+        if not public_ids:
+            return {}
+        images = await ImageAccess.get_images_by_public_ids_async(
+            session=session, public_ids=public_ids
+        )
+        if images.is_not_ok():
+            logger.error(f"Error getting images by public ID. {images.info()}")
+            return {}
+
+        urls: dict[str, str] = {}
+        for image in images.result():
+            url = await Image.get_internal_image_url_async(image=image)
+            if url.is_ok():
+                urls[image.public_id] = url.result()
+            else:
+                logger.error(f"Error resolving S3 URL for image {image.public_id}. {url.info()}")
+        return urls
+
+    @staticmethod
     async def get_internal_image_url_by_public_id_async(
         session: AsyncSession, public_id: str | None
     ) -> str | None:

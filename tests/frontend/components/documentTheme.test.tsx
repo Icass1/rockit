@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { useDocumentTheme } from "../../../apps/mobile/platform/useDocumentTheme.web";
 
 afterEach(cleanup);
-it("paints the WebKit document and browser chrome with the footer while preserving content background", () => {
+it("uses the page background for WebKit chrome and the footer color at the bottom inset", () => {
     const root = document.createElement("div");
     root.id = "root";
     document.body.appendChild(root);
@@ -27,22 +27,33 @@ it("paints the WebKit document and browser chrome with the footer while preservi
         element.style.color = color;
         return element.style.color;
     };
-    expect(document.body.style.backgroundColor).toBe(rgb(dark.secondary));
+    expect(document.body.style.backgroundColor).toBe(rgb(dark.background));
     expect(document.documentElement.style.backgroundColor).toBe(
-        rgb(dark.secondary)
+        rgb(dark.background)
     );
     expect(root.style.backgroundColor).toBe(rgb(dark.background));
     expect(
         document
             .querySelector('meta[name="theme-color"]')
             ?.getAttribute("content")
-    ).toBe(dark.secondary);
+    ).toBe(dark.background);
+    expect(document.body.style.backgroundImage).toContain(
+        `${dark.secondary} calc(100% - env(safe-area-inset-bottom, 0px))`
+    );
     view.rerender({
         mode: "light",
         background: light.background,
         bottom: light.secondary,
     });
-    expect(document.body.style.backgroundColor).toBe(rgb(light.secondary));
+    expect(document.body.style.backgroundColor).toBe(rgb(light.background));
+    expect(
+        document
+            .querySelector('meta[name="theme-color"]')
+            ?.getAttribute("content")
+    ).toBe(light.background);
+    expect(document.body.style.backgroundImage).toContain(
+        `${light.secondary} calc(100% - env(safe-area-inset-bottom, 0px))`
+    );
     expect(root.style.backgroundColor).toBe(rgb(light.background));
     expect(document.documentElement.style.colorScheme).toBe("light");
     view.rerender({

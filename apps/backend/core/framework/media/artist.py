@@ -94,13 +94,12 @@ class Artist:
                 logger.error(f"Artist album summaries failed: {albums.info()}")
                 page.partial = True
             else:
+                summaries = await Collection.summaries_async(
+                    session=session, records=albums.result()
+                )
                 page.albums = [
-                    BaseAlbumWithoutSongsResponse.model_validate(
-                        (
-                            await Collection.summary_async(session=session, record=record)
-                        ).model_dump()
-                    )
-                    for record in albums.result()
+                    BaseAlbumWithoutSongsResponse.model_validate(summary.model_dump())
+                    for summary in summaries
                 ]
         # Name-based discovery can have metadata without locally indexed music.
         # Provider-backed IDs still require the successful anchor lookup above.

@@ -37,6 +37,37 @@ test("Home uses the current profile photo and keeps featured collections in Libr
     ).toBeGreaterThan(0);
     await page.screenshot({ path: testInfo.outputPath("home.png") });
 });
+test("Home shows recommendations while its statistics request is pending", async ({
+    page,
+}) => {
+    let releaseStats!: () => void;
+    const heldStats = new Promise<void>((resolve) => {
+        releaseStats = resolve;
+    });
+    let statsRequested = false;
+    await page.route(backend + "/stats/home", async (route) => {
+        statsRequested = true;
+        await heldStats;
+        await route.continue();
+    });
+
+    try {
+        await page.goto(mobile);
+        await expect.poll(() => statsRequested).toBe(true);
+        await expect(
+            page.getByText("For you", { exact: true }).first()
+        ).toBeVisible();
+        await expect(
+            page.getByText("Recently opened", { exact: false })
+        ).toHaveCount(0);
+    } finally {
+        releaseStats();
+    }
+
+    await expect(
+        page.getByText("Recently opened", { exact: false })
+    ).toBeVisible();
+});
 test("featured and pinned collections share one horizontal Library shelf without duplicate builtins", async ({
     page,
     request,

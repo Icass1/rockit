@@ -102,28 +102,32 @@ self.addEventListener("fetch", event => {
     const url = new URL(request.url);
     if (request.method !== "GET" || request.headers.has("range") || url.origin !== self.location.origin) return;
     if (request.mode === "navigate") {
-        event.respondWith(caches.open(CACHE).then(async cache => {
-            const shell = await cache.match("/index.html");
-            if (url.pathname === "/" && !url.search && shell) return shell;
-            try {
-                const response = await fetch(request);
-                return response.ok || !shell ? response : shell;
-            } catch (error) {
-                if (shell) return shell;
-                throw error;
-            }
-        }));
+        event.respondWith(caches.open(CACHE)
+            .then(cache => cache.match("/index.html"))
+            .catch(() => undefined)
+            .then(async shell => {
+                if (url.pathname === "/" && !url.search && shell) return shell;
+                try {
+                    const response = await fetch(request);
+                    return response.ok || !shell ? response : shell;
+                } catch (error) {
+                    if (shell) return shell;
+                    throw error;
+                }
+            }));
         return;
     }
     // Only public build assets: never API responses, media or signed URLs.
     if (!url.pathname.startsWith("/_expo/static/") && !SHELL.includes(url.pathname) && !ARTWORK.includes(url.pathname)) return;
-    event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
-        if (response.ok && response.type !== "opaque") {
-            const copy = response.clone();
-            void caches.open(CACHE).then(cache => cache.put(request, copy));
-        }
-        return response;
-    })));
+    event.respondWith(caches.match(request)
+        .catch(() => undefined)
+        .then(cached => cached || fetch(request).then(response => {
+            if (response.ok && response.type !== "opaque") {
+                const copy = response.clone();
+                void caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
+            }
+            return response;
+        })));
 });
 `
 );

@@ -1,6 +1,6 @@
 "use client";
 
-import type { JSX } from "react";
+import { useState, type JSX } from "react";
 import type { BookmarkResponse } from "@/dto";
 import { EQueueType, ERepeatMode, isStation } from "@rockit/shared";
 import {
@@ -35,6 +35,7 @@ const ACTIVE = "text-primary";
 const EMPTY_BOOKMARKS: BookmarkResponse[] = [];
 
 export default function FooterCenter(): JSX.Element {
+    const [showMilliseconds, setShowMilliseconds] = useState(false);
     const { mediaPlayerManager, userManager, bookmarkManager } =
         usePlaybackServices();
     const { session, queue } = useInitialPlayback();
@@ -204,9 +205,16 @@ export default function FooterCenter(): JSX.Element {
                 </div>
             ) : (
                 <div className="relative flex h-7 w-full items-center space-x-2">
-                    <span className="min-w-6 text-xs font-semibold tabular-nums">
-                        {getTime($currentTime ?? 0)}
-                    </span>
+                    <button
+                        type="button"
+                        aria-pressed={showMilliseconds}
+                        className="focus-visible:outline-primary min-w-14 cursor-pointer text-left text-xs font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                        onClick={(): void =>
+                            setShowMilliseconds((visible) => !visible)
+                        }
+                    >
+                        {getTime($currentTime ?? 0, showMilliseconds)}
+                    </button>
                     <div className="relative flex-1">
                         <div className="absolute inset-x-0 bottom-full pb-1">
                             <div className="relative">

@@ -12,7 +12,7 @@ import {
     TMediaWithSearch,
     type BaseSearchResultsItem,
 } from "@rockit/shared";
-import { ImagePlus, Pencil } from "lucide-react";
+import { ImagePlus, Info, Pencil } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
@@ -61,6 +61,7 @@ import {
     getActionsForMedia,
     type ActionDef,
 } from "@/components/MediaContextMenu/mediaContextMenuActions";
+import MediaInfoDialog from "@/components/MediaInfo/MediaInfoDialog";
 import PlaylistImageDialog from "@/components/Playlist/PlaylistImageDialog";
 import RenamePlaylistDialog from "@/components/Playlist/RenamePlaylistDialog";
 import { useSession } from "@/components/providers/SessionProvider";
@@ -139,6 +140,7 @@ export default function MediaContextMenu({
     const $vocabulary = useVocabulary();
     const session = useSession();
     const [loading, setLoading] = useState(false);
+    const [infoMedia, setInfoMedia] = useState<TMediaWithSearch | null>(null);
     const [showEditMetadata, setShowEditMetadata] = useState(false);
     const [showRenamePlaylist, setShowRenamePlaylist] = useState(false);
     const [showPlaylistImage, setShowPlaylistImage] = useState(false);
@@ -226,6 +228,15 @@ export default function MediaContextMenu({
 
                         return <Component key={action.id} {...actionProps} />;
                     })}
+                    {(activeMedia.type === "song" ||
+                        activeMedia.type === "video") && (
+                        <ContextMenuOption
+                            onClick={() => setInfoMedia(activeMedia)}
+                        >
+                            <Info className="h-5 w-5" />
+                            {$vocabulary.MEDIA_INFO_TITLE}
+                        </ContextMenuOption>
+                    )}
                     {ownedPlaylist && (
                         <ContextMenuOption
                             onClick={(): void => setShowRenamePlaylist(true)}
@@ -260,6 +271,12 @@ export default function MediaContextMenu({
                 <EditMetadataModal
                     media={media}
                     onClose={(): void => setShowEditMetadata(false)}
+                />
+            )}
+            {infoMedia && (
+                <MediaInfoDialog
+                    media={infoMedia}
+                    onClose={() => setInfoMedia(null)}
                 />
             )}
             {showRenamePlaylist && ownedPlaylist && (

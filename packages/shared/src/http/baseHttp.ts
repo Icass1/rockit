@@ -1191,6 +1191,13 @@ export class BaseHttp {
         );
     }
 
+    static async getMediaInfo(publicId: string) {
+        return this.apiGetAsync(
+            `/media/${encodeURIComponent(publicId)}/info`,
+            dto.MediaInfoResponseSchema
+        );
+    }
+
     static async getListeningHeatmap(publicId: string) {
         return this.apiGetAsync(
             `/media/${encodeURIComponent(publicId)}/listening-heatmap`,

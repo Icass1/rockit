@@ -27,6 +27,7 @@ import {
     FileArchive,
     HardDriveDownload,
     Heart,
+    Info,
     ListEnd,
     ListMinus,
     ListStart,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/ContextMenuContext";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { useSheet } from "@/lib/SheetContext";
 import { logSheetDebug } from "@/lib/sheetDebug";
 import { mediaStorage } from "@/lib/storage/mediaStorage";
 import { toasterManager } from "@/lib/toasterManager";
@@ -61,6 +63,7 @@ import {
     canSelectForZip,
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
+import MediaInfoContent from "@/components/MediaInfo/MediaInfoContent";
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
@@ -89,6 +92,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const exportDownload = useExportDownload();
     const theme = useDesignTheme();
     const { show, hide } = useContextMenu();
+    const { open: openSheet, close: closeSheet } = useSheet();
     const { vocabulary } = useVocabulary();
     const router = useTypedRouter();
     const handlePlay = useHandlePlay();
@@ -141,6 +145,26 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const buildMainMenu = useCallback(
         (media: TMedia | BaseSearchResultsItem): ContextMenuConfig => {
             const options: ContextMenuOption[] = [];
+            if (media.type === "song" || media.type === "video") {
+                options.push({
+                    label: vocabulary.MEDIA_INFO_TITLE,
+                    icon: Info,
+                    onPress: () => {
+                        hide();
+                        openSheet({
+                            content: (
+                                <MediaInfoContent
+                                    media={media}
+                                    onClose={closeSheet}
+                                />
+                            ),
+                            snapPoints: ["85%"],
+                            scrollable: true,
+                            debugLabel: "media-info",
+                        });
+                    },
+                });
+            }
             if (selection && !isSearchResult(media) && canSelectForZip(media))
                 options.push({
                     label: vocabulary.LIBRARY_SELECT_ITEMS,
@@ -554,6 +578,8 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
         [
             hide,
             show,
+            openSheet,
+            closeSheet,
             extraOptions,
             listPublicId,
             vocabulary,

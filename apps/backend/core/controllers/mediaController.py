@@ -7,6 +7,7 @@ from core.access.db.ormModels.user import UserRow
 from core.framework import providers
 from core.framework.media.artist import Artist
 from core.framework.media.collection import Collection
+from core.framework.media.info import MediaInfo
 from core.framework.media.media import Media
 from core.framework.media.search import provider_search
 from core.framework.provider.types import AddFromUrlResult
@@ -29,6 +30,7 @@ from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.listeningHeatmapResponse import ListeningHeatmapResponse
+from core.responses.mediaInfoResponse import MediaInfoResponse
 from core.responses.mediaResponse import MediaResponse
 from core.responses.okResponse import OkResponse
 from core.responses.searchProviderResponse import (
@@ -279,6 +281,24 @@ async def search_async(
         raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
 
     return a_result.result()
+
+
+@router.get("/{public_id}/info")
+async def get_media_info(
+    request: Request,
+    response: Response,
+    public_id: str,
+    _: None = Depends(dependency=AuthMiddleware.optional_auth_dependency),
+) -> MediaInfoResponse:
+    """Inspect the registered stored file; clients cannot supply paths or URLs."""
+    response.headers["Cache-Control"] = "private, no-store"
+    result = await MediaInfo.get_async(
+        session=DBSessionMiddleware.get_session(request=request), public_id=public_id
+    )
+    if result.is_not_ok():
+        logger.error(f"Could not get media information. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
 
 
 @router.get("/{public_id}")

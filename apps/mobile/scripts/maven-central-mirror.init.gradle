@@ -1,0 +1,21 @@
+// CI runners can exhaust Maven Central's shared-IP rate limit. Configure the
+// mirror before settings/plugins are evaluated so included React Native and
+// Expo builds also use it, including their Kotlin buildscript dependencies.
+def addMavenCentralMirror = { repositories ->
+    repositories.maven {
+        name = 'MavenCentralGoogleMirror'
+        url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+    }
+}
+
+gradle.beforeSettings { settings ->
+    addMavenCentralMirror(settings.pluginManagement.repositories)
+    // Adding a plugin repository disables Gradle's implicit portal default.
+    settings.pluginManagement.repositories.gradlePluginPortal()
+    addMavenCentralMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.beforeProject { project ->
+    addMavenCentralMirror(project.buildscript.repositories)
+    addMavenCentralMirror(project.repositories)
+}

@@ -11,6 +11,14 @@
         "baseUrl": "../..",
         "paths": {
             "@/*": ["packages/shared/src/*"],
+            "@/models/*": [
+                "packages/shared/src/models/*",
+                "apps/mobile/models/*"
+            ],
+            "@/lib/managers/vocabularyManager": [
+                "apps/mobile/lib/managers/vocabularyManager.ts"
+            ],
+            "@/lib/toasterManager": ["apps/mobile/lib/toasterManager.ts"],
             "@rockit/shared": ["packages/shared/src/index.ts"],
             "@rockit/theme": ["packages/theme/src/index.ts"],
             "@rockit/ui": ["packages/ui/src/index.ts"],

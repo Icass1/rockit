@@ -30,6 +30,7 @@
                 "android.permission.BLUETOOTH_ADMIN",
                 "android.permission.BLUETOOTH_CONNECT",
                 "android.permission.BLUETOOTH_SCAN",
+                "android.permission.SYSTEM_ALERT_WINDOW",
                 "android.permission.RECEIVE_BOOT_COMPLETED"
             ]
         },

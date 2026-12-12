@@ -1,11 +1,15 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { runInNewContext } from "node:vm";
 import { designTokens } from "@rockit/theme";
 import { expect, it, vi } from "vitest";
 
+const runFile = promisify(execFile);
+
+// Both CLI runs copy and hash bundled artwork; allow for slower CI disks.
 it("prepares an edge-to-edge PWA shell and handles cached and network navigation", async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "rockit-pwa-"));
     try {
@@ -13,14 +17,16 @@ it("prepares an edge-to-edge PWA shell and handles cached and network navigation
             path.join(directory, "index.html"),
             '<html><head><meta name="viewport" content="width=device-width"></head><body><div id="root"></div></body></html>'
         );
-        execFileSync(process.execPath, [
-            "scripts/prepare-mobile-pwa.mjs",
-            directory,
-        ]);
-        execFileSync(process.execPath, [
-            "scripts/prepare-mobile-pwa.mjs",
-            directory,
-        ]);
+        await runFile(
+            process.execPath,
+            ["scripts/prepare-mobile-pwa.mjs", directory],
+            { timeout: 10_000 }
+        );
+        await runFile(
+            process.execPath,
+            ["scripts/prepare-mobile-pwa.mjs", directory],
+            { timeout: 10_000 }
+        );
         const html = await readFile(path.join(directory, "index.html"), "utf8");
         const manifest = JSON.parse(
             await readFile(path.join(directory, "manifest.webmanifest"), "utf8")
@@ -101,4 +107,4 @@ it("prepares an edge-to-edge PWA shell and handles cached and network navigation
     } finally {
         await rm(directory, { recursive: true, force: true });
     }
-});
+}, 30_000);

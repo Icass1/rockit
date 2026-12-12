@@ -13,6 +13,7 @@ from core.access.db.ormModels.user import UserRow
 from core.access.db.ormModels.user_queue import UserQueueRow
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework.models.queue import QueueItem
+from core.models.queueTimeBounds import QueueTimeBounds
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
@@ -29,6 +30,7 @@ class UserQueueAccess:
         media_ids: list[int],
         list_media_id: int | None,
         position: Literal["TOP", "NEXT", "RANDOM", "END"],
+        time_bounds: list[QueueTimeBounds] | None = None,
     ) -> Result[bool]:
         """Insert a batch without reading or replacing existing queue rows."""
         user_result = await session.execute(
@@ -96,6 +98,8 @@ class UserQueueAccess:
                     queue_id=next_id + index,
                     sorted_index=starts[0] + index,
                     random_index=starts[1] + index,
+                    start_time_ms=time_bounds[index].startTimeMs if time_bounds else None,
+                    end_time_ms=time_bounds[index].endTimeMs if time_bounds else None,
                 )
                 for index, media_id in enumerate(media_ids)
             ]
@@ -397,6 +401,8 @@ class UserQueueAccess:
                 queue_id=item.queue_id,
                 sorted_index=item.sorted_index,
                 random_index=item.random_index,
+                start_time_ms=item.start_time_ms,
+                end_time_ms=item.end_time_ms,
             )
             session.add(instance=user_queue)
 

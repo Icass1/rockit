@@ -588,6 +588,7 @@ export {
     QueueResponseItemSchema,
     type QueueResponseItem,
 } from "./queueResponseItem";
+export { QueueTimeBoundsSchema, type QueueTimeBounds } from "./queueTimeBounds";
 export {
     QueueTypeMessageSchema,
     type QueueTypeMessage,

@@ -34,6 +34,7 @@ from core.framework.models.queueTask import (
 )
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.framework.websocket.sendToUser import SendToUser
+from core.models.queueTimeBounds import QueueTimeBounds
 from core.models.themePreference import ThemePreference
 from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
 from core.responses.libraryMediaAddedMessage import LibraryMediaAddedMessage
@@ -159,6 +160,8 @@ class User:
                         media=medias[item.media.public_id],
                         sortedIndex=item.sorted_index,
                         randomIndex=item.random_index,
+                        startTimeMs=item.start_time_ms,
+                        endTimeMs=item.end_time_ms,
                     )
                     for item in queue_items
                     if item.media.public_id in medias
@@ -715,6 +718,7 @@ class User:
         public_ids: list[str],
         list_public_id: str | None,
         position: Literal["TOP", "NEXT", "RANDOM", "END"],
+        time_bounds: list[QueueTimeBounds] | None = None,
     ) -> Result[bool]:
         """Resolve public identifiers once and insert into the server queue."""
         medias = await MediaAccess.get_medias_from_public_ids_async(
@@ -743,6 +747,7 @@ class User:
             media_ids=[by_id[public_id].id for public_id in public_ids],
             list_media_id=by_id[list_public_id].id if list_public_id in by_id else None,
             position=position,
+            time_bounds=time_bounds,
         )
         if result.is_not_ok():
             logger.error(f"Error inserting queue medias. {result.info()}")

@@ -136,8 +136,9 @@ function setup({ seed = page(), playing = false, web = false } = {}) {
         requestPlaybackState() {
             calls.playback++;
         },
-        sendCurrentQueue() {
+        sendCurrentQueue(data) {
             calls.snapshots++;
+            calls.queueMessage = data;
         },
         sendSkipClicked() {},
         sendMediaClicked() {},
@@ -155,6 +156,9 @@ function setup({ seed = page(), playing = false, web = false } = {}) {
             playingAtom: createAtom(playing),
             isPlaybackOwner: true,
             currentTime: 0,
+            setCurrentTime(time) {
+                this.currentTime = time;
+            },
             async setMedia() {
                 calls.loads++;
             },
@@ -1112,3 +1116,147 @@ test("temporary listening playback restores a paged queue without replacing unse
     assert.equal(e.calls.snapshots, 0);
     e.queue.stop();
 });
+
+for (const method of [
+    "addListToQueueTopAsync",
+    "addListToQueueRandomAsync",
+    "addListToQueueBottomAsync",
+]) {
+    test(`${method} retains section bounds and occurrence identities in both queue orders`, async () => {
+        const e = setup();
+        await e.queue.init();
+        e.queue.setMedia([song("initial")], "initial");
+        const pending = e.queue[method]({
+            type: "playlist",
+            publicId: "concert-list",
+        });
+        const response = page({ prefix: "concert" });
+        response.queue[1].media = response.queue[0].media;
+        Object.assign(response.queue[0], { startTimeMs: 0, endTimeMs: 10000 });
+        Object.assign(response.queue[1], {
+            startTimeMs: 10000,
+            endTimeMs: null,
+        });
+        e.take("resolveCollectionQueue").resolve(ok(response));
+        await pending;
+        const sorted = e.queue.sortedQueue.filter(
+            (item) => item.media.publicId === "concert0"
+        );
+        const random = e.queue.randomQueue.filter(
+            (item) => item.media.publicId === "concert0"
+        );
+        assert.equal(sorted.length, 2);
+        for (const item of sorted) {
+            const other = random.find(
+                (entry) => entry.queueMediaId === item.queueMediaId
+            );
+            assert.equal(other.startTimeMs, item.startTimeMs);
+            assert.equal(other.endTimeMs, item.endTimeMs);
+            const sent = e.calls.queueMessage.queue.find(
+                (entry) => entry.queueMediaId === item.queueMediaId
+            );
+            assert.equal(sent.startTimeMs, item.startTimeMs);
+            assert.equal(sent.endTimeMs, item.endTimeMs);
+        }
+        const section = sorted.find((item) => item.startTimeMs === 10000);
+        e.queue.setQueueMediaId(section.queueMediaId);
+        e.runtime.mediaPlayerManager.currentTime = 11;
+        e.runtime.bookmarkManager.skipToNextBookmark = () => {
+            throw new Error("Section next must use queue order");
+        };
+        e.runtime.bookmarkManager.skipToPrevBookmark = () => {
+            throw new Error("Section previous must use queue order");
+        };
+        e.queue.skipBack();
+        assert.notEqual(e.queue.currentQueueMediaId, section.queueMediaId);
+        e.queue.setQueueMediaId(section.queueMediaId);
+        e.runtime.mediaPlayerManager.currentTime = 14;
+        e.queue.skipBack();
+        assert.equal(e.queue.currentQueueMediaId, section.queueMediaId);
+        assert.equal(e.runtime.mediaPlayerManager.currentTime, 10);
+        e.queue.skipForward();
+        assert.notEqual(e.queue.currentQueueMediaId, section.queueMediaId);
+        e.queue.stop();
+    });
+}
+
+test("cached collection playback preserves section bounds", async () => {
+    const e = setup();
+    await e.queue.init();
+    const pending = e.queue.playCollection("concert-list");
+    e.take("createCollectionQueue").resolve({ ...fail(), code: 0 });
+    await flush();
+    const response = page({ prefix: "concert" });
+    Object.assign(response.queue[0], { startTimeMs: 12000, endTimeMs: 24000 });
+    e.take("resolveCollectionQueue").resolve(ok(response));
+    await pending;
+    assert.equal(e.queue.currentQueueItem.startTimeMs, 12000);
+    assert.equal(e.queue.currentQueueItem.endTimeMs, 24000);
+    e.queue.reorderQueue(0, 1);
+    assert.equal(e.queue.currentQueueItem.startTimeMs, 12000);
+    assert.equal(e.queue.currentQueueItem.endTimeMs, 24000);
+    e.queue.stop();
+});
+
+test("offline media resolution downloads a concert only once for all its sections", async () => {
+    const e = setup();
+    await e.queue.init();
+    const pending = e.queue.getListMediasAsync({
+        type: "playlist",
+        publicId: "concert-list",
+    });
+    const response = page({ prefix: "concert" });
+    response.queue[1].media = response.queue[0].media;
+    e.take("resolveCollectionQueue").resolve(ok(response));
+    const media = await pending;
+    assert.equal(media.length, 1);
+    assert.equal(media[0].publicId, "concert0");
+    e.queue.stop();
+});
+
+for (const [method, position] of [
+    ["addListToQueueTopAsync", "TOP"],
+    ["addListToQueueRandomAsync", "RANDOM"],
+    ["addListToQueueBottomAsync", "END"],
+]) {
+    test(`${method} inserts bounded occurrences without replacing the server queue`, async () => {
+        const e = setup({ seed: page({ total: 10000 }) });
+        await e.queue.init();
+        const pending = e.queue[method]({
+            type: "playlist",
+            publicId: "concert-list",
+        });
+        const response = page({ prefix: "concert" });
+        response.queue[1].media = response.queue[0].media;
+        Object.assign(response.queue[0], { startTimeMs: 0, endTimeMs: 10000 });
+        Object.assign(response.queue[1], {
+            startTimeMs: 10000,
+            endTimeMs: null,
+        });
+        e.take("resolveCollectionQueue").resolve(ok(response));
+        await flush();
+        const request = e.take("insertQueueItems");
+        assert.equal(request.args[0].position, position);
+        assert.deepEqual(Array.from(request.args[0].mediaPublicIds), [
+            "concert0",
+            "concert0",
+        ]);
+        assert.deepEqual(
+            JSON.parse(JSON.stringify(request.args[0].timeBounds)),
+            [
+                { startTimeMs: 0, endTimeMs: 10000 },
+                { startTimeMs: 10000, endTimeMs: null },
+            ]
+        );
+        request.resolve(ok({}));
+        await flush();
+        response.total = 10002;
+        e.take("getQueue").resolve(ok(response));
+        await pending;
+        assert.equal(e.queue.queueTotalCount, 10002);
+        assert.equal(e.queue.queue[1].startTimeMs, 10000);
+        assert.equal(e.calls.snapshots, 0);
+        assert.equal(e.requests.length, 0);
+        e.queue.stop();
+    });
+}

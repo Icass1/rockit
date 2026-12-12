@@ -585,6 +585,8 @@ class YoutubeMusicAccess:
                         break
 
         await session.flush()
+        # A newly flushed row does not receive the query's selectinload relationships.
+        await session.refresh(album_row, attribute_names=["image"])
         return Result(code=ResultCode.OK, message="OK", result=album_row)
 
     @staticmethod

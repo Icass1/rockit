@@ -321,7 +321,7 @@ export class ListenTogetherManager {
             const player = this.services.mediaPlayerManager;
             if (queue.currentMedia?.publicId !== media.publicId) {
                 player.pause();
-                queue.setMedia([media], "");
+                queue.setMedia([media], "", false);
                 queue.moveToMedia(media.publicId);
                 await player.setMedia();
             }

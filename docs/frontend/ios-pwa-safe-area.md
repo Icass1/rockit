@@ -7,18 +7,16 @@ passing it was insufficient evidence that the black band was fixed on iPhone.
 
 ## Document and launch configuration
 
-WebKit can paint the inset/background outside application content from the
-page background. Keep `html` and `body` the navigation surface color in app
-routes, in both themes. Keep `#root` the content background. Authentication and
-standalone utility routes use the content background. Set `theme-color` to the
-same outer surface and initialize the exported HTML before React loads.
+WebKit can paint outside application content from the page background. Keep
+`html`, `body`, `#root`, and `theme-color` on the header/content background.
+Paint only the bottom safe-area inset on `body` with the navigation surface
+color in app routes, in both themes. Authentication and standalone utility
+routes use the content background throughout. Initialize these colors in the
+exported HTML before React loads.
 
-The PWA now requests the non-translucent `black` Apple status bar rather than
-`black-translucent`. WebKit reports describe a standalone viewport shorter than
-the screen by the status bar height in translucent mode, leaving a bottom
-region outside CSS layout. These reports explain why adding more tab padding
-is not a reliable correction; they do not establish the user's exact iOS bug.
-Do not add guessed screen-height compensation or duplicate the safe inset.
+The PWA requests `black-translucent` so the status bar uses the document's
+header background. Preserve the separate bottom inset color and the existing
+single navigation inset; do not add guessed screen-height compensation.
 
 The generated shell cache includes the changed HTML and manifest. Preserve the
 normal service-worker update lifecycle and active playback; do not force a
@@ -27,15 +25,16 @@ PWA opens again after its update becomes active.
 
 ## Verification and remaining device acceptance
 
-Unit tests check the initial shell, launch metadata, idempotent generation and
-runtime theme updates. Production Chromium flows check the existing 34 px
-inset, initial document colors with application scripts blocked, reload and
-rotation, and a modeled region outside the React root. That last case checks
-the document underlay; it is not an emulation of Safari's OS-owned surface.
+Unit tests check the initial shell, launch metadata, idempotent generation,
+runtime theme updates, cached startup, and network fallbacks when cache storage
+is unavailable. Browser flows check the initial document colors with application
+scripts blocked, then separate header and bottom inset colors after reload and
+rotation. These checks do not emulate Safari's OS-owned surface.
 
 Physical iPhone verification is still required: open the updated installed PWA
 from a cold start, navigate between app pages and the full-screen player,
-background and resume, and rotate where supported. The bottom surface must
+background and resume, and rotate where supported. The status bar must match
+the header. The bottom surface must
 match the navigation gray, with one home-indicator inset and no extra black
 band. Also check a keyboard open/close and both themes. No iOS device or
 simulator is available in this execution environment.
@@ -51,7 +50,7 @@ simulator is available in this execution environment.
 
 ## Viewport height follow-up
 
-The subsequent iPhone capture confirmed the gray underlay but showed navigation
+An earlier iPhone capture confirmed the gray underlay but showed navigation
 raised above an oversized gray area. Explicitly size html/body/root with 100dvh
 where supported instead of inheriting a potentially shorter percentage-height
 chain. Retain the percentage fallback and one actual safe-area bottom inset.

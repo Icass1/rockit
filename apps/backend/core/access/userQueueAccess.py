@@ -1,4 +1,6 @@
 from logging import Logger
+from random import randint
+from typing import Literal
 
 from sqlalchemy import Result as DBResult
 from sqlalchemy import Select, delete, func, update
@@ -6,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.user import UserRow
 from core.access.db.ormModels.user_queue import UserQueueRow
 from core.enums.queueTypeEnum import QueueTypeEnum
@@ -18,6 +21,300 @@ logger: Logger = getLogger(__name__)
 
 
 class UserQueueAccess:
+    @staticmethod
+    @safe_async
+    async def insert_queue_items_async(
+        session: AsyncSession,
+        user_id: int,
+        media_ids: list[int],
+        list_media_id: int | None,
+        position: Literal["TOP", "NEXT", "RANDOM", "END"],
+    ) -> Result[bool]:
+        """Insert a batch without reading or replacing existing queue rows."""
+        user_result = await session.execute(
+            select(UserRow).where(UserRow.id == user_id).with_for_update()
+        )
+        user = user_result.scalar_one_or_none()
+        if user is None:
+            logger.error("Queue insert user not found")
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+        maxima = (
+            await session.execute(
+                select(
+                    func.max(UserQueueRow.queue_id),
+                    func.max(UserQueueRow.sorted_index),
+                    func.max(UserQueueRow.random_index),
+                ).where(UserQueueRow.user_id == user_id)
+            )
+        ).one()
+        next_id = int(maxima[0]) + 1 if maxima[0] is not None else 0
+        total = int(maxima[1]) + 1 if maxima[1] is not None else 0
+        current_result = await session.execute(
+            select(UserQueueRow.sorted_index, UserQueueRow.random_index).where(
+                UserQueueRow.user_id == user_id,
+                UserQueueRow.queue_id == user.current_queue_id,
+            )
+        )
+        current = current_result.one_or_none()
+        starts: list[int] = []
+        for column, current_index in [
+            (UserQueueRow.sorted_index, current[0] if current else None),
+            (UserQueueRow.random_index, current[1] if current else None),
+        ]:
+            start = total
+            if position == "TOP":
+                start = 0
+            elif position in ("NEXT", "RANDOM") and current_index is not None:
+                start = int(current_index) + 1
+            if position == "RANDOM":
+                start = randint(start, total)
+            starts.append(start)
+            # Vacate the original index range first to respect unique constraints.
+            temporary_offset = total + len(media_ids)
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    column >= start,
+                )
+                .values({column.key: column + temporary_offset})
+            )
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    column >= temporary_offset,
+                )
+                .values({column.key: column - temporary_offset + len(media_ids)})
+            )
+        session.add_all(
+            [
+                UserQueueRow(
+                    user_id=user_id,
+                    media_id=media_id,
+                    list_media_id=list_media_id,
+                    queue_id=next_id + index,
+                    sorted_index=starts[0] + index,
+                    random_index=starts[1] + index,
+                )
+                for index, media_id in enumerate(media_ids)
+            ]
+        )
+        await session.commit()
+        return Result(code=ResultCode.OK, message="OK", result=True)
+
+    @staticmethod
+    @safe_async
+    async def move_queue_item_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_id: str,
+        source_index: int,
+        destination_index: int,
+        queue_type: QueueTypeEnum,
+    ) -> Result[bool]:
+        """Move one queue occurrence and shift affected indexes atomically."""
+        user_result = await session.execute(
+            select(UserRow).where(UserRow.id == user_id).with_for_update()
+        )
+        if user_result.scalar_one_or_none() is None:
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+
+        index_column = (
+            UserQueueRow.random_index
+            if queue_type == QueueTypeEnum.RANDOM
+            else UserQueueRow.sorted_index
+        )
+        source_result = await session.execute(
+            select(UserQueueRow)
+            .join(CoreMediaRow, CoreMediaRow.id == UserQueueRow.media_id)
+            .where(
+                UserQueueRow.user_id == user_id,
+                index_column == source_index,
+                CoreMediaRow.public_id == media_public_id,
+            )
+            .with_for_update()
+        )
+        source = source_result.scalar_one_or_none()
+        if source is None:
+            return Result(code=ResultCode.NOT_FOUND, message="Queue item not found")
+
+        max_index = await session.scalar(
+            select(func.max(index_column)).where(UserQueueRow.user_id == user_id)
+        )
+        if max_index is None or destination_index > max_index:
+            return Result(code=ResultCode.NOT_FOUND, message="Queue position not found")
+        if source_index == destination_index:
+            return Result(code=ResultCode.OK, message="OK", result=True)
+
+        queue_id = source.queue_id
+        offset = int(max_index) + 1
+        temporary_index = source_index + offset
+        await session.execute(
+            update(UserQueueRow)
+            .where(UserQueueRow.user_id == user_id, UserQueueRow.queue_id == queue_id)
+            .values({index_column.key: temporary_index})
+        )
+
+        if source_index < destination_index:
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column > source_index,
+                    index_column <= destination_index,
+                )
+                .values({index_column.key: index_column + offset})
+            )
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column > temporary_index,
+                    index_column <= destination_index + offset,
+                )
+                .values({index_column.key: index_column - offset - 1})
+            )
+        else:
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column >= destination_index,
+                    index_column < source_index,
+                )
+                .values({index_column.key: index_column + offset})
+            )
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    index_column >= destination_index + offset,
+                    index_column < temporary_index,
+                )
+                .values({index_column.key: index_column - offset + 1})
+            )
+
+        await session.execute(
+            update(UserQueueRow)
+            .where(UserQueueRow.user_id == user_id, UserQueueRow.queue_id == queue_id)
+            .values({index_column.key: destination_index})
+        )
+        await session.commit()
+        return Result(code=ResultCode.OK, message="OK", result=True)
+
+    @staticmethod
+    @safe_async
+    async def remove_queue_item_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_id: str,
+        sorted_index: int,
+    ) -> Result[bool]:
+        """Remove one queue occurrence without loading the rest of the queue."""
+        user_result = await session.execute(
+            select(UserRow).where(UserRow.id == user_id).with_for_update()
+        )
+        user = user_result.scalar_one_or_none()
+        if user is None:
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+
+        item_stmt = (
+            select(UserQueueRow)
+            .join(CoreMediaRow, CoreMediaRow.id == UserQueueRow.media_id)
+            .where(
+                UserQueueRow.user_id == user_id,
+                UserQueueRow.sorted_index == sorted_index,
+                CoreMediaRow.public_id == media_public_id,
+            )
+            .with_for_update()
+        )
+        item_result = await session.execute(item_stmt)
+        item = item_result.scalar_one_or_none()
+        if item is None:
+            return Result(
+                code=ResultCode.NOT_FOUND,
+                message="Queue item not found",
+            )
+        removed_queue_id = item.queue_id
+        removed_sorted_index = item.sorted_index
+        removed_random_index = item.random_index
+
+        if user.current_queue_id == removed_queue_id:
+            next_queue_id = await session.scalar(
+                select(UserQueueRow.queue_id)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    UserQueueRow.sorted_index > removed_sorted_index,
+                )
+                .order_by(UserQueueRow.sorted_index.asc())
+                .limit(1)
+            )
+            if next_queue_id is None:
+                next_queue_id = await session.scalar(
+                    select(UserQueueRow.queue_id)
+                    .where(
+                        UserQueueRow.user_id == user_id,
+                        UserQueueRow.sorted_index < removed_sorted_index,
+                    )
+                    .order_by(UserQueueRow.sorted_index.desc())
+                    .limit(1)
+                )
+            user.current_queue_id = next_queue_id
+
+        await session.execute(
+            delete(UserQueueRow).where(
+                UserQueueRow.user_id == user_id,
+                UserQueueRow.queue_id == removed_queue_id,
+            )
+        )
+
+        sorted_offset = await session.scalar(
+            select(func.max(UserQueueRow.sorted_index)).where(UserQueueRow.user_id == user_id)
+        )
+        random_offset = await session.scalar(
+            select(func.max(UserQueueRow.random_index)).where(UserQueueRow.user_id == user_id)
+        )
+        if sorted_offset is not None:
+            sorted_offset += 1
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    UserQueueRow.sorted_index > removed_sorted_index,
+                )
+                .values(sorted_index=UserQueueRow.sorted_index + sorted_offset)
+            )
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    UserQueueRow.sorted_index > removed_sorted_index + sorted_offset,
+                )
+                .values(sorted_index=UserQueueRow.sorted_index - sorted_offset - 1)
+            )
+        if random_offset is not None:
+            random_offset += 1
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    UserQueueRow.random_index > removed_random_index,
+                )
+                .values(random_index=UserQueueRow.random_index + random_offset)
+            )
+            await session.execute(
+                update(UserQueueRow)
+                .where(
+                    UserQueueRow.user_id == user_id,
+                    UserQueueRow.random_index > removed_random_index + random_offset,
+                )
+                .values(random_index=UserQueueRow.random_index - random_offset - 1)
+            )
+
+        await session.commit()
+        return Result(code=ResultCode.OK, message="OK", result=True)
+
     @staticmethod
     async def get_user_queue_page_async(
         session: AsyncSession,

@@ -1727,14 +1727,45 @@ export class BaseHttp {
         );
     }
 
-    static async getQueue(offset?: number, limit?: number) {
+    static async getQueue(offset?: number, limit?: number, queueType?: string) {
         const queryParams = new URLSearchParams();
         if (offset !== undefined) queryParams.append("offset", `${offset}`);
         if (limit !== undefined) queryParams.append("limit", `${limit}`);
+        if (queueType !== undefined)
+            queryParams.append("queue_type", `${queueType}`);
         const queryString = queryParams.toString();
         return this.apiGetAsync(
             `/user/queue${queryString ? `?${queryString}` : ""}`,
             dto.QueueResponseSchema
+        );
+    }
+
+    static async insertQueueItems(payload: dto.InsertQueueItemsRequest) {
+        return this.apiPostAsync(
+            `/user/queue/items`,
+            dto.InsertQueueItemsRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
+    static async removeQueueItem(mediaPublicId: string, sortedIndex: string) {
+        return this.apiDeleteAsync(
+            `/user/queue/${encodeURIComponent(mediaPublicId)}/${encodeURIComponent(sortedIndex)}`,
+            dto.OkResponseSchema
+        );
+    }
+
+    static async moveQueueItem(
+        mediaPublicId: string,
+        sourceIndex: string,
+        payload: dto.MoveQueueItemRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/queue/${encodeURIComponent(mediaPublicId)}/${encodeURIComponent(sourceIndex)}/move`,
+            dto.MoveQueueItemRequestSchema,
+            dto.OkResponseSchema,
+            payload
         );
     }
 

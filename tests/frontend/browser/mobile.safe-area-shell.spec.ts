@@ -75,3 +75,73 @@ test("the document keeps separate header and bottom inset colors after reload an
     await page.setViewportSize({ width: 844, height: 390 });
     await expectColors();
 });
+
+test("settings shows the centered administration shortcut only for administrators", async ({
+    page,
+    request,
+}, info) => {
+    const settings = page.getByRole("button", { name: "Settings" });
+    const stats = page.getByRole("button", { name: "Stats", exact: true });
+    const logout = page.getByRole("button", { name: "Log Out", exact: true });
+    const admin = page.getByRole("link", { name: "Administration" });
+    await page.goto(app + "/settings");
+    await expect(settings).toBeVisible();
+    await expect(stats).toBeVisible();
+    await expect(admin).toHaveCount(0);
+    const streak = page.getByTestId("header-streak");
+    const bell = page.getByRole("button", {
+        name: "Notifications",
+        exact: true,
+    });
+    await expect(streak).toHaveText("2");
+    await expect(streak.getByTestId("streak-flame")).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 844 });
+    const logoBox = (await page
+        .getByTestId("rockit-header-logo")
+        .boundingBox())!;
+    const streakBox = (await streak.boundingBox())!;
+    const bellBox = (await bell.boundingBox())!;
+    expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(streakBox.x);
+    expect(streakBox.x + streakBox.width).toBeLessThanOrEqual(bellBox.x);
+    expect(Math.abs(logoBox.x + logoBox.width / 2 - 160)).toBeLessThan(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const session = await request.get(backend + "/user/session", {
+        headers: { cookie: "session_id=fixture" },
+    });
+    await request.post(backend + "/__fixture/fault", {
+        data: {
+            path: "/user/session",
+            body: { ...(await session.json()), admin: true },
+        },
+    });
+    await page.reload();
+    await expect(admin).toBeVisible();
+    await expect(admin).toHaveAttribute("href", /^https?:\/\/[^/]+\/admin$/);
+    await expect(admin).toHaveAttribute("target", "_blank");
+    await expect(admin).toHaveCSS("flex-direction", "row");
+    await expect(admin).toHaveCSS("background-color", "rgb(38, 38, 38)");
+    const [adminBox, statsBox, logoutBox] = await Promise.all([
+        admin.boundingBox(),
+        stats.boundingBox(),
+        logout.boundingBox(),
+    ]);
+    expect(adminBox!.y).toBeGreaterThan(logoutBox!.y + logoutBox!.height);
+    const rowCenter = (statsBox!.x + logoutBox!.x + logoutBox!.width) / 2;
+    expect(
+        Math.abs(adminBox!.x + adminBox!.width / 2 - rowCenter)
+    ).toBeLessThan(4);
+    await page.screenshot({
+        path: info.outputPath("mobile-settings-admin.png"),
+    });
+    const destination = (await admin.getAttribute("href"))!;
+    await page
+        .context()
+        .route(destination, (route) =>
+            route.fulfill({ body: "Admin fixture" })
+        );
+    const popup = page.waitForEvent("popup");
+    await admin.click();
+    await expect(await popup).toHaveURL(destination);
+    await expect(page).toHaveURL(app + "/settings");
+});

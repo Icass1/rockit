@@ -1905,6 +1905,7 @@
     "MEDIA_INFO_PIXEL_FORMAT": "Pixel format",
     "MEDIA_INFO_PROFILE": "Profile",
     "MEDIA_INFO_PROVIDER": "Provider",
+    "MEDIA_INFO_PUBLIC_ID": "Public media ID",
     "MEDIA_INFO_RELEASE": "Release date",
     "MEDIA_INFO_RESOLUTION": "Resolution",
     "MEDIA_INFO_SAMPLE_RATE": "Sample rate",

@@ -1,6 +1,7 @@
 package com.rockit.mobile
 
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -8,15 +9,22 @@ import android.content.Intent
 
 class BluetoothConnectionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (!BluetoothAutoplay.hasPermission(context)) return
+        @Suppress("DEPRECATION")
+        val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
         when (intent.action) {
             BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
                 when (state) {
                     BluetoothProfile.STATE_CONNECTED -> {
+                        if (!BluetoothAutoplay.connected(context, device)) return
                         RockItMediaModule.emitEvent("bluetoothConnected", null)
-                        tryLaunchApp(context)
+                        if (BluetoothAutoplay.preferences(context).getBoolean("openOnConnect", false)) {
+                            tryLaunchApp(context)
+                        }
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
+                        BluetoothAutoplay.clear(context, device.address)
                         RockItMediaModule.emitEvent("bluetoothDisconnected", null)
                     }
                 }
@@ -24,10 +32,8 @@ class BluetoothConnectionReceiver : BroadcastReceiver() {
         }
     }
 
-    // Attempts to bring the app to the foreground when an audio device connects.
-    // On Android 10+ this only works if the app already has a foreground service running
-    // (which expo-media-control provides during media playback). If the app is not
-    // playing and fully backgrounded, the intent is silently dropped by the OS.
+    // Android may block background activity starts unless the user grants
+    // "Display over other apps". A media foreground service alone is insufficient.
     private fun tryLaunchApp(context: Context) {
         try {
             val launchIntent = Intent(context, MainActivity::class.java).apply {

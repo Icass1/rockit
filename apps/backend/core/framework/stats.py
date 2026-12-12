@@ -121,11 +121,14 @@ class Stats:
         now: datetime = datetime.now(UTC)
         month_ago: datetime = now - timedelta(days=30)
 
-        # --- songsByTimePlayed: recent listens ---
-        a_recent: Result[list[str]] = await StatsAccess.get_recently_played_songs_async(
-            session=session, user_id=user_id, limit=3
+        # The three most recent listens are a prefix of the mood exclusions.
+        recent = await StatsAccess.get_recently_played_songs_async(
+            session=session, user_id=user_id, limit=30
         )
-        recent_ids: list[str] = a_recent.result() if a_recent.is_ok() else []
+        if recent.is_not_ok():
+            logger.error(f"Error getting recent listens. {recent.info()}")
+        recently_played_ids = recent.result() if recent.is_ok() else []
+        recent_ids = recently_played_ids[:3]
 
         # --- randomSongsLastMonth: random songs from last 30 days ---
         a_random: Result[list[str]] = await StatsAccess.get_random_songs_last_month_async(
@@ -204,14 +207,6 @@ class Stats:
 
         # --- moodSongs: random songs from the user's top genres, excluding
         # what they've played very recently (where genre data is available) ---
-        a_recently_played_for_mood: Result[
-            list[str]
-        ] = await StatsAccess.get_recently_played_songs_async(
-            session=session, user_id=user_id, limit=30
-        )
-        recently_played_ids: list[str] = (
-            a_recently_played_for_mood.result() if a_recently_played_for_mood.is_ok() else []
-        )
         a_recently_played_medias = await Media.get_medias_from_public_ids_async(
             session=session,
             public_ids=recently_played_ids,

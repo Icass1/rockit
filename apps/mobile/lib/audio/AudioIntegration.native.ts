@@ -10,13 +10,11 @@ import { NativeMediaBridge } from "@/lib/audio/NativeMediaBridge";
 
 export interface AudioIntegrationConfig {
     stayActiveInBackground: boolean;
-    autoPlayOnBluetoothConnect: boolean;
     autoPlayOnWiredHeadsetConnect: boolean;
 }
 
 export const DEFAULT_AUDIO_INTEGRATION_CONFIG: AudioIntegrationConfig = {
     stayActiveInBackground: true,
-    autoPlayOnBluetoothConnect: true,
     autoPlayOnWiredHeadsetConnect: true,
 };
 
@@ -41,8 +39,6 @@ interface AudioIntegrationCallbacks {
     onSeekBackward: (seconds: number) => void;
     onNextTrack: () => void;
     onPreviousTrack: () => void;
-    onBluetoothConnect: () => void;
-    onBluetoothDisconnect: () => void;
     onHeadsetConnect: () => void;
     onHeadsetDisconnect: () => void;
 }
@@ -158,10 +154,6 @@ class AudioIntegrationServiceClass {
         return { ...this.config };
     }
 
-    isAutoPlayOnBluetoothEnabled(): boolean {
-        return this.config.autoPlayOnBluetoothConnect;
-    }
-
     isAutoPlayOnHeadsetEnabled(): boolean {
         return this.config.autoPlayOnWiredHeadsetConnect;
     }
@@ -270,18 +262,6 @@ class AudioIntegrationServiceClass {
         this.callbacks?.onPreviousTrack();
     }
 
-    emitBluetoothConnect() {
-        if (this.config.autoPlayOnBluetoothConnect) {
-            setTimeout(() => {
-                this.callbacks?.onBluetoothConnect();
-            }, 500);
-        }
-    }
-
-    emitBluetoothDisconnect() {
-        this.callbacks?.onBluetoothDisconnect();
-    }
-
     emitHeadsetConnect() {
         if (this.config.autoPlayOnWiredHeadsetConnect) {
             setTimeout(() => {
@@ -350,11 +330,6 @@ export function useAudioIntegration(callbacks: AudioIntegrationCallbacks) {
         []
     );
 
-    const isAutoPlayOnBluetoothEnabled = useCallback(
-        () => AudioIntegrationService.isAutoPlayOnBluetoothEnabled(),
-        []
-    );
-
     const isAutoPlayOnHeadsetEnabled = useCallback(
         () => AudioIntegrationService.isAutoPlayOnHeadsetEnabled(),
         []
@@ -365,7 +340,6 @@ export function useAudioIntegration(callbacks: AudioIntegrationCallbacks) {
         getConfig,
         setLockScreenActive,
         updatePlaybackState,
-        isAutoPlayOnBluetoothEnabled,
         isAutoPlayOnHeadsetEnabled,
     };
 }

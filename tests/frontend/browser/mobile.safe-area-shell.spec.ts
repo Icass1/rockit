@@ -3,90 +3,77 @@ import { getTheme } from "@rockit/theme";
 
 const app = "http://127.0.0.1:13001",
     backend = "http://127.0.0.1:18899";
+const dark = getTheme("dark");
+
 test.beforeEach(async ({ request, context }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
 });
-test("the installed shell has a dark top edge and gray footer before React loads", async ({
+test("the installed shell uses the header color before React loads", async ({
     page,
 }) => {
     await page.route("**/_expo/static/js/**/*.js", (route) => route.abort());
     await page.goto(app + "/library");
     await expect(
         page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')
-    ).toHaveAttribute("content", "black");
+    ).toHaveAttribute("content", "black-translucent");
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
         "content",
-        getTheme("dark").background
+        dark.background
     );
     const background = await page.evaluate(() => ({
         html: getComputedStyle(document.documentElement).backgroundColor,
         body: getComputedStyle(document.body).backgroundColor,
-        gradient: getComputedStyle(document.body).backgroundImage,
     }));
     expect(background).toEqual({
-        html: "rgb(26, 26, 26)",
-        body: "rgb(26, 26, 26)",
-        gradient: "linear-gradient(rgb(11, 11, 11) 50%, rgb(26, 26, 26) 50%)",
+        html: "rgb(11, 11, 11)",
+        body: "rgb(11, 11, 11)",
     });
 });
-test("a region outside the React viewport stays the footer color after reload and rotation", async ({
+test("the document keeps separate header and bottom inset colors after reload and rotation", async ({
     page,
-}, info) => {
+}) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(app + "/library");
-    await expect(page.getByTestId("navigation-settings")).toBeVisible();
-    // Expose the document underlay above and below React's layout box.
-    await page.addStyleTag({
-        content:
-            "#root { height: calc(100% - 88px) !important; margin-top: 44px; flex: none !important; }",
-    });
-    const read = () =>
-        page.evaluate(() => {
-            const button = document.querySelector(
-                '[data-testid="navigation-settings"]'
-            )!;
-            const bar = button.parentElement!;
-            const root = document.getElementById("root")!;
-            const html = getComputedStyle(document.documentElement),
-                body = getComputedStyle(document.body);
-            return {
-                bar: getComputedStyle(bar).backgroundColor,
-                html: html.backgroundColor,
-                body: body.backgroundColor,
-                underlay: body.backgroundImage,
-                rootTop: root.getBoundingClientRect().top,
-                rootBottom: root.getBoundingClientRect().bottom,
-                screen: innerHeight,
-            };
-        });
-    await expect
-        .poll(async () => {
-            const c = await read();
-            return (
-                c.body === c.bar &&
-                c.html === c.bar &&
-                c.underlay ===
-                    "linear-gradient(rgb(11, 11, 11) 50%, rgb(26, 26, 26) 50%)" &&
-                c.rootTop > 0 &&
-                c.rootBottom < c.screen
-            );
-        })
-        .toBe(true);
-    await page.screenshot({
-        path: info.outputPath("ios-document-header-and-footer.png"),
-    });
+
+    const expectColors = async () => {
+        await expect(page.getByTestId("navigation-settings")).toBeVisible();
+        await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+            "content",
+            dark.background
+        );
+        await expect
+            .poll(() =>
+                page.evaluate(() => {
+                    const bar = document.querySelector(
+                        '[data-testid="navigation-settings"]'
+                    )!.parentElement!;
+                    const body = getComputedStyle(document.body);
+                    return {
+                        bar: getComputedStyle(bar).backgroundColor,
+                        html: getComputedStyle(document.documentElement)
+                            .backgroundColor,
+                        body: body.backgroundColor,
+                        // CSSOM serializes the inset gradient differently in WebKit and Chromium.
+                        bottomColor: /#1a1a1a\b|rgb\(26,\s*26,\s*26\)/i.test(
+                            body.backgroundImage
+                        ),
+                    };
+                })
+            )
+            .toEqual({
+                bar: "rgb(26, 26, 26)",
+                html: "rgb(11, 11, 11)",
+                body: "rgb(11, 11, 11)",
+                bottomColor: true,
+            });
+    };
+    await expectColors();
     await page.reload();
-    await expect(page.getByTestId("navigation-settings")).toBeVisible();
     await page.setViewportSize({ width: 844, height: 390 });
-    await expect
-        .poll(async () => {
-            const c = await read();
-            return c.body === c.bar && c.html === c.bar;
-        })
-        .toBe(true);
+    await expectColors();
 });
 
 test("settings shows the centered administration shortcut only for administrators", async ({

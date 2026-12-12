@@ -8,6 +8,7 @@ export * from "@/environment";
 
 export * from "@/dto";
 export * from "@/utils/dateUtils";
+export * from "@/utils/mediaInfo";
 export * from "@/utils/filterUtils";
 
 export * from "@/audio/queueLogic";

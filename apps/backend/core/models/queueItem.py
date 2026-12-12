@@ -1,7 +1,7 @@
-from core.baseModel import BaseModel
+from core.models.queueTimeBounds import QueueTimeBounds
 
 
-class QueueItem(BaseModel):
+class QueueItem(QueueTimeBounds):
     mediaPublicId: str
     listPublicId: str | None = None
     queueMediaId: int

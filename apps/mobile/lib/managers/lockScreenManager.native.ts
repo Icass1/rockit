@@ -13,6 +13,7 @@ import {
     NativeMediaBridge,
     type AutoQueueItem,
 } from "@/lib/audio/NativeMediaBridge";
+import { bluetoothAutoplayManager } from "@/lib/managers/bluetoothAutoplayManager";
 import { rockIt } from "@/lib/rockit/rockIt";
 
 // NativeMediaBridge expects durations in milliseconds; getMediaDuration()
@@ -62,16 +63,18 @@ export class LockScreenManager {
                 ),
             onNextTrack: () => queue.skipForward(),
             onPreviousTrack: () => queue.skipBack(),
-            onBluetoothConnect: () => {},
-            onBluetoothDisconnect: () => player.pause(),
             onHeadsetConnect: () => {},
             onHeadsetDisconnect: () => player.pause(),
         });
 
         // Android Auto transport commands → player actions
         NativeMediaBridge.setup({
-            onBluetoothConnected: () => player.pause(),
-            onBluetoothDisconnected: () => player.pause(),
+            onBluetoothConnected: () =>
+                bluetoothAutoplayManager.connectionChanged(),
+            onBluetoothDisconnected: () => {
+                bluetoothAutoplayManager.connectionChanged();
+                player.pause();
+            },
             onAutoPlay: () => player.play(),
             onAutoPause: () => player.pause(),
             onAutoStop: () => {
@@ -90,6 +93,7 @@ export class LockScreenManager {
             },
             onAudioOutputChanged: () => player.pause(),
         });
+        bluetoothAutoplayManager.start(() => player.play());
 
         // Current media → lock-screen metadata + Android Auto now-playing
         this.subscriptions.push(
@@ -169,6 +173,7 @@ export class LockScreenManager {
     }
 
     destroy(): void {
+        bluetoothAutoplayManager.stop();
         this.subscriptions.splice(0).forEach((unsubscribe) => unsubscribe());
         void AudioIntegrationService.setLockScreenActive(false);
         NativeMediaBridge.dispose();

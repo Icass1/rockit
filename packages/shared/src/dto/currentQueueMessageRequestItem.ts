@@ -4,6 +4,8 @@
 import { z } from "zod";
 
 export const CurrentQueueMessageRequestItemSchema = z.object({
+    startTimeMs: z.number().nullable().default(null),
+    endTimeMs: z.number().nullable().default(null),
     mediaPublicId: z.string(),
     listPublicId: z.string().nullable().default(null),
     queueMediaId: z.number(),

@@ -75,7 +75,11 @@ export function useHomeData() {
           }
         : undefined;
 
-    if (!data || loading || error) {
+    const hasRecommendations = Boolean(
+        recommendations?.songs.length || recommendations?.discover.length
+    );
+
+    if (!data && !hasRecommendations) {
         return {
             data: null,
             loading,
@@ -83,16 +87,27 @@ export function useHomeData() {
         };
     }
 
+    const stats = data
+        ? transformStats(data)
+        : {
+              songsByTimePlayed: [],
+              randomSongsLastMonth: [],
+              hiddenGems: [],
+              communityTop: [],
+              monthlyTop: [],
+              recentlyClickedMedia: [],
+              isEmpty: true,
+          };
     return {
         data: {
-            ...transformStats(data),
+            ...stats,
             recommendations,
             quickSelections: mixHomeRecommendations(
                 recommendations?.songs ?? [],
-                data.randomSongsLastMonth
+                stats.randomSongsLastMonth
             ),
         },
-        loading,
-        error,
+        loading: false,
+        error: undefined,
     };
 }

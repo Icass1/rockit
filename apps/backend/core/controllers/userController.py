@@ -284,6 +284,7 @@ async def insert_queue_items(
         public_ids=payload.mediaPublicIds,
         list_public_id=payload.listPublicId,
         position=payload.position,
+        time_bounds=payload.timeBounds,
     )
     if result.is_not_ok():
         logger.error(f"Error inserting queue medias. {result.info()}")

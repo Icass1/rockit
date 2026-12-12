@@ -77,6 +77,11 @@ export default function HomeScreen() {
     if (loading || isLoading) {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
+                {!isLoading && (
+                    <View style={styles.content}>
+                        <HomeHeader />
+                    </View>
+                )}
                 <View style={styles.centerContainer}>
                     <ActivityIndicator
                         size="large"

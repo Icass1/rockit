@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { ThemeMode } from "@rockit/theme";
 
-/** Set the top browser chrome and preserve the tab bar's document underlay. */
+/** WebKit paints outside the CSS viewport from the document, not the tab bar. */
 export function useDocumentTheme(
     mode: ThemeMode,
     background: string,
@@ -14,15 +14,11 @@ export function useDocumentTheme(
             style.textContent = `body *:not(input):not(textarea):not([contenteditable="true"]) { -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none; } input,textarea,[contenteditable="true"],[contenteditable="true"] * { -webkit-user-select:text !important; user-select:text !important; -webkit-touch-callout:default; } img { -webkit-user-drag:none; }`;
             document.head.appendChild(style);
         }
-        const underlay =
-            background === bottomBackground
-                ? "none"
-                : `linear-gradient(${background} 50%, ${bottomBackground} 50%)`;
-        for (const element of [document.documentElement, document.body]) {
-            element.style.backgroundColor = bottomBackground;
-            element.style.backgroundImage = underlay;
-        }
+        document.documentElement.style.backgroundColor = background;
         document.documentElement.style.colorScheme = mode;
+        document.body.style.backgroundColor = background;
+        const bottomStart = "calc(100% - env(safe-area-inset-bottom, 0px))";
+        document.body.style.backgroundImage = `linear-gradient(to bottom, ${background} ${bottomStart}, ${bottomBackground} ${bottomStart})`;
         const root = document.getElementById("root");
         if (root) root.style.backgroundColor = background;
         let meta = document.querySelector<HTMLMetaElement>(

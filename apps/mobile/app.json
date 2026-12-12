@@ -39,6 +39,7 @@
             "favicon": "./assets/images/favicon.png"
         },
         "plugins": [
+            "./plugins/with-android-launcher-icon.js",
             [
                 "expo-router",
                 {

@@ -1,0 +1,19 @@
+// This file is generated using: python3 -m apps.backend models
+// Do not modify this file manually.
+
+import { z } from "zod";
+
+export const InsertQueueItemsRequestSchema = z.object({
+    mediaPublicIds: z.array(z.string()),
+    listPublicId: z.string().nullable().default(null),
+    position: z.union([
+        z.literal("TOP"),
+        z.literal("NEXT"),
+        z.literal("RANDOM"),
+        z.literal("END"),
+    ]),
+});
+
+export type InsertQueueItemsRequest = z.infer<
+    typeof InsertQueueItemsRequestSchema
+>;

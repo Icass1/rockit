@@ -1,6 +1,6 @@
 from collections import defaultdict
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,6 +54,7 @@ class User:
         user_id: int,
         offset: int | None = None,
         limit: int = 50,
+        queue_type_override: QueueTypeEnum | None = None,
     ) -> Result[QueueResponse]:
         """Get one page of the user's queue, centered around current playback initially."""
 
@@ -67,7 +68,7 @@ class User:
         user: UserRow = a_result_user.result()
         current_queue_id: int | None = user.current_queue_id
 
-        queue_type = QueueTypeEnum(user.queue_type_key)
+        queue_type = queue_type_override or QueueTypeEnum(user.queue_type_key)
         a_result_queue: Result[
             tuple[list[UserQueueRow], int, int]
         ] = await UserQueueAccess.get_user_queue_page_async(
@@ -705,6 +706,86 @@ class User:
                 f"resetting current queue id."
             )
 
+        return ResultCode(code=ResultCode.OK, message="OK")
+
+    @staticmethod
+    async def insert_user_queue_items_async(
+        session: AsyncSession,
+        user_id: int,
+        public_ids: list[str],
+        list_public_id: str | None,
+        position: Literal["TOP", "NEXT", "RANDOM", "END"],
+    ) -> Result[bool]:
+        """Resolve public identifiers once and insert into the server queue."""
+        medias = await MediaAccess.get_medias_from_public_ids_async(
+            session=session,
+            public_ids=public_ids + ([list_public_id] if list_public_id else []),
+            media_type_keys=None,
+        )
+        if medias.is_not_ok():
+            logger.error(f"Error resolving queue insert medias. {medias.info()}")
+            return Result(code=medias.code(), message=medias.message())
+        by_id = {media.public_id: media for media in medias.result()}
+        allowed_types = {
+            MediaTypeEnum.SONG.value,
+            MediaTypeEnum.VIDEO.value,
+            MediaTypeEnum.RADIO.value,
+        }
+        if any(
+            public_id not in by_id or by_id[public_id].media_type_key not in allowed_types
+            for public_id in public_ids
+        ):
+            logger.error("Queue insert contains missing or unplayable medias")
+            return Result(code=ResultCode.NOT_FOUND, message="Queue media not found")
+        result = await UserQueueAccess.insert_queue_items_async(
+            session=session,
+            user_id=user_id,
+            media_ids=[by_id[public_id].id for public_id in public_ids],
+            list_media_id=by_id[list_public_id].id if list_public_id in by_id else None,
+            position=position,
+        )
+        if result.is_not_ok():
+            logger.error(f"Error inserting queue medias. {result.info()}")
+        return result
+
+    @staticmethod
+    async def remove_user_queue_item_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_id: str,
+        sorted_index: int,
+    ) -> ResultCode:
+        result = await UserQueueAccess.remove_queue_item_async(
+            session=session,
+            user_id=user_id,
+            media_public_id=media_public_id,
+            sorted_index=sorted_index,
+        )
+        if result.is_not_ok():
+            logger.error(f"Error removing queue item. {result.info()}")
+            return ResultCode(code=result.code(), message=result.message())
+        return ResultCode(code=ResultCode.OK, message="OK")
+
+    @staticmethod
+    async def move_user_queue_item_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_id: str,
+        source_index: int,
+        destination_index: int,
+        queue_type: QueueTypeEnum,
+    ) -> ResultCode:
+        result = await UserQueueAccess.move_queue_item_async(
+            session=session,
+            user_id=user_id,
+            media_public_id=media_public_id,
+            source_index=source_index,
+            destination_index=destination_index,
+            queue_type=queue_type,
+        )
+        if result.is_not_ok():
+            logger.error(f"Error moving queue item. {result.info()}")
+            return ResultCode(code=result.code(), message=result.message())
         return ResultCode(code=ResultCode.OK, message="OK")
 
     @staticmethod

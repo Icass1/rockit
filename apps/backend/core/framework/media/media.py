@@ -421,7 +421,9 @@ class Media:
         return _module_search_call_count
 
     @staticmethod
-    async def search_async(session: AsyncSession, query: str) -> Result[SearchResultsResponse]:
+    async def search_async(
+        session: AsyncSession, query: str, include_sources: bool = False
+    ) -> Result[SearchResultsResponse]:
         """Search all providers concurrently and aggregate results."""
 
         global _module_search_call_count
@@ -449,6 +451,11 @@ class Media:
                 continue
             results.extend(a_result.result().results)
 
+        if include_sources:
+            return Result(
+                code=ResultCode.OK, message="OK", result=SearchResultsResponse(results=results)
+            )
+
         # Deduplicate: group by (type, name, artist names) — prefer downloaded items.
         seen: dict[tuple[str, str, tuple[str, ...]], BaseSearchResultsItem] = {}
         for item in results:
@@ -463,6 +470,8 @@ class Media:
             if existing is None:
                 seen[key] = item
             elif item.downloaded and not existing.downloaded:
+                seen[key] = item
+            elif item.type == "album" and item.publicId and not existing.publicId:
                 seen[key] = item
 
         return Result(

@@ -15,6 +15,7 @@ from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.media.image import Image
 from core.framework.models.localSong import LocalSong
 from core.utils.createId import create_id
+from core.utils.safeAsyncCall import safe_async
 from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
@@ -111,6 +112,36 @@ class SpotifyScrapperAccess:
         )
         return Result(
             code=ResultCode.OK, message="OK", result={row[0]: row[1] for row in result.all()}
+        )
+
+    @staticmethod
+    @safe_async
+    async def get_search_album_availability_async(
+        session: AsyncSession, spotify_ids: list[str]
+    ) -> Result[dict[str, tuple[str, bool]]]:
+        """Resolve album IDs and complete downloads in one query."""
+        if not spotify_ids:
+            return Result(code=ResultCode.OK, message="OK", result={})
+        track_count = func.count(TrackRow.id)
+        downloaded_count = func.count(StorageObjectRow.id)
+        rows = await session.execute(
+            select(AlbumRow.spotify_id, CoreMediaRow.public_id, track_count, downloaded_count)
+            .join(CoreMediaRow, CoreMediaRow.id == AlbumRow.id)
+            .outerjoin(TrackRow, TrackRow.album_id == AlbumRow.id)
+            .outerjoin(
+                StorageObjectRow,
+                and_(StorageObjectRow.id == TrackRow.storage_object_id, StorageObjectRow.key != ""),
+            )
+            .where(AlbumRow.spotify_id.in_(spotify_ids))
+            .group_by(AlbumRow.spotify_id, CoreMediaRow.public_id)
+        )
+        return Result(
+            code=ResultCode.OK,
+            message="OK",
+            result={
+                key: (public_id, total > 0 and total == ready)
+                for key, public_id, total, ready in rows
+            },
         )
 
     @staticmethod

@@ -355,7 +355,10 @@ export class PlaylistManager {
         });
 
         if (!result.isOk()) {
-            rockIt.notificationManager.notifyError("Failed to add media.");
+            rockIt.notificationManager.notifyError(
+                rockIt.vocabularyManager.vocabulary
+                    .FAILED_TO_ADD_MEDIA_TO_PLAYLIST
+            );
             console.error(
                 "Error adding media to playlist",
                 result.message,

@@ -10,6 +10,8 @@ export * from "@/dto";
 export * from "@/utils/dateUtils";
 export * from "@/utils/mediaInfo";
 export * from "@/utils/filterUtils";
+export { groupSearchResults } from "@/utils/searchResultGroups";
+export type { SearchResultGroup } from "@/models/interfaces/searchResultGroup";
 
 export * from "@/audio/queueLogic";
 export { type Station } from "@/models/types/station";

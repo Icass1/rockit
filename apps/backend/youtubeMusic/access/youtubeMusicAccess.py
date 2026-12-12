@@ -799,25 +799,35 @@ class YoutubeMusicAccess:
 
     @staticmethod
     @safe_async
-    async def get_album_public_ids_by_youtube_ids_async(
+    async def get_search_album_availability_async(
         session: AsyncSession,
         youtube_ids: list[str],
-    ) -> Result[dict[str, str]]:
-        """Return a mapping of youtube_id → public_id for albums in the database."""
+    ) -> Result[dict[str, tuple[str, bool]]]:
+        """Resolve album IDs and complete downloads in one query."""
 
         if not youtube_ids:
             return Result(code=ResultCode.OK, message="OK", result={})
 
-        stmt: Select[tuple[str, str]] = (
-            select(AlbumRow.youtube_id, CoreMediaRow.public_id)
+        track_count = func.count(TrackRow.id)
+        downloaded_count = func.count(StorageObjectRow.id)
+        rows = await session.execute(
+            select(AlbumRow.youtube_id, CoreMediaRow.public_id, track_count, downloaded_count)
             .join(CoreMediaRow, AlbumRow.id == CoreMediaRow.id)
+            .outerjoin(TrackRow, TrackRow.album_id == AlbumRow.id)
+            .outerjoin(
+                StorageObjectRow,
+                and_(StorageObjectRow.id == TrackRow.storage_object_id, StorageObjectRow.key != ""),
+            )
             .where(AlbumRow.youtube_id.in_(youtube_ids))
+            .group_by(AlbumRow.youtube_id, CoreMediaRow.public_id)
         )
-        result: DBResult[tuple[str, str]] = await session.execute(stmt)
         return Result(
             code=ResultCode.OK,
             message="OK",
-            result={row[0]: row[1] for row in result.all()},
+            result={
+                key: (public_id, total > 0 and total == ready)
+                for key, public_id, total, ready in rows
+            },
         )
 
     @staticmethod

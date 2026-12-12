@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { groupSearchResults } from "@rockit/shared";
 import {
     IconButton,
     useDesignTheme,
@@ -57,12 +59,13 @@ export default function SearchScreen() {
     const { results, searching, error, query, search, clearResults } =
         useSearch();
 
-    const songs = results.filter((r) => r.type === "song");
-    const albums = results.filter((r) => r.type === "album");
-    const artists = results.filter((r) => r.type === "artist");
-    const playlists = results.filter((r) => r.type === "playlist");
-    const radios = results.filter((r) => r.type === "radio");
-    const videos = results.filter((r) => r.type === "video");
+    const groups = useMemo(() => groupSearchResults(results), [results]);
+    const songs = groups.filter(({ media }) => media.type === "song");
+    const albums = groups.filter(({ media }) => media.type === "album");
+    const artists = groups.filter(({ media }) => media.type === "artist");
+    const playlists = groups.filter(({ media }) => media.type === "playlist");
+    const radios = groups.filter(({ media }) => media.type === "radio");
+    const videos = groups.filter(({ media }) => media.type === "video");
 
     const centeredStyle = {
         minHeight: height * 0.6,

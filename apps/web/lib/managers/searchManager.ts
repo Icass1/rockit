@@ -1,6 +1,7 @@
-import type {
-    BaseSearchResultsItem,
-    SearchResultsResponse,
+import {
+    groupSearchResults,
+    type BaseSearchResultsItem,
+    type SearchResultsResponse,
 } from "@rockit/shared";
 import type { SearchMediaType, SearchProviderState } from "@/models/search";
 import { Http } from "@/lib/http";
@@ -263,22 +264,6 @@ export class SearchManager {
         if (version === this._version) this.remember();
     }
 
-    private matchKey(item: BaseSearchResultsItem): string {
-        // A playlist title or station name does not establish identity across sources.
-        if (
-            item.type === "playlist" ||
-            item.type === "radio" ||
-            (item.type !== "artist" && !item.artists.length)
-        ) {
-            return item.providerUrl;
-        }
-        return JSON.stringify([
-            item.type,
-            item.name.trim().toLowerCase(),
-            item.artists.map((artist) => artist.name.trim().toLowerCase()),
-        ]);
-    }
-
     async playDownloadedSong(item: BaseSearchResultsItem): Promise<void> {
         if (item.type !== "song" || !item.downloaded || !item.publicId) return;
         try {
@@ -306,9 +291,7 @@ export class SearchManager {
     }
 
     getResultKey(item: BaseSearchResultsItem): string {
-        return (
-            this._resultKeysByUrl.get(item.providerUrl) ?? this.matchKey(item)
-        );
+        return this._resultKeysByUrl.get(item.providerUrl) ?? item.providerUrl;
     }
 
     private relevance(item: BaseSearchResultsItem): number {
@@ -352,67 +335,18 @@ export class SearchManager {
     }
 
     private publish(): void {
-        const groups = new Map<string, BaseSearchResultsItem[][]>();
-        const seenUrls = new Set<string>();
-        const lyricsScores = new Map<string, number>();
-        for (const provider of this._providersAtom.get()) {
-            for (const item of provider.results) {
-                lyricsScores.set(
-                    item.providerUrl,
-                    Math.max(
-                        lyricsScores.get(item.providerUrl) ?? 0,
-                        item.lyricsScore ?? 0
-                    )
-                );
-            }
-        }
-        for (const provider of this._providersAtom.get()) {
-            for (const item of provider.results) {
-                if (seenUrls.has(item.providerUrl)) continue;
-                seenUrls.add(item.providerUrl);
-                const key = this.matchKey(item);
-                const buckets = groups.get(key) ?? [];
-                // Keep different editions from one provider on separate cards.
-                const bucket = buckets.find(
-                    (sources) =>
-                        !sources.some(
-                            (source) => source.provider === item.provider
-                        )
-                );
-                if (bucket) bucket.push(item);
-                else buckets.push([item]);
-                groups.set(key, buckets);
-            }
-        }
+        const groups = groupSearchResults(
+            this._providersAtom.get().flatMap((provider) => provider.results)
+        );
         this._sourcesByUrl.clear();
         this._resultKeysByUrl.clear();
-        const results: BaseSearchResultsItem[] = [];
-        for (const [key, buckets] of groups) {
-            for (const [index, sources] of buckets.entries()) {
-                for (const source of sources) {
-                    this._sourcesByUrl.set(source.providerUrl, sources);
-                    this._resultKeysByUrl.set(
-                        source.providerUrl,
-                        `${key}:${index}`
-                    );
-                }
-                const selected =
-                    sources.find(
-                        (source) => source.downloaded && source.publicId
-                    ) ??
-                    sources.find((source) => source.downloaded) ??
-                    sources[0];
-                results.push({
-                    ...selected,
-                    lyricsScore: Math.max(
-                        ...sources.map(
-                            (source) =>
-                                lyricsScores.get(source.providerUrl) ?? 0
-                        )
-                    ),
-                });
+        for (const { key, sources } of groups) {
+            for (const source of sources) {
+                this._sourcesByUrl.set(source.providerUrl, sources);
+                this._resultKeysByUrl.set(source.providerUrl, key);
             }
         }
+        const results = groups.map((group) => group.media);
         results.sort(
             (left, right) => this.relevance(right) - this.relevance(left)
         );

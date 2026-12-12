@@ -150,12 +150,27 @@ class SpotifyScrapperProvider(BaseMediaProvider):
         )
         if local.is_not_ok():
             logger.error(f"Local search availability unavailable. {local.info()}")
-            return result
-        identities = local.result()
+        identities = local.result() if local.is_ok() else {}
         for item in items:
             if item.type == "song":
                 item.publicId = identities.get(item.providerUrl.rsplit("/", 1)[-1])
                 item.downloaded = item.publicId is not None
+        album_ids = [item.providerUrl.rsplit("/", 1)[-1] for item in items if item.type == "album"]
+        if album_ids:
+            albums = await SpotifyScrapperAccess.get_search_album_availability_async(
+                session=session, spotify_ids=album_ids
+            )
+            if albums.is_not_ok():
+                logger.warning("Album search availability unavailable: %s", albums.info())
+                return result
+            availability = albums.result()
+            for item in items:
+                if item.type != "album":
+                    continue
+                match = availability.get(item.providerUrl.rsplit("/", 1)[-1])
+                if match is not None:
+                    item.publicId, item.downloaded = match
+                    item.url = f"/album/{item.publicId}"
         return Result(code=ResultCode.OK, message="OK", result=items)
 
     def search_page_size(self) -> int:

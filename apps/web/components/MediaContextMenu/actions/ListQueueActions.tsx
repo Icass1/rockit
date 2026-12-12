@@ -10,8 +10,13 @@ export function PlayListAction({
     vocabulary,
 }: ActionComponentProps): JSX.Element {
     const playList = async (): Promise<void> => {
-        if (!isSearchResult(media) && isList(media))
+        if (isSearchResult(media)) {
+            if (media.type === "album" && media.publicId && media.downloaded) {
+                await rockIt.queueManager.playCollection(media.publicId);
+            }
+        } else if (isList(media)) {
             await rockIt.queueManager.playList(media);
+        }
     };
 
     return (

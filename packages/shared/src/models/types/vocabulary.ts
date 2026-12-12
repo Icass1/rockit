@@ -2286,7 +2286,6 @@ export interface Vocabulary {
     MEDAL_NAME_SONG_SHARES: string;
     MEDAL_STORY_SONG_SHARES: string;
     MEDAL_RARITY: string;
-    QUEUE_LOAD_BEFORE_EDIT: string;
     QUEUE_MEDIA_NOT_FOUND: string;
     UNKNOWN_USER: string;
     UNKNOWN_ARTIST: string;

@@ -50,6 +50,30 @@ function deferred() {
     });
     return { promise, resolve };
 }
+async function acceptInsert(e, medias) {
+    await flush();
+    const request = e.take("insertQueueItems");
+    const inserted = page({
+        ids: [0, ...medias.map((_, index) => index + 2), 1],
+    });
+    inserted.queue.forEach((item, index) => {
+        item.sortedIndex = index;
+        item.randomIndex = index;
+    });
+    medias.forEach((media, index) => {
+        inserted.queue[index + 1].media = media;
+    });
+    request.resolve(
+        ok({
+            queueMediaIds: medias.map((_, index) => index + 2),
+            offset: 0,
+            total: inserted.total,
+        })
+    );
+    await flush();
+    e.take("getQueue").resolve(ok(inserted));
+    await flush();
+}
 const song = (publicId) => ({
     type: "song",
     publicId,
@@ -100,7 +124,7 @@ function setup({ seed = page(), playing = false, web = false } = {}) {
     const queue = new (
         web ? context.fixture.WebQueueManager : BaseQueueManager
     )();
-    const calls = { loads: 0, plays: 0, pauses: 0, playback: 0 };
+    const calls = { loads: 0, plays: 0, pauses: 0, playback: 0, snapshots: 0 };
     const socket = {
         onMessage(type, fn) {
             if (!handlers.has(type)) handlers.set(type, new Set());
@@ -112,7 +136,9 @@ function setup({ seed = page(), playing = false, web = false } = {}) {
         requestPlaybackState() {
             calls.playback++;
         },
-        sendCurrentQueue() {},
+        sendCurrentQueue() {
+            calls.snapshots++;
+        },
         sendSkipClicked() {},
         sendMediaClicked() {},
     };
@@ -464,6 +490,13 @@ test("wrapping across unloaded pages keeps queue boundaries and stops after a se
             assert.equal(e.calls.plays, interrupted ? 0 : 1);
             if (!interrupted)
                 assert.equal(e.queue.currentQueueMediaId, backwards ? 3 : 0);
+            else
+                assert.ok(
+                    e.queue.queue.some(
+                        (item) =>
+                            item.queueMediaId === e.queue.currentQueueMediaId
+                    )
+                );
             e.queue.stop();
         }
     }
@@ -607,6 +640,8 @@ for (const method of [
                 await e.queue.init();
             }
             read.resolve(ok(page({ prefix: "insert" })));
+            if (interrupt === "none")
+                await acceptInsert(e, [song("insert0"), song("insert1")]);
             await pending;
             assert.equal(
                 e.queue.queue.some((item) => item.media.publicId === "insert0"),
@@ -725,6 +760,7 @@ test("current recommendation actions still insert playable songs and report down
             );
             await flush();
         }
+        if (kind === "song") await acceptInsert(e, [song("new")]);
         if (kind !== "song")
             e.take(
                 kind === "discover"
@@ -978,5 +1014,101 @@ test("guests resolve collection contents and edit, reorder and advance their loc
     e.queue.removeMediaFromQueue(song("extra"));
     assert.equal(e.queue.queue.length, 3);
     assert.equal(e.requests.length, 0);
+    e.queue.stop();
+});
+
+test("updating a paged queue never publishes a partial replacement or demands more pages", async () => {
+    const e = setup({
+        seed: page({ ids: [50, 51], offset: 50, total: 10000 }),
+    });
+    await e.queue.init();
+    e.queue.updateQueue();
+    assert.equal(e.calls.snapshots, 0);
+    assert.equal(e.requests.length, 0);
+    assert.equal(e.errors.length, 0);
+    assert.equal("isQueueFullyLoaded" in e.queue, false);
+    e.queue.stop();
+});
+
+test("a refused paged insertion leaves the queue intact and fetches no pages", async () => {
+    const e = setup({ seed: page({ total: 10000 }) });
+    await e.queue.init();
+    const previous = e.queue.queue;
+    const adding = e.queue.addMediaNext(song("extra"));
+    await flush();
+    const request = e.take("insertQueueItems");
+    assert.equal(request.args[0].position, "NEXT");
+    assert.equal(e.queue.queue, previous);
+    assert.equal(e.requests.length, 0);
+    request.resolve(fail());
+    await adding;
+    assert.equal(e.queue.queue, previous);
+    assert.equal(e.calls.snapshots, 0);
+    assert.equal(e.requests.length, 0);
+    assert.deepEqual(e.errors, ["failed"]);
+    e.queue.stop();
+});
+
+test("wrapping a large queue fetches only the last page and retains a contiguous window", async () => {
+    const e = setup({ seed: page({ ids: [0, 1], total: 10000, current: 0 }) });
+    await e.queue.init();
+    e.queue.skipBack();
+    const read = e.take("getQueue");
+    assert.equal(read.args[0], 9950);
+    assert.equal(read.args[1], 50);
+    read.resolve(
+        ok(
+            page({
+                offset: 9950,
+                ids: Array.from({ length: 50 }, (_, index) => 9950 + index),
+                total: 10000,
+            })
+        )
+    );
+    await flush();
+    assert.equal(e.queue.currentQueueMediaId, 9999);
+    assert.equal(e.queue.queue.length, 50);
+    assert.equal(e.requests.length, 0);
+    e.queue.stop();
+});
+
+test("changing a paged queue's order fetches one page in the requested order", async () => {
+    const e = setup({ seed: page({ ids: [0, 1], total: 10000 }) });
+    await e.queue.init();
+    e.runtime.userManager.queueTypeAtom.set("RANDOM");
+    e.queue.updateQueue(true);
+    const request = e.take("getQueue");
+    assert.equal(request.args[0], undefined);
+    assert.equal(request.args[1], 50);
+    assert.equal(request.args[2], "RANDOM");
+    const response = page({ ids: [0, 500], total: 10000 });
+    response.queueType = "RANDOM";
+    response.queue.forEach((item, index) => {
+        item.randomIndex = index;
+    });
+    request.resolve(ok(response));
+    await flush();
+    assert.deepEqual(
+        Array.from(e.queue.queue, (item) => item.queueMediaId),
+        [0, 500]
+    );
+    assert.equal(e.calls.snapshots, 0);
+    assert.equal(e.requests.length, 0);
+    assert.equal(e.errors.length, 0);
+    e.queue.stop();
+});
+
+test("temporary listening playback restores a paged queue without replacing unseen medias", async () => {
+    const e = setup({
+        seed: page({ ids: [50, 51], offset: 50, total: 10000, current: 50 }),
+    });
+    await e.queue.init();
+    const snapshot = e.queue.captureListeningQueue();
+    e.queue.setMedia([song("temporary")], "", false);
+    assert.equal(e.calls.snapshots, 0);
+    e.queue.restoreListeningQueue(snapshot);
+    assert.equal(e.queue.queueTotalCount, 10000);
+    assert.equal(e.queue.currentQueueMediaId, 50);
+    assert.equal(e.calls.snapshots, 0);
     e.queue.stop();
 });

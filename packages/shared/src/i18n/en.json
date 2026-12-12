@@ -2127,7 +2127,6 @@
     "PREVIOUS_MEDIA": "Previous media",
     "QUEUE": "Queue",
     "QUEUE_DROP_HERE": "Move here",
-    "QUEUE_LOAD_BEFORE_EDIT": "The queue is still loading. Please wait for all medias to load before editing.",
     "QUEUE_LOAD_PREVIOUS": "Load earlier queue items",
     "QUEUE_MEDIA_NOT_FOUND": "This item is no longer in the queue.",
     "QUEUE_REORDER_HELP": "Drag to reorder, or use Alt + Up/Down.",

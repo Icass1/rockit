@@ -421,7 +421,9 @@ class Media:
         return _module_search_call_count
 
     @staticmethod
-    async def search_async(session: AsyncSession, query: str) -> Result[SearchResultsResponse]:
+    async def search_async(
+        session: AsyncSession, query: str, include_sources: bool = False
+    ) -> Result[SearchResultsResponse]:
         """Search all providers concurrently and aggregate results."""
 
         global _module_search_call_count
@@ -448,6 +450,11 @@ class Media:
                 logger.error(f"Provider search error. {a_result.info()}")
                 continue
             results.extend(a_result.result().results)
+
+        if include_sources:
+            return Result(
+                code=ResultCode.OK, message="OK", result=SearchResultsResponse(results=results)
+            )
 
         # Deduplicate: group by (type, name, artist names) — prefer downloaded items.
         seen: dict[tuple[str, str, tuple[str, ...]], BaseSearchResultsItem] = {}

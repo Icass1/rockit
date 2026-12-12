@@ -275,7 +275,7 @@ async def search_async(
 
     session: AsyncSession = DBSessionMiddleware.get_session(request=request)
     a_result: Result[SearchResultsResponse] = await Media.search_async(
-        session=session, query=payload.query
+        session=session, query=payload.query, include_sources=payload.includeSources
     )
     if a_result.is_not_ok():
         raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())

@@ -225,13 +225,15 @@ export default function MediaContextMenu({
                         isList(activeMedia) && (
                             <CollectionLikeAction {...actionProps} />
                         )}
-                    {sources && isSearchResult(activeMedia) && (
-                        <SearchSourcePicker
-                            sources={sources}
-                            selected={activeMedia.providerUrl}
-                            onSelect={setSelectedSource}
-                        />
-                    )}
+                    {sources &&
+                        sources.length > 1 &&
+                        isSearchResult(activeMedia) && (
+                            <SearchSourcePicker
+                                sources={sources}
+                                selected={activeMedia.providerUrl}
+                                onSelect={setSelectedSource}
+                            />
+                        )}
                     {visibleActions.map((item, index) => {
                         if (item.type === "separator") {
                             return <ContextMenuSplitter key={`sep-${index}`} />;

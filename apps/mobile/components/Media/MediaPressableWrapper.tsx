@@ -23,10 +23,12 @@ import {
 } from "@rockit/shared";
 import { useDesignTheme } from "@rockit/ui";
 import {
+    Check,
     CheckSquare,
     Download,
     ExternalLink,
     FileArchive,
+    Globe,
     HardDriveDownload,
     Heart,
     Info,
@@ -69,6 +71,7 @@ import MediaInfoContent from "@/components/MediaInfo/MediaInfoContent";
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
+    sources?: readonly BaseSearchResultsItem[];
     allMedia: TMedia[];
     children: React.ReactNode;
     extraOptions?: ContextMenuOption[];
@@ -81,6 +84,7 @@ interface MediaCardProps {
 
 const MediaPressableWrapper = memo(function MediaPressableWrapper({
     media,
+    sources,
     allMedia,
     children,
     extraOptions,
@@ -98,7 +102,8 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const { vocabulary } = useVocabulary();
     const router = useTypedRouter();
     const handlePlay = useHandlePlay();
-    const pendingAlbumDownloads = useRef(new Set<string>());
+    const pendingSearchDownloads = useRef(new Set<string>());
+    const selectedSource = useRef<string>(undefined);
     const [editMetadataMedia, setEditMetadataMedia] = useState<TMedia | null>(
         null
     );
@@ -148,6 +153,32 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const buildMainMenu = useCallback(
         (media: TMedia | BaseSearchResultsItem): ContextMenuConfig => {
             const options: ContextMenuOption[] = [];
+            if (isSearchResult(media) && sources && sources.length > 1) {
+                options.push({
+                    label: `${vocabulary.SEARCH_CHOOSE_SOURCE} · ${media.provider}`,
+                    icon: Globe,
+                    showArrow: true,
+                    onPress: () =>
+                        show({
+                            title: vocabulary.SEARCH_CHOOSE_SOURCE,
+                            subtitle: media.name,
+                            backAction: () => show(buildMainMenu(media)),
+                            options: sources.map((source) => ({
+                                label: source.downloaded
+                                    ? `${source.provider} · ${vocabulary.SEARCH_SOURCE_DOWNLOADED}`
+                                    : source.provider,
+                                icon:
+                                    source.providerUrl === media.providerUrl
+                                        ? Check
+                                        : Globe,
+                                onPress: () => {
+                                    selectedSource.current = source.providerUrl;
+                                    show(buildMainMenu(source));
+                                },
+                            })),
+                        }),
+                });
+            }
             if (isSearchResult(media) && media.type === "album") {
                 const albumPath = getSearchAlbumPath(media);
                 if (albumPath) {
@@ -171,67 +202,75 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                         },
                     });
                 }
-                if (!media.downloaded && media.providerUrl) {
-                    const download = async (addToLibrary: boolean) => {
-                        const pending = pendingAlbumDownloads.current;
-                        if (pending.has(media.providerUrl)) return;
-                        pending.add(media.providerUrl);
-                        hide();
-                        try {
-                            const result = await Http.startDownloadFromUrl({
-                                url: media.providerUrl,
-                                addToLibrary,
-                                addToPlaylist: false,
-                                playlistPublicId: null,
-                            });
-                            if (!result.isOk()) {
-                                toasterManager.notifyError(result.message);
-                                return;
-                            }
-                            const album = result.result.data;
-                            if (addToLibrary) {
-                                EventManager.getInstance().dispatchEvent(
-                                    EEvent.MediaAddedToLibrary,
-                                    { publicId: album.publicId }
-                                );
-                            }
-                            toasterManager.notifySuccess(
-                                vocabulary.DOWNLOAD_STARTED
-                            );
-                            if (album.type === "album") router.push(album.url);
-                        } catch {
-                            toasterManager.notifyError(
-                                vocabulary.ERROR_STARTING_DOWNLOAD
-                            );
-                        } finally {
-                            pending.delete(media.providerUrl);
+            }
+            if (
+                isSearchResult(media) &&
+                (media.type === "album" ||
+                    media.type === "song" ||
+                    media.type === "video") &&
+                !media.downloaded &&
+                media.providerUrl
+            ) {
+                const download = async (addToLibrary: boolean) => {
+                    const pending = pendingSearchDownloads.current;
+                    if (pending.has(media.providerUrl)) return;
+                    pending.add(media.providerUrl);
+                    hide();
+                    try {
+                        const result = await Http.startDownloadFromUrl({
+                            url: media.providerUrl,
+                            addToLibrary,
+                            addToPlaylist: false,
+                            playlistPublicId: null,
+                        });
+                        if (!result.isOk()) {
+                            toasterManager.notifyError(result.message);
+                            return;
                         }
-                    };
-                    options.push(
-                        {
-                            label: vocabulary.SEARCH_DOWNLOAD_FROM.replace(
-                                "{provider}",
-                                media.provider
-                            ),
-                            icon: HardDriveDownload,
-                            onPress: () => void download(false),
-                        },
-                        {
-                            label: vocabulary.SEARCH_DOWNLOAD_AND_ADD_FROM.replace(
-                                "{provider}",
-                                media.provider
-                            ),
-                            icon: HardDriveDownload,
-                            onPress: () => void download(true),
-                        },
-                        {
-                            label: vocabulary.ADD_TO_PLAYLIST_AND_DOWNLOAD,
-                            icon: PlusCircle,
-                            showArrow: true,
-                            onPress: () => showPlaylistPicker(media, true),
+                        const downloaded = result.result.data;
+                        if (addToLibrary) {
+                            EventManager.getInstance().dispatchEvent(
+                                EEvent.MediaAddedToLibrary,
+                                { publicId: downloaded.publicId }
+                            );
                         }
-                    );
-                }
+                        toasterManager.notifySuccess(
+                            vocabulary.DOWNLOAD_STARTED
+                        );
+                        if (downloaded.type === "album")
+                            router.push(downloaded.url);
+                    } catch {
+                        toasterManager.notifyError(
+                            vocabulary.ERROR_STARTING_DOWNLOAD
+                        );
+                    } finally {
+                        pending.delete(media.providerUrl);
+                    }
+                };
+                options.push(
+                    {
+                        label: vocabulary.SEARCH_DOWNLOAD_FROM.replace(
+                            "{provider}",
+                            media.provider
+                        ),
+                        icon: HardDriveDownload,
+                        onPress: () => void download(false),
+                    },
+                    {
+                        label: vocabulary.SEARCH_DOWNLOAD_AND_ADD_FROM.replace(
+                            "{provider}",
+                            media.provider
+                        ),
+                        icon: HardDriveDownload,
+                        onPress: () => void download(true),
+                    },
+                    {
+                        label: vocabulary.ADD_TO_PLAYLIST_AND_DOWNLOAD,
+                        icon: PlusCircle,
+                        showArrow: true,
+                        onPress: () => showPlaylistPicker(media, true),
+                    }
+                );
             }
             if (media.type === "song" || media.type === "video") {
                 options.push({
@@ -691,6 +730,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             selection,
             exportDownload,
             router,
+            sources,
         ]
     );
 
@@ -834,16 +874,24 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             isSearchResult: isSearchResult(media),
             menuOnly: !!menuOnly,
         });
-        if (!isSearchResult(media) || media.type === "album") {
+        if (
+            !isSearchResult(media) ||
+            sources?.length ||
+            media.type === "album"
+        ) {
+            const active =
+                sources?.find(
+                    (source) => source.providerUrl === selectedSource.current
+                ) ?? media;
             show({
-                ...buildMainMenu(media),
+                ...buildMainMenu(active),
                 collectionId:
                     !isSearchResult(media) && isList(media)
                         ? media.publicId
                         : undefined,
             });
         }
-    }, [media, menuOnly, show, buildMainMenu]);
+    }, [media, menuOnly, show, buildMainMenu, sources]);
 
     const handlePress = useCallback(() => {
         if (selection?.active) {
@@ -866,8 +914,12 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
         if (!menuOnly && albumPath) {
             router.push(albumPath);
         } else if (menuOnly || isSearchResult(media)) {
+            const active =
+                sources?.find(
+                    (source) => source.providerUrl === selectedSource.current
+                ) ?? media;
             show({
-                ...buildMainMenu(media),
+                ...buildMainMenu(active),
                 collectionId:
                     !isSearchResult(media) && isList(media)
                         ? media.publicId
@@ -895,6 +947,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
         onPress,
         listPublicId,
         selection,
+        sources,
     ]);
 
     const openedInitially = useRef(false);

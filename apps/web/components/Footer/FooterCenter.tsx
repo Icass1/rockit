@@ -208,7 +208,7 @@ export default function FooterCenter(): JSX.Element {
                     <button
                         type="button"
                         aria-pressed={showMilliseconds}
-                        className="focus-visible:outline-primary min-w-14 cursor-pointer text-left text-xs font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                        className="focus-visible:outline-primary min-w-6 cursor-pointer text-left text-xs font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
                         onClick={(): void =>
                             setShowMilliseconds((visible) => !visible)
                         }

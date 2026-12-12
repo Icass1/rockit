@@ -1,7 +1,12 @@
 package com.rockit.mobile
 
 import android.content.Intent
+import android.bluetooth.BluetoothManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -16,6 +21,77 @@ class RockItMediaModule(reactContext: ReactApplicationContext) :
     }
 
     override fun getName() = "RockItMedia"
+
+    @ReactMethod
+    fun getBluetoothSettings(promise: Promise) {
+        try {
+            val context = reactApplicationContext
+            val settings = BluetoothAutoplay.preferences(context)
+            val selected = settings.getStringSet("devices", emptySet())!!
+            val permitted = BluetoothAutoplay.hasPermission(context)
+            val devices = Arguments.createArray()
+            if (permitted) {
+                val manager = context.getSystemService(BluetoothManager::class.java)
+                manager?.adapter?.bondedDevices?.sortedBy { it.name ?: it.address }?.forEach { device ->
+                    devices.pushMap(Arguments.createMap().apply {
+                        putString("address", device.address)
+                        putString("name", device.name ?: device.address)
+                    })
+                }
+            }
+            promise.resolve(Arguments.createMap().apply {
+                putBoolean("enabled", settings.getBoolean("enabled", false))
+                putBoolean("selectedOnly", settings.getBoolean("selectedOnly", true))
+                putBoolean("openOnConnect", settings.getBoolean("openOnConnect", false))
+                putBoolean("permissionGranted", permitted)
+                putBoolean("canOpenAutomatically", Settings.canDrawOverlays(context))
+                putArray("devices", devices)
+                putArray("selectedDevices", Arguments.fromList(selected.toList()))
+            })
+        } catch (error: Exception) {
+            promise.reject("BLUETOOTH_SETTINGS", error)
+        }
+    }
+
+    @ReactMethod
+    fun setBluetoothSettings(enabled: Boolean, selectedOnly: Boolean, openOnConnect: Boolean, devices: ReadableArray, promise: Promise) {
+        try {
+            val selected = (0 until devices.size()).mapNotNull { devices.getString(it) }.toSet()
+            BluetoothAutoplay.preferences(reactApplicationContext).edit()
+                .putBoolean("enabled", enabled)
+                .putBoolean("selectedOnly", selectedOnly)
+                .putBoolean("openOnConnect", openOnConnect)
+                .putStringSet("devices", selected)
+                .apply()
+            // A preference change must not replay an earlier connection.
+            BluetoothAutoplay.clear(reactApplicationContext)
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject("BLUETOOTH_SETTINGS", error)
+        }
+    }
+
+    @ReactMethod
+    fun consumeBluetoothAutoplay(promise: Promise) {
+        promise.resolve(BluetoothAutoplay.consume(reactApplicationContext))
+    }
+
+    @ReactMethod
+    fun clearBluetoothAutoplay() {
+        BluetoothAutoplay.clear(reactApplicationContext)
+    }
+
+    @ReactMethod
+    fun openBluetoothLaunchSettings(promise: Promise) {
+        try {
+            val context = reactApplicationContext
+            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject("BLUETOOTH_SETTINGS", error)
+        }
+    }
 
     @ReactMethod
     fun updateNowPlaying(title: String, artist: String, album: String, artworkUrl: String, duration: Double) {

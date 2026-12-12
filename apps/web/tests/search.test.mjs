@@ -12,7 +12,7 @@ import ts from "typescript";
 
 const { outputFiles } = await build({
     stdin: {
-        contents: `export {SearchManager} from './lib/managers/searchManager'; export {default as ProviderTag} from './components/ProviderTag/ProviderTag';`,
+        contents: `export {SearchManager} from './lib/managers/searchManager'; export {default as ProviderTag} from './components/ProviderTag/ProviderTag'; export {getActionsForMedia} from './components/MediaContextMenu/mediaContextMenuActions'; export {getSearchAlbumPath} from '@rockit/shared';`,
         resolveDir: new URL("../", import.meta.url).pathname,
     },
     bundle: true,
@@ -99,6 +99,8 @@ function setup(count = 1, demand = false) {
     return {
         manager: new context.module.SearchManager(),
         ProviderTag: context.module.ProviderTag,
+        getActionsForMedia: context.module.getActionsForMedia,
+        getSearchAlbumPath: context.module.getSearchAlbumPath,
         calls,
         http,
         playback,
@@ -112,6 +114,42 @@ function setup(count = 1, demand = false) {
 }
 const respond = (call, results = [], hasMoreTypes = []) =>
     call.resolve(ok({ results, hasMoreTypes }));
+
+test("album results offer download first and open catalogued editions", () => {
+    const { getActionsForMedia, getSearchAlbumPath } = setup();
+    const remote = item("Album", { type: "album", searchResult: true });
+    const local = { ...remote, publicId: "album-1", downloaded: true };
+    const actions = (media, authenticated = true) =>
+        Array.from(
+            getActionsForMedia(media, "search", authenticated),
+            (action) => action.id
+        ).filter(Boolean);
+
+    assert.deepEqual(actions(remote), [
+        "downloadSearchResult",
+        "downloadSearchResultAndAddToLibrary",
+        "addToPlaylistAndDownload",
+        "addToPlaylist",
+        "addToLibrary",
+    ]);
+    assert.equal(getSearchAlbumPath(remote), undefined);
+    assert.equal(getSearchAlbumPath(local), "/album/album-1");
+    assert.equal(
+        getSearchAlbumPath({ ...remote, url: "/rockit/album/album-2" }),
+        "/album/album-2"
+    );
+    assert.deepEqual(actions(local), [
+        "navigate",
+        "playList",
+        "addToPlaylist",
+        "addToLibrary",
+    ]);
+    assert.deepEqual(actions(local, false), ["navigate", "playList"]);
+    assert.deepEqual(actions({ ...local, downloaded: false }).slice(0, 2), [
+        "navigate",
+        "downloadSearchResult",
+    ]);
+});
 
 test("debounces, gives immediate feedback and ignores one-character queries", async () => {
     const { manager, calls, timers, fire } = setup();

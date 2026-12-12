@@ -254,3 +254,32 @@ async def test_url_library_failure_is_reported_before_download_starts(
     )
     assert result.is_not_ok() and result.message() == "Cannot save to library"
     queue.assert_not_awaited()
+
+
+async def test_album_playlist_failure_is_reported_before_download_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.framework import providers
+
+    monkeypatch.setattr(
+        providers,
+        "add_from_url_async",
+        AsyncMock(return_value=ok(SimpleNamespace(publicId="album", name="Album"))),
+    )
+    monkeypatch.setattr(
+        providers,
+        "add_media_to_playlist_async",
+        AsyncMock(return_value=Result(code=ResultCode.NOT_FOUND, message="Playlist unavailable")),
+    )
+    queue = AsyncMock()
+    monkeypatch.setattr(Downloader, "download_multiple_medias_async", queue)
+    result = await Downloader.start_download_from_url_async(
+        session=AsyncMock(spec=AsyncSession),
+        user_id=7,
+        url="https://example.com/album",
+        add_to_library=False,
+        add_to_playlist=True,
+        playlist_public_id="playlist",
+    )
+    assert result.is_not_ok() and result.message() == "Playlist unavailable"
+    queue.assert_not_awaited()

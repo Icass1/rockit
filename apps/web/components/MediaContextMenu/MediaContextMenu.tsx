@@ -13,6 +13,7 @@ import {
     type BaseSearchResultsItem,
 } from "@rockit/shared";
 import { ImagePlus, Info, Pencil } from "lucide-react";
+import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
@@ -146,9 +147,7 @@ export default function MediaContextMenu({
     const [showPlaylistImage, setShowPlaylistImage] = useState(false);
     const $playlists = useStore(rockIt.playlistManager.playlistsAtom);
 
-    const [selectedSource, setSelectedSource] = useState(
-        isSearchResult(media) ? media.providerUrl : ""
-    );
+    const [selectedSource, setSelectedSource] = useState<string>();
     const activeMedia =
         sources?.find((source) => source.providerUrl === selectedSource) ??
         media;
@@ -167,6 +166,22 @@ export default function MediaContextMenu({
         playlist: BasePlaylistWithoutMediasResponse
     ): Promise<void> => {
         if (isSearchResult(activeMedia)) {
+            if (activeMedia.type === "album" && activeMedia.publicId) {
+                const result = await Http.addMediaToPlaylistAsync(
+                    playlist.publicId,
+                    { mediaPublicId: activeMedia.publicId }
+                );
+                if (result.isOk()) {
+                    rockIt.notificationManager.notifySuccess(
+                        $vocabulary.ADDED_TO_PLAYLIST
+                    );
+                } else {
+                    rockIt.notificationManager.notifyError(
+                        $vocabulary.FAILED_TO_ADD_MEDIA_TO_PLAYLIST
+                    );
+                }
+                return;
+            }
             await rockIt.playlistManager.addUrlToPlaylistAsync(
                 activeMedia.providerUrl,
                 playlist.publicId

@@ -1,6 +1,7 @@
-import type {
-    BaseSearchResultsItem,
-    SearchResultsResponse,
+import {
+    getSearchAlbumPath,
+    type BaseSearchResultsItem,
+    type SearchResultsResponse,
 } from "@rockit/shared";
 import type { SearchMediaType, SearchProviderState } from "@/models/search";
 import { Http } from "@/lib/http";
@@ -401,6 +402,7 @@ export class SearchManager {
                         (source) => source.downloaded && source.publicId
                     ) ??
                     sources.find((source) => source.downloaded) ??
+                    sources.find(getSearchAlbumPath) ??
                     sources[0];
                 results.push({
                     ...selected,

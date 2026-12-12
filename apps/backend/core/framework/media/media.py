@@ -464,6 +464,8 @@ class Media:
                 seen[key] = item
             elif item.downloaded and not existing.downloaded:
                 seen[key] = item
+            elif item.type == "album" and item.publicId and not existing.publicId:
+                seen[key] = item
 
         return Result(
             code=ResultCode.OK,

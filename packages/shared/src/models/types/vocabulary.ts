@@ -2496,4 +2496,6 @@ export interface Vocabulary {
     MEDIA_INFO_BITS: string;
     MEDIA_INFO_FPS: string;
     MEDIA_INFO_MIB: string;
+    LYRICS_CONTINUOUS_HIGHLIGHT: string;
+    MEDIA_INFO_PUBLIC_ID: string;
 }

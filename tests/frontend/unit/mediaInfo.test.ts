@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 const v = vocabularyText(fallbackVocabulary);
 const media = BaseSearchResultsItemSchema.parse({
     type: "video",
+    publicId: "e35b9201-c95c-418a-a82a-5e30a45a6fc4",
     name: "Fixture video",
     provider: "Fixture",
     providerUrl: "",
@@ -71,6 +72,10 @@ describe("media specifications", () => {
         const sections = getMediaInfoSections(media, undefined, v, "en");
         expect(sections).toHaveLength(1);
         expect(sections[0].rows[0].value).toBe(media.name);
+        expect(sections[0].rows).toContainEqual({
+            label: v.MEDIA_INFO_PUBLIC_ID,
+            value: media.publicId,
+        });
     });
 
     it("uses the selected language to format fractional quality values", () => {

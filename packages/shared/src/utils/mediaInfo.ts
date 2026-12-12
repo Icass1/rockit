@@ -41,6 +41,7 @@ export function getMediaInfoSections(
     const album = "album" in media ? media.album : undefined;
     const general: [string, string | number | null | undefined][] = [
         [v.MEDIA_INFO_NAME, media.name],
+        [v.MEDIA_INFO_PUBLIC_ID, media.publicId],
         [v.MEDIA_INFO_TYPE, media.type === "video" ? v.VIDEO : v.SONG],
         [
             v.ARTISTS,

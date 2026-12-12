@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type JSX } from "react";
 import { BaseLyricsResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
+import { useLyricHighlightPreference } from "@rockit/ui/browser/useLyricHighlightPreference.web";
 import { useActiveLyricIndex } from "@rockit/ui/headless/useActiveLyricIndex";
 import { useLyricPlaybackClock } from "@rockit/ui/headless/useLyricPlaybackClock";
 import { useLyricAutoScroll } from "@/hooks/useLyricAutoScroll";
@@ -68,16 +69,19 @@ function Lyrics(): JSX.Element {
 function DynamicLyrics(): JSX.Element {
     const $currentMedia = useStore(rockIt.queueManager.currentMediaAtom);
     const $vocabulary = useVocabulary();
+    const [continuous, setContinuous] = useLyricHighlightPreference();
 
     const snapshot = useLyricsSnapshot(
         $currentMedia?.type === "song" ? $currentMedia.publicId : undefined
     );
     const lyrics = snapshot.data?.dynamic;
     const loading = snapshot.loading;
+    const hasTimedWords =
+        lyrics?.lines.some((line) => line.words?.length) ?? false;
 
     const clock = useLyricPlaybackClock(
         rockIt.mediaPlayerManager,
-        lyrics?.lines.some((line) => line.words?.length) ?? false
+        hasTimedWords
     );
     const activeIndex = useActiveLyricIndex(
         clock,
@@ -157,57 +161,79 @@ function DynamicLyrics(): JSX.Element {
     }
 
     return (
-        <div
-            ref={containerRef}
-            className="player-lyrics-scroll scrollbar-none relative h-full min-h-0 w-full min-w-0 overflow-x-hidden overflow-y-auto pb-24 pl-4"
-        >
-            {pendingLabel}
-            {lyrics?.lines.map((line, index) => (
-                <p
-                    onClick={() => goToLine(index)}
-                    key={index}
-                    className={`player-lyric-line cursor-pointer px-4 py-2 font-semibold text-balance ${
-                        currentIndex === index
-                            ? "player-lyric-line--current text-foreground-strong"
-                            : currentIndex !== null && index < currentIndex
-                              ? "text-subtle-foreground hover:text-foreground"
-                              : "text-muted-foreground hover:text-foreground"
-                    }`}
-                    data-lyric-index={index}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            goToLine(index);
-                        }
-                    }}
-                    id={`dynamic-lyric-line-${index}`}
-                >
-                    <WordSyncedLine
-                        clock={clock}
-                        line={line}
-                        active={currentIndex === index}
-                        nextLineStart={lyrics.lines[index + 1]?.timestamp_s}
-                        offset={lyrics.offset}
-                    />
-                </p>
-            ))}
-            <div className="mt-24 flex flex-col items-center gap-4">
-                <div className="flex flex-row items-center gap-4">
-                    <label className="text-lg font-semibold">
-                        {$vocabulary.LYRICS_BY}
-                    </label>
-                    {lyrics?.provider && (
-                        <ProviderTag
-                            className="h-10 w-10"
-                            name={lyrics?.provider}
-                        />
-                    )}
+        <div className="flex h-full min-h-0 min-w-0 flex-col">
+            {hasTimedWords && (
+                <div className="flex shrink-0 justify-end px-4">
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={continuous}
+                        onClick={() => setContinuous(!continuous)}
+                        className="group text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-h-11 items-center gap-2 rounded-md px-1 text-xs font-medium focus-visible:outline-2"
+                    >
+                        {$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
+                        <span
+                            aria-hidden="true"
+                            className="border-muted-foreground/60 bg-backdrop/50 group-aria-checked:border-primary group-aria-checked:bg-primary relative h-4 w-7 shrink-0 rounded-full border motion-safe:transition-colors"
+                        >
+                            <span className="bg-foreground-strong absolute inset-s-0.5 top-0.5 size-2.5 rounded-full group-aria-checked:translate-x-3 motion-safe:transition-transform rtl:group-aria-checked:-translate-x-3" />
+                        </span>
+                    </button>
                 </div>
-                <p className="text-muted-foreground text-xs">
-                    {lyrics?.publicId}
-                </p>
+            )}
+            <div
+                ref={containerRef}
+                className="player-lyrics-scroll scrollbar-none relative min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24 pl-4"
+            >
+                {pendingLabel}
+                {lyrics?.lines.map((line, index) => (
+                    <p
+                        onClick={() => goToLine(index)}
+                        key={index}
+                        className={`player-lyric-line cursor-pointer px-4 py-2 font-semibold text-balance ${
+                            currentIndex === index
+                                ? "player-lyric-line--current text-foreground-strong"
+                                : currentIndex !== null && index < currentIndex
+                                  ? "text-subtle-foreground hover:text-foreground"
+                                  : "text-muted-foreground hover:text-foreground"
+                        }`}
+                        data-lyric-index={index}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                goToLine(index);
+                            }
+                        }}
+                        id={`dynamic-lyric-line-${index}`}
+                    >
+                        <WordSyncedLine
+                            clock={clock}
+                            line={line}
+                            active={currentIndex === index}
+                            continuous={continuous}
+                            nextLineStart={lyrics.lines[index + 1]?.timestamp_s}
+                            offset={lyrics.offset}
+                        />
+                    </p>
+                ))}
+                <div className="mt-24 flex flex-col items-center gap-4">
+                    <div className="flex flex-row items-center gap-4">
+                        <label className="text-lg font-semibold">
+                            {$vocabulary.LYRICS_BY}
+                        </label>
+                        {lyrics?.provider && (
+                            <ProviderTag
+                                className="h-10 w-10"
+                                name={lyrics?.provider}
+                            />
+                        )}
+                    </div>
+                    <p className="text-muted-foreground text-xs">
+                        {lyrics?.publicId}
+                    </p>
+                </div>
             </div>
         </div>
     );

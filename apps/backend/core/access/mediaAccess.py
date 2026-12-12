@@ -7,8 +7,11 @@ from sqlalchemy.sql import Select
 
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
+from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.db.ormModels.user_media_listen_interval import UserMediaListenIntervalRow
+from core.access.providerStorage import provider_storage
 from core.enums.mediaTypeEnum import MediaTypeEnum
+from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -16,6 +19,30 @@ logger = getLogger(__name__)
 
 
 class MediaAccess:
+    @staticmethod
+    @safe_async
+    async def get_info_storage_async(
+        session: AsyncSession, public_id: str
+    ) -> Result[list[StorageObjectRow]]:
+        """Resolve a song/video's stored file using provider-owned projections."""
+        files = provider_storage.files()
+        rows = await session.execute(
+            select(CoreMediaRow.id, StorageObjectRow)
+            .outerjoin(files, files.c.id == CoreMediaRow.id)
+            .outerjoin(StorageObjectRow, StorageObjectRow.key == files.c.path)
+            .where(
+                CoreMediaRow.public_id == public_id,
+                CoreMediaRow.media_type_key.in_(
+                    [MediaTypeEnum.SONG.value, MediaTypeEnum.VIDEO.value]
+                ),
+            )
+        )
+        row = rows.one_or_none()
+        if row is None:
+            logger.warning("Media information requested for a missing song or video")
+            return Result(code=ResultCode.NOT_FOUND, message="Media not found")
+        return Result(code=ResultCode.OK, message="OK", result=[row[1]] if row[1] else [])
+
     @staticmethod
     async def get_listening_intervals_async(
         session: AsyncSession, user_id: int, public_id: str

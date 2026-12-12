@@ -152,6 +152,16 @@ def _download_object(bucket: str, key: str) -> bytes:
 
 class Storage:
     @staticmethod
+    async def get_inspection_url_async(storage_object: StorageObjectRow) -> str:
+        """Short-lived backend URL for ranged inspection without downloading the file."""
+        return await asyncio.to_thread(
+            get_s3_client().generate_presigned_url,
+            ClientMethod="get_object",
+            Params={"Bucket": storage_object.bucket, "Key": storage_object.key},
+            ExpiresIn=60,
+        )
+
+    @staticmethod
     def get_public_url(storage_object: StorageObjectRow | None) -> str | None:
         """Build the public object URL for a bucket configured for public reads."""
 

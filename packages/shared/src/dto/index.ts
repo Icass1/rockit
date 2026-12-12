@@ -98,6 +98,7 @@ export {
     AudioBoundsResponseSchema,
     type AudioBoundsResponse,
 } from "./audioBoundsResponse";
+export { AudioStreamInfoSchema, type AudioStreamInfo } from "./audioStreamInfo";
 export {
     BaseAlbumWithSongsResponseSchema,
     type BaseAlbumWithSongsResponse,
@@ -484,6 +485,10 @@ export {
     MediaExpandedMessageRequestSchema,
     type MediaExpandedMessageRequest,
 } from "./mediaExpandedMessageRequest";
+export {
+    MediaInfoResponseSchema,
+    type MediaInfoResponse,
+} from "./mediaInfoResponse";
 export {
     MediaListenedMessageSchema,
     type MediaListenedMessage,
@@ -958,6 +963,7 @@ export {
     VibeScoreResponseSchema,
     type VibeScoreResponse,
 } from "./vibeScoreResponse";
+export { VideoStreamInfoSchema, type VideoStreamInfo } from "./videoStreamInfo";
 export {
     VocabularyResponseSchema,
     type VocabularyResponse,

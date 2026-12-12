@@ -69,7 +69,7 @@ jobs:
                   mkdir -p "${RUNNER_TEMP}/android-build-logs"
                   for attempt in 1 2 3; do
                       log="${RUNNER_TEMP}/android-build-logs/attempt-${attempt}.log"
-                      if ./gradlew :app:assembleRelease -Prockit.preview=true --build-cache --no-daemon 2>&1 | tee "${log}"; then
+                      if ./gradlew --init-script ../scripts/maven-central-mirror.init.gradle :app:assembleRelease -Prockit.preview=true --build-cache --no-daemon 2>&1 | tee "${log}"; then
                           exit 0
                       else
                           build_status=$?

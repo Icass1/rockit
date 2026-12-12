@@ -79,7 +79,7 @@ jobs:
                   NODE_ENV: production
                   EXPO_PUBLIC_BACKEND_URL: http://127.0.0.1:18899
                   EXPO_PUBLIC_PLATFORM: android
-              run: ./gradlew :app:assembleRelease -Prockit.preview=true -PreactNativeArchitectures=x86_64 --no-daemon
+              run: ./gradlew --init-script ../scripts/maven-central-mirror.init.gradle :app:assembleRelease -Prockit.preview=true -PreactNativeArchitectures=x86_64 --no-daemon
             - name: Verify native dependency graph
               run: node scripts/check-mobile-bundle.mjs android apps/mobile/android/app/build/generated/sourcemaps/react/release
             - name: Start local contract backend

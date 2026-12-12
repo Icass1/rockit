@@ -1621,6 +1621,7 @@
     "LYRICS_ADD_LINE": "Add line",
     "LYRICS_APPROVED": "Correction reviewed by an admin",
     "LYRICS_BY": "Lyrics by",
+    "LYRICS_CONTINUOUS_HIGHLIGHT": "Continuous highlight",
     "LYRICS_CORRECTION_TITLE": "Propose a lyrics correction",
     "LYRICS_EDIT_LINES": "Edit text and line times",
     "LYRICS_EDIT_POSITION": "Line {line} of {total}",

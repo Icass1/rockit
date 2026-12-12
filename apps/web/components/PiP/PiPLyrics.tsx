@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, type JSX } from "react";
 import { designTokens } from "@rockit/theme";
+import { useLyricHighlightPreference } from "@rockit/ui/browser/useLyricHighlightPreference.web";
 import { useActiveLyricIndex } from "@rockit/ui/headless/useActiveLyricIndex";
 import { useLyricPlaybackClock } from "@rockit/ui/headless/useLyricPlaybackClock";
 import type { PiPLyricsState } from "@/models/types/pip";
@@ -17,6 +18,7 @@ export function PiPLyrics({
     glance = false,
 }: PiPLyricsState & { glance?: boolean }): JSX.Element | null {
     const text = usePiPText();
+    const [continuous] = useLyricHighlightPreference();
     const syncedLines = useMemo(() => {
         return lyrics?.dynamicLyrics ?? [];
     }, [lyrics]);
@@ -133,6 +135,7 @@ export function PiPLyrics({
                             }}
                         >
                             <WordSyncedLine
+                                continuous={continuous}
                                 clock={clock}
                                 line={line}
                                 active={i === currentLineIndex}

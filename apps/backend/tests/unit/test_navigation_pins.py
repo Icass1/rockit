@@ -26,7 +26,6 @@ from sqlalchemy.sql.selectable import CompoundSelect, Subquery
 
 import core.access.collectionAccess as collection_access
 import core.access.navigationPinAccess as pin_access
-import default.access.collectionSource as default_source
 from core.access.db.ormModels.user_navigation_list_pin import UserNavigationListPinRow
 from core.access.db.ormModels.user_navigation_pin import UserNavigationPinRow
 from core.access.navigationPinAccess import NavigationPinAccess
@@ -110,10 +109,6 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     )
     monkeypatch.setattr(pin_access, "shared_metadata", metadata)
     monkeypatch.setattr(collection_access, "shared_metadata", metadata)
-    monkeypatch.setattr(default_source, "shared_metadata", metadata)
-    monkeypatch.setattr(
-        collection_access, "collection_sources", [default_source.DefaultCollectionSource()]
-    )
 
     def metadata_statement() -> CompoundSelect[Any]:
         return union_all(

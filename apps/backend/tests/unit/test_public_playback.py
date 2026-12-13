@@ -11,7 +11,9 @@ from fastapi import FastAPI, Request, Response
 from sqlalchemy import Boolean, Column, Integer, MetaData, Table, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+import core.access.collectionAccess as collection_access
 from app.main import app as backend_app
+from core.access.collectionAccess import CollectionAccess
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework.auth.session import Session
 from core.framework.media.collection import Collection
@@ -19,8 +21,6 @@ from core.framework.media.media import Media
 from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.mediaResponse import MediaResponse
 from core.responses.queueResponse import QueueResponse
-from default.access import collectionSource
-from default.access.collectionSource import DefaultCollectionSource
 from result import Result, ResultCode
 
 pytestmark = pytest.mark.unit
@@ -167,7 +167,7 @@ async def test_private_playlist_visibility_for_guests_owners_and_contributors(
         "contributor", metadata, Column("playlist_id", Integer), Column("user_id", Integer)
     )
     monkeypatch.setattr(
-        collectionSource,
+        collection_access,
         "shared_metadata",
         SimpleNamespace(
             tables={
@@ -194,7 +194,7 @@ async def test_private_playlist_visibility_for_guests_owners_and_contributors(
             for viewer, expected in [(0, [1]), (42, [1, 2, 3]), (99, [1, 3])]:
                 rows = await connection.execute(
                     select(media.c.id)
-                    .where(DefaultCollectionSource.visible(user_id=viewer))
+                    .where(CollectionAccess._visible(user_id=viewer))  # pyright: ignore[reportPrivateUsage]
                     .order_by(media.c.id)
                 )
                 assert list(rows.scalars()) == expected

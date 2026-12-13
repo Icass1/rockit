@@ -29,7 +29,6 @@ from sqlalchemy.sql.selectable import CompoundSelect, Subquery
 
 import core.access.collectionAccess as collection_access
 import core.access.librarySearchAccess as library_access
-import default.access.collectionSource as default_source
 from core.access.librarySearchAccess import LibrarySearchAccess
 from core.framework.user.librarySearch import LibrarySearch
 from result import Result, ResultCode
@@ -108,10 +107,6 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     )
     monkeypatch.setattr(collection_access, "shared_metadata", metadata)
     monkeypatch.setattr(library_access, "shared_metadata", metadata)
-    monkeypatch.setattr(default_source, "shared_metadata", metadata)
-    monkeypatch.setattr(
-        collection_access, "collection_sources", [default_source.DefaultCollectionSource()]
-    )
 
     def fixture_search_index() -> str:
         return """

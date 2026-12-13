@@ -9,17 +9,6 @@ from core.framework.provider.baseProvider import BaseProvider
 from core.framework.provider.types import AddFromUrlResult
 from core.responses.artistPageResponse import ArtistCatalogResponse
 from core.responses.audioBoundsResponse import AudioBoundsResponse
-from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
-from core.responses.baseArtistResponse import BaseArtistResponse
-from core.responses.basePlaylistWithMediasResponse import (
-    BasePlaylistWithMediasResponse,
-)
-from core.responses.basePlaylistWithoutMediasResponse import (
-    BasePlaylistWithoutMediasResponse,
-)
-from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
-from core.responses.baseStationResponse import BaseStationResponse
-from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.searchResponse import BaseSearchResultsItem
 from logger import getLogger
 from result import Result, ResultCode
@@ -46,12 +35,6 @@ class BaseMediaProvider(BaseProvider):
         self, session: AsyncSession, titles: list[str]
     ) -> Result[list[LocalSong]]:
         """Read downloaded song metadata without consulting any remote service."""
-        return Result(code=ResultCode.OK, message="OK", result=[])
-
-    async def get_local_songs_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseSongWithAlbumResponse]]:
-        """Local playback capability, including when remote integration is disabled."""
         return Result(code=ResultCode.OK, message="OK", result=[])
 
     async def get_audio_identity_async(self, session: AsyncSession, media_id: int) -> Result[str]:
@@ -122,62 +105,6 @@ class BaseMediaProvider(BaseProvider):
 
     def match_url(self, url: str) -> str | None:
         return None
-
-    async def get_songs_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseSongWithAlbumResponse]]:
-        return Result(
-            code=ResultCode.NOT_IMPLEMENTED,
-            message=f"Provider '{self._name}' doesn't implement get_songs_async.",
-        )
-
-    async def get_albums_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseAlbumWithSongsResponse]]:
-        return Result(
-            code=ResultCode.NOT_IMPLEMENTED,
-            message=f"Provider '{self._name}' doesn't implement get_albums_async.",
-        )
-
-    async def get_artists_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseArtistResponse]]:
-        return Result(
-            code=ResultCode.NOT_IMPLEMENTED,
-            message=f"Provider '{self._name}' doesn't implement get_artists_async.",
-        )
-
-    async def get_playlists_without_medias_async(
-        self, session: AsyncSession, user_id: int, public_ids: list[str]
-    ) -> Result[list[BasePlaylistWithoutMediasResponse]]:
-        return Result(
-            code=ResultCode.NOT_IMPLEMENTED,
-            message=f"Provider '{self._name}' doesn't implement get_playlists_async.",
-        )
-
-    async def get_playlists_with_medias_async(
-        self, session: AsyncSession, user_id: int, public_ids: list[str]
-    ) -> Result[list[BasePlaylistWithMediasResponse]]:
-        return Result(
-            code=ResultCode.NOT_IMPLEMENTED,
-            message=f"Provider '{self._name}' doesn't implement get_playlists_async.",
-        )
-
-    async def get_videos_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseVideoResponse]]:
-        return Result(
-            code=ResultCode.NOT_IMPLEMENTED,
-            message=f"Provider '{self._name}' doesn't implement get_videos_async.",
-        )
-
-    async def get_stations_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseStationResponse]]:
-        return Result(
-            code=ResultCode.NOT_IMPLEMENTED,
-            message=f"Provider '{self._name}' doesn't implement get_stations_async.",
-        )
 
     async def add_from_url_async(self, session: AsyncSession, url: str) -> Result[AddFromUrlResult]:
         return Result(

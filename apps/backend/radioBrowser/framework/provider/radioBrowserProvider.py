@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.framework.models.urlPattern import UrlPattern
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.framework.provider.types import AddFromUrlResult
-from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.searchResponse import BaseSearchResultsItem
 from logger import getLogger
 from radioBrowser.framework.radio import Radio
@@ -51,20 +50,6 @@ class RadioBrowserProvider(BaseMediaProvider):
         self, session: AsyncSession, query: str
     ) -> Result[list[BaseSearchResultsItem]]:
         return await Radio.search_media_async(session=session, query=query)
-
-    async def get_stations_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseStationResponse]]:
-        results: list[BaseStationResponse] = []
-
-        for public_id in public_ids:
-            a_result = await Radio.get_station_from_public_id_async(
-                session=session, public_id=public_id
-            )
-            if a_result.is_ok():
-                results.append(a_result.result())
-
-        return Result(code=ResultCode.OK, message="OK", result=results)
 
     def match_url(self, url: str) -> str | None:
         for up in RADIO_URL_PATTERNS:

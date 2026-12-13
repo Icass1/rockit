@@ -17,9 +17,6 @@ from core.responses.baseArtistResponse import BaseArtistResponse
 from core.responses.basePlaylistWithMediasResponse import (
     BasePlaylistWithMediasResponse,
 )
-from core.responses.basePlaylistWithoutMediasResponse import (
-    BasePlaylistWithoutMediasResponse,
-)
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.searchResponse import BaseSearchResultsItem
 from core.utils.timeIt import time_it
@@ -108,20 +105,6 @@ class YoutubeMusicProvider(BaseMediaProvider):
         """Resolve local recordings regardless of this provider's remote health."""
         return await YoutubeMusicAccess.find_local_songs_async(session=session, titles=titles)
 
-    async def get_local_songs_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseSongWithAlbumResponse]]:
-        """This provider's song retrieval is database-only."""
-        result = await self.get_songs_async(session=session, public_ids=public_ids)
-        if result.is_not_ok():
-            logger.error(f"Local song lookup failed. {result.info()}")
-            return Result(code=result.code(), message=result.message())
-        return Result(
-            code=ResultCode.OK,
-            message="OK",
-            result=[song for song in result.result() if song.downloaded],
-        )
-
     async def get_audio_identity_async(self, session: AsyncSession, media_id: int) -> Result[str]:
         """Expose only the hash of the local object's recorded revision."""
         return await audio_identity_async(
@@ -199,50 +182,6 @@ class YoutubeMusicProvider(BaseMediaProvider):
         """Search YouTube Music and return songs, artists, albums and playlists."""
 
         return await youtube_music.search_media_async(session=session, query=query)
-
-    @time_it
-    async def get_playlists_with_medias_async(
-        self, session: AsyncSession, user_id: int, public_ids: list[str]
-    ) -> Result[list[BasePlaylistWithMediasResponse]]:
-        """Get YouTube Music playlists (with medias) by public_ids."""
-
-        return await youtube_music.get_playlists_with_medias_async(
-            session=session, user_id=user_id, public_ids=public_ids
-        )
-
-    @time_it
-    async def get_playlists_without_medias_async(
-        self, session: AsyncSession, user_id: int, public_ids: list[str]
-    ) -> Result[list[BasePlaylistWithoutMediasResponse]]:
-        """Get YouTube Music playlists (without medias) by public_ids."""
-
-        return await youtube_music.get_playlists_without_medias_async(
-            session=session, user_id=user_id, public_ids=public_ids
-        )
-
-    @time_it
-    async def get_songs_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseSongWithAlbumResponse]]:
-        """Get YouTube Music tracks by public_ids."""
-
-        return await youtube_music.get_tracks_batch_async(session=session, public_ids=public_ids)
-
-    @time_it
-    async def get_albums_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseAlbumWithSongsResponse]]:
-        """Get YouTube Music albums by public_ids."""
-
-        return await youtube_music.get_albums_batch_async(session=session, public_ids=public_ids)
-
-    @time_it
-    async def get_artists_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseArtistResponse]]:
-        """Get YouTube Music artists by public_ids."""
-
-        return await youtube_music.get_artists_async(session=session, public_ids=public_ids)
 
     @time_it
     async def add_from_url_async(self, session: AsyncSession, url: str) -> Result[AddFromUrlResult]:

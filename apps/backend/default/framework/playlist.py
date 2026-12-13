@@ -1,5 +1,4 @@
 from logging import Logger
-from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,20 +12,9 @@ from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
 from core.framework.media.image import Image
 from core.framework.websocket.sendToUser import SendToUser
-from core.responses.baseAlbumWithSongsResponse import (
-    BaseAlbumWithSongsResponse,
-)
-from core.responses.baseArtistResponse import BaseArtistResponse
-from core.responses.basePlaylistForPlaylistResponse import (
-    BasePlaylistForPlaylistResponse,
-)
 from core.responses.basePlaylistWithMediasResponse import (
     BasePlaylistWithMediasResponse,
-    PlaylistResponseItem,
 )
-from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
-from core.responses.baseStationResponse import BaseStationResponse
-from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.mediaAddedToPlaylistMessage import (
     MediaAddedToPlaylistMessage,
 )
@@ -36,7 +24,6 @@ from core.responses.mediaRemovedFromPlaylistMessage import (
 from core.responses.playlistCreatedMessage import PlaylistCreatedMessage
 from core.responses.playlistDeletedMessage import PlaylistDeletedMessage
 from core.responses.playlistRenamedMessage import PlaylistRenamedMessage
-from core.types.playlistContributor import PlaylistContributor
 from default.access.playlistAccess import PlaylistAccess
 from default.framework.default import Default
 from default.framework.models.playlist import (
@@ -48,7 +35,6 @@ from default.framework.models.playlist import (
     PlaylistModel,
     PlaylistWithDetailsModel,
 )
-from default.framework.models.playlistMediaItem import PlaylistMediaItem
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -907,192 +893,6 @@ class Playlist:
             )
 
         return Result(code=ResultCode.OK, message="OK", result=True)
-
-    @staticmethod
-    async def build_playlist_response_async(
-        session: AsyncSession,
-        playlist: PlaylistWithDetailsModel,
-        owner: BaseArtistResponse,
-        user_id: int,
-        _visited_playlist_ids: set[str] | None = None,
-    ) -> Result[BasePlaylistWithMediasResponse]:
-        """Build a BasePlaylistResponse from a PlaylistWithDetailsModel."""
-
-        from core.framework import providers as provider_utils
-
-        # Track visited playlist IDs to prevent infinite recursion from circular references
-        if _visited_playlist_ids is None:
-            _visited_playlist_ids = {playlist.public_id}
-        else:
-            _visited_playlist_ids = _visited_playlist_ids | {playlist.public_id}
-
-        # Fetch expanded states for this user + playlist
-        a_result_expanded: Result[
-            dict[int, bool]
-        ] = await PlaylistAccess.get_user_media_expanded_map_async(
-            session=session, user_id=user_id, playlist_id=playlist.id
-        )
-        expanded_map: dict[int, bool] = (
-            a_result_expanded.result() if a_result_expanded.is_ok() else {}
-        )
-
-        # Group media items by (provider_id, media_type)
-        groups: dict[tuple[int, MediaTypeEnum], list[PlaylistMediaItem]] = {}
-        for idx, media in enumerate(playlist.medias):
-            key = (media.provider_id, media.media_type)
-            groups.setdefault(key, []).append(
-                PlaylistMediaItem(
-                    index=idx,
-                    media_id=media.media_id,
-                    playlist_media_id=media.id,
-                )
-            )
-
-        # Map index -> PlaylistResponseItem
-        result_map: dict[int, Any] = {}
-
-        for (provider_id, media_type), items in groups.items():
-            provider = provider_utils.find_media_provider(provider_id)
-            if provider is None:
-                logger.error(f"Provider not found for provider_id {provider_id}")
-                continue
-
-            public_ids = [m.media_id for m in items]
-            playlist_media_ids = [m.playlist_media_id for m in items]
-            indices = [m.index for m in items]
-
-            if media_type == MediaTypeEnum.SONG:
-                a_result = await provider.get_songs_async(session=session, public_ids=public_ids)
-                if a_result.is_ok():
-                    for idx, resp, pm_id in zip(indices, a_result.result(), playlist_media_ids):
-                        result_map[idx] = PlaylistResponseItem(
-                            item=resp,
-                            addedAt=playlist.date_added,
-                            expanded=expanded_map.get(pm_id, False),
-                        )
-
-            elif media_type == MediaTypeEnum.VIDEO:
-                a_result = await provider.get_videos_async(session=session, public_ids=public_ids)
-                if a_result.is_ok():
-                    for idx, resp, pm_id in zip(indices, a_result.result(), playlist_media_ids):
-                        result_map[idx] = PlaylistResponseItem(
-                            item=resp,
-                            addedAt=playlist.date_added,
-                            expanded=expanded_map.get(pm_id, False),
-                        )
-
-            elif media_type == MediaTypeEnum.ALBUM:
-                a_result = await provider.get_albums_async(session=session, public_ids=public_ids)
-                if a_result.is_ok():
-                    for idx, resp, pm_id in zip(indices, a_result.result(), playlist_media_ids):
-                        result_map[idx] = PlaylistResponseItem(
-                            item=resp,
-                            addedAt=playlist.date_added,
-                            expanded=expanded_map.get(pm_id, False),
-                        )
-
-            elif media_type == MediaTypeEnum.PLAYLIST:
-                # Filter out already-visited playlists to prevent circular recursion
-                non_visited_public_ids: list[str] = []
-                non_visited_indices: list[int] = []
-                non_visited_pm_ids: list[int] = []
-                for idx, pid, pm_id in zip(indices, public_ids, playlist_media_ids):
-                    if pid in _visited_playlist_ids:
-                        logger.warning(
-                            f"Skipping circular playlist reference: {pid} already in ancestor chain"
-                        )
-                    else:
-                        non_visited_public_ids.append(pid)
-                        non_visited_indices.append(idx)
-                        non_visited_pm_ids.append(pm_id)
-
-                if non_visited_public_ids and playlist.owner_id is not None:
-                    from default.framework.provider.defaultProvider import (
-                        DefaultProvider,
-                    )
-
-                    if isinstance(provider, DefaultProvider):
-                        a_result = await provider.get_playlists_with_medias_async(
-                            session=session,
-                            user_id=playlist.owner_id,
-                            public_ids=non_visited_public_ids,
-                            _visited_playlist_ids=_visited_playlist_ids,
-                        )
-                    else:
-                        a_result = await provider.get_playlists_with_medias_async(
-                            session=session,
-                            user_id=playlist.owner_id,
-                            public_ids=non_visited_public_ids,
-                        )
-                    if a_result.is_ok():
-                        for idx, resp, pm_id in zip(
-                            non_visited_indices,
-                            a_result.result(),
-                            non_visited_pm_ids,
-                        ):
-                            playlist_for_playlist = BasePlaylistForPlaylistResponse(
-                                type=resp.type,
-                                provider=resp.provider,
-                                publicId=resp.publicId,
-                                url=resp.url,
-                                providerUrl=resp.providerUrl,
-                                name=resp.name,
-                                imageUrl=resp.imageUrl,
-                                owner=resp.owner.name,
-                                description=resp.description,
-                                itemCount=len(resp.medias),
-                                medias=resp.medias,
-                                contributors=resp.contributors,
-                            )
-                            result_map[idx] = PlaylistResponseItem(
-                                item=playlist_for_playlist,
-                                addedAt=playlist.date_added,
-                                expanded=expanded_map.get(pm_id, False),
-                            )
-
-        # Build medias list in original order
-        medias: list[
-            PlaylistResponseItem[BaseSongWithAlbumResponse]
-            | PlaylistResponseItem[BaseVideoResponse]
-            | PlaylistResponseItem[BaseStationResponse]
-            | PlaylistResponseItem[BasePlaylistForPlaylistResponse]
-            | PlaylistResponseItem[BaseAlbumWithSongsResponse]
-        ] = []
-        for idx in range(len(playlist.medias)):
-            if idx in result_map:
-                medias.append(result_map[idx])
-
-        contributor_responses: list[PlaylistContributor] = []
-        for c in playlist.contributors:
-            a_result_user = await UserAccess.get_user_from_id(session=session, user_id=c.user_id)
-            if a_result_user.is_not_ok():
-                continue
-            user = a_result_user.result()
-            contributor_responses.append(
-                PlaylistContributor(
-                    userPublicId=user.public_id,
-                    username=user.username,
-                    role=PlaylistContributorRoleEnum(c.role_key),
-                )
-            )
-
-        return Result(
-            code=ResultCode.OK,
-            message="OK",
-            result=BasePlaylistWithMediasResponse(
-                type="playlist",
-                description=playlist.description,
-                provider=Default.provider_name,
-                publicId=playlist.public_id,
-                url=f"/playlist/{playlist.public_id}",
-                providerUrl="",
-                name=playlist.name,
-                medias=medias,
-                contributors=contributor_responses,
-                imageUrl=playlist.image_url,
-                owner=owner,
-            ),
-        )
 
     @staticmethod
     async def set_media_expanded_async(

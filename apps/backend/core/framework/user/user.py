@@ -1,7 +1,7 @@
 import math
 from collections import defaultdict
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,11 +29,9 @@ from core.access.userQueueAccess import UserQueueAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.enums.skipDirectionEnum import SkipDirectionEnum
-from core.framework import providers
 from core.framework.contentRating import ContentRatings
 from core.framework.media.coreMedia import CoreMedia
 from core.framework.models.queue import QueueItem
-from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.framework.websocket.sendToUser import SendToUser
 from core.models.queueTimeBounds import QueueTimeBounds
 from core.models.themePreference import ThemePreference
@@ -110,7 +108,7 @@ class User:
                     )
 
         # Queue rows already include their media records. Resolve list IDs once,
-        # then hydrate media directly by provider instead of running the full
+        # then build the media from core instead of running the full
         # collection visibility/summary pipeline over every queued track.
         list_ids = list(
             {item.list_media_id for item in queue_items if item.list_media_id is not None}
@@ -125,45 +123,32 @@ class User:
                 return Result(code=identifiers.code(), message=identifiers.message())
             public_ids = identifiers.result()
 
-        grouped_ids: defaultdict[tuple[int, int], set[str]] = defaultdict(set)
+        ids_by_type: defaultdict[int, set[str]] = defaultdict(set)
         for item in queue_items:
-            grouped_ids[(item.media.provider_id, item.media.media_type_key)].add(
-                item.media.public_id
-            )
+            ids_by_type[item.media.media_type_key].add(item.media.public_id)
 
-        hydrate_methods = {
-            MediaTypeEnum.SONG.value: "get_songs_async",
-            MediaTypeEnum.VIDEO.value: "get_videos_async",
-            MediaTypeEnum.RADIO.value: "get_stations_async",
-        }
-        medias: dict[str, Any] = {}
-        for (provider_id, media_type_key), media_public_id_set in grouped_ids.items():
-            media_public_ids = list(media_public_id_set)
-            method_name = hydrate_methods.get(media_type_key)
-            provider: BaseMediaProvider | None = providers.find_media_provider(
-                provider_id=provider_id
+        medias: dict[str, BaseSongWithAlbumResponse | BaseVideoResponse | BaseStationResponse] = {}
+        # Keep parameter lists safely below PostgreSQL's bind limit.
+        for start in range(0, max((len(ids) for ids in ids_by_type.values()), default=0), 5000):
+            songs = await CoreMedia.get_songs_async(
+                session=session,
+                public_ids=sorted(ids_by_type[MediaTypeEnum.SONG.value])[start : start + 5000],
             )
-            if provider is None or method_name is None:
-                logger.error(
-                    f"No queue media provider for provider {provider_id}, "
-                    f"media type {media_type_key}."
-                )
-                continue
-
-            # Keep parameter lists safely below PostgreSQL's bind limit while
-            # avoiding the old 200-item batches and their excess round trips.
-            for start in range(0, len(media_public_ids), 5000):
-                response = await getattr(provider, method_name)(
-                    session=session,
-                    public_ids=media_public_ids[start : start + 5000],
-                )
+            videos = await CoreMedia.get_videos_async(
+                session=session,
+                public_ids=sorted(ids_by_type[MediaTypeEnum.VIDEO.value])[start : start + 5000],
+            )
+            stations = await CoreMedia.get_stations_async(
+                session=session,
+                public_ids=sorted(ids_by_type[MediaTypeEnum.RADIO.value])[start : start + 5000],
+            )
+            for response in (songs, videos, stations):
                 if response.is_not_ok():
-                    logger.error(
-                        f"Error hydrating queue media with provider {provider_id}. "
-                        f"{response.info()}"
-                    )
+                    logger.error(f"Error hydrating queue media. {response.info()}")
                     return Result(code=response.code(), message=response.message())
-                medias.update({media.publicId: media for media in response.result()})
+            medias.update({media.publicId: media for media in songs.result()})
+            medias.update({media.publicId: media for media in videos.result()})
+            medias.update({media.publicId: media for media in stations.result()})
 
         return await ContentRatings.enrich_async(
             session=session,

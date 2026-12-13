@@ -21,7 +21,6 @@ from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
 from youtubeMusic.access.db.associationTables.track_album_artists import (
-    album_artists,
     track_artists,
 )
 from youtubeMusic.access.db.ormModels.album import AlbumRow
@@ -728,96 +727,6 @@ class YoutubeMusicAccess:
 
     @staticmethod
     @safe_async
-    @time_it
-    async def get_artists_for_tracks_batch_async(
-        session: AsyncSession,
-        track_ids: list[int],
-    ) -> Result[dict[int, list[ArtistRow]]]:
-        """Batch fetch artists for multiple tracks in a single query."""
-        stmt = (
-            select(ArtistRow, track_artists.c.track_id)
-            .join(track_artists, ArtistRow.id == track_artists.c.artist_id)
-            .where(track_artists.c.track_id.in_(track_ids))
-        )
-        result = await session.execute(stmt)
-        rows = result.all()
-
-        track_artists_map: dict[int, list[ArtistRow]] = {tid: [] for tid in track_ids}
-        for artist_row, track_id in rows:
-            track_artists_map[track_id].append(artist_row)
-
-        return Result(code=ResultCode.OK, message="OK", result=track_artists_map)
-
-    @staticmethod
-    @safe_async
-    @time_it
-    async def get_albums_by_public_ids_async(
-        session: AsyncSession,
-        public_ids: list[str],
-    ) -> Result[list[AlbumRow]]:
-        """Batch fetch albums by public_ids in a single query."""
-        stmt: Select[tuple[AlbumRow]] = (
-            select(AlbumRow)
-            .join(
-                CoreMediaRow,
-                and_(
-                    CoreMediaRow.id == AlbumRow.id,
-                    CoreMediaRow.media_type_key == MediaTypeEnum.ALBUM.value,
-                ),
-            )
-            .where(CoreMediaRow.public_id.in_(public_ids))
-        )
-        result: DBResult[tuple[AlbumRow]] = await session.execute(stmt)
-        albums: list[AlbumRow] = cast(list[AlbumRow], result.scalars().all())
-
-        return Result(code=ResultCode.OK, message="OK", result=albums)
-
-    @staticmethod
-    @safe_async
-    @time_it
-    async def get_artists_for_albums_batch_async(
-        session: AsyncSession,
-        album_ids: list[int],
-    ) -> Result[dict[int, list[ArtistRow]]]:
-        """Batch fetch artists for multiple albums in a single query."""
-        stmt = (
-            select(ArtistRow, album_artists.c.album_id)
-            .join(album_artists, ArtistRow.id == album_artists.c.artist_id)
-            .where(album_artists.c.album_id.in_(album_ids))
-        )
-        result = await session.execute(stmt)
-        rows = result.all()
-
-        album_artists_map: dict[int, list[ArtistRow]] = {aid: [] for aid in album_ids}
-        for artist_row, album_id in rows:
-            album_artists_map[album_id].append(artist_row)
-
-        return Result(code=ResultCode.OK, message="OK", result=album_artists_map)
-
-    @staticmethod
-    @safe_async
-    @time_it
-    async def get_tracks_by_album_ids_async(
-        session: AsyncSession,
-        album_ids: list[int],
-    ) -> Result[list[TrackRow]]:
-        """Batch fetch tracks by album IDs in a single query."""
-        stmt: Select[tuple[TrackRow]] = (
-            select(TrackRow)
-            .where(TrackRow.album_id.in_(album_ids))
-            .options(
-                selectinload(TrackRow.image),
-                selectinload(TrackRow.core_song),
-            )
-            .order_by(TrackRow.album_id, TrackRow.disc_number, TrackRow.track_number)
-        )
-        result: DBResult[tuple[TrackRow]] = await session.execute(stmt)
-        tracks: list[TrackRow] = cast(list[TrackRow], result.scalars().all())
-
-        return Result(code=ResultCode.OK, message="OK", result=tracks)
-
-    @staticmethod
-    @safe_async
     async def get_artist_public_ids_by_youtube_ids_async(
         session: AsyncSession,
         youtube_ids: list[str],
@@ -887,32 +796,6 @@ class YoutubeMusicAccess:
             select(PlaylistRow.youtube_id, CoreMediaRow.public_id)
             .join(CoreMediaRow, PlaylistRow.id == CoreMediaRow.id)
             .where(PlaylistRow.youtube_id.in_(youtube_ids))
-        )
-        result: DBResult[tuple[str, str]] = await session.execute(stmt)
-        return Result(
-            code=ResultCode.OK,
-            message="OK",
-            result={row[0]: row[1] for row in result.all()},
-        )
-
-    @staticmethod
-    @safe_async
-    async def get_playlists_youtube_id_from_public_ids_async(
-        session: AsyncSession,
-        public_ids: list[str],
-    ) -> Result[dict[str, str]]:
-        """Bulk-resolve public_ids to youtube_ids for playlists in one query."""
-
-        if not public_ids:
-            return Result(code=ResultCode.OK, message="OK", result={})
-
-        stmt: Select[tuple[str, str]] = (
-            select(CoreMediaRow.public_id, PlaylistRow.youtube_id)
-            .join(PlaylistRow, PlaylistRow.id == CoreMediaRow.id)
-            .where(
-                CoreMediaRow.public_id.in_(public_ids),
-                CoreMediaRow.media_type_key == MediaTypeEnum.PLAYLIST.value,
-            )
         )
         result: DBResult[tuple[str, str]] = await session.execute(stmt)
         return Result(

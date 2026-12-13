@@ -92,10 +92,16 @@ async def test_queue_bounds_survive_websocket_save_and_paged_reload(
         duration_ms=60000,
         downloaded=True,
     )
-    provider = MagicMock()
-    provider.get_videos_async = AsyncMock(return_value=Result[list[BaseVideoResponse]].ok([video]))
+    core_media = "core.framework.user.user.CoreMedia"
     monkeypatch.setattr(
-        "core.framework.user.user.providers.find_media_provider", MagicMock(return_value=provider)
+        f"{core_media}.get_songs_async", AsyncMock(return_value=Result[list[object]].ok([]))
+    )
+    monkeypatch.setattr(
+        f"{core_media}.get_stations_async", AsyncMock(return_value=Result[list[object]].ok([]))
+    )
+    monkeypatch.setattr(
+        f"{core_media}.get_videos_async",
+        AsyncMock(return_value=Result[list[BaseVideoResponse]].ok([video])),
     )
     loaded = await User.get_user_queue_async(session=session, user_id=42)
     assert loaded.is_ok(), loaded.info()

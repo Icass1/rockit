@@ -320,63 +320,6 @@ class RockitAccess:
             return Result(code=ResultCode.GENERAL_ERROR, message="Error getting rockit albums")
 
     @staticmethod
-    async def get_albums_from_public_ids_async(
-        session: AsyncSession,
-        public_ids: list[str],
-    ) -> Result[list[RockitAlbumRow]]:
-        """Get rockit albums by their public IDs."""
-
-        try:
-            stmt: Select[tuple[RockitAlbumRow]] = (
-                select(RockitAlbumRow)
-                .join(CoreMediaRow, RockitAlbumRow.id == CoreMediaRow.id)
-                .where(CoreMediaRow.public_id.in_(public_ids))
-            )
-            result: DBResult[tuple[RockitAlbumRow]] = await session.execute(stmt)
-            rows: list[RockitAlbumRow] = cast(list[RockitAlbumRow], result.scalars().all())
-
-            if not rows:
-                return Result(
-                    code=ResultCode.NOT_FOUND,
-                    message=f"RockIt albums not found for public ids: {public_ids}",
-                )
-
-            return Result(code=ResultCode.OK, message="OK", result=rows)
-
-        except Exception as e:
-            logger.error(f"Error getting rockit albums by public ids: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message="Error getting rockit albums by public ids",
-            )
-
-    @staticmethod
-    async def get_songs_for_album_async(
-        session: AsyncSession,
-        album_id: int,
-    ) -> Result[list[RockitSongRow]]:
-        """Get all songs in an album, ordered by disc and track number."""
-
-        try:
-            stmt: Select[tuple[RockitSongRow]] = (
-                select(RockitSongRow)
-                .where(RockitSongRow.album_id == album_id)
-                .order_by(RockitSongRow.disc_number, RockitSongRow.track_number)
-                .options(selectinload(RockitSongRow.artists))
-            )
-            result: DBResult[tuple[RockitSongRow]] = await session.execute(stmt)
-            rows: list[RockitSongRow] = cast(list[RockitSongRow], result.scalars().all())
-
-            return Result(code=ResultCode.OK, message="OK", result=rows)
-
-        except Exception as e:
-            logger.error(f"Error getting songs for album: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message="Error getting songs for album",
-            )
-
-    @staticmethod
     async def get_song_public_id_async(
         session: AsyncSession,
         song_id: int,

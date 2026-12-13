@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
 from result import Result, ResultCode
+from youtubeMusic.access.coreMediaAccess import CoreMediaAccess
 from youtubeMusic.access.db.ormModels.album import AlbumRow
 from youtubeMusic.access.db.ormModels.artist import ArtistRow
 from youtubeMusic.access.db.ormModels.track import TrackRow
@@ -175,3 +176,12 @@ async def test_album_tracks_keep_string_and_object_collaborator_credits(
     response = await YoutubeMusicApi.get_album_tracks_async(youtube_id="album")
     assert response.is_ok(), response.info()
     assert [track.artists for track in response.result()] == [["Dua Lipa", "Angèle"]] * 2
+
+
+@pytest.fixture(autouse=True)
+def core_update(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    # These tests isolate credit batching or artwork loading. Core persistence
+    # and the real write entry points are exercised against PostgreSQL separately.
+    update = AsyncMock(return_value=Result[bool].ok(True))
+    monkeypatch.setattr(CoreMediaAccess, "update_async", update)
+    return update

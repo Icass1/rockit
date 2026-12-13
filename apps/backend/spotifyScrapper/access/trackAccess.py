@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
+from spotifyScrapper.access.coreMediaAccess import CoreMediaAccess
 from spotifyScrapper.access.db.ormModels.track import TrackRow
 
 logger = getLogger(__name__)
@@ -91,6 +92,10 @@ class TrackAccess:
 
             track.storage_object_id = None
 
+            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return ResultCode(code=core_update.code(), message=core_update.message())
             await session.commit()
 
             await session.refresh(track)
@@ -126,6 +131,10 @@ class TrackAccess:
         track.download_url = download_url
 
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return ResultCode(code=core_update.code(), message=core_update.message())
 
         return ResultCode(code=ResultCode.OK, message="Track updated.")
 
@@ -148,6 +157,10 @@ class TrackAccess:
         track.real_duration_ms = real_duration_ms
 
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return ResultCode(code=core_update.code(), message=core_update.message())
 
         logger.info(f"Updated real_duration_ms for track {track_id}: {real_duration_ms}ms")
         return ResultCode(code=ResultCode.OK, message="Track real duration updated.")

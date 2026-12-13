@@ -435,6 +435,16 @@ async def main() -> None:
 
                             video.duration_ms = int(duration * 1000)
                             video.real_duration_ms = real_duration
+                            from youtube.access.coreMediaAccess import CoreMediaAccess
+
+                            core_update = await CoreMediaAccess.update_async(
+                                session=session, media_ids=[video.id]
+                            )
+                            if core_update.is_not_ok():
+                                logger.error("Cannot update core video: %s", core_update.info())
+                                await session.rollback()
+                                error_count += 1
+                                continue
 
                             await session.commit()
                             logger.info(

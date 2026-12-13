@@ -7,6 +7,7 @@ from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
+from rockit.access.coreMediaAccess import CoreMediaAccess
 from rockit.access.db.ormModels.album import RockitAlbumRow
 from rockit.access.db.ormModels.artist import RockitArtistRow
 from rockit.access.db.ormModels.song import RockitSongRow
@@ -107,4 +108,8 @@ class MetadataReviewAccess:
         if isinstance(row, RockitAlbumRow) and "releaseDate" in changes:
             row.release_date = changes["releaseDate"]
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[media.id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result[bool].ok(True)

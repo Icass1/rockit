@@ -11,7 +11,11 @@ from core.access.db.shared_metadata import shared_metadata
 from core.access.providerStorage import MediaStorage, provider_storage
 from core.access.storedFiles import file_key_column
 from core.utils.safeAsyncCall import safe_async
+from logger import getLogger
 from result import Result, ResultCode
+from youtubeMusic.access.coreMediaAccess import CoreMediaAccess
+
+logger = getLogger(__name__)
 
 
 def album_metadata(with_images: bool) -> Select[Any]:
@@ -69,6 +73,10 @@ async def clear_track_files(session: AsyncSession, media_ids: list[int]) -> Resu
     await session.execute(
         update(table).where(table.c.id.in_(media_ids)).values(storage_object_id=None)
     )
+    core_update = await CoreMediaAccess.update_async(session=session, media_ids=media_ids)
+    if core_update.is_not_ok():
+        logger.error("Cannot update core media: %s", core_update.info())
+        return Result(code=core_update.code(), message=core_update.message())
     return Result(code=ResultCode.OK, message="OK", result=paths)
 
 

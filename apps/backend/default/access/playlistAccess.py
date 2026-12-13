@@ -11,6 +11,7 @@ from core.access.db.ormModels.user_library_media import UserLibraryMediaRow
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.createId import create_id
 from core.utils.safeAsyncCall import safe_async
+from default.access.coreMediaAccess import CoreMediaAccess
 from default.access.db.ormModels.playlist import PlaylistRow
 from default.access.db.ormModels.playlist_contributor import (
     PlaylistContributorRow,
@@ -60,6 +61,10 @@ class PlaylistAccess:
             is_public=is_public,
         )
         session.add(instance=playlist)
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[playlist.id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         await session.commit()
         await session.refresh(instance=playlist)
         return Result(code=ResultCode.OK, message="OK", result=playlist)
@@ -141,6 +146,12 @@ class PlaylistAccess:
                 playlist.description = description
             if is_public is not None:
                 playlist.is_public = is_public
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[playlist_id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             await session.refresh(instance=playlist)
             return Result(code=ResultCode.OK, message="OK", result=playlist)
@@ -157,7 +168,34 @@ class PlaylistAccess:
             playlist: PlaylistRow | None = await session.get(entity=PlaylistRow, ident=playlist_id)
             if not playlist:
                 return Result(code=ResultCode.NOT_FOUND, message="Playlist not found.")
-            await session.delete(instance=playlist)
+            entry_ids = select(PlaylistMediaRow.id).where(
+                PlaylistMediaRow.playlist_id == playlist_id
+            )
+            await session.execute(
+                delete(UserDisabledPlaylistMediaRow).where(
+                    UserDisabledPlaylistMediaRow.playlist_media_id.in_(entry_ids)
+                )
+            )
+            await session.execute(
+                delete(UserPlaylistMediaExpandedRow).where(
+                    UserPlaylistMediaExpandedRow.playlist_id == playlist_id
+                )
+            )
+            await session.execute(
+                delete(PlaylistContributorRow).where(
+                    PlaylistContributorRow.playlist_id == playlist_id
+                )
+            )
+            await session.execute(
+                delete(PlaylistMediaRow).where(PlaylistMediaRow.playlist_id == playlist_id)
+            )
+            await session.execute(delete(PlaylistRow).where(PlaylistRow.id == playlist_id))
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[playlist_id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             return Result(code=ResultCode.OK, message="OK", result=True)
         except Exception as e:
@@ -190,6 +228,12 @@ class PlaylistAccess:
                 media_id=media_id,
             )
             session.add(instance=playlist_media)
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[playlist_id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             await session.refresh(instance=playlist_media)
             return Result(code=ResultCode.OK, message="OK", result=playlist_media)
@@ -222,6 +266,12 @@ class PlaylistAccess:
             await session.execute(statement=stmt_disabled)
 
             await session.delete(instance=playlist_media)
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[playlist_media.playlist_id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             return Result(code=ResultCode.OK, message="OK", result=True)
         except Exception as e:
@@ -284,6 +334,12 @@ class PlaylistAccess:
                 playlist_id=playlist_id, user_id=user_id, role_key=role_key
             )
             session.add(instance=contributor)
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[playlist_id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             await session.refresh(instance=contributor)
             return Result(code=ResultCode.OK, message="OK", result=contributor)
@@ -308,6 +364,12 @@ class PlaylistAccess:
             if not contributor:
                 return Result(code=ResultCode.NOT_FOUND, message="Contributor not found.")
             await session.delete(instance=contributor)
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[playlist_id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             return Result(code=ResultCode.OK, message="OK", result=True)
         except Exception as e:
@@ -365,6 +427,16 @@ class PlaylistAccess:
                 user_id=user_id, playlist_media_id=playlist_media_id
             )
             session.add(instance=disabled_media)
+            parent_id = await session.scalar(
+                select(PlaylistMediaRow.playlist_id).where(PlaylistMediaRow.id == playlist_media_id)
+            )
+            if parent_id is None:
+                logger.error("Playlist entry disappeared during core update")
+                return Result(code=ResultCode.NOT_FOUND, message="Playlist entry not found")
+            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[parent_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             await session.refresh(instance=disabled_media)
             return Result(code=ResultCode.OK, message="OK", result=disabled_media)
@@ -393,6 +465,16 @@ class PlaylistAccess:
             if not disabled_media:
                 return Result(code=ResultCode.NOT_FOUND, message="Disabled media not found.")
             await session.delete(instance=disabled_media)
+            parent_id = await session.scalar(
+                select(PlaylistMediaRow.playlist_id).where(PlaylistMediaRow.id == playlist_media_id)
+            )
+            if parent_id is None:
+                logger.error("Playlist entry disappeared during core update")
+                return Result(code=ResultCode.NOT_FOUND, message="Playlist entry not found")
+            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[parent_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             return Result(code=ResultCode.OK, message="OK", result=True)
         except Exception as e:
@@ -462,6 +544,12 @@ class PlaylistAccess:
                 )
                 session.add(instance=expanded_row)
 
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[playlist_id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             await session.commit()
             return Result(code=ResultCode.OK, message="OK", result=True)
         except Exception as e:

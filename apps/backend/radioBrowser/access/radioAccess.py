@@ -11,6 +11,7 @@ from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.createId import create_id
 from core.utils.timeIt import time_it
 from logger import getLogger
+from radioBrowser.access.coreMediaAccess import CoreMediaAccess
 from radioBrowser.access.db.ormModels.codec import CodecRow
 from radioBrowser.access.db.ormModels.country import CountryRow
 from radioBrowser.access.db.ormModels.languageCode import (
@@ -294,6 +295,12 @@ class RadioAccess:
                 result_map=result_map,
             )
 
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[station.id for station in result_map.values()]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=result_map)
 
         except Exception as e:
@@ -830,6 +837,12 @@ class RadioAccess:
                     message="Failed to get/create station after concurrent insert",
                 )
 
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[station_row.id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=station_row)
 
         except Exception as e:

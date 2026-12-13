@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.collectionCatalog import collection_catalog
 from core.access.db.ormModels.image import ImageRow
 from core.utils.safeAsyncCall import safe_async
+from default.access.coreMediaAccess import CoreMediaAccess
 from default.access.db.ormModels.playlist import PlaylistRow
 from default.access.db.ormModels.playlist_media import PlaylistMediaRow
 from logger import getLogger
@@ -47,4 +48,8 @@ class PlaylistImageAccess:
         playlist.image_id = image.id
         playlist.image = image
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[playlist_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(code=ResultCode.OK, message="OK", result=True)

@@ -1,25 +1,32 @@
 from typing import cast
 
-from sqlalchemy import Table
+from sqlalchemy import Table, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.db.ormModels.media import CoreMediaRow
 from core.access.providerMetadataReviewAccess import ProviderMetadataReviewAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.models.metadataReviewTables import MetadataReviewTables
-from result import Result
+from core.utils.safeAsyncCall import safe_async
+from logger import getLogger
+from result import Result, ResultCode
+from spotify.access.coreMediaAccess import CoreMediaAccess
 from spotify.access.db.associationTables.album_artists import album_artists
 from spotify.access.db.associationTables.song_artists import song_artists
 from spotify.access.db.ormModels.album import AlbumRow
 from spotify.access.db.ormModels.artist import ArtistRow
 from spotify.access.db.ormModels.track import TrackRow
 
+logger = getLogger(__name__)
+
 
 class MetadataReviewAccess:
     @staticmethod
+    @safe_async
     async def apply_async(
         session: AsyncSession, public_id: str, changes: dict[str, str]
     ) -> Result[bool]:
-        return await ProviderMetadataReviewAccess.apply_async(
+        updated = await ProviderMetadataReviewAccess.apply_async(
             session=session,
             public_id=public_id,
             changes=changes,
@@ -43,3 +50,16 @@ class MetadataReviewAccess:
                 },
             ),
         )
+        if updated.is_not_ok():
+            return updated
+        media_id = await session.scalar(
+            select(CoreMediaRow.id).where(CoreMediaRow.public_id == public_id)
+        )
+        if media_id is None:
+            logger.error("Reviewed media disappeared before core update")
+            return Result(code=ResultCode.NOT_FOUND, message="Media not found")
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[media_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result[bool].from_result(core_update)
+        return updated

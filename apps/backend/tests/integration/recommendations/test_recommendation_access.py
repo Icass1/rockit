@@ -11,6 +11,8 @@ from core.access.db.migrations import MIGRATIONS
 from core.access.db.shared_metadata import shared_metadata
 from core.access.recommendationAccess import RecommendationAccess
 from core.access.userLikedMediaAccess import UserLikedMediaAccess
+from default.access.coreMediaAccess import CoreMediaAccess as PlaylistCoreAccess
+from rockit.access.coreMediaAccess import CoreMediaAccess as RockitCoreAccess
 
 pytestmark = pytest.mark.integration
 
@@ -66,6 +68,12 @@ async def catalogue(database: AsyncSession) -> AsyncSession:
             dict(user_id=2, media_id=13, date_added=now),
         ],
     )
+    songs = await RockitCoreAccess.update_async(
+        session=database, media_ids=[10, 11, 12, 13, 14, 15, 20]
+    )
+    assert songs.is_ok(), songs.info()
+    playlist = await PlaylistCoreAccess.update_async(session=database, media_ids=[30])
+    assert playlist.is_ok(), playlist.info()
     await database.commit()
     return database
 

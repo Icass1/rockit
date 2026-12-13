@@ -13,6 +13,7 @@ from core.framework.models.localSong import LocalSong
 from core.utils.createId import create_id
 from logger import getLogger
 from result import Result, ResultCode
+from rockit.access.coreMediaAccess import CoreMediaAccess
 from rockit.access.db.associationTables.album_artists import album_artists
 from rockit.access.db.associationTables.song_artists import song_artists
 from rockit.access.db.associationTables.video_artists import video_artists
@@ -112,6 +113,10 @@ class RockitAccess:
             if a_result_artists.is_not_ok():
                 logger.error(f"Error linking artists. {a_result_artists.info()}")
 
+            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[song.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=song)
 
         except Exception as e:
@@ -156,6 +161,10 @@ class RockitAccess:
             if a_result_artists.is_not_ok():
                 logger.error(f"Error linking artists. {a_result_artists.info()}")
 
+            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[album.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=album)
 
         except Exception as e:
@@ -187,6 +196,10 @@ class RockitAccess:
             song.track_number = track_number
             await session.flush()
 
+            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[song.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=song)
 
         except Exception as e:
@@ -441,6 +454,12 @@ class RockitAccess:
             artist = RockitArtistRow(name=name, image_id=image_id)
             session.add(artist)
             await session.flush()
+            core_update = await CoreMediaAccess.update_artists_async(
+                session=session, artist_ids=[artist.id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core artist: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
 
             return Result(code=ResultCode.OK, message="OK", result=artist)
 
@@ -491,6 +510,10 @@ class RockitAccess:
             if a_result_artists.is_not_ok():
                 logger.error(f"Error linking artists. {a_result_artists.info()}")
 
+            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[video.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=video)
 
         except Exception as e:

@@ -1,6 +1,7 @@
 """Exercise album response relationships using a real async ORM session."""
 
 from collections.abc import AsyncIterator
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import insert, text
@@ -11,6 +12,8 @@ from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.db.shared_metadata import shared_metadata
 from core.enums.mediaTypeEnum import MediaTypeEnum
+from result import Result
+from youtubeMusic.access.coreMediaAccess import CoreMediaAccess
 from youtubeMusic.access.db.ormModels.artist import ArtistRow
 from youtubeMusic.access.youtubeMusicAccess import YoutubeMusicAccess
 from youtubeMusic.framework.youtubeMusic import YoutubeMusic
@@ -126,3 +129,12 @@ async def test_created_and_existing_albums_have_response_artwork(
         for song in payload.songs:
             assert song.imageUrl == payload.imageUrl
             assert [artist.name for artist in song.artists] == list(artist_map)
+
+
+@pytest.fixture(autouse=True)
+def core_update(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    # These tests isolate credit batching or artwork loading. Core persistence
+    # and the real write entry points are exercised against PostgreSQL separately.
+    update = AsyncMock(return_value=Result[bool].ok(True))
+    monkeypatch.setattr(CoreMediaAccess, "update_async", update)
+    return update

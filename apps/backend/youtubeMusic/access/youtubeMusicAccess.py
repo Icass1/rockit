@@ -17,6 +17,7 @@ from core.utils.safeAsyncCall import safe_async
 from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
+from youtubeMusic.access.coreMediaAccess import CoreMediaAccess
 from youtubeMusic.access.db.associationTables.track_album_artists import (
     album_artists,
     track_artists,
@@ -416,6 +417,10 @@ class YoutubeMusicAccess:
             )
         track_row.storage_object_id = storage_object_id
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return ResultCode(code=core_update.code(), message=core_update.message())
         return ResultCode(code=ResultCode.OK, message="OK")
 
     @staticmethod
@@ -480,6 +485,10 @@ class YoutubeMusicAccess:
         )
         session.add(artist_row)
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[artist_row.id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(code=ResultCode.OK, message="OK", result=artist_row)
 
     @staticmethod
@@ -514,6 +523,12 @@ class YoutubeMusicAccess:
             session.add_all(artists)
             await session.flush()
             existing.update({artist.youtube_id: artist for artist in artists})
+        core_update = await CoreMediaAccess.update_async(
+            session=session, media_ids=[artist.id for artist in existing.values()]
+        )
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(
             code=ResultCode.OK,
             message="OK",
@@ -535,6 +550,10 @@ class YoutubeMusicAccess:
                 )
                 .on_conflict_do_nothing()
             )
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(code=ResultCode.OK, message="OK", result=True)
 
     @staticmethod
@@ -587,6 +606,10 @@ class YoutubeMusicAccess:
         await session.flush()
         # A newly flushed row does not receive the query's selectinload relationships.
         await session.refresh(album_row, attribute_names=["image"])
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[album_row.id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(code=ResultCode.OK, message="OK", result=album_row)
 
     @staticmethod
@@ -653,6 +676,10 @@ class YoutubeMusicAccess:
             return Result(code=linked.code(), message=linked.message())
 
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_row.id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(code=ResultCode.OK, message="OK", result=track_row)
 
     @staticmethod
@@ -969,6 +996,12 @@ class YoutubeMusicAccess:
             position += 1
 
         await session.flush()
+        core_update = await CoreMediaAccess.update_async(
+            session=session, media_ids=[playlist_row.id]
+        )
+        if core_update.is_not_ok():
+            logger.error("Cannot update core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(code=ResultCode.OK, message="OK", result=playlist_row)
 
     @staticmethod

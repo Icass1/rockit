@@ -14,6 +14,7 @@ from core.framework.media.image import Image
 from core.utils.createId import create_id
 from logger import getLogger
 from result import Result, ResultCode
+from youtube.access.coreMediaAccess import CoreMediaAccess
 from youtube.access.db.ormModels.channel import ChannelRow
 from youtube.access.db.ormModels.externalImage import ExternalImageRow
 from youtube.access.db.ormModels.video import VideoRow
@@ -310,6 +311,12 @@ class YouTubeAccess:
             session.add(channel_row)
             await session.flush()
 
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[channel_row.id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=channel_row)
 
         except Exception as e:
@@ -397,6 +404,12 @@ class YouTubeAccess:
             session.add(video_row)
             await session.flush()
 
+            core_update = await CoreMediaAccess.update_async(
+                session=session, media_ids=[video_row.id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=video_row)
 
         except Exception as e:

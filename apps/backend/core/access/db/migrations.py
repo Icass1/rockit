@@ -6,7 +6,6 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from core.access.catalogProjection import statements as catalog_statements
 from core.models.databaseMigration import Migration
 from logger import logger
 
@@ -102,6 +101,33 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE core.user_queue ADD COLUMN IF NOT EXISTS end_time_ms INTEGER",
         ),
     ),
+    # Keep the version recorded by earlier revisions; provider migrations now backfill core.
+    Migration(version=12, name="persist_core_media_catalog", statements=()),
+    Migration(
+        version=13,
+        name="remove_core_catalog_sync_triggers",
+        statements=(
+            """DO $$ DECLARE item record; BEGIN
+            FOR item IN SELECT n.nspname, p.proname FROM pg_proc p
+              JOIN pg_namespace n ON n.oid=p.pronamespace
+              WHERE n.nspname='core' AND p.proname LIKE 'sync_catalog_%'
+            LOOP
+              EXECUTE format('DROP FUNCTION %I.%I() CASCADE', item.nspname, item.proname);
+            END LOOP;
+            END $$""",
+        ),
+    ),
+    Migration(
+        version=21,
+        name="analyze_core_media_backfill",
+        statements=(
+            "ANALYZE core.media_summary, core.album, core.song, core.video, core.playlist, "
+            "core.artist, core.media_artist, core.genre, core.artist_genre, "
+            "core.collection_item, core.playlist_contributor, core.collection_item_disabled, "
+            "core.collection_item_expanded, core.station, core.station_country, "
+            "core.station_codec, core.station_tag, core.station_tag_link",
+        ),
+    ),
 )
 
 
@@ -119,16 +145,7 @@ def _provider_migrations() -> tuple[Migration, ...]:
 
 
 MIGRATIONS: tuple[Migration, ...] = tuple(
-    sorted(
-        (
-            *_CORE_MIGRATIONS,
-            *_provider_migrations(),
-            Migration(
-                version=12, name="persist_core_media_catalog", statements=catalog_statements()
-            ),
-        ),
-        key=lambda item: item.version,
-    )
+    sorted((*_CORE_MIGRATIONS, *_provider_migrations()), key=lambda item: item.version)
 )
 
 

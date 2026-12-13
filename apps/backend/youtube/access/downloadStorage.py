@@ -57,6 +57,10 @@ async def clear_video_files(session: AsyncSession, media_ids: list[int]) -> Resu
     await session.execute(
         update(table).where(table.c.id.in_(media_ids)).values(storage_object_id=None)
     )
+    core_video = shared_metadata.tables["core.video"]
+    await session.execute(
+        update(core_video).where(core_video.c.id.in_(media_ids)).values(storage_object_id=None)
+    )
     return Result(code=ResultCode.OK, message="OK", result=paths)
 
 

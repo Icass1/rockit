@@ -5,6 +5,7 @@ from sqlalchemy import Select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from core.access.coreVideoAccess import CoreVideoAccess
 from core.access.db.ormModels.media import CoreMediaRow
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.safeAsyncCall import safe_async
@@ -32,6 +33,12 @@ class VideoAccess:
             )
 
         video.storage_object_id = storage_object_id
+        core_result = await CoreVideoAccess.set_video_file_async(
+            session=session, video_id=video_id, storage_object_id=storage_object_id
+        )
+        if core_result.is_not_ok():
+            logger.error(f"Failed to record the video file in core. {core_result.info()}")
+            return core_result
 
         await session.flush()
 
@@ -53,6 +60,13 @@ class VideoAccess:
             )
 
         video.real_duration_ms = real_duration_ms
+        if real_duration_ms is not None:
+            core_result = await CoreVideoAccess.set_video_real_duration_async(
+                session=session, video_id=video_id, real_duration_ms=real_duration_ms
+            )
+            if core_result.is_not_ok():
+                logger.error(f"Failed to record the video duration in core. {core_result.info()}")
+                return core_result
 
         await session.flush()
 
@@ -72,6 +86,12 @@ class VideoAccess:
             )
 
         video.storage_object_id = None
+        core_result = await CoreVideoAccess.set_video_file_async(
+            session=session, video_id=video_id, storage_object_id=None
+        )
+        if core_result.is_not_ok():
+            logger.error(f"Failed to clear the video file in core. {core_result.info()}")
+            return core_result
 
         await session.flush()
         await session.commit()

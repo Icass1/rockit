@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from core.access.coreArtistAccess import CoreArtistAccess
+from core.access.coreVideoAccess import CoreVideoAccess
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.enums.mediaTypeEnum import MediaTypeEnum
@@ -267,14 +269,6 @@ class YouTubeAccess:
                         message="Failed to get placeholder image",
                     )
 
-            core_artist = CoreMediaRow(
-                public_id=create_id(32),
-                provider_id=provider_id,
-                media_type_key=MediaTypeEnum.ARTIST.value,
-            )
-            session.add(core_artist)
-            await session.flush()
-
             statistics: dict[str, Any] = raw.statistics or {}
             snippet: dict[str, Any] = raw.snippet or {}
             subscriber_count: int = 0
@@ -297,8 +291,19 @@ class YouTubeAccess:
 
             channel_name: str = snippet.get("title", "")
 
+            a_result_core = await CoreArtistAccess.create_artist_async(
+                session=session,
+                provider_id=provider_id,
+                provider_url=f"https://www.youtube.com/channel/{raw.id}",
+                name=channel_name,
+                image_id=image_id,
+            )
+            if a_result_core.is_not_ok():
+                logger.error(f"Failed to create the core artist. {a_result_core.info()}")
+                return Result(code=a_result_core.code(), message=a_result_core.message())
+
             channel_row = ChannelRow(
-                id=core_artist.id,
+                id=a_result_core.result().id,
                 youtube_id=raw.id or "",
                 name=channel_name,
                 subscriber_count=subscriber_count,
@@ -344,14 +349,6 @@ class YouTubeAccess:
                     message="Failed to create internal image for video",
                 )
 
-            core_video = CoreMediaRow(
-                public_id=create_id(32),
-                provider_id=provider_id,
-                media_type_key=MediaTypeEnum.VIDEO.value,
-            )
-            session.add(core_video)
-            await session.flush()
-
             duration_str: str = content_details.get("duration", "PT0M0S")
             duration: int = parse_duration_to_seconds(duration_str)
 
@@ -378,11 +375,28 @@ class YouTubeAccess:
             if tags:
                 tags_str = ",".join(tags)
 
+            # The source value is kept as YouTube stores it until the downloaded file
+            # provides the measured duration.
+            source_duration: int | None = duration if duration != 0 else None
+            youtube_url = f"https://www.youtube.com/watch?v={raw.id}"
+            a_result_core = await CoreVideoAccess.create_video_async(
+                session=session,
+                provider_id=provider_id,
+                provider_url=youtube_url,
+                name=snippet.get("title", ""),
+                duration_ms=source_duration,
+                image_id=image_id,
+                artist_ids=[channel_id],
+            )
+            if a_result_core.is_not_ok():
+                logger.error(f"Failed to create the core video. {a_result_core.info()}")
+                return Result(code=a_result_core.code(), message=a_result_core.message())
+
             video_row = VideoRow(
-                id=core_video.id,
+                id=a_result_core.result().id,
                 youtube_id=raw.id or "",
                 name=snippet.get("title", ""),
-                duration_ms=duration if duration != 0 else None,
+                duration_ms=source_duration,
                 image_id=image_id,
                 channel_id=channel_id,
                 view_count=view_count,
@@ -390,7 +404,7 @@ class YouTubeAccess:
                 comment_count=comment_count,
                 storage_object_id=None,
                 description=snippet.get("description"),
-                youtube_url=f"https://www.youtube.com/watch?v={raw.id}",
+                youtube_url=youtube_url,
                 tags=tags_str,
                 published_at=snippet.get("publishedAt"),
             )

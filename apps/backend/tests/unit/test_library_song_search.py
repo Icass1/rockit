@@ -79,7 +79,7 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
         Column("name", String),
         Column("owner_id", Integer),
         Column("is_public", Boolean),
-        schema="default_schema",
+        schema="core",
     )
     membership = Table(
         "playlist_media",
@@ -89,22 +89,22 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
         Column("media_id", Integer),
         Column("position", Integer),
         Column("disabled", Boolean),
-        Column("date_added", DateTime),
-        schema="default_schema",
+        Column("added_at", DateTime),
+        schema="core",
     )
     contributors = Table(
         "playlist_contributor",
         metadata,
         Column("playlist_id", Integer),
         Column("user_id", Integer),
-        schema="default_schema",
+        schema="core",
     )
     disabled = Table(
-        "user_disabled_playlist_media",
+        "playlist_media_disabled",
         metadata,
         Column("playlist_media_id", Integer),
         Column("user_id", Integer),
-        schema="default_schema",
+        schema="core",
     )
     monkeypatch.setattr(collection_access, "shared_metadata", metadata)
     monkeypatch.setattr(library_access, "shared_metadata", metadata)
@@ -143,7 +143,7 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
             membership.c.playlist_id.label("parent_id"),
             membership.c.media_id,
             membership.c.position,
-            membership.c.date_added.label("added_at"),
+            membership.c.added_at.label("added_at"),
         ).where(membership.c.disabled.is_(False))
         return union_all(
             album_edges,
@@ -160,7 +160,7 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     monkeypatch.setattr(collection_access, "collection_catalog", catalog)
     engine = create_engine("sqlite://")
     with engine.connect() as connection:
-        for schema in ("core", "fixture", "default_schema"):
+        for schema in ("core", "fixture"):
             connection.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
         raw = connection.connection.driver_connection
         assert raw is not None

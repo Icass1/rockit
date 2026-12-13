@@ -81,14 +81,14 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
         Column("image_id", Integer),
         Column("owner_id", Integer),
         Column("is_public", Boolean),
-        schema="default_schema",
+        schema="core",
     )
     Table(
         "playlist_contributor",
         metadata,
         Column("playlist_id", Integer),
         Column("user_id", Integer),
-        schema="default_schema",
+        schema="core",
     )
     Table(
         "playlist_media",
@@ -97,15 +97,15 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
         Column("playlist_id", Integer),
         Column("media_id", Integer),
         Column("position", Integer),
-        Column("date_added", String),
-        schema="default_schema",
+        Column("added_at", String),
+        schema="core",
     )
     Table(
-        "user_disabled_playlist_media",
+        "playlist_media_disabled",
         metadata,
         Column("user_id", Integer),
         Column("playlist_media_id", Integer),
-        schema="default_schema",
+        schema="core",
     )
     monkeypatch.setattr(pin_access, "shared_metadata", metadata)
     monkeypatch.setattr(collection_access, "shared_metadata", metadata)
@@ -126,7 +126,7 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     engine = create_engine("sqlite://")
     with engine.connect() as connection:
         connection.exec_driver_sql("PRAGMA foreign_keys=ON")
-        for schema in ("core", "fixture", "default_schema"):
+        for schema in ("core", "fixture"):
             connection.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
         metadata.create_all(connection)
         cast(Table, UserNavigationPinRow.__table__).create(connection)
@@ -195,7 +195,7 @@ async def test_song_missing_and_inaccessible_private_playlist_cannot_be_pinned(
 
 async def test_revoked_access_hides_pin_and_unpin_still_works(graph: Graph) -> None:
     session, connection, metadata = graph
-    contributors = metadata.tables["default_schema.playlist_contributor"]
+    contributors = metadata.tables["core.playlist_contributor"]
     connection.execute(contributors.insert(), dict(playlist_id=3, user_id=2))
     added = await NavigationPinAccess.add_async(session=session, user_id=2, public_id="playlist")
     assert added.is_ok(), added.info()

@@ -2,26 +2,22 @@ import argparse
 import asyncio
 import json
 import sqlite3
+from datetime import UTC, datetime
 from logging import Logger
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.corePlaylistAccess import CorePlaylistAccess
 from core.access.db import db_context
 from core.access.db.ormModels.image import ImageRow
-from core.access.db.ormModels.media import CoreMediaRow
+from core.access.db.ormModels.playlist import CorePlaylistRow
+from core.access.db.ormModels.playlist_contributor import CorePlaylistContributorRow
 from core.access.db.ormModels.user_library_media import UserLibraryMediaRow
 from core.access.providerAccess import ProviderAccess
 from core.access.userAccess import UserAccess
-from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
 from core.framework.media.image import Image
-from core.utils.createId import create_id
-from default.access.db.ormModels.playlist import PlaylistRow
-from default.access.db.ormModels.playlist_contributor import (
-    PlaylistContributorRow,
-)
-from default.access.db.ormModels.playlist_media import PlaylistMediaRow
 from logger import getLogger
 from result import Result, ResultCode
 from spotify.access.db.ormModels.track import TrackRow
@@ -124,29 +120,24 @@ async def migrate_playlist_async(
             return
         image_row: ImageRow = a_result_image.result()
 
-        core_media = CoreMediaRow(
-            public_id=create_id(32),
+        a_result_playlist = await CorePlaylistAccess.create_playlist_async(
+            session=session,
             provider_id=provider_id,
-            media_type_key=MediaTypeEnum.PLAYLIST.value,
-        )
-        session.add(core_media)
-        await session.flush()
-        await session.refresh(core_media)
-        logger.info(f"Created CoreMediaRow id={core_media.id} public_id={core_media.public_id}")
-
-        playlist = PlaylistRow(
-            id=core_media.id,
+            provider_url="",
             name=playlist_name,
+            description=playlist_desc,
             image_id=image_row.id,
             owner_id=target_user_id,
-            description=playlist_desc,
+            owner_name=None,
             is_public=True,
         )
-        session.add(playlist)
-        await session.flush()
-        await session.refresh(playlist)
+        if a_result_playlist.is_not_ok():
+            logger.error(f"Failed to create the playlist in core. {a_result_playlist.info()}")
+            return
+        playlist: CorePlaylistRow = a_result_playlist.result()
+        logger.info(f"Created playlist id={playlist.id}")
 
-        contributor = PlaylistContributorRow(
+        contributor = CorePlaylistContributorRow(
             playlist_id=playlist.id,
             user_id=target_user_id,
             role_key=PlaylistContributorRoleEnum.OWNER.value,
@@ -159,19 +150,21 @@ async def migrate_playlist_async(
         )
         session.add(library_entry)
 
-        for idx, media_id in enumerate(found_media_ids):
-            pm = PlaylistMediaRow(
-                playlist_id=playlist.id,
-                position=idx,
-                media_id=media_id,
-            )
-            session.add(pm)
+        a_result_entries = await CorePlaylistAccess.append_playlist_media_async(
+            session=session,
+            playlist_id=playlist.id,
+            media_ids=found_media_ids,
+            added_at=datetime.now(UTC),
+        )
+        if a_result_entries.is_not_ok():
+            logger.error(f"Failed to add the playlist songs. {a_result_entries.info()}")
+            return
 
         await session.commit()
 
         logger.info(
             f"Migrated playlist '{playlist_name}' "
-            f"(public_id: {core_media.public_id}) "
+            f"(id: {playlist.id}) "
             f"with {len(found_media_ids)} songs."
         )
 

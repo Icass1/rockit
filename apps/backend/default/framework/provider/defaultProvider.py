@@ -112,6 +112,9 @@ class DefaultProvider(BaseMediaProvider):
                 continue
 
             playlist: PlaylistWithDetailsModel = a_result_playlist.result()
+            if playlist.owner_id is None:
+                logger.error(f"Playlist {playlist.public_id} has no owner.")
+                continue
 
             a_result_owner: Result[UserRow] = await UserAccess.get_user_from_id(
                 session=session, user_id=playlist.owner_id
@@ -185,6 +188,9 @@ class DefaultProvider(BaseMediaProvider):
                 continue
 
             playlist: PlaylistWithDetailsModel = a_result_playlist.result()
+            if playlist.owner_id is None:
+                logger.error(f"Playlist {playlist.public_id} has no owner.")
+                continue
 
             a_result_owner: Result[UserRow] = await UserAccess.get_user_from_id(
                 session=session, user_id=playlist.owner_id
@@ -263,10 +269,11 @@ class DefaultProvider(BaseMediaProvider):
            {MediaTypeEnum.PLAYLIST.value}  AS media_type_key,
            p.name                          AS provider_name,
            ci.id AS image_id
-    FROM   default_schema.playlist pl
+    FROM   core.playlist pl
     JOIN   core.media    cm ON cm.id = pl.id
     JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = pl.image_id"""
+    JOIN   core.image    ci ON ci.id = pl.image_id
+    WHERE  pl.owner_id IS NOT NULL"""
 
 
 provider = DefaultProvider()

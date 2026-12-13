@@ -207,6 +207,11 @@ async def test_rockit_artists_receive_a_core_identity(database: AsyncSession) ->
     assert await scalar(database, "SELECT count(*) FROM core.artist") == 1
 
 
+async def test_default_copy_is_skipped_without_old_tables(database: AsyncSession) -> None:
+    await run(session=database, migrations=DEFAULT_MIGRATIONS)
+    assert await scalar(database, "SELECT count(*) FROM core.playlist") == 0
+
+
 async def test_radio_and_default_playlists_are_copied(database: AsyncSession) -> None:
     await add(database, "core.provider", [dict(id=3, name="Radio", module="radioBrowser.p.r")])
     await media(session=database, media_id=40, provider_id=3, media_type=6)
@@ -237,21 +242,24 @@ async def test_radio_and_default_playlists_are_copied(database: AsyncSession) ->
     assert await scalar(database, "SELECT country_code FROM core.station") == "ES"
 
     await media(session=database, media_id=50, provider_id=1, media_type=3)
-    await add(
-        database,
-        "default_schema.playlist",
-        [dict(id=50, name="Mine", image_id=1, is_public=False, owner_id=1)],
-    )
-    await add(
-        database,
-        "default_schema.playlist_media",
-        [dict(id=7, playlist_id=50, media_id=40, position=0)],
-    )
-    await add(
-        database,
-        "default_schema.user_disabled_playlist_media",
-        [dict(user_id=2, playlist_media_id=7)],
-    )
+    # A database from before this change still has the old default playlist tables.
+    for statement in (
+        "CREATE SCHEMA IF NOT EXISTS default_schema",
+        "CREATE TABLE default_schema.playlist (id INTEGER PRIMARY KEY, name VARCHAR, "
+        "description VARCHAR, image_id INTEGER, is_public BOOLEAN, owner_id INTEGER)",
+        "CREATE TABLE default_schema.playlist_media (id INTEGER PRIMARY KEY, "
+        "playlist_id INTEGER, position INTEGER, media_id INTEGER, date_added TIMESTAMPTZ)",
+        "CREATE TABLE default_schema.playlist_contributor (playlist_id INTEGER, "
+        "user_id INTEGER, role_key INTEGER)",
+        "CREATE TABLE default_schema.user_disabled_playlist_media (user_id INTEGER, "
+        "playlist_media_id INTEGER)",
+        "CREATE TABLE default_schema.user_playlist_media_expanded (user_id INTEGER, "
+        "playlist_id INTEGER, playlist_media_id INTEGER, is_expanded BOOLEAN)",
+        "INSERT INTO default_schema.playlist VALUES (50, 'Mine', NULL, 1, FALSE, 1)",
+        "INSERT INTO default_schema.playlist_media VALUES (7, 50, 0, 40, now())",
+        "INSERT INTO default_schema.user_disabled_playlist_media VALUES (2, 7)",
+    ):
+        await database.execute(text(statement))
     await run(session=database, migrations=DEFAULT_MIGRATIONS)
     assert await scalar(database, "SELECT owner_id FROM core.playlist WHERE id=50") == 1
     assert await scalar(database, "SELECT id FROM core.playlist_media WHERE playlist_id=50") == 7

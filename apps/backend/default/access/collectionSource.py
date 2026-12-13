@@ -25,8 +25,8 @@ class DefaultCollectionSource:
     @staticmethod
     def visible(user_id: int) -> ColumnElement[bool]:
         media = shared_metadata.tables["core.media"]
-        playlists = shared_metadata.tables["default_schema.playlist"]
-        contributors = shared_metadata.tables["default_schema.playlist_contributor"]
+        playlists = shared_metadata.tables["core.playlist"]
+        contributors = shared_metadata.tables["core.playlist_contributor"]
         return ~exists(
             select(playlists.c.id).where(
                 playlists.c.id == media.c.id,
@@ -43,8 +43,8 @@ class DefaultCollectionSource:
 
     @staticmethod
     def filter_edges(statement: Select[Any], table: Table, user_id: int) -> Select[Any]:
-        if table is shared_metadata.tables["default_schema.playlist_media"]:
-            disabled = shared_metadata.tables["default_schema.user_disabled_playlist_media"]
+        if table is shared_metadata.tables["core.playlist_media"]:
+            disabled = shared_metadata.tables["core.playlist_media_disabled"]
             statement = statement.where(
                 ~exists(
                     select(disabled.c.playlist_media_id).where(
@@ -63,7 +63,7 @@ class DefaultCollectionSource:
         collection_ids: list[int],
     ) -> Result[bool]:
         users = shared_metadata.tables["core.user"]
-        contributors = shared_metadata.tables["default_schema.playlist_contributor"]
+        contributors = shared_metadata.tables["core.playlist_contributor"]
         rows = (
             (
                 await session.execute(
@@ -95,8 +95,8 @@ class DefaultCollectionSource:
     async def expanded_async(
         session: AsyncSession, entries: list[CollectionEntry], user_id: int
     ) -> Result[dict[tuple[int, int], bool]]:
-        membership = shared_metadata.tables["default_schema.playlist_media"]
-        expanded = shared_metadata.tables["default_schema.user_playlist_media_expanded"]
+        membership = shared_metadata.tables["core.playlist_media"]
+        expanded = shared_metadata.tables["core.playlist_media_expanded"]
         values = (
             await session.execute(
                 select(

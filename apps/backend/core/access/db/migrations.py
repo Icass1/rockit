@@ -46,10 +46,7 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "ON core.user_media_listened (media_id, user_id, date_added)",
             "CREATE INDEX IF NOT EXISTS ix_recommendation_liked_user_date "
             "ON core.user_liked_media (user_id, date_added) INCLUDE (media_id)",
-            "CREATE INDEX IF NOT EXISTS ix_recommendation_playlist_media_playlist "
-            "ON default_schema.playlist_media (media_id, playlist_id)",
-            "CREATE INDEX IF NOT EXISTS ix_recommendation_playlist_playlist_media "
-            "ON default_schema.playlist_media (playlist_id, media_id)",
+            # Playlist membership indexes now live on core.playlist_media in its model.
         ),
     ),
     Migration(

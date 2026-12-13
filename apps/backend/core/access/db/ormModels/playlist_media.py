@@ -13,7 +13,9 @@ class CorePlaylistMediaRow(CoreBase, TableAutoincrementId):
     __tablename__ = "playlist_media"
     __table_args__ = (
         Index("ix_core_playlist_media_order", "playlist_id", "position"),
-        Index("ix_core_playlist_media_media", "media_id"),
+        # Recommendation co-occurrence reads membership from both directions.
+        Index("ix_core_playlist_media_media", "media_id", "playlist_id"),
+        Index("ix_core_playlist_media_members", "playlist_id", "media_id"),
         {"schema": "core", "extend_existing": True},
     )
 

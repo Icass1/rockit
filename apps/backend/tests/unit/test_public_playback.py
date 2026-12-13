@@ -172,8 +172,8 @@ async def test_private_playlist_visibility_for_guests_owners_and_contributors(
         SimpleNamespace(
             tables={
                 "core.media": media,
-                "default_schema.playlist": playlists,
-                "default_schema.playlist_contributor": contributors,
+                "core.playlist": playlists,
+                "core.playlist_contributor": contributors,
             }
         ),
     )

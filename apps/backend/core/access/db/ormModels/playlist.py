@@ -1,7 +1,14 @@
+from typing import TYPE_CHECKING
+
 from sqlalchemy import Boolean, ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.access.db.base import CoreBase
+
+if TYPE_CHECKING:
+    from core.access.db.ormModels.image import ImageRow
+    from core.access.db.ormModels.media import CoreMediaRow
+    from core.access.db.ormModels.playlist_contributor import CorePlaylistContributorRow
 
 
 class CorePlaylistRow(CoreBase):
@@ -22,11 +29,15 @@ class CorePlaylistRow(CoreBase):
     image_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("core.image.id"), nullable=True
     )
-    owner_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("core.user.id", ondelete="SET NULL"), nullable=True
-    )
+    owner_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("core.user.id"), nullable=True)
     owner_name: Mapped[str | None] = mapped_column(String, nullable=True)
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    media: Mapped["CoreMediaRow"] = relationship("CoreMediaRow", lazy="selectin", uselist=False)
+    image: Mapped["ImageRow | None"] = relationship("ImageRow", lazy="selectin", uselist=False)
+    contributors: Mapped[list["CorePlaylistContributorRow"]] = relationship(
+        "CorePlaylistContributorRow", lazy="selectin", uselist=True
+    )
 
     def __init__(
         self,

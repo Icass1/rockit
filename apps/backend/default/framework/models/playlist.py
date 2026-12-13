@@ -13,7 +13,8 @@ class PlaylistModel:
     description: str | None
     image_url: str
     is_public: bool
-    owner_id: int
+    # Always set for playlists made in Rockit; the core column also holds imported ones.
+    owner_id: int | None
     date_added: datetime
     date_updated: datetime
 
@@ -41,7 +42,8 @@ class PlaylistWithDetailsModel:
     description: str | None
     image_url: str
     is_public: bool
-    owner_id: int
+    # Always set for playlists made in Rockit; the core column also holds imported ones.
+    owner_id: int | None
     date_added: datetime
     date_updated: datetime
     medias: list[PlaylistMediaModel]

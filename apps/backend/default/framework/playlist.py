@@ -4,6 +4,9 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.media import CoreMediaRow
+from core.access.db.ormModels.playlist import CorePlaylistRow
+from core.access.db.ormModels.playlist_contributor import CorePlaylistContributorRow
+from core.access.db.ormModels.playlist_media import CorePlaylistMediaRow
 from core.access.mediaAccess import MediaAccess
 from core.access.userAccess import UserAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
@@ -34,11 +37,6 @@ from core.responses.playlistCreatedMessage import PlaylistCreatedMessage
 from core.responses.playlistDeletedMessage import PlaylistDeletedMessage
 from core.responses.playlistRenamedMessage import PlaylistRenamedMessage
 from core.types.playlistContributor import PlaylistContributor
-from default.access.db.ormModels.playlist import PlaylistRow
-from default.access.db.ormModels.playlist_contributor import (
-    PlaylistContributorRow,
-)
-from default.access.db.ormModels.playlist_media import PlaylistMediaRow
 from default.access.playlistAccess import PlaylistAccess
 from default.framework.default import Default
 from default.framework.models.playlist import (
@@ -55,6 +53,14 @@ from logger import getLogger
 from result import Result, ResultCode
 
 logger: Logger = getLogger(__name__)
+
+
+async def _playlist_image_url_async(playlist: CorePlaylistRow) -> Result[str]:
+    """Rockit playlists always receive an image when they are created."""
+    if playlist.image is None:
+        logger.error(f"Playlist {playlist.id} has no image.")
+        return Result(code=ResultCode.NOT_FOUND, message="Playlist image not found.")
+    return await Image.get_internal_image_url_async(playlist.image)
 
 
 class Playlist:
@@ -176,10 +182,10 @@ class Playlist:
 
         await SendToUser.send_to_user(
             user_id=owner_id,
-            message=PlaylistCreatedMessage(publicId=playlist.core_playlist.public_id),
+            message=PlaylistCreatedMessage(publicId=playlist.media.public_id),
         )
 
-        result_image_url: Result[str] = await Image.get_internal_image_url_async(playlist.image)
+        result_image_url: Result[str] = await _playlist_image_url_async(playlist=playlist)
         if result_image_url.is_not_ok():
             return Result[PlaylistModel].from_result(result_image_url)
 
@@ -188,14 +194,14 @@ class Playlist:
             message="OK",
             result=PlaylistModel(
                 id=playlist.id,
-                public_id=playlist.core_playlist.public_id,
+                public_id=playlist.media.public_id,
                 name=playlist.name,
                 description=playlist.description,
                 image_url=result_image_url.result(),
                 is_public=playlist.is_public,
                 owner_id=playlist.owner_id,
-                date_added=playlist.date_added,
-                date_updated=playlist.date_updated,
+                date_added=playlist.media.date_added,
+                date_updated=playlist.media.date_updated,
             ),
         )
 
@@ -207,7 +213,7 @@ class Playlist:
         include_medias: bool = True,
     ) -> Result[PlaylistWithDetailsModel]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -218,7 +224,7 @@ class Playlist:
                 message=a_result_playlist.message(),
             )
 
-        playlist: PlaylistRow = a_result_playlist.result()
+        playlist: CorePlaylistRow = a_result_playlist.result()
 
         if not playlist.is_public and user_id:
             a_result_role: Result[int] = await PlaylistAccess.get_user_role_in_playlist_async(
@@ -227,7 +233,7 @@ class Playlist:
             if a_result_role.is_not_ok():
                 return Result(code=ResultCode.NOT_FOUND, message="Playlist not found.")
 
-        a_result_medias: Result[list[PlaylistMediaRow]] = (
+        a_result_medias: Result[list[CorePlaylistMediaRow]] = (
             await PlaylistAccess.get_playlist_medias_async(session=session, playlist_id=playlist.id)
             if include_medias
             else Result(code=ResultCode.OK, message="OK", result=[])
@@ -239,7 +245,7 @@ class Playlist:
                 message=a_result_medias.message(),
             )
 
-        medias: list[PlaylistMediaRow] = a_result_medias.result()
+        medias: list[CorePlaylistMediaRow] = a_result_medias.result()
         disabled_media_ids: list[int] = []
         if user_id:
             a_result_disabled: Result[
@@ -275,7 +281,7 @@ class Playlist:
         ]
 
         a_result_contributors: Result[
-            list[PlaylistContributorRow]
+            list[CorePlaylistContributorRow]
         ] = await PlaylistAccess.get_contributors_async(session=session, playlist_id=playlist.id)
         contributors: list[PlaylistContributorModel] = []
         if a_result_contributors.is_ok():
@@ -287,7 +293,7 @@ class Playlist:
                     )
                 )
 
-        result_image_url: Result[str] = await Image.get_internal_image_url_async(playlist.image)
+        result_image_url: Result[str] = await _playlist_image_url_async(playlist=playlist)
         if result_image_url.is_not_ok():
             return Result[PlaylistWithDetailsModel].from_result(result_image_url)
 
@@ -296,14 +302,14 @@ class Playlist:
             message="OK",
             result=PlaylistWithDetailsModel(
                 id=playlist.id,
-                public_id=playlist.core_playlist.public_id,
+                public_id=playlist.media.public_id,
                 name=playlist.name,
                 description=playlist.description,
                 image_url=result_image_url.result(),
                 is_public=playlist.is_public,
                 owner_id=playlist.owner_id,
-                date_added=playlist.date_added,
-                date_updated=playlist.date_updated,
+                date_added=playlist.media.date_added,
+                date_updated=playlist.media.date_updated,
                 medias=visible_medias,
                 contributors=contributors,
             ),
@@ -314,7 +320,7 @@ class Playlist:
         session: AsyncSession, user_id: int, owned_only: bool = False
     ) -> Result[list[PlaylistModel]]:
         a_result_playlists: Result[
-            list[PlaylistRow]
+            list[CorePlaylistRow]
         ] = await PlaylistAccess.get_user_playlists_async(
             session=session, user_id=user_id, owned_only=owned_only
         )
@@ -325,24 +331,24 @@ class Playlist:
                 message=a_result_playlists.message(),
             )
 
-        playlists: list[PlaylistRow] = a_result_playlists.result()
+        playlists: list[CorePlaylistRow] = a_result_playlists.result()
         result_playlists: list[PlaylistModel] = []
         for p in playlists:
-            result_image_url: Result[str] = await Image.get_internal_image_url_async(p.image)
+            result_image_url: Result[str] = await _playlist_image_url_async(playlist=p)
             if result_image_url.is_not_ok():
                 return Result[list[PlaylistModel]].from_result(result_image_url)
 
             result_playlists.append(
                 PlaylistModel(
                     id=p.id,
-                    public_id=p.core_playlist.public_id,
+                    public_id=p.media.public_id,
                     name=p.name,
                     description=p.description,
                     image_url=result_image_url.result(),
                     is_public=p.is_public,
                     owner_id=p.owner_id,
-                    date_added=p.date_added,
-                    date_updated=p.date_updated,
+                    date_added=p.media.date_added,
+                    date_updated=p.media.date_updated,
                 )
             )
 
@@ -362,7 +368,7 @@ class Playlist:
         is_public: bool | None = None,
     ) -> Result[PlaylistModel]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -390,7 +396,7 @@ class Playlist:
         ]:
             return Result(code=ResultCode.BAD_REQUEST, message="Insufficient permissions.")
 
-        a_result_playlist: Result[PlaylistRow] = await PlaylistAccess.update_playlist_async(
+        a_result_playlist: Result[CorePlaylistRow] = await PlaylistAccess.update_playlist_async(
             session=session,
             playlist_id=playlist_id,
             name=name,
@@ -404,18 +410,18 @@ class Playlist:
                 message=a_result_playlist.message(),
             )
 
-        playlist: PlaylistRow = a_result_playlist.result()
+        playlist: CorePlaylistRow = a_result_playlist.result()
 
         if name is not None and name != old_name:
             await SendToUser.send_to_user(
                 user_id=user_id,
                 message=PlaylistRenamedMessage(
-                    publicId=playlist.core_playlist.public_id,
+                    publicId=playlist.media.public_id,
                     name=playlist.name,
                 ),
             )
 
-        result_image_url: Result[str] = await Image.get_internal_image_url_async(playlist.image)
+        result_image_url: Result[str] = await _playlist_image_url_async(playlist=playlist)
         if result_image_url.is_not_ok():
             return Result[PlaylistModel].from_result(result_image_url)
 
@@ -424,14 +430,14 @@ class Playlist:
             message="OK",
             result=PlaylistModel(
                 id=playlist.id,
-                public_id=playlist.core_playlist.public_id,
+                public_id=playlist.media.public_id,
                 name=playlist.name,
                 description=playlist.description,
                 image_url=result_image_url.result(),
                 is_public=playlist.is_public,
                 owner_id=playlist.owner_id,
-                date_added=playlist.date_added,
-                date_updated=playlist.date_updated,
+                date_added=playlist.media.date_added,
+                date_updated=playlist.media.date_updated,
             ),
         )
 
@@ -440,7 +446,7 @@ class Playlist:
         session: AsyncSession, playlist_public_id: str, user_id: int
     ) -> Result[bool]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -464,7 +470,7 @@ class Playlist:
         if role != PlaylistContributorRoleEnum.OWNER:
             return Result(code=ResultCode.BAD_REQUEST, message="Only owner can delete playlist.")
 
-        playlist_public_id_to_delete: str = a_result_playlist.result().core_playlist.public_id
+        playlist_public_id_to_delete: str = a_result_playlist.result().media.public_id
 
         a_result: Result[bool] = await PlaylistAccess.delete_playlist_async(
             session=session, playlist_id=playlist_id
@@ -491,7 +497,7 @@ class Playlist:
         media_public_id: str,
     ) -> Result[PlaylistMediaAddModel]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -537,7 +543,7 @@ class Playlist:
                 message="Cannot add a playlist to itself.",
             )
 
-        a_result: Result[PlaylistMediaRow] = await PlaylistAccess.add_media_to_playlist_async(
+        a_result: Result[CorePlaylistMediaRow] = await PlaylistAccess.add_media_to_playlist_async(
             session=session,
             playlist_id=playlist_id,
             media_id=media_row.id,
@@ -553,7 +559,7 @@ class Playlist:
         media_type = MediaTypeEnum(media_row.media_type_key)
 
         a_result_contributors: Result[
-            list[PlaylistContributorRow]
+            list[CorePlaylistContributorRow]
         ] = await PlaylistAccess.get_contributors_async(session=session, playlist_id=playlist_id)
         if a_result_contributors.is_ok():
             message = MediaAddedToPlaylistMessage(
@@ -584,7 +590,7 @@ class Playlist:
         user_id: int,
     ) -> Result[bool]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -624,7 +630,7 @@ class Playlist:
         media_row = a_result_media.result()
 
         a_result_playlist_media: Result[
-            PlaylistMediaRow
+            CorePlaylistMediaRow
         ] = await PlaylistAccess.get_playlist_media_by_media_id_async(
             session=session, playlist_id=playlist_id, media_id=media_row.id
         )
@@ -647,7 +653,7 @@ class Playlist:
             )
 
         a_result_contributors: Result[
-            list[PlaylistContributorRow]
+            list[CorePlaylistContributorRow]
         ] = await PlaylistAccess.get_contributors_async(session=session, playlist_id=playlist_id)
         if a_result_contributors.is_ok():
             message = MediaRemovedFromPlaylistMessage(
@@ -668,7 +674,7 @@ class Playlist:
         role: PlaylistContributorRoleEnum,
     ) -> Result[PlaylistContributorAddModel]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -717,7 +723,7 @@ class Playlist:
                 message=a_result.message(),
             )
 
-        contributor: PlaylistContributorRow = a_result.result()
+        contributor: CorePlaylistContributorRow = a_result.result()
         return Result(
             code=ResultCode.OK,
             message="OK",
@@ -735,7 +741,7 @@ class Playlist:
         target_user_public_id: str,
     ) -> Result[bool]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -794,7 +800,7 @@ class Playlist:
         playlist_media_public_id: str,
     ) -> Result[bool]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -817,7 +823,7 @@ class Playlist:
         media_row = a_result_media.result()
 
         a_result_playlist_media: Result[
-            PlaylistMediaRow
+            CorePlaylistMediaRow
         ] = await PlaylistAccess.get_playlist_media_by_media_id_async(
             session=session,
             playlist_id=playlist_id,
@@ -852,7 +858,7 @@ class Playlist:
         playlist_media_public_id: str,
     ) -> Result[bool]:
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -875,7 +881,7 @@ class Playlist:
         media_row = a_result_media.result()
 
         a_result_playlist_media: Result[
-            PlaylistMediaRow
+            CorePlaylistMediaRow
         ] = await PlaylistAccess.get_playlist_media_by_media_id_async(
             session=session,
             playlist_id=playlist_id,
@@ -1000,7 +1006,7 @@ class Playlist:
                         non_visited_indices.append(idx)
                         non_visited_pm_ids.append(pm_id)
 
-                if non_visited_public_ids:
+                if non_visited_public_ids and playlist.owner_id is not None:
                     from default.framework.provider.defaultProvider import (
                         DefaultProvider,
                     )
@@ -1100,7 +1106,7 @@ class Playlist:
 
         # Look up playlist internal id
         a_result_playlist: Result[
-            PlaylistRow
+            CorePlaylistRow
         ] = await PlaylistAccess.get_playlist_by_public_id_async(
             session=session, public_id=playlist_public_id
         )
@@ -1109,7 +1115,7 @@ class Playlist:
                 code=ResultCode.NOT_FOUND,
                 message="Playlist not found.",
             )
-        playlist: PlaylistRow = a_result_playlist.result()
+        playlist: CorePlaylistRow = a_result_playlist.result()
 
         # Look up media internal id
         a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
@@ -1126,7 +1132,7 @@ class Playlist:
 
         # Look up playlist_media.id
         a_result_pm: Result[
-            PlaylistMediaRow
+            CorePlaylistMediaRow
         ] = await PlaylistAccess.get_playlist_media_by_media_id_async(
             session=session,
             playlist_id=playlist.id,
@@ -1137,7 +1143,7 @@ class Playlist:
                 code=ResultCode.NOT_FOUND,
                 message="Playlist media not found.",
             )
-        playlist_media: PlaylistMediaRow = a_result_pm.result()
+        playlist_media: CorePlaylistMediaRow = a_result_pm.result()
 
         return await PlaylistAccess.set_user_media_expanded_async(
             session=session,

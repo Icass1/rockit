@@ -248,7 +248,7 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
         BookmarkAccess,
         "get_queue_bookmark_names_async",
         AsyncMock(
-            return_value=Result.ok(
+            return_value=Result[list[tuple[int, float, str | None]]].ok(
                 [
                     (tracks[0].id, timestamp, f"Section {i}")
                     for i, timestamp in enumerate(timestamps)

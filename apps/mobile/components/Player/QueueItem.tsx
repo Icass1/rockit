@@ -140,12 +140,13 @@ export default function QueueItem({
 
                     <View style={styles.info}>
                         <View style={styles.titleRow}>
-                            {item.bookmarkName != null && (
-                                <Bookmark
-                                    size={14}
-                                    color={theme.colors.primary}
-                                />
-                            )}
+                            {item.bookmarkName !== null &&
+                                item.bookmarkName !== undefined && (
+                                    <Bookmark
+                                        size={14}
+                                        color={theme.colors.primary}
+                                    />
+                                )}
                             <Text
                                 style={[
                                     styles.title,

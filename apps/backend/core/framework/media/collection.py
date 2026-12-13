@@ -342,7 +342,7 @@ class Collection:
             logger.error("Provider omitted a queue item")
             return Result(code=ResultCode.NOT_FOUND, message="Queue media unavailable")
         markers: defaultdict[int, set[int]] = defaultdict(set)
-        bookmark_names: dict[tuple[int, int], str | None] = {}
+        bookmark_names: dict[tuple[int, int | None], str | None] = {}
         if user_id:
             bookmarks = await BookmarkAccess.get_bookmark_timestamps_by_user_and_medias_async(
                 session=session, user_id=user_id, media_ids=list(set(ordered))

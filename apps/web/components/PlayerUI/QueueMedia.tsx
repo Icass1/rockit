@@ -87,12 +87,13 @@ export function QueueMedia({
 
             <div className="max-w-full min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                    {media.bookmarkName != null && (
-                        <Bookmark
-                            aria-hidden="true"
-                            className="text-primary h-4 w-4 shrink-0"
-                        />
-                    )}
+                    {media.bookmarkName !== null &&
+                        media.bookmarkName !== undefined && (
+                            <Bookmark
+                                aria-hidden="true"
+                                className="text-primary h-4 w-4 shrink-0"
+                            />
+                        )}
                     <p className="text-foreground-strong truncate text-base font-semibold">
                         {media.bookmarkName || media.media.name}
                     </p>

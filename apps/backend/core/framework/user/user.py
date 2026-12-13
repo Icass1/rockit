@@ -88,7 +88,7 @@ class User:
 
         queue_items, total, page_offset = a_result_queue.result()
 
-        bookmark_names: dict[tuple[int, int], str | None] = {}
+        bookmark_names: dict[tuple[int, int | None], str | None] = {}
         bounded_media_ids = list(
             {item.media_id for item in queue_items if item.start_time_ms is not None}
         )

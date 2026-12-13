@@ -1096,6 +1096,7 @@ export async function createFixtureBackend(port = 0) {
                         dto.CurrentQueueMessageRequestSchema.parse(message);
                     queue = payload.queue.map((item) => ({
                         ...item,
+                        bookmarkName: null,
                         media: dto.BaseSongWithAlbumResponseSchema.parse(
                             catalog.find(
                                 (song) => song.publicId === item.mediaPublicId

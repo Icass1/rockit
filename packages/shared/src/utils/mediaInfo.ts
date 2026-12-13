@@ -1,12 +1,14 @@
-import type { MediaInfoResponse } from "@/dto";
-import type { MediaInfoSection } from "@/models/interfaces/mediaInfo";
+import type {
+    MediaInfoSection,
+    MediaInfoWithProviderDetails,
+} from "@/models/interfaces/mediaInfo";
 import type { TMediaWithSearch } from "@/models/types/media";
 import type { Vocabulary } from "@/models/types/vocabulary";
 
 /** Use the same units and missing-value policy on web and native. */
 export function getMediaInfoSections(
     media: TMediaWithSearch,
-    info: MediaInfoResponse | undefined,
+    info: MediaInfoWithProviderDetails | undefined,
     v: Vocabulary,
     language: string
 ): MediaInfoSection[] {
@@ -64,6 +66,37 @@ export function getMediaInfoSections(
     }
     if ("genre" in media && media.genre)
         general.push([v.MEDIA_INFO_GENRE, media.genre]);
+    if (
+        !("genre" in media && media.genre) &&
+        info?.providerDetails?.status === "ready"
+    ) {
+        const details = info.providerDetails.details;
+        const genres: string[] = [];
+        if (typeof details.genre === "string") genres.push(details.genre);
+        if (Array.isArray(details.genres))
+            genres.push(
+                ...details.genres.filter(
+                    (genre): genre is string => typeof genre === "string"
+                )
+            );
+        if (Array.isArray(details.artists)) {
+            for (const artist of details.artists) {
+                if (
+                    artist &&
+                    typeof artist === "object" &&
+                    Array.isArray(artist.genres)
+                )
+                    genres.push(
+                        ...artist.genres.filter(
+                            (genre: unknown): genre is string =>
+                                typeof genre === "string"
+                        )
+                    );
+            }
+        }
+        if (genres.length)
+            general.push([v.MEDIA_INFO_GENRE, [...new Set(genres)].join(", ")]);
+    }
     if ("trackNumber" in media && media.trackNumber > 0)
         general.push([v.MEDIA_INFO_TRACK, media.trackNumber]);
     if ("discNumber" in media && media.discNumber > 0)

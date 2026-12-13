@@ -1,4 +1,8 @@
-import { BaseSearchResultsItemSchema, MediaInfoResponseSchema } from "@/dto";
+import {
+    BaseSearchResultsItemSchema,
+    MediaDetailsResponseSchema,
+    MediaInfoResponseSchema,
+} from "@/dto";
 import { fallbackVocabulary, vocabularyText } from "@/i18n/vocabulary";
 import { getMediaInfoSections } from "@/utils/mediaInfo";
 import { describe, expect, it } from "vitest";
@@ -83,5 +87,29 @@ describe("media specifications", () => {
             audio.rows.find((row) => row.label === v.MEDIA_INFO_SAMPLE_RATE)
                 ?.value
         ).toBe("44,1 kHz");
+    });
+    it("adds provider genres while retaining core names and manual genre overrides", () => {
+        expect(MediaDetailsResponseSchema.parse({}).details).toEqual({});
+        const info = {
+            ...MediaInfoResponseSchema.parse({}),
+            providerDetails: MediaDetailsResponseSchema.parse({
+                status: "ready",
+                details: {
+                    name: "Provider title",
+                    artists: [{ genres: ["Jazz", "Jazz", 42] }],
+                },
+            }),
+        };
+        const rows = getMediaInfoSections(media, info, v, "en")[0].rows;
+        expect(rows[0].value).toBe(media.name);
+        expect(
+            rows.find((row) => row.label === v.MEDIA_INFO_GENRE)?.value
+        ).toBe("Jazz");
+        const reviewed = { ...media, genre: "Reviewed genre" };
+        expect(
+            getMediaInfoSections(reviewed, info, v, "en")[0].rows.find(
+                (row) => row.label === v.MEDIA_INFO_GENRE
+            )?.value
+        ).toBe("Reviewed genre");
     });
 });

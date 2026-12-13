@@ -35,7 +35,7 @@ async def lyrics_database() -> AsyncIterator[AsyncEngine]:
                 "media_type_key integer)",
                 "CREATE TABLE lrclib.lyrics (id serial PRIMARY KEY, "
                 "public_id text DEFAULT 'existing', "
-                "offset double precision DEFAULT 0, date_added timestamptz DEFAULT now(), "
+                '"offset" double precision DEFAULT 0, date_added timestamptz DEFAULT now(), '
                 "date_updated timestamptz DEFAULT now(), media_id integer UNIQUE "
                 "REFERENCES core.media(id))",
                 "CREATE TABLE lrclib.lyrics_line (id serial PRIMARY KEY, lyrics_id integer "

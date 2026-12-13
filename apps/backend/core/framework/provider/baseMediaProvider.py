@@ -36,6 +36,36 @@ logger: Logger = getLogger(__name__)
 class BaseMediaProvider(BaseProvider):
     """Shared contract for media providers."""
 
+    async def get_details_async(
+        self, session: AsyncSession, public_id: str, media_type_key: int, user_id: int
+    ) -> Result[dict[str, Any]]:
+        """Adapt existing detail capabilities; browse paths never invoke this method."""
+        if media_type_key == 1:
+            found = await self.get_artists_async(session=session, public_ids=[public_id])
+        elif media_type_key == 2:
+            found = await self.get_albums_async(session=session, public_ids=[public_id])
+        elif media_type_key == 3:
+            found = await self.get_playlists_without_medias_async(
+                session=session, user_id=user_id, public_ids=[public_id]
+            )
+        elif media_type_key == 4:
+            found = await self.get_songs_async(session=session, public_ids=[public_id])
+        elif media_type_key == 5:
+            found = await self.get_videos_async(session=session, public_ids=[public_id])
+        else:
+            found = await self.get_stations_async(session=session, public_ids=[public_id])
+        if found.is_not_ok():
+            logger.warning("Provider details unavailable: %s", found.info())
+            return Result(code=found.code(), message=found.message())
+        if not found.result():
+            logger.warning("Provider returned no detail metadata")
+            return Result(code=ResultCode.NOT_FOUND, message="Provider details unavailable")
+        return Result[dict[str, Any]].ok(
+            found.result()[0].model_dump(
+                mode="json", exclude={"songs", "medias"}, serialize_as_any=True
+            )
+        )
+
     async def apply_metadata_review_async(
         self, session: AsyncSession, public_id: str, changes: dict[str, str]
     ) -> Result[bool]:

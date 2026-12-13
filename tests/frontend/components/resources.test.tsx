@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { MediaInfoResponseSchema } from "@/dto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAsyncResource } from "../../../packages/ui/src/headless/useAsyncResource";
+import { useMediaInfo } from "../../../packages/ui/src/headless/useMediaInfo";
 import { usePagedSearch } from "../../../packages/ui/src/headless/usePagedSearch";
 
 afterEach(() => vi.useRealTimers());
@@ -134,4 +136,28 @@ it("does not issue hidden optional requests and hides the previous resource imme
     rerender({ key: "second", enabled: true });
     expect(result.current.data).toBeUndefined();
     expect(result.current.loading).toBe(true);
+});
+
+it("retains file information when optional provider enrichment fails", async () => {
+    const info = MediaInfoResponseSchema.parse({
+        status: "ready",
+        durationMs: 120000,
+    });
+    const http = {
+        getMediaInfo: vi
+            .fn()
+            .mockResolvedValue({ isOk: () => true, result: info }),
+        getMediaDetails: vi
+            .fn()
+            .mockRejectedValue(new Error("Provider unavailable")),
+    };
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+        useMediaInfo(http, "song", onError, "Information unavailable")
+    );
+    await waitFor(() => expect(result.current.data?.durationMs).toBe(120000));
+    expect(result.current.data?.providerDetails).toBeUndefined();
+    expect(result.current.error).toBeUndefined();
+    expect(onError).not.toHaveBeenCalled();
+    expect(http.getMediaDetails).toHaveBeenCalledWith("song");
 });

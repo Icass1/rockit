@@ -10,11 +10,11 @@ from core.access.collectionAccess import CollectionAccess
 from core.access.recommendationAccess import RecommendationAccess
 from core.access.statsAccess import StatsAccess
 from core.access.userLikedMediaAccess import UserLikedMediaAccess
+from core.framework.media.catalog import Catalog
 from core.framework.media.media import Media
 from core.framework.stats import Stats
 from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
 from core.responses.basePlaylistWithMediasResponse import BasePlaylistWithMediasResponse
-from core.responses.mediaResponse import MediaResponse
 from result import Result, ResultCode
 
 
@@ -83,13 +83,12 @@ async def test_home_populates_playable_counts_without_changing_pagination(
         )
     )
     monkeypatch.setattr(
-        Media,
-        "get_media_async",
+        Catalog,
+        "summaries_async",
         AsyncMock(
-            side_effect=[
-                Result[MediaResponse].ok(MediaResponse(media=playlist)),
-                Result[MediaResponse].ok(MediaResponse(media=album)),
-            ]
+            return_value=Result[
+                dict[str, BasePlaylistWithMediasResponse | BaseAlbumWithSongsResponse]
+            ].ok({"playlist": playlist, "album": album})
         ),
     )
     counts = AsyncMock(

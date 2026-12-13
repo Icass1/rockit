@@ -1191,6 +1191,13 @@ export class BaseHttp {
         );
     }
 
+    static async getMediaDetails(publicId: string) {
+        return this.apiGetAsync(
+            `/media/${encodeURIComponent(publicId)}/details`,
+            dto.MediaDetailsResponseSchema
+        );
+    }
+
     static async getMediaInfo(publicId: string) {
         return this.apiGetAsync(
             `/media/${encodeURIComponent(publicId)}/info`,

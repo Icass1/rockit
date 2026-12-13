@@ -7,6 +7,7 @@ from core.access.db.ormModels.user import UserRow
 from core.framework import providers
 from core.framework.media.artist import Artist
 from core.framework.media.collection import Collection
+from core.framework.media.details import MediaDetails
 from core.framework.media.info import MediaInfo
 from core.framework.media.media import Media
 from core.framework.media.search import provider_search
@@ -30,6 +31,7 @@ from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.listeningHeatmapResponse import ListeningHeatmapResponse
+from core.responses.mediaDetailsResponse import MediaDetailsResponse
 from core.responses.mediaInfoResponse import MediaInfoResponse
 from core.responses.mediaResponse import MediaResponse
 from core.responses.okResponse import OkResponse
@@ -469,3 +471,17 @@ async def get_listening_heatmap(
         logger.error(f"Error getting listening heatmap. {heatmap.info()}")
         raise HTTPException(status_code=heatmap.get_http_code(), detail=heatmap.message())
     return heatmap.result()
+
+
+@router.get("/{public_id}/details", dependencies=[Depends(AuthMiddleware.optional_auth_dependency)])
+async def get_media_details(request: Request, public_id: str) -> MediaDetailsResponse:
+    """Fetch optional provider metadata after the core summary is already visible."""
+    result = await MediaDetails.get_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        public_id=public_id,
+        user_id=AuthMiddleware.viewer_id(request=request),
+    )
+    if result.is_not_ok():
+        logger.error("Media detail request failed: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()

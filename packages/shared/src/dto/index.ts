@@ -478,6 +478,10 @@ export {
     type MediaClickedMessageRequest,
 } from "./mediaClickedMessageRequest";
 export {
+    MediaDetailsResponseSchema,
+    type MediaDetailsResponse,
+} from "./mediaDetailsResponse";
+export {
     MediaEndedMessageRequestSchema,
     type MediaEndedMessageRequest,
 } from "./mediaEndedMessageRequest";

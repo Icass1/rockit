@@ -159,31 +159,51 @@ async def test_missing_file_and_ambiguous_editions_are_not_auto_played(
     assert result[0].publicId is None
 
 
-async def test_disabled_provider_song_is_retrieved_through_local_capability(
+async def test_disabled_provider_song_is_retrieved_from_core(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from core.framework.media import media as module
+    from core.framework.media.catalog import Catalog, CatalogResponse
+    from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
 
     registry = Providers()
     registry._providers = []
-    registry._offline_media_providers = [ArchivedSource([])]
+    from core.framework.media import media as module
+
     monkeypatch.setattr(module, "providers", registry)
-    monkeypatch.setattr(
-        module.MediaAccess,
-        "get_media_from_public_id_async",
-        AsyncMock(
-            return_value=Result(
-                code=ResultCode.OK,
-                message="OK",
-                result=SimpleNamespace(provider_id=42),
-            )
+    song = BaseSongWithAlbumResponse(
+        provider="Archived",
+        publicId="local-a",
+        providerUrl="",
+        name="Song",
+        artists=[],
+        audioUrl="https://example.test/song.mp3",
+        downloaded=True,
+        imageUrl="",
+        dominantColor="",
+        duration_ms=1000,
+        discNumber=1,
+        trackNumber=1,
+        album=BaseAlbumWithoutSongsResponse(
+            provider="Archived",
+            publicId="",
+            url="",
+            providerUrl="",
+            name="",
+            artists=[],
+            releaseDate="",
+            imageUrl="",
+            dominantColor="",
         ),
+    )
+    monkeypatch.setattr(
+        Catalog,
+        "summaries_async",
+        AsyncMock(return_value=Result[dict[str, CatalogResponse]].ok({"local-a": song})),
     )
     result = await Media.get_song_async(
         session=cast(AsyncSession, AsyncMock()), public_id="local-a"
     )
-    assert result.is_ok(), result.info()
-    assert result.result().publicId == "local-a"
+    assert result.is_ok() and result.result().publicId == "local-a"
 
 
 def test_loading_local_capability_does_not_initialize_remote_api(

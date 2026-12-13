@@ -36,6 +36,9 @@ async def database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSessio
                 await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
             await conn.run_sync(shared_metadata.create_all)
+        from core.access.db.migrations import apply_migrations_async
+
+        await apply_migrations_async(engine=engine)
         async with AsyncSession(engine, expire_on_commit=False) as session:
             for enum in [
                 "media_type_enum",

@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import Subquery
 
 from core.access.collectionAccess import CollectionAccess
-from core.access.collectionCatalog import collection_catalog
 from core.access.db.ormModels.user_navigation_list_pin import UserNavigationListPinRow
 from core.access.db.ormModels.user_navigation_pin import UserNavigationPinRow
 from core.access.db.shared_metadata import shared_metadata
@@ -19,8 +18,8 @@ logger = getLogger(__name__)
 class NavigationPinAccess:
     @staticmethod
     def _metadata() -> Subquery:
-        """Consume the local summary capability supplied by registered providers."""
-        return collection_catalog.metadata()
+        """Read persistent core summaries without provider catalog unions."""
+        return select(shared_metadata.tables["core.media_summary"]).subquery("pin_metadata")
 
     @staticmethod
     @safe_async
@@ -29,7 +28,7 @@ class NavigationPinAccess:
         media = shared_metadata.tables["core.media"]
         pin = UserNavigationPinRow.__table__
         metadata = NavigationPinAccess._metadata()
-        _, _, visible = CollectionAccess.search_sources(user_id=user_id)
+        visible = CollectionAccess.visibility(user_id=user_id)
         rows = (
             (
                 await session.execute(
@@ -59,7 +58,7 @@ class NavigationPinAccess:
     async def add_async(session: AsyncSession, user_id: int, public_id: str) -> Result[bool]:
         """Idempotent insert from a visible, supported media row; preserve existing order."""
         media = shared_metadata.tables["core.media"]
-        _, _, visible = CollectionAccess.search_sources(user_id=user_id)
+        visible = CollectionAccess.visibility(user_id=user_id)
         target = select(literal(user_id), media.c.id).where(
             media.c.public_id == public_id, media.c.media_type_key.in_((1, 2, 3)), visible
         )

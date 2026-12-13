@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.bookmarkAccess import BookmarkAccess
 from core.access.collectionAccess import CollectionAccess
 from core.enums.queueTypeEnum import QueueTypeEnum
-from core.framework import providers
 from core.framework.contentRating import ContentRatings
+from core.framework.media.catalog import Catalog
 from core.framework.media.image import Image
 from core.framework.models.collection import CollectionEntry, CollectionRecord
 from core.framework.models.queue import QueueItem
@@ -64,17 +64,10 @@ class Collection:
         record: CollectionRecord, image_urls: dict[str, str]
     ) -> BaseAlbumWithSongsResponse | BasePlaylistWithMediasResponse:
         """Map preloaded metadata to a collection with unloaded children."""
-        provider = providers.find_media_provider(provider_id=record.provider_id)
         data = record.data
-        provider_url = (
-            provider.get_collection_provider_url(
-                metadata=data, media_type_key=record.media_type_key
-            )
-            if provider
-            else ""
-        )
+        provider_url = data.get("provider_url") or ""
         common: dict[str, Any] = dict(
-            provider=provider.get_name() if provider else "",
+            provider=data.get("provider_name", ""),
             publicId=record.public_id,
             url=f"/{'album' if record.media_type_key == 2 else 'playlist'}/{record.public_id}",
             providerUrl=provider_url,
@@ -126,15 +119,9 @@ class Collection:
     async def hydrate_async(
         session: AsyncSession, records: list[CollectionRecord]
     ) -> Result[dict[str, Any]]:
-        """Hydrate playable media in provider batches; nested collections stay unloaded."""
+        """Hydrate playable media from core; nested collections stay unloaded."""
         result: dict[str, Any] = {}
-        groups: defaultdict[tuple[int, int], list[str]] = defaultdict(list)
-        collections: list[CollectionRecord] = []
-        for record in records:
-            if record.media_type_key in (2, 3):
-                collections.append(record)
-            else:
-                groups[(record.provider_id, record.media_type_key)].append(record.public_id)
+        collections = [record for record in records if record.media_type_key in (2, 3)]
         summaries = await Collection.summaries_async(session=session, records=collections)
         for record, item in zip(collections, summaries):
             if isinstance(item, BasePlaylistWithMediasResponse):
@@ -145,24 +132,15 @@ class Collection:
                     itemCount=record.data.get("item_count", 0),
                 )
             result[record.public_id] = item
-        methods = {4: "get_songs_async", 5: "get_videos_async", 6: "get_stations_async"}
-        for (provider_id, media_type), ids in groups.items():
-            provider = providers.find_media_provider(provider_id=provider_id)
-            if provider is None or media_type not in methods:
-                logger.error("Unsupported provider or media type in collection")
-                return Result(
-                    code=ResultCode.NOT_FOUND,
-                    message="Collection media provider unavailable",
-                )
-            for start in range(0, len(ids), 200):
-                response = await getattr(provider, methods[media_type])(
-                    session=session, public_ids=ids[start : start + 200]
-                )
-                if response.is_not_ok():
-                    logger.error(f"Collection hydration failed: {response.info()}")
-                    return Result(code=response.code(), message=response.message())
-                result.update({item.publicId: item for item in response.result()})
-        return Result(code=ResultCode.OK, message="OK", result=result)
+        hydrated = await Catalog.summaries_async(
+            session=session,
+            public_ids=[r.public_id for r in records if r.media_type_key not in (2, 3)],
+        )
+        if hydrated.is_not_ok():
+            logger.error("Collection core hydration failed: %s", hydrated.info())
+            return Result[dict[str, Any]].from_result(hydrated)
+        result.update(hydrated.result())
+        return Result[dict[str, Any]].ok(result)
 
     @staticmethod
     async def metadata_async(

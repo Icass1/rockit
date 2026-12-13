@@ -393,9 +393,10 @@ def generate_zod_schema(
         zod_type = convert_type_to_zod(
             field_type, known_types, known_type_objects, current_file, schema_refs
         )
-        # Handle default values from Pydantic Field(default_factory=list)
+        # Preserve collection shape for both list and mapping factories.
         if field_info.default_factory is not None:
-            zod_type = f"{zod_type}.default([])"
+            default_collection = "{}" if get_origin(field_type) is dict else "[]"
+            zod_type = f"{zod_type}.default({default_collection})"
         elif field_info.default is None:
             zod_type = f"{zod_type}.default(null)"
         else:

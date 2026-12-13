@@ -21,11 +21,21 @@ FUZZY_SCORE_CUTOFF = 30.0
 class AdminSearchAccess:
     @staticmethod
     def get_search_index_fragment() -> str:
-        """Reuse provider-owned search metadata across admin and collection search."""
-        from core.framework import providers
-
-        fragments = [p.get_search_index_cte_fragment() for p in providers.get_media_providers()]
-        return "\n\nUNION ALL\n\n".join(fragment for fragment in fragments if fragment)
+        """Search the persistent core catalog, independent of provider activation."""
+        return """SELECT m.id AS internal_id, m.public_id, summary.name,
+            concat_ws(', ',
+                (SELECT string_agg(DISTINCT a.name, ', ' ORDER BY a.name)
+                    FROM core.media_artist credit
+                    JOIN core.artist a ON a.source_key=credit.artist_key
+                    WHERE credit.media_id=m.id OR credit.media_id=song.album_id),
+                album.name, playlist.owner_name) AS subtitle,
+            m.media_type_key, provider.name AS provider_name,
+            COALESCE(summary.image_id, album.image_id) AS image_id
+            FROM core.media m JOIN core.media_summary summary ON summary.id=m.id
+            JOIN core.provider provider ON provider.id=m.provider_id
+            LEFT JOIN core.song song ON song.id=m.id
+            LEFT JOIN core.media_summary album ON album.id=song.album_id
+            LEFT JOIN core.playlist playlist ON playlist.id=m.id"""
 
     @staticmethod
     @safe_async

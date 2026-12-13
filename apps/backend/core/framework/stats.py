@@ -8,6 +8,7 @@ from core.access.recommendationAccess import RecommendationAccess
 from core.access.statsAccess import StatsAccess
 from core.access.userLikedMediaAccess import UserLikedMediaAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
+from core.framework.media.catalog import Catalog
 from core.framework.media.media import Media
 from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
 from core.responses.basePlaylistWithoutMediasResponse import BasePlaylistWithoutMediasResponse
@@ -249,15 +250,17 @@ class Stats:
         clicked_ids = a_clicked.result() if a_clicked.is_ok() else []
         if a_clicked.is_not_ok():
             logger.error(f"Error getting recently clicked media. {a_clicked.info()}")
-        recently_clicked: list[MediaResponse] = []
-        for public_id in clicked_ids:
-            clicked_result = await Media.get_media_async(
-                session=session, public_id=public_id, user_id=user_id
-            )
-            if clicked_result.is_ok():
-                recently_clicked.append(clicked_result.result())
-            else:
-                logger.error(f"Error resolving clicked media {public_id}. {clicked_result.info()}")
+        clicked = await Catalog.summaries_async(
+            session=session, public_ids=clicked_ids, user_id=user_id
+        )
+        if clicked.is_not_ok():
+            logger.error("Recently clicked core hydration failed: %s", clicked.info())
+            return Result[HomeStatsResponse].from_result(clicked)
+        recently_clicked = [
+            MediaResponse(media=clicked.result()[public_id])
+            for public_id in clicked_ids
+            if public_id in clicked.result()
+        ]
 
         collections = [
             item.media

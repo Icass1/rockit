@@ -111,7 +111,9 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     monkeypatch.setattr(collection_access, "shared_metadata", metadata)
     monkeypatch.setattr(default_source, "shared_metadata", metadata)
     monkeypatch.setattr(
-        collection_access, "collection_sources", [default_source.DefaultCollectionSource()]
+        collection_access.CollectionAccess,
+        "_visible",
+        default_source.DefaultCollectionSource.visible,
     )
     catalog = CollectionCatalog()
 
@@ -121,8 +123,7 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
         )
 
     catalog.register(CollectionCatalogSource(key="fixture", metadata=metadata_statement))
-    monkeypatch.setattr(pin_access, "collection_catalog", catalog)
-    monkeypatch.setattr(collection_access, "collection_catalog", catalog)
+    monkeypatch.setattr(pin_access.NavigationPinAccess, "_metadata", catalog.metadata)
     engine = create_engine("sqlite://")
     with engine.connect() as connection:
         connection.exec_driver_sql("PRAGMA foreign_keys=ON")

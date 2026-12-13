@@ -60,6 +60,20 @@ def catalog(
         ]
         for statement in statements:
             connection.exec_driver_sql(statement)
+        for statement in (
+            "ALTER TABLE core.media ADD COLUMN media_type_key INTEGER DEFAULT 5",
+            "CREATE TABLE core.song (id INTEGER, album_id INTEGER, duration_ms INTEGER, "
+            "real_duration_ms INTEGER)",
+            "CREATE TABLE core.video AS SELECT id, duration_ms, real_duration_ms FROM "
+            "youtube.video",
+            "CREATE TABLE core.media_summary AS SELECT id, name, image_id FROM youtube.video "
+            "UNION ALL SELECT id, name, image_id FROM youtube.channel",
+            "CREATE TABLE core.artist AS SELECT 'channel-' || id AS source_key, id AS "
+            "media_id, name, image_id FROM youtube.channel",
+            "CREATE TABLE core.media_artist AS SELECT id AS media_id, 'channel-' || channel_id "
+            "AS artist_key FROM youtube.video",
+        ):
+            connection.exec_driver_sql(statement)
         links = cast(list[tuple[int, int]], request.param)
         if links:
             connection.exec_driver_sql("INSERT INTO youtube.video_channel VALUES (?, ?)", links)

@@ -92,10 +92,12 @@ async def test_queue_bounds_survive_websocket_save_and_paged_reload(
         duration_ms=60000,
         downloaded=True,
     )
-    provider = MagicMock()
-    provider.get_videos_async = AsyncMock(return_value=Result[list[BaseVideoResponse]].ok([video]))
+    from core.framework.media.catalog import Catalog, CatalogResponse
+
     monkeypatch.setattr(
-        "core.framework.user.user.providers.find_media_provider", MagicMock(return_value=provider)
+        Catalog,
+        "summaries_async",
+        AsyncMock(return_value=Result[dict[str, CatalogResponse]].ok({"concert": video})),
     )
     loaded = await User.get_user_queue_async(session=session, user_id=42)
     assert loaded.is_ok(), loaded.info()

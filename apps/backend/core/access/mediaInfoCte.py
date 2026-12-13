@@ -11,116 +11,88 @@ def empty_cte(name: str, columns: list[tuple[str, str]]) -> str:
 
 
 def get_recommendation_playlist_edges_cte(*, inline: bool = False) -> str:
-    """Compose playlist membership supplied by available media providers."""
-    from core.framework import providers
-
-    fragments = [
-        fragment
-        for provider in providers.get_media_providers()
-        if (fragment := provider.get_recommendation_playlist_edges_cte_fragment())
-    ]
-    if not fragments:
-        return empty_cte(
-            "recommendation_playlist_edges",
-            [("playlist_id", "int"), ("media_id", "int")],
-        )
-    return build_cte("recommendation_playlist_edges", fragments, inline=inline)
+    return build_cte(
+        "recommendation_playlist_edges",
+        [
+            """SELECT item.parent_id AS playlist_id, item.media_id
+        FROM core.collection_item item JOIN core.media parent ON parent.id=item.parent_id
+        JOIN core.playlist playlist ON playlist.id=parent.id
+        WHERE parent.media_type_key=3 AND playlist.is_public AND NOT item.disabled"""
+        ],
+        inline=inline,
+    )
 
 
 def get_media_info_cte(*, inline: bool = False) -> str:
-    """CTE aggregating (media_id, duration_ms, public_id, media_name, image_id,
-    media_type_key) across every registered media provider."""
-
-    from core.framework import providers
-
-    frags = [p.get_stats_media_info_cte_fragment() for p in providers.get_media_providers()]
-    frags = [f for f in frags if f]
-    if not frags:
-        return empty_cte(
-            "media_info",
-            [
-                ("media_id", "int"),
-                ("duration_ms", "bigint"),
-                ("public_id", "text"),
-                ("media_name", "text"),
-                ("image_id", "int"),
-                ("media_type_key", "int"),
-            ],
-        )
-    return build_cte("media_info", frags, inline=inline)
+    return build_cte(
+        "media_info",
+        [
+            """SELECT m.id AS media_id,
+        COALESCE(song.real_duration_ms, video.real_duration_ms,
+            song.duration_ms, video.duration_ms, 0) AS duration_ms,
+        m.public_id, summary.name AS media_name,
+        COALESCE(summary.image_id, album.image_id) AS image_id, m.media_type_key
+        FROM core.media m JOIN core.media_summary summary ON summary.id=m.id
+        LEFT JOIN core.song song ON song.id=m.id
+        LEFT JOIN core.video video ON video.id=m.id
+        LEFT JOIN core.media_summary album ON album.id=song.album_id
+        WHERE m.media_type_key IN (4, 5)"""
+        ],
+        inline=inline,
+    )
 
 
 def get_artist_info_cte(*, inline: bool = False) -> str:
-    """CTE aggregating (media_id, artist_public_id, artist_name, artist_image_id)
-    across every registered media provider."""
-
-    from core.framework import providers
-
-    frags = [p.get_stats_artist_info_cte_fragment() for p in providers.get_media_providers()]
-    frags = [f for f in frags if f]
-    if not frags:
-        return empty_cte(
-            "artist_info",
-            [
-                ("media_id", "int"),
-                ("artist_public_id", "text"),
-                ("artist_name", "text"),
-                ("artist_image_id", "int"),
-            ],
-        )
-    return build_cte("artist_info", frags, inline=inline)
+    return build_cte(
+        "artist_info",
+        [
+            """SELECT credit.media_id,
+        COALESCE(identity.public_id, parent.public_id) AS artist_public_id,
+        artist.name AS artist_name, artist.image_id AS artist_image_id
+        FROM core.media_artist credit
+                    JOIN core.artist artist ON artist.source_key=credit.artist_key
+        LEFT JOIN core.media identity ON identity.id=artist.media_id
+        JOIN core.media parent ON parent.id=credit.media_id"""
+        ],
+        inline=inline,
+    )
 
 
 def get_genre_info_cte(*, inline: bool = False) -> str:
-    """CTE aggregating (media_id, genre_name) across every registered media
-    provider that has genre data. A media item may appear multiple times
-    (multiple artists/genres)."""
-
-    from core.framework import providers
-
-    frags = [p.get_stats_genre_info_cte_fragment() for p in providers.get_media_providers()]
-    frags = [f for f in frags if f]
-    if not frags:
-        return empty_cte(
-            "genre_info",
-            [
-                ("media_id", "int"),
-                ("genre_name", "text"),
-            ],
-        )
-    return build_cte("genre_info", frags, inline=inline)
+    return build_cte(
+        "genre_info",
+        [
+            """SELECT DISTINCT credit.media_id, genre.name AS genre_name
+        FROM core.media_artist credit
+                    JOIN core.artist_genre link ON link.artist_key=credit.artist_key
+        JOIN core.genre genre ON genre.source_key=link.genre_key"""
+        ],
+        inline=inline,
+    )
 
 
 def get_album_info_cte(*, inline: bool = False, media_ids_cte: str | None = None) -> str:
-    """CTE aggregating (media_id, album_public_id, album_name, album_image_id, album_artists)
-    across every registered media provider, optionally scoped to an internal media-ID CTE."""
-
-    from core.framework import providers
-
-    frags = [p.get_stats_album_info_cte_fragment() for p in providers.get_media_providers()]
-    frags = [f for f in frags if f]
-    if not frags:
-        return empty_cte(
-            "album_info",
-            [
-                ("media_id", "int"),
-                ("album_public_id", "text"),
-                ("album_name", "text"),
-                ("album_image_id", "int"),
-                ("album_artists", "text"),
-            ],
-        )
-    if media_ids_cte is not None:
-        # Keep each lookup parameterized by the small input set. Joining outside
-        # the provider UNION can instead scan every track in the catalog.
-        frags = [
-            f"""SELECT album.*
-            FROM {media_ids_cte} scope
-            CROSS JOIN LATERAL (
-                SELECT provider_album.* FROM ({fragment}) provider_album
-                WHERE provider_album.media_id = scope.media_id
-                OFFSET 0
-            ) album"""
-            for fragment in frags
-        ]
-    return build_cte("album_info", frags, inline=inline)
+    # Resolve the selected IDs as one indexed array lookup. The boundary avoids
+    # both full-catalog scans for small ranges and one lateral lookup per listen.
+    songs = (
+        "(SELECT scoped.* FROM core.song scoped WHERE scoped.id = ANY(ARRAY("
+        f"SELECT scope.media_id FROM {media_ids_cte} scope)) OFFSET 0) song"
+        if media_ids_cte
+        else "core.song song"
+    )
+    return build_cte(
+        "album_info",
+        [
+            f"""SELECT song.id AS media_id,
+        identity.public_id AS album_public_id, summary.name AS album_name,
+        summary.image_id AS album_image_id,
+        (SELECT string_agg(DISTINCT artist.name, ', ' ORDER BY artist.name)
+            FROM core.media_artist credit
+            JOIN core.artist artist ON artist.source_key=credit.artist_key
+            WHERE credit.media_id=song.album_id) AS album_artists
+        FROM {songs}
+        JOIN core.media identity ON identity.id=song.album_id
+        JOIN core.media_summary summary ON summary.id=song.album_id"""
+        ],
+        inline=inline,
+    )

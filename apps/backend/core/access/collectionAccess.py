@@ -1,8 +1,10 @@
+from typing import Any
+
 from sqlalchemy import (
     Integer,
     String,
-    and_,
     any_,
+    bindparam,
     delete,
     exists,
     func,
@@ -13,14 +15,13 @@ from sqlalchemy import (
     text,
     update,
 )
-from sqlalchemy.dialects.postgresql import array
+from sqlalchemy.dialects.postgresql import ARRAY, array
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 from sqlalchemy.sql.selectable import CTE, Subquery
 
 from core.access.adminSearchAccess import AdminSearchAccess
-from core.access.collectionCatalog import collection_catalog
-from core.access.collectionSources import collection_sources
+from core.access.catalogAccess import CatalogAccess
 from core.access.db.shared_metadata import shared_metadata
 from core.framework.models.collection import CollectionEntry, CollectionRecord
 from core.framework.models.queue import QueueItem
@@ -35,20 +36,47 @@ class CollectionAccess:
     @staticmethod
     def _visible(user_id: int) -> ColumnElement[bool]:
         """SQL predicate shared by browsing, traversal, search, and queue creation."""
-        return and_(*(source.visible(user_id) for source in collection_sources), literal(True))
+        media = shared_metadata.tables["core.media"]
+        playlists = shared_metadata.tables["core.playlist"]
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        return ~exists(
+            select(playlists.c.id).where(
+                playlists.c.id == media.c.id,
+                playlists.c.is_public.is_(False),
+                playlists.c.owner_id.is_distinct_from(user_id),
+                ~exists(
+                    select(contributors.c.playlist_id).where(
+                        contributors.c.playlist_id == playlists.c.id,
+                        contributors.c.user_id == user_id,
+                    )
+                ).correlate(playlists),
+            )
+        ).correlate(media)
+
+    @staticmethod
+    def visibility(user_id: int) -> ColumnElement[bool]:
+        return CollectionAccess._visible(user_id=user_id)
 
     @staticmethod
     def _names() -> Subquery:
-        """Consume registered metadata without knowing provider table layouts."""
-        metadata = collection_catalog.metadata()
+        metadata = shared_metadata.tables["core.media_summary"]
         return select(metadata.c.id, metadata.c.name).subquery("collection_names")
 
     @staticmethod
     def _edges(user_id: int) -> CTE:
-        """Compose provider-owned membership projections for generic traversal."""
-        edges = collection_catalog.edges(user_id=user_id)
+        edges = shared_metadata.tables["core.collection_item"]
+        disabled = shared_metadata.tables["core.collection_item_disabled"]
         return (
-            select(edges)
+            select(edges.c.parent_id, edges.c.media_id, edges.c.position, edges.c.added_at)
+            .where(
+                edges.c.disabled.is_(False),
+                ~exists(
+                    select(disabled.c.source_key).where(
+                        disabled.c.source_key == edges.c.source_key,
+                        disabled.c.user_id == user_id,
+                    )
+                ),
+            )
             .cte("collection_edges")
             .prefix_with("NOT MATERIALIZED", dialect="postgresql")
         )
@@ -115,136 +143,93 @@ class CollectionAccess:
     async def records_async(
         session: AsyncSession, public_ids: list[str], user_id: int
     ) -> Result[list[CollectionRecord]]:
-        """Fetch metadata and collection summaries in batches, without contents."""
-        media = shared_metadata.tables["core.media"]
-        names = CollectionAccess._names()
-        rows = (
-            (
-                await session.execute(
-                    select(media, names.c.name)
-                    .join(names, names.c.id == media.c.id)
-                    .where(
-                        media.c.public_id.in_(public_ids),
-                        CollectionAccess._visible(user_id=user_id),
+        """Fetch provider-neutral collection summaries from core only."""
+        fetched = await CatalogAccess.read_async(
+            session=session, public_ids=public_ids, user_id=user_id
+        )
+        if fetched.is_not_ok():
+            logger.error("Collection catalog read failed: %s", fetched.info())
+            return Result[list[CollectionRecord]].from_result(fetched)
+        batch = fetched.result()
+        records: dict[int, CollectionRecord] = {}
+        for public_id in public_ids:
+            row = batch.media.get(public_id)
+            if row is None:
+                continue
+            image = batch.images.get(row["image_id"], {})
+            owner_image = batch.images.get(row["owner_image_id"], {})
+            artists: list[dict[str, Any]] = []
+            for credit in batch.credits.get(row["id"], []):
+                credit_image = batch.images.get(credit["image_id"], {})
+                artists.append(
+                    dict(
+                        provider=credit["provider_name"],
+                        publicId=credit["public_id"] or "",
+                        name=credit["name"],
+                        dominantColor=credit_image.get("dominant_color", ""),
+                        url=f"/artist/{credit['public_id']}" if credit["public_id"] else "",
+                        providerUrl=credit["provider_url"],
+                        image_public_id=credit_image.get("public_id"),
                     )
                 )
+            owner_public_id = row["owner_public_id"]
+            owner_info = (
+                dict(
+                    provider="Core",
+                    publicId=owner_public_id,
+                    name=row["owner_username"],
+                    dominantColor=owner_image.get("dominant_color", ""),
+                    url=f"/user/{owner_public_id}",
+                    providerUrl="",
+                    image_public_id=owner_image.get("public_id"),
+                )
+                if owner_public_id
+                else None
             )
-            .mappings()
-            .all()
-        )
-        records = {
-            r["id"]: CollectionRecord(
-                id=r["id"],
-                public_id=r["public_id"],
-                provider_id=r["provider_id"],
-                media_type_key=r["media_type_key"],
-                name=r["name"],
+            records[row["id"]] = CollectionRecord(
+                id=row["id"],
+                public_id=public_id,
+                provider_id=row["provider_id"],
+                media_type_key=row["media_type_key"],
+                name=row["name"],
+                data=dict(
+                    provider_name=row["provider_name"],
+                    provider_url=row["provider_url"],
+                    image_public_id=image.get("public_id"),
+                    image_color=image.get("dominant_color", ""),
+                    release_date=row["release_date"] or "",
+                    description=row["description"],
+                    owner=row["owner_name"],
+                    owner_info=owner_info,
+                    artists=artists,
+                    contributors=[
+                        dict(
+                            userPublicId=c["public_id"], username=c["username"], role=c["role_key"]
+                        )
+                        for c in row.get("contributors", [])
+                    ],
+                    undownloaded_count=row["undownloaded_count"],
+                ),
             )
-            for r in rows
-        }
         collection_ids = [r.id for r in records.values() if r.media_type_key in (2, 3)]
-        if not collection_ids:
-            return Result(code=ResultCode.OK, message="OK", result=list(records.values()))
-        image = shared_metadata.tables["core.image"]
-        details = collection_catalog.details()
-        statement = (
-            select(
-                details,
-                image.c.public_id.label("image_public_id"),
-                image.c.dominant_color.label("image_color"),
-            )
-            .outerjoin(image, image.c.id == details.c.image_id)
-            .where(details.c.id.in_(collection_ids))
-        )
-        for row in (await session.execute(statement)).mappings():
-            records[row["id"]].data.update(dict(row))
-        edges = CollectionAccess._edges(user_id=user_id)
-        counts = (
-            await session.execute(
-                select(edges.c.parent_id, func.count().label("count"))
-                .join(media, media.c.id == edges.c.media_id)
+        if collection_ids:
+            edges = CollectionAccess._edges(user_id=user_id)
+            media = shared_metadata.tables["core.media"]
+            counts = await session.execute(
+                select(edges.c.parent_id, func.count())
+                .join(
+                    media,
+                    media.c.id == edges.c.media_id,
+                )
                 .where(
                     edges.c.parent_id.in_(collection_ids),
                     CollectionAccess._visible(user_id=user_id),
                 )
                 .group_by(edges.c.parent_id)
             )
-        ).all()
-        for parent_id, count in counts:
-            records[parent_id].data["item_count"] = count
-        users = shared_metadata.tables["core.user"]
-        owners = {
-            r.data["owner_id"] for r in records.values() if r.data.get("owner_id") is not None
-        }
-        if owners:
-            owner_rows = (
-                (
-                    await session.execute(
-                        select(
-                            users.c.id,
-                            users.c.public_id,
-                            users.c.username,
-                            image.c.public_id.label("image_public_id"),
-                        )
-                        .outerjoin(image, image.c.id == users.c.image_id)
-                        .where(users.c.id.in_(owners))
-                    )
-                )
-                .mappings()
-                .all()
-            )
-            owner_map = {
-                r["id"]: dict(
-                    provider="Core",
-                    publicId=r["public_id"],
-                    name=r["username"],
-                    dominantColor=r.get("image_color") or "",
-                    url=f"/user/{r['public_id']}",
-                    providerUrl="",
-                    image_public_id=r["image_public_id"],
-                )
-                for r in owner_rows
-            }
-            for record in records.values():
-                record.data["owner_info"] = owner_map.get(record.data.get("owner_id"))
-        artists = collection_catalog.artists()
-        artist_rows = (
-            (
-                await session.execute(
-                    select(
-                        artists.c.parent_id,
-                        artists.c.name,
-                        artists.c.provider,
-                        media.c.public_id,
-                        image.c.public_id.label("image_public_id"),
-                    )
-                    .outerjoin(media, media.c.id == artists.c.artist_id)
-                    .outerjoin(image, image.c.id == artists.c.image_id)
-                    .where(artists.c.parent_id.in_(collection_ids))
-                    .order_by(artists.c.artist_id, artists.c.name)
-                )
-            )
-            .mappings()
-            .all()
-        )
-        for row in artist_rows:
-            records[row["parent_id"]].data.setdefault("artists", []).append(
-                dict(
-                    provider=row["provider"],
-                    publicId=row["public_id"] or "",
-                    name=row["name"],
-                    dominantColor="",
-                    url=f"/artist/{row['public_id']}" if row["public_id"] else "",
-                    providerUrl="",
-                    image_public_id=row["image_public_id"],
-                )
-            )
-        for source in collection_sources:
-            enriched = await source.enrich_async(session, records, collection_ids)
-            if enriched.is_not_ok():
-                logger.error(f"Error loading collection details: {enriched.info()}")
-                return Result(code=enriched.code(), message=enriched.message())
-        return Result(code=ResultCode.OK, message="OK", result=list(records.values()))
+            for parent_id, count in counts:
+                records[parent_id].data["item_count"] = count
+        return Result[list[CollectionRecord]].ok(list(records.values()))
 
     @staticmethod
     @safe_async
@@ -321,15 +306,24 @@ class CollectionAccess:
         rows = (await session.execute(stmt)).mappings().all()
         entries = [CollectionEntry(**dict(r)) for r in rows]
         if entries and not recursive:
-            expanded_map: dict[tuple[int, int], bool] = {}
-            for source in collection_sources:
-                result = await source.expanded_async(session, entries, user_id)
-                if result.is_not_ok():
-                    logger.error(f"Error loading expanded collection items: {result.info()}")
-                    return Result(code=result.code(), message=result.message())
-                expanded_map.update(result.result())
+            membership = shared_metadata.tables["core.collection_item"]
+            expanded = shared_metadata.tables["core.collection_item_expanded"]
+            values = await session.execute(
+                select(
+                    membership.c.parent_id,
+                    membership.c.position,
+                    expanded.c.is_expanded,
+                )
+                .join(expanded, expanded.c.source_key == membership.c.source_key)
+                .where(
+                    expanded.c.user_id == user_id,
+                    membership.c.parent_id.in_({e.parent_id for e in entries}),
+                )
+            )
+            expanded_map = {(parent, position): value for parent, position, value in values}
             for entry in entries:
                 entry.expanded = expanded_map.get((entry.parent_id, entry.position), False)
+
         return Result(
             code=ResultCode.OK,
             message="OK",
@@ -342,7 +336,10 @@ class CollectionAccess:
         """Map internal identifiers in one query."""
         media = shared_metadata.tables["core.media"]
         rows = await session.execute(
-            select(media.c.id, media.c.public_id).where(media.c.id.in_(ids))
+            select(media.c.id, media.c.public_id).where(
+                media.c.id == any_(bindparam("ids", type_=ARRAY(Integer)))
+            ),
+            dict(ids=ids),
         )
         return Result(
             code=ResultCode.OK,

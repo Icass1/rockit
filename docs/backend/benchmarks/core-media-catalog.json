@@ -1,0 +1,462 @@
+{
+  "date": "2026-12-13",
+  "baseline_commit": "5f1b5311f60e4d5f9cc317bdbec31e0dc63be11e",
+  "python": "3.12.13",
+  "postgresql": "17.7",
+  "initial_baseline": {
+    "database": "rockit_media_bench_1800",
+    "albums": 1800,
+    "tracks_per_album": 12,
+    "samples": 5,
+    "transport": "authenticated httpx ASGI; real PostgreSQL; includes JSON serialization",
+    "results": [
+      {
+        "case": "library",
+        "ms": [
+          5367.71,
+          7461.11,
+          4703.97,
+          4679.35,
+          4665.86
+        ],
+        "median_ms": 4703.97,
+        "max_ms": 7461.11,
+        "sql_queries": [
+          116,
+          116,
+          116,
+          116,
+          116
+        ],
+        "provider_calls": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bytes": [
+          3935190,
+          3935190,
+          3935190,
+          3935190,
+          3935190
+        ]
+      },
+      {
+        "case": "home",
+        "ms": [
+          707.01,
+          805.45,
+          820.63,
+          1175.69,
+          815.44
+        ],
+        "median_ms": 815.44,
+        "max_ms": 1175.69,
+        "sql_queries": [
+          89,
+          89,
+          89,
+          89,
+          89
+        ],
+        "provider_calls": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "bytes": [
+          101979,
+          101977,
+          101947,
+          101981,
+          101971
+        ]
+      },
+      {
+        "case": "playlist_first_page",
+        "ms": [
+          215.59,
+          214.43,
+          215.37,
+          261.7,
+          271.29
+        ],
+        "median_ms": 215.59,
+        "max_ms": 271.29,
+        "sql_queries": [
+          37,
+          37,
+          37,
+          37,
+          37
+        ],
+        "provider_calls": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "bytes": [
+          147034,
+          147034,
+          147034,
+          147034,
+          147034
+        ]
+      }
+    ]
+  },
+  "comparison_before": {
+    "database": "rockit_media_bench_1800",
+    "albums": 1800,
+    "tracks_per_album": 12,
+    "samples": 5,
+    "transport": "authenticated httpx ASGI; real PostgreSQL; includes JSON serialization",
+    "results": [
+      {
+        "case": "library",
+        "ms": [
+          4291.36,
+          4431.91,
+          4388.25,
+          4290.98,
+          4327.87
+        ],
+        "median_ms": 4327.87,
+        "max_ms": 4431.91,
+        "sql_queries": [
+          116,
+          116,
+          116,
+          116,
+          116
+        ],
+        "provider_calls": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bytes": [
+          3935190,
+          3935190,
+          3935190,
+          3935190,
+          3935190
+        ]
+      },
+      {
+        "case": "home",
+        "ms": [
+          765.83,
+          641.17,
+          682.18,
+          642.49,
+          778.67
+        ],
+        "median_ms": 682.18,
+        "max_ms": 778.67,
+        "sql_queries": [
+          89,
+          89,
+          89,
+          89,
+          89
+        ],
+        "provider_calls": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "bytes": [
+          101988,
+          101978,
+          101981,
+          101961,
+          101982
+        ]
+      },
+      {
+        "case": "library_stats",
+        "ms": [
+          491.66,
+          502.53,
+          492.16,
+          508.06,
+          521.75
+        ],
+        "median_ms": 502.53,
+        "max_ms": 521.75,
+        "sql_queries": [
+          22,
+          22,
+          22,
+          22,
+          22
+        ],
+        "provider_calls": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bytes": [
+          22060,
+          22060,
+          22060,
+          22060,
+          22060
+        ]
+      },
+      {
+        "case": "library_page_data",
+        "ms": [
+          4615.84,
+          4642.94,
+          4501.01,
+          4618.08,
+          4750.11
+        ],
+        "median_ms": 4618.08,
+        "max_ms": 4750.11,
+        "sql_queries": [
+          138,
+          138,
+          138,
+          138,
+          138
+        ],
+        "provider_calls": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bytes": [
+          3957250,
+          3957250,
+          3957250,
+          3957250,
+          3957250
+        ]
+      },
+      {
+        "case": "playlist_first_page",
+        "ms": [
+          195.94,
+          196.03,
+          193.72,
+          195.55,
+          200.31
+        ],
+        "median_ms": 195.94,
+        "max_ms": 200.31,
+        "sql_queries": [
+          37,
+          37,
+          37,
+          37,
+          37
+        ],
+        "provider_calls": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "bytes": [
+          147034,
+          147034,
+          147034,
+          147034,
+          147034
+        ]
+      }
+    ]
+  },
+  "comparison_after": {
+    "database": "rockit_media_bench_1800",
+    "albums": 1800,
+    "tracks_per_album": 12,
+    "samples": 5,
+    "transport": "authenticated httpx ASGI; real PostgreSQL; includes JSON serialization",
+    "results": [
+      {
+        "case": "library",
+        "ms": [
+          561.42,
+          542.51,
+          556.05,
+          528.04,
+          580.75
+        ],
+        "median_ms": 556.05,
+        "max_ms": 580.75,
+        "sql_queries": [
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "provider_calls": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bytes": [
+          3936990,
+          3936990,
+          3936990,
+          3936990,
+          3936990
+        ]
+      },
+      {
+        "case": "home",
+        "ms": [
+          406.48,
+          415.42,
+          406.0,
+          420.53,
+          400.1
+        ],
+        "median_ms": 406.48,
+        "max_ms": 420.53,
+        "sql_queries": [
+          28,
+          28,
+          28,
+          28,
+          28
+        ],
+        "provider_calls": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bytes": [
+          102390,
+          102407,
+          102412,
+          102425,
+          102391
+        ]
+      },
+      {
+        "case": "library_stats",
+        "ms": [
+          421.7,
+          407.64,
+          418.51,
+          446.25,
+          405.8
+        ],
+        "median_ms": 418.51,
+        "max_ms": 446.25,
+        "sql_queries": [
+          22,
+          22,
+          22,
+          22,
+          22
+        ],
+        "provider_calls": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bytes": [
+          22094,
+          22094,
+          22094,
+          22094,
+          22094
+        ]
+      },
+      {
+        "case": "library_page_data",
+        "ms": [
+          681.19,
+          691.05,
+          679.7,
+          661.93,
+          661.75
+        ],
+        "median_ms": 679.7,
+        "max_ms": 691.05,
+        "sql_queries": [
+          34,
+          34,
+          34,
+          34,
+          34
+        ],
+        "provider_calls": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bytes": [
+          3959084,
+          3959084,
+          3959084,
+          3959084,
+          3959084
+        ]
+      },
+      {
+        "case": "playlist_first_page",
+        "ms": [
+          129.62,
+          137.92,
+          130.85,
+          212.98,
+          135.73
+        ],
+        "median_ms": 135.73,
+        "max_ms": 212.98,
+        "sql_queries": [
+          26,
+          26,
+          26,
+          26,
+          26
+        ],
+        "provider_calls": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bytes": [
+          147141,
+          147141,
+          147141,
+          147141,
+          147141
+        ]
+      }
+    ]
+  }
+}

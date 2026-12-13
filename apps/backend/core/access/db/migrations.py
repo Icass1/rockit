@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from core.access.catalogProjection import statements as catalog_statements
 from core.models.databaseMigration import Migration
 from logger import logger
 
@@ -118,7 +119,16 @@ def _provider_migrations() -> tuple[Migration, ...]:
 
 
 MIGRATIONS: tuple[Migration, ...] = tuple(
-    sorted((*_CORE_MIGRATIONS, *_provider_migrations()), key=lambda item: item.version)
+    sorted(
+        (
+            *_CORE_MIGRATIONS,
+            *_provider_migrations(),
+            Migration(
+                version=12, name="persist_core_media_catalog", statements=catalog_statements()
+            ),
+        ),
+        key=lambda item: item.version,
+    )
 )
 
 

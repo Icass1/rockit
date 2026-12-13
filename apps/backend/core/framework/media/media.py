@@ -10,6 +10,7 @@ from core.access.mediaAccess import MediaAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import providers
 from core.framework.contentRating import ContentRatings
+from core.framework.media.catalog import Catalog
 from core.framework.models.media import MediaModel
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.responses.audioBoundsResponse import AudioBoundsResponse
@@ -33,7 +34,6 @@ from core.responses.searchResponse import (
     BaseSearchResultsItem,
     SearchResultsResponse,
 )
-from core.responses.songListResponse import SongListResponse
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -130,63 +130,19 @@ class Media:
         session: AsyncSession,
         public_ids: list[str],
     ) -> list[BaseSongWithAlbumResponse]:
-        """Resolve song public_ids to full song responses, dispatching each
-        one to its owning provider (batched per provider). Order follows
-        public_ids; unresolvable ids are silently dropped."""
-
-        if not public_ids:
-            return []
-
-        a_medias: Result[list[MediaModel]] = await Media.get_medias_from_public_ids_async(
-            session=session,
-            public_ids=list(dict.fromkeys(public_ids)),
-            media_type_keys=[MediaTypeEnum.SONG],
+        """Resolve songs in core batches while retaining requested order and duplicates."""
+        fetched = await Catalog.summaries_async(
+            session=session, public_ids=list(dict.fromkeys(public_ids))
         )
-        if a_medias.is_not_ok():
-            logger.error(f"Error resolving songs from public ids. {a_medias.info()}")
+        if fetched.is_not_ok():
+            logger.error("Core song resolution failed: %s", fetched.info())
             return []
-        if not a_medias.result():
-            return []
-
-        medias: list[MediaModel] = a_medias.result()
-        pid_to_provider: dict[str, int] = {m.public_id: m.provider_id for m in medias}
-
-        by_provider: dict[int, list[str]] = {}
-        for pid in public_ids:
-            pid_int = pid_to_provider.get(pid)
-            if pid_int is not None:
-                by_provider.setdefault(pid_int, []).append(pid)
-
-        result_map: dict[str, BaseSongWithAlbumResponse] = {}
-        for provider_id, pids in by_provider.items():
-            provider: BaseMediaProvider | None = providers.find_media_provider(provider_id)
-            local_only = provider is None
-            if local_only:
-                provider = providers.find_local_media_provider(provider_id=provider_id)
-            if provider is None:
-                logger.warning(f"No media provider found for provider_id {provider_id}")
-                continue
-            a_songs: Result[list[BaseSongWithAlbumResponse]] = (
-                await provider.get_local_songs_async(session=session, public_ids=pids)
-                if local_only
-                else await provider.get_songs_async(session=session, public_ids=pids)
-            )
-            if a_songs.is_not_ok():
-                logger.error(
-                    f"Provider {provider_id} error resolving {len(pids)} songs: {a_songs.info()}"
-                )
-                continue
-            for song in a_songs.result():
-                result_map[song.publicId] = song
-
-        songs = [result_map[pid] for pid in public_ids if pid in result_map]
-        enriched = await ContentRatings.enrich_async(
-            session=session, response=SongListResponse(songs=songs)
-        )
-        if enriched.is_not_ok():
-            logger.warning("Could not enrich song content ratings: %s", enriched.info())
-            return songs
-        return enriched.result().songs
+        items = fetched.result()
+        return [
+            song
+            for public_id in public_ids
+            if isinstance(song := items.get(public_id), BaseSongWithAlbumResponse)
+        ]
 
     @staticmethod
     async def get_media_from_public_id_async(
@@ -239,41 +195,16 @@ class Media:
     async def get_song_async(
         session: AsyncSession, public_id: str
     ) -> Result[BaseSongWithAlbumResponse]:
-        """Get a song by public_id, dispatching to the matched provider."""
-
-        a_result_song: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
-            session=session,
-            public_id=public_id,
-            media_type_keys=[MediaTypeEnum.SONG],
-        )
-        if a_result_song.is_not_ok():
-            logger.error(f"Error getting song from database. {a_result_song.info()}")
-            return Result(code=a_result_song.code(), message=a_result_song.message())
-
-        song: CoreMediaRow = a_result_song.result()
-        provider: BaseMediaProvider | None = providers.find_media_provider(
-            provider_id=song.provider_id
-        )
-        local_only = provider is None
-        if local_only:
-            provider = providers.find_local_media_provider(provider_id=song.provider_id)
-        if provider is None:
-            logger.error(f"No provider found for provider_id {song.provider_id}.")
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found for song")
-
-        a_result: Result[list[BaseSongWithAlbumResponse]] = (
-            await provider.get_local_songs_async(session=session, public_ids=[public_id])
-            if local_only
-            else await provider.get_songs_async(session=session, public_ids=[public_id])
-        )
-        if a_result.is_not_ok():
-            logger.error(f"Provider error getting song. {a_result.info()}")
-            return Result(code=a_result.code(), message=a_result.message())
-
-        first = Media._extract_first_async_result(a_result=a_result, media_name="song")
-        if first.is_not_ok():
-            return first
-        return await ContentRatings.enrich_async(session=session, response=first.result())
+        """Return basic song metadata from core without loading a provider."""
+        fetched = await Catalog.summaries_async(session=session, public_ids=[public_id])
+        if fetched.is_not_ok():
+            logger.error("Core song lookup failed: %s", fetched.info())
+            return Result[BaseSongWithAlbumResponse].from_result(fetched)
+        item = fetched.result().get(public_id)
+        if not isinstance(item, BaseSongWithAlbumResponse):
+            logger.warning("Core song not found: %s", public_id)
+            return Result(code=ResultCode.NOT_FOUND, message="Song not found")
+        return Result[BaseSongWithAlbumResponse].ok(item)
 
     @staticmethod
     async def get_album_async(
@@ -316,31 +247,16 @@ class Media:
 
     @staticmethod
     async def get_artist_async(session: AsyncSession, public_id: str) -> Result[BaseArtistResponse]:
-        """Get an artist by public_id, dispatching to the matched provider."""
-
-        a_result_artist: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
-            session=session,
-            public_id=public_id,
-            media_type_keys=[MediaTypeEnum.ARTIST],
-        )
-        if a_result_artist.is_not_ok():
-            logger.error(f"Error getting artist from database. {a_result_artist.info()}")
-            return Result(code=a_result_artist.code(), message=a_result_artist.message())
-
-        artist: CoreMediaRow = a_result_artist.result()
-        provider: BaseMediaProvider | None = providers.find_media_provider(artist.provider_id)
-        if provider is None:
-            logger.error(f"No provider found for provider_id {artist.provider_id}.")
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found for artist")
-
-        a_result: Result[list[BaseArtistResponse]] = await provider.get_artists_async(
-            session=session, public_ids=[public_id]
-        )
-        if a_result.is_not_ok():
-            logger.error(f"Provider error getting artist. {a_result.info()}")
-            return Result(code=a_result.code(), message=a_result.message())
-
-        return Media._extract_first_async_result(a_result=a_result, media_name="artist")
+        """Return basic artist metadata from core without loading a provider."""
+        fetched = await Catalog.summaries_async(session=session, public_ids=[public_id])
+        if fetched.is_not_ok():
+            logger.error("Core artist lookup failed: %s", fetched.info())
+            return Result[BaseArtistResponse].from_result(fetched)
+        item = fetched.result().get(public_id)
+        if not isinstance(item, BaseArtistResponse):
+            logger.warning("Core artist not found: %s", public_id)
+            return Result(code=ResultCode.NOT_FOUND, message="Artist not found")
+        return Result[BaseArtistResponse].ok(item)
 
     @staticmethod
     async def get_playlist_with_medias_async(
@@ -548,157 +464,45 @@ class Media:
 
     @staticmethod
     async def get_video_async(session: AsyncSession, public_id: str) -> Result[BaseVideoResponse]:
-        """Get a video by public_id, dispatching to the matched provider."""
-
-        a_result_video: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
-            session=session,
-            public_id=public_id,
-            media_type_keys=[MediaTypeEnum.VIDEO],
-        )
-        if a_result_video.is_not_ok():
-            logger.error(
-                f"Error getting video from database for public id {public_id}. "
-                f"{a_result_video.info()}"
-            )
-            return Result(code=a_result_video.code(), message=a_result_video.message())
-
-        video: CoreMediaRow = a_result_video.result()
-        provider: BaseMediaProvider | None = providers.find_media_provider(video.provider_id)
-        if provider is None:
-            logger.error(f"No provider found for provider_id {video.provider_id}.")
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found for video")
-
-        a_result: Result[list[BaseVideoResponse]] = await provider.get_videos_async(
-            session=session, public_ids=[public_id]
-        )
-        if a_result.is_not_ok():
-            logger.error(f"Provider error getting video. {a_result.info()}")
-            return Result(code=a_result.code(), message=a_result.message())
-
-        return Result(code=ResultCode.OK, message="OK", result=a_result.result()[0])
+        """Return basic video metadata from core without loading a provider."""
+        fetched = await Catalog.summaries_async(session=session, public_ids=[public_id])
+        if fetched.is_not_ok():
+            logger.error("Core video lookup failed: %s", fetched.info())
+            return Result[BaseVideoResponse].from_result(fetched)
+        item = fetched.result().get(public_id)
+        if not isinstance(item, BaseVideoResponse):
+            logger.warning("Core video not found: %s", public_id)
+            return Result(code=ResultCode.NOT_FOUND, message="Video not found")
+        return Result[BaseVideoResponse].ok(item)
 
     @staticmethod
     async def get_station_async(
         session: AsyncSession, public_id: str
     ) -> Result[BaseStationResponse]:
-        """Get a station by public_id, dispatching to the matched provider."""
-
-        a_result_station: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
-            session=session,
-            public_id=public_id,
-            media_type_keys=[MediaTypeEnum.RADIO],
-        )
-        if a_result_station.is_not_ok():
-            logger.error(
-                f"Error getting station from database for public id {public_id}. "
-                f"{a_result_station.info()}"
-            )
-            return Result(code=a_result_station.code(), message=a_result_station.message())
-
-        station: CoreMediaRow = a_result_station.result()
-        provider: BaseMediaProvider | None = providers.find_media_provider(station.provider_id)
-        if provider is None:
-            logger.error(f"No provider found for provider_id {station.provider_id}.")
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found for station")
-
-        a_result: Result[list[BaseStationResponse]] = await provider.get_stations_async(
-            session=session, public_ids=[public_id]
-        )
-        if a_result.is_not_ok():
-            logger.error(f"Provider error getting station. {a_result.info()}")
-            return Result(code=a_result.code(), message=a_result.message())
-
-        return Result(code=ResultCode.OK, message="OK", result=a_result.result()[0])
+        """Return basic station metadata from core without loading a provider."""
+        fetched = await Catalog.summaries_async(session=session, public_ids=[public_id])
+        if fetched.is_not_ok():
+            logger.error("Core station lookup failed: %s", fetched.info())
+            return Result[BaseStationResponse].from_result(fetched)
+        item = fetched.result().get(public_id)
+        if not isinstance(item, BaseStationResponse):
+            logger.warning("Core station not found: %s", public_id)
+            return Result(code=ResultCode.NOT_FOUND, message="Station not found")
+        return Result[BaseStationResponse].ok(item)
 
     @staticmethod
     async def get_media_async(
         session: AsyncSession, public_id: str, user_id: int = 0
     ) -> Result[MediaResponse]:
-        """
-        Get a media item by public_id without specifying type. Returns song, album, artist,
-        playlist, or video.
-        """
-
-        a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
-            session=session, public_id=public_id, media_type_keys=None
+        """Return core metadata immediately; provider extras have a separate endpoint."""
+        fetched = await Catalog.summaries_async(
+            session=session, public_ids=[public_id], user_id=user_id
         )
-        if a_result_media.is_not_ok():
-            logger.error(
-                f"Error getting media from database for public id {public_id}. "
-                f"{a_result_media.info()}"
-            )
-            return Result(code=a_result_media.code(), message=a_result_media.message())
-
-        media: CoreMediaRow = a_result_media.result()
-        provider: BaseMediaProvider | None = providers.find_media_provider(media.provider_id)
-        if provider is None:
-            logger.error(f"No provider found for provider_id {media.provider_id}.")
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found for media")
-
-        media_type: MediaTypeEnum = MediaTypeEnum(media.media_type_key)
-
-        if media_type == MediaTypeEnum.SONG:
-            a_result = await provider.get_songs_async(session=session, public_ids=[public_id])
-            if a_result.is_not_ok():
-                return Result(code=a_result.code(), message=a_result.message())
-            items = a_result.result()
-            if not items:
-                logger.warning("Provider returned no media for public id %s", public_id)
-                return Result(code=ResultCode.NOT_FOUND, message="Media not found")
-            return await ContentRatings.enrich_async(
-                session=session, response=MediaResponse(media=items[0])
-            )
-
-        elif media_type in (MediaTypeEnum.ALBUM, MediaTypeEnum.PLAYLIST):
-            from core.framework.media.collection import Collection
-
-            collection = await Collection.metadata_async(
-                session=session, public_id=public_id, user_id=user_id
-            )
-            if collection.is_not_ok():
-                logger.error(f"Error getting collection metadata. {collection.info()}")
-                return Result(code=collection.code(), message=collection.message())
-            return Result(
-                code=ResultCode.OK,
-                message="OK",
-                result=MediaResponse(media=collection.result()),
-            )
-
-        elif media_type == MediaTypeEnum.ARTIST:
-            a_result = await provider.get_artists_async(session=session, public_ids=[public_id])
-            if a_result.is_not_ok():
-                return Result(code=a_result.code(), message=a_result.message())
-            items = a_result.result()
-            if not items:
-                logger.warning("Provider returned no media for public id %s", public_id)
-                return Result(code=ResultCode.NOT_FOUND, message="Media not found")
-            return await ContentRatings.enrich_async(
-                session=session, response=MediaResponse(media=items[0])
-            )
-
-        elif media_type == MediaTypeEnum.VIDEO:
-            a_result = await provider.get_videos_async(session=session, public_ids=[public_id])
-            if a_result.is_not_ok():
-                return Result(code=a_result.code(), message=a_result.message())
-            items = a_result.result()
-            if not items:
-                logger.warning("Provider returned no media for public id %s", public_id)
-                return Result(code=ResultCode.NOT_FOUND, message="Media not found")
-            return await ContentRatings.enrich_async(
-                session=session, response=MediaResponse(media=items[0])
-            )
-
-        elif media_type == MediaTypeEnum.RADIO:
-            a_result = await provider.get_stations_async(session=session, public_ids=[public_id])
-            if a_result.is_not_ok():
-                return Result(code=a_result.code(), message=a_result.message())
-            items = a_result.result()
-            if not items:
-                logger.warning("Provider returned no media for public id %s", public_id)
-                return Result(code=ResultCode.NOT_FOUND, message="Media not found")
-            return await ContentRatings.enrich_async(
-                session=session, response=MediaResponse(media=items[0])
-            )
-
-        logger.error(f"Unknown media type: {media_type}")
-        return Result(code=ResultCode.NOT_FOUND, message="Unknown media type")
+        if fetched.is_not_ok():
+            logger.error("Core media read failed: %s", fetched.info())
+            return Result[MediaResponse].from_result(fetched)
+        media = fetched.result().get(public_id)
+        if media is None:
+            logger.warning("Core media not found or inaccessible: %s", public_id)
+            return Result(code=ResultCode.NOT_FOUND, message="Media not found")
+        return Result[MediaResponse].ok(MediaResponse(media=media))

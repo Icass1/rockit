@@ -1,3 +1,4 @@
+from core.access.db import catalog as catalog
 from core.access.db.base import CoreBase
 from core.access.db.ormEnums.bookmarkModeEnum import (
     BookmarkModeEnumRow as BookmarkModeEnumRow,

@@ -23,7 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.engine import Connection, CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Executable
-from sqlalchemy.sql.selectable import CompoundSelect
+from sqlalchemy.sql.selectable import CTE, CompoundSelect, Subquery
 
 import core.access.collectionAccess as collection_access
 import core.access.librarySearchAccess as library_access
@@ -110,7 +110,9 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     monkeypatch.setattr(library_access, "shared_metadata", metadata)
     monkeypatch.setattr(default_source, "shared_metadata", metadata)
     monkeypatch.setattr(
-        collection_access, "collection_sources", [default_source.DefaultCollectionSource()]
+        collection_access.CollectionAccess,
+        "_visible",
+        default_source.DefaultCollectionSource.visible,
     )
     monkeypatch.setattr(
         AdminSearchAccess,
@@ -157,7 +159,17 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
             key="opaque-fixture", metadata=metadata_statement, edges=edge_statement
         )
     )
-    monkeypatch.setattr(collection_access, "collection_catalog", catalog)
+
+    def names() -> Subquery:
+        rows = metadata_statement().subquery()
+        return select(rows.c.id, rows.c.name).subquery("collection_names")
+
+    monkeypatch.setattr(collection_access.CollectionAccess, "_names", names)
+
+    def catalog_edges(user_id: int) -> CTE:
+        return edge_statement(user_id).cte("collection_edges")
+
+    monkeypatch.setattr(collection_access.CollectionAccess, "_edges", catalog_edges)
     engine = create_engine("sqlite://")
     with engine.connect() as connection:
         for schema in ("core", "fixture", "default_schema"):
@@ -367,12 +379,9 @@ async def test_access_failure_never_calls_a_provider(monkeypatch: pytest.MonkeyP
     lookup.assert_not_called()
 
 
-async def test_hydration_is_batched_per_provider_and_preserves_page_order(
+async def test_hydration_uses_core_batch_and_preserves_page_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from types import SimpleNamespace
-
-    from core.framework import providers
     from core.framework.models.collection import CollectionRecord
     from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
     from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
@@ -421,23 +430,14 @@ async def test_hydration_is_batched_per_provider_and_preserves_page_order(
         "songs_async",
         AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=(records, 10))),
     )
-    first = SimpleNamespace(
-        get_songs_async=AsyncMock(
-            return_value=Result(
-                code=ResultCode.OK, message="OK", result=[song("song-3"), song("song-1")]
-            )
+    from core.framework.media.catalog import Catalog
+
+    hydrate = AsyncMock(
+        return_value=Result[dict[str, BaseSongWithAlbumResponse]].ok(
+            {public_id: song(public_id) for public_id in ("song-3", "song-1", "song-2")}
         )
     )
-    second = SimpleNamespace(
-        get_songs_async=AsyncMock(
-            return_value=Result(code=ResultCode.OK, message="OK", result=[song("song-2")])
-        )
-    )
-
-    def lookup(provider_id: int) -> SimpleNamespace:
-        return first if provider_id == 1 else second
-
-    monkeypatch.setattr(providers, "find_media_provider", lookup)
+    monkeypatch.setattr(Catalog, "summaries_async", hydrate)
     from core.access.contentRatingAccess import ContentRatingAccess
 
     ratings = AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result={}))
@@ -453,5 +453,6 @@ async def test_hydration_is_batched_per_provider_and_preserves_page_order(
     page = found.result()
     assert [song.publicId for song in page.songs] == ["song-1", "song-2", "song-3"]
     assert page.total == 10 and page.hasMore and page.offset == 3
-    first.get_songs_async.assert_awaited_once_with(session=session, public_ids=["song-1", "song-3"])
-    second.get_songs_async.assert_awaited_once_with(session=session, public_ids=["song-2"])
+    hydrate.assert_awaited_once_with(
+        session=session, public_ids=["song-1", "song-2", "song-3"], user_id=1
+    )

@@ -98,6 +98,21 @@ async def stats_database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Async
             )
             for statement in statements:
                 await conn.execute(text(statement))
+            for statement in (
+                "CREATE TABLE core.song AS SELECT id, album_id FROM spotify.track UNION ALL SELECT "
+                "id, album_id FROM youtube_music.track",
+                "CREATE INDEX ix_core_song_album_order ON core.song (album_id, id)",
+                "ALTER TABLE core.song ADD PRIMARY KEY (id)",
+                "CREATE TABLE core.media_summary AS SELECT id, name, image_id FROM spotify.album "
+                "UNION ALL SELECT id, title AS name, image_id FROM youtube_music.album",
+                "CREATE TABLE core.artist AS SELECT 'spotify:' || id AS source_key, name FROM "
+                "spotify.artist UNION ALL SELECT 'yt:' || id AS source_key, name FROM "
+                "youtube_music.artist",
+                "CREATE TABLE core.media_artist AS SELECT album_id AS media_id, 'spotify:' || "
+                "artist_id AS artist_key FROM spotify.album_artist UNION ALL SELECT album_id AS "
+                "media_id, 'yt:' || artist_id AS artist_key FROM youtube_music.album_artists",
+            ):
+                await conn.execute(text(statement))
         migration = next(
             item
             for item in migrations.MIGRATIONS
@@ -167,6 +182,60 @@ def _plan_nodes(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
         yield from _plan_nodes(child)
 
 
+async def test_many_played_albums_use_indexed_credit_lookups(
+    stats_database: AsyncEngine, access_class: type[StatsAccess] | type[StatsV2Access]
+) -> None:
+    """A per-album subquery must never reaggregate the complete credit catalog."""
+    async with AsyncSession(stats_database) as session:
+        for statement in (
+            "CREATE INDEX ix_fixture_core_credit ON core.media_artist (media_id, artist_key)",
+            "INSERT INTO core.media SELECT n, 'album-' || n FROM generate_series(1000, 1199) n",
+            "INSERT INTO core.media_summary SELECT n, 'Album ' || n, 100 "
+            "FROM generate_series(1000, 1199) n",
+            "INSERT INTO core.song SELECT n + 10000, n FROM generate_series(1000, 1199) n",
+            "INSERT INTO core.media_artist SELECT n, 'spotify:1' "
+            "FROM generate_series(1000, 1199) n",
+            "INSERT INTO core.user_media_listened (user_id, media_id, date_added) "
+            "SELECT 42, n + 10000, '2026-11-23'::timestamptz + n * interval '1 microsecond' "
+            "FROM generate_series(1000, 1199) n",
+            "INSERT INTO core.user_media_listen_interval "
+            "(user_id, media_id, date_added, time_ms_start, time_ms_end) "
+            "SELECT 42, n + 10000, '2026-11-23'::timestamptz, 0, 1000 "
+            "FROM generate_series(1000, 1199) n",
+            "INSERT INTO core.media_artist SELECT n, 'spotify:1' "
+            "FROM generate_series(20000, 39999) n",
+            "ANALYZE core.media_artist",
+        ):
+            await session.execute(text(statement))
+        execute = AsyncMock(wraps=session.execute)
+        session.execute = execute
+        result = await access_class.get_top_albums_async(
+            session=session,
+            user_id=42,
+            start_date=datetime(2026, 11, 17, tzinfo=UTC),
+            end_date=datetime(2026, 11, 24, tzinfo=UTC),
+            limit=25,
+        )
+        assert result.is_ok() and len(result.result()) == 25
+        enrichment = execute.await_args_list[1]
+        plan = (
+            await AsyncSession.execute(
+                session,
+                text("EXPLAIN (ANALYZE, FORMAT JSON) " + str(enrichment.args[0])),
+                enrichment.args[1],
+            )
+        ).scalar_one()[0]
+        scans = [
+            node
+            for node in _plan_nodes(plan["Plan"])
+            if node.get("Relation Name") == "media_artist"
+        ]
+        assert scans
+        for scan in scans:
+            if scan["Actual Loops"] > 1:
+                assert "media_id" in scan.get("Index Cond", scan.get("Recheck Cond", ""))
+
+
 async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
     stats_database: AsyncEngine, access_class: type[StatsAccess] | type[StatsV2Access]
 ) -> None:
@@ -196,6 +265,14 @@ async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
             "ANALYZE",
         ):
             await session.execute(text(statement))
+        for statement in (
+            "INSERT INTO core.song SELECT n, 1000 + n % 2000 FROM generate_series(10000, 29999) n",
+            "INSERT INTO core.media_summary SELECT n, 'Unplayed ' || n, 100 "
+            "FROM generate_series(1000, 2999) n",
+            "INSERT INTO core.media_artist SELECT n, 'spotify:1' "
+            "FROM generate_series(1000, 2999) n",
+        ):
+            await session.execute(text(statement))
         execute = AsyncMock(wraps=session.execute)
         session.execute = execute
         result = await access_class.get_top_albums_async(
@@ -218,7 +295,7 @@ async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
             assert all(n["Actual Loops"] <= 4 for n in subplans)
             assert not plan.get("JIT", {}).get("Options", {}).get("Optimization", False)
             if access_class is StatsAccess:
-                track_scans = [n for n in nodes if n.get("Relation Name") == "track"]
+                track_scans = [n for n in nodes if n.get("Relation Name") == "song"]
                 assert track_scans
                 assert all(
                     n["Actual Rows"] + n.get("Rows Removed by Filter", 0) <= 5 for n in track_scans

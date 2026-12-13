@@ -308,22 +308,6 @@ class YoutubeProvider(BaseMediaProvider):
             ],
         )
 
-    def get_stats_media_info_cte_fragment(self) -> str | None:
-        from core.enums.mediaTypeEnum import MediaTypeEnum
-
-        return f"""    SELECT v.id                                           AS media_id,
-           COALESCE(v.real_duration_ms, v.duration_ms)   AS duration_ms,
-           cm.public_id                                   AS public_id,
-           v.name                                         AS media_name,
-           ci.id AS image_id,
-           {MediaTypeEnum.VIDEO.value}                    AS media_type_key
-    FROM   youtube.video v
-    JOIN   core.media    cm ON cm.id = v.id
-    JOIN   core.image    ci ON ci.id = v.image_id"""
-
-    def get_stats_artist_info_cte_fragment(self) -> str | None:
-        return YouTubeAccess.get_stats_artist_info_cte_fragment()
-
     def get_collection_provider_url(self, metadata: dict[str, Any], media_type_key: int) -> str:
         """Build a source link without loading collection contents."""
         external_id = metadata.get("external_id") or metadata.get("youtube_id")
@@ -334,46 +318,6 @@ class YoutubeProvider(BaseMediaProvider):
             if media_type_key == 2
             else f"https://www.youtube.com/playlist?list={external_id}"
         )
-
-    def get_search_index_cte_fragment(self) -> str | None:
-        from core.enums.mediaTypeEnum import MediaTypeEnum
-
-        return f"""    SELECT cm.id                          AS internal_id,
-           cm.public_id                    AS public_id,
-           v.name                          AS name,
-           ch.name                         AS subtitle,
-           {MediaTypeEnum.VIDEO.value}     AS media_type_key,
-           p.name                          AS provider_name,
-           ci.id AS image_id
-    FROM   youtube.video v
-    JOIN   core.media    cm ON cm.id = v.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = v.image_id
-    JOIN   youtube.channel ch ON ch.id = v.channel_id
-    UNION ALL
-    SELECT cm.id                          AS internal_id,
-           cm.public_id                    AS public_id,
-           ch.name                         AS name,
-           NULL                            AS subtitle,
-           {MediaTypeEnum.ARTIST.value}    AS media_type_key,
-           p.name                          AS provider_name,
-           ci.id AS image_id
-    FROM   youtube.channel ch
-    JOIN   core.media    cm ON cm.id = ch.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = ch.image_id
-    UNION ALL
-    SELECT cm.id                          AS internal_id,
-           cm.public_id                    AS public_id,
-           pl.name                         AS name,
-           NULL                            AS subtitle,
-           {MediaTypeEnum.PLAYLIST.value}  AS media_type_key,
-           p.name                          AS provider_name,
-           ci.id AS image_id
-    FROM   youtube.playlist pl
-    JOIN   core.media    cm ON cm.id = pl.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = pl.image_id"""
 
     async def get_media_duration_ms_async(
         self, session: AsyncSession, public_id: str

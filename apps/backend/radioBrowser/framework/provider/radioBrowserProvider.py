@@ -100,12 +100,6 @@ class RadioBrowserProvider(BaseMediaProvider):
     ) -> Result[int]:
         return Result(code=ResultCode.OK, message="OK", result=0)
 
-    def get_search_index_cte_fragment(self) -> str | None:
-        """Supply the provider-owned projection with the shared image-ID contract."""
-        from radioBrowser.access.searchIndex import RadioSearchIndex
-
-        return RadioSearchIndex.fragment()
-
 
 provider = RadioBrowserProvider()
 name = "Radio"

@@ -554,99 +554,11 @@ class SpotifyScrapperProvider(BaseMediaProvider):
                 message=f"Unknown Spotify resource type: {resource_type}",
             )
 
-    def get_stats_media_info_cte_fragment(self) -> str | None:
-        from core.enums.mediaTypeEnum import MediaTypeEnum
-
-        return f"""    SELECT t.id                                           AS media_id,
-           COALESCE(t.real_duration_ms, t.duration_ms)   AS duration_ms,
-           cm.public_id                                   AS public_id,
-           t.name                                         AS media_name,
-           ci.id AS image_id,
-           {MediaTypeEnum.SONG.value}                     AS media_type_key
-    FROM   spotify_scrapper.track t
-    JOIN   core.media    cm ON cm.id = t.id
-    JOIN   spotify_scrapper.album al ON al.id = t.album_id
-    JOIN   core.image    ci ON ci.id = al.image_id"""
-
-    def get_stats_artist_info_cte_fragment(self) -> str | None:
-        return """    SELECT t.id               AS media_id,
-           cm_a.public_id     AS artist_public_id,
-           a.name             AS artist_name,
-           ai.id AS artist_image_id
-    FROM   spotify_scrapper.track       t
-    JOIN   spotify_scrapper.track_artist ta   ON ta.track_id  = t.id
-    JOIN   spotify_scrapper.artist       a    ON a.id         = ta.artist_id
-    JOIN   core.media           cm_a ON cm_a.id      = a.id
-    JOIN   core.image           ai   ON ai.id        = a.image_id"""
-
-    def get_stats_album_info_cte_fragment(self) -> str | None:
-        return """    SELECT t.id              AS media_id,
-           cm_al.public_id   AS album_public_id,
-           al.name           AS album_name,
-           ai.id             AS album_image_id,
-           (SELECT string_agg(DISTINCT artist.name, ', ' ORDER BY artist.name)
-            FROM spotify_scrapper.album_artist aa
-            JOIN spotify_scrapper.artist artist ON artist.id = aa.artist_id
-            WHERE aa.album_id = al.id) AS album_artists
-    FROM   spotify_scrapper.track t
-    JOIN   spotify_scrapper.album   al    ON al.id    = t.album_id
-    JOIN   core.media      cm_al ON cm_al.id = al.id
-    JOIN   core.image      ai    ON ai.id    = al.image_id"""
-
     def get_collection_provider_url(self, metadata: dict[str, Any], media_type_key: int) -> str:
         """Build a source link without loading collection contents."""
         external_id = metadata.get("external_id") or metadata.get("spotify_id")
         kind = "album" if media_type_key == 2 else "playlist"
         return f"https://open.spotify.com/{kind}/{external_id}" if external_id else ""
-
-    def get_search_index_cte_fragment(self) -> str | None:
-        from core.enums.mediaTypeEnum import MediaTypeEnum
-
-        return f"""    SELECT cm.id                       AS internal_id,
-           cm.public_id                 AS public_id,
-           t.name                       AS name,
-           CONCAT_WS(', ',
-               NULLIF(string_agg(DISTINCT ar.name, ', '), ''),
-               NULLIF(al.name, '')
-           )                            AS subtitle,
-           {MediaTypeEnum.SONG.value}   AS media_type_key,
-           p.name                       AS provider_name,
-           ci.id AS image_id
-    FROM   spotify_scrapper.track t
-    JOIN   core.media    cm ON cm.id = t.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   spotify_scrapper.album al ON al.id = t.album_id
-    JOIN   core.image    ci ON ci.id = al.image_id
-    LEFT JOIN spotify_scrapper.track_artist ta ON ta.track_id = t.id
-    LEFT JOIN spotify_scrapper.artist     ar ON ar.id = ta.artist_id
-    GROUP BY cm.id, cm.public_id, t.name, al.name, p.name, ci.id
-    UNION ALL
-    SELECT cm.id                       AS internal_id,
-           cm.public_id                 AS public_id,
-           al.name                      AS name,
-           NULLIF(string_agg(DISTINCT ar.name, ', '), '') AS subtitle,
-           {MediaTypeEnum.ALBUM.value}  AS media_type_key,
-           p.name                       AS provider_name,
-           ci.id AS image_id
-    FROM   spotify_scrapper.album al
-    JOIN   core.media    cm ON cm.id = al.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = al.image_id
-    LEFT JOIN spotify_scrapper.album_artist aa ON aa.album_id = al.id
-    LEFT JOIN spotify_scrapper.artist     ar ON ar.id = aa.artist_id
-    GROUP BY cm.id, cm.public_id, al.name, p.name, ci.id
-    UNION ALL
-    SELECT cm.id                        AS internal_id,
-           cm.public_id                  AS public_id,
-           a.name                        AS name,
-           NULL                          AS subtitle,
-           {MediaTypeEnum.ARTIST.value}  AS media_type_key,
-           p.name                        AS provider_name,
-           ci.id AS image_id
-    FROM   spotify_scrapper.artist a
-    JOIN   core.media    cm ON cm.id = a.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = a.image_id"""
 
     async def get_media_duration_ms_async(
         self, session: AsyncSession, public_id: str

@@ -8,7 +8,7 @@ from logging import Logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.access.corePlaylistAccess import CorePlaylistAccess
+from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
 from core.access.db import db_context
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.playlist import CorePlaylistRow
@@ -153,8 +153,10 @@ async def migrate_playlist_async(
         a_result_entries = await CorePlaylistAccess.append_playlist_media_async(
             session=session,
             playlist_id=playlist.id,
-            media_ids=found_media_ids,
-            added_at=datetime.now(UTC),
+            entries=[
+                NewCorePlaylistEntry(media_id=media_id, added_at=datetime.now(UTC))
+                for media_id in found_media_ids
+            ],
         )
         if a_result_entries.is_not_ok():
             logger.error(f"Failed to add the playlist songs. {a_result_entries.info()}")

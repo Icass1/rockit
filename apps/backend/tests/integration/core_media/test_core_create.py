@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.coreAlbumAccess import CoreAlbumAccess
 from core.access.coreArtistAccess import CoreArtistAccess
-from core.access.corePlaylistAccess import CorePlaylistAccess
+from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
 from core.access.coreSongAccess import CoreSongAccess
 from core.access.db.ormModels.genre import CoreGenreRow
 from core.access.db.ormModels.media import CoreMediaRow
@@ -94,13 +94,11 @@ async def test_genres_are_shared_and_playlists_append_in_order(database: AsyncSe
     await CorePlaylistAccess.append_playlist_media_async(
         session=database,
         playlist_id=playlist.result().id,
-        media_ids=[artist.result().id],
-        added_at=now,
+        entries=[NewCorePlaylistEntry(media_id=artist.result().id, added_at=now)],
     )
     entries = await CorePlaylistAccess.append_playlist_media_async(
         session=database,
         playlist_id=playlist.result().id,
-        media_ids=[artist.result().id],
-        added_at=now,
+        entries=[NewCorePlaylistEntry(media_id=artist.result().id, added_at=now)],
     )
     assert [entry.position for entry in entries.result()] == [1]

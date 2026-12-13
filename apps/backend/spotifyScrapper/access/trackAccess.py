@@ -2,6 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from core.access.coreSongAccess import CoreSongAccess
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
@@ -90,6 +91,12 @@ class TrackAccess:
                 return ResultCode(code=ResultCode.NOT_FOUND, message="Track not found.")
 
             track.storage_object_id = None
+            core_result = await CoreSongAccess.set_song_file_async(
+                session=session, song_id=track_id, storage_object_id=None
+            )
+            if core_result.is_not_ok():
+                logger.error(f"Failed to clear the song file in core. {core_result.info()}")
+                return core_result
 
             await session.commit()
 
@@ -124,6 +131,12 @@ class TrackAccess:
 
         track.storage_object_id = storage_object_id
         track.download_url = download_url
+        core_result = await CoreSongAccess.set_song_file_async(
+            session=session, song_id=track_id, storage_object_id=storage_object_id
+        )
+        if core_result.is_not_ok():
+            logger.error(f"Failed to record the song file in core. {core_result.info()}")
+            return core_result
 
         await session.flush()
 
@@ -146,6 +159,12 @@ class TrackAccess:
             return ResultCode(code=ResultCode.NOT_FOUND, message="Track not found.")
 
         track.real_duration_ms = real_duration_ms
+        core_result = await CoreSongAccess.set_song_real_duration_async(
+            session=session, song_id=track_id, real_duration_ms=real_duration_ms
+        )
+        if core_result.is_not_ok():
+            logger.error(f"Failed to record the song duration in core. {core_result.info()}")
+            return core_result
 
         await session.flush()
 

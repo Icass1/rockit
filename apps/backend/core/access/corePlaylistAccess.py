@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -12,6 +13,12 @@ from logger import getLogger
 from result import Result, ResultCode
 
 logger = getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class NewCorePlaylistEntry:
+    media_id: int
+    added_at: datetime
 
 
 class CorePlaylistAccess:
@@ -58,8 +65,7 @@ class CorePlaylistAccess:
     async def append_playlist_media_async(
         session: AsyncSession,
         playlist_id: int,
-        media_ids: list[int],
-        added_at: datetime,
+        entries: list[NewCorePlaylistEntry],
     ) -> Result[list[CorePlaylistMediaRow]]:
         """Add media at the end of a core playlist, in the given order."""
         last_position = (
@@ -70,15 +76,15 @@ class CorePlaylistAccess:
             )
         ).scalar_one_or_none()
         next_position = 0 if last_position is None else last_position + 1
-        entries = [
+        rows = [
             CorePlaylistMediaRow(
                 playlist_id=playlist_id,
-                media_id=media_id,
+                media_id=entry.media_id,
                 position=next_position + offset,
-                added_at=added_at,
+                added_at=entry.added_at,
             )
-            for offset, media_id in enumerate(media_ids)
+            for offset, entry in enumerate(entries)
         ]
-        session.add_all(entries)
+        session.add_all(rows)
         await session.flush()
-        return Result(code=ResultCode.OK, message="OK", result=entries)
+        return Result(code=ResultCode.OK, message="OK", result=rows)

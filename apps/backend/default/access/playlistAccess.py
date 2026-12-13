@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.sql.dml import Delete
 
-from core.access.corePlaylistAccess import CorePlaylistAccess
+from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.playlist import CorePlaylistRow
 from core.access.db.ormModels.playlist_contributor import CorePlaylistContributorRow
@@ -175,8 +175,7 @@ class PlaylistAccess:
             added = await CorePlaylistAccess.append_playlist_media_async(
                 session=session,
                 playlist_id=playlist_id,
-                media_ids=[media_id],
-                added_at=datetime.now(UTC),
+                entries=[NewCorePlaylistEntry(media_id=media_id, added_at=datetime.now(UTC))],
             )
             if added.is_not_ok():
                 logger.error(f"Failed to add media to a core playlist. {added.info()}")

@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from core.access.coreAlbumAccess import CoreAlbumAccess
 from core.access.coreArtistAccess import CoreArtistAccess, NewCoreArtist
-from core.access.corePlaylistAccess import CorePlaylistAccess
+from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
 from core.access.coreSongAccess import CoreSongAccess
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
@@ -1020,7 +1020,11 @@ class YoutubeMusicAccess:
             track_ids.append(track_row.id)
 
         a_result_entries = await CorePlaylistAccess.append_playlist_media_async(
-            session=session, playlist_id=playlist_row.id, media_ids=track_ids, added_at=added_at
+            session=session,
+            playlist_id=playlist_row.id,
+            entries=[
+                NewCorePlaylistEntry(media_id=track_id, added_at=added_at) for track_id in track_ids
+            ],
         )
         if a_result_entries.is_not_ok():
             logger.error(f"Failed to add the core playlist tracks. {a_result_entries.info()}")

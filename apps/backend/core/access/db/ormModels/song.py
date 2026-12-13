@@ -10,6 +10,12 @@ class CoreSongRow(CoreBase):
     __tablename__ = "song"
     __table_args__ = (
         Index("ix_core_song_album", "album_id", "disc_number", "track_number"),
+        Index(
+            "ix_core_song_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
         {"schema": "core", "extend_existing": True},
     )
 

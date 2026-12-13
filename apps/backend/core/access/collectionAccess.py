@@ -18,10 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 from sqlalchemy.sql.selectable import CTE, Subquery
 
-from core.access.adminSearchAccess import AdminSearchAccess
 from core.access.collectionCatalog import collection_catalog
 from core.access.collectionSources import collection_sources
 from core.access.db.shared_metadata import shared_metadata
+from core.access.searchIndex import search_index_query
 from core.framework.models.collection import CollectionEntry, CollectionRecord
 from core.framework.models.queue import QueueItem
 from core.utils.safeAsyncCall import safe_async
@@ -280,11 +280,8 @@ class CollectionAccess:
             )
         )
         if query.strip():
-            fragment = AdminSearchAccess.get_search_index_fragment()
-            if not fragment:
-                return Result(code=ResultCode.OK, message="OK", result=([], 0))
             index = (
-                text(fragment)
+                text(search_index_query())
                 .columns(
                     internal_id=Integer,
                     public_id=String,

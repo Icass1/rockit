@@ -9,6 +9,7 @@ from core.access.mediaInfoCte import (
     get_media_info_cte,
     get_recommendation_playlist_edges_cte,
 )
+from core.access.searchIndex import search_index_query
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.models.recommendation import LocalCandidate
 from core.utils.safeAsyncCall import safe_async
@@ -371,23 +372,15 @@ class RecommendationAccess:
     ) -> Result[dict[int, list[str]]]:
         """Return up to three artist/title matches per suggestion in one batch.
 
-        Availability is deliberately not decided here: each media provider
-        owns its download/file state, resolved through the generic Media API.
+        Availability is deliberately not decided here; it is resolved through the
+        generic Media API.
         Keys use the SQL's 1-based suggestion ordinality.
         """
 
         if not artists_and_tracks:
             return Result(code=ResultCode.OK, message="OK", result={})
 
-        from core.framework import providers
-
-        fragments = [p.get_search_index_cte_fragment() for p in providers.get_media_providers()]
-        fragments = [f for f in fragments if f]
-
-        if not fragments:
-            return Result(code=ResultCode.OK, message="OK", result={})
-
-        search_index_cte = "\n\nUNION ALL\n\n".join(fragments)
+        search_index_cte = search_index_query()
 
         try:
             sql = text(f"""

@@ -4,9 +4,9 @@ from sqlalchemy import Integer, String, and_, case, exists, func, or_, select, t
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
-from core.access.adminSearchAccess import AdminSearchAccess
 from core.access.collectionAccess import CollectionAccess
 from core.access.db.shared_metadata import shared_metadata
+from core.access.searchIndex import search_index_query
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.models.collection import CollectionRecord
 from core.models.librarySongSearch import LibrarySongSort
@@ -62,32 +62,30 @@ class LibrarySearchAccess:
         title = _search_text(names.c.name)
         tokens = normalized.split()
         matches = and_(*(title.contains(token, autoescape=True) for token in tokens))
-        fragment = AdminSearchAccess.get_search_index_fragment()
-        if fragment:
-            index = (
-                text(fragment)
-                .columns(
-                    internal_id=Integer,
-                    public_id=String,
-                    name=String,
-                    subtitle=String,
-                    media_type_key=Integer,
-                    provider_name=String,
-                    image_id=Integer,
+        index = (
+            text(search_index_query())
+            .columns(
+                internal_id=Integer,
+                public_id=String,
+                name=String,
+                subtitle=String,
+                media_type_key=Integer,
+                provider_name=String,
+                image_id=Integer,
+            )
+            .subquery("library_song_index")
+        )
+        context = _search_text(func.concat_ws(" ", index.c.name, index.c.subtitle))
+        matches = or_(
+            matches,
+            exists(
+                select(index.c.internal_id).where(
+                    index.c.internal_id == media.c.id,
+                    index.c.media_type_key == MediaTypeEnum.SONG.value,
+                    *(context.contains(token, autoescape=True) for token in tokens),
                 )
-                .subquery("library_song_index")
-            )
-            context = _search_text(func.concat_ws(" ", index.c.name, index.c.subtitle))
-            matches = or_(
-                matches,
-                exists(
-                    select(index.c.internal_id).where(
-                        index.c.internal_id == media.c.id,
-                        index.c.media_type_key == MediaTypeEnum.SONG.value,
-                        *(context.contains(token, autoescape=True) for token in tokens),
-                    )
-                ).correlate(media),
-            )
+            ).correlate(media),
+        )
         candidates = (
             select(media, names.c.name)
             .join(reachable, reachable.c.id == media.c.id)

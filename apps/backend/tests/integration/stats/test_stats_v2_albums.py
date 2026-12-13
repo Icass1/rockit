@@ -15,10 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 from core.access.db import migrations
 from core.access.statsAccess import StatsAccess
 from core.access.statsV2Access import StatsV2Access
-from core.framework import providers
 from core.framework.media.image import Image
-from spotify.framework.provider.spotifyProvider import SpotifyProvider
-from youtubeMusic.framework.provider.youtubeMusicProvider import YoutubeMusicProvider
 
 pytestmark = [
     pytest.mark.integration,
@@ -36,7 +33,6 @@ async def stats_database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Async
     async with admin.connect() as conn:
         await conn.execute(text(f'CREATE DATABASE "{name}"'))
     engine = create_async_engine(make_url(url).set(database=name))
-    monkeypatch.setattr(providers, "_providers", [SpotifyProvider(), YoutubeMusicProvider()])
     monkeypatch.setattr(
         Image, "get_internal_image_urls_by_ids_async", AsyncMock(return_value={100: "/cover"})
     )
@@ -45,8 +41,6 @@ async def stats_database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Async
             statements = (
                 "SET LOCAL TIME ZONE 'UTC'",
                 "CREATE SCHEMA core",
-                "CREATE SCHEMA spotify",
-                "CREATE SCHEMA youtube_music",
                 "CREATE TABLE core.media (id int PRIMARY KEY, public_id text)",
                 "CREATE TABLE core.image (id int PRIMARY KEY)",
                 "CREATE TABLE core.user_media_listen_interval (id serial PRIMARY KEY, "
@@ -55,27 +49,28 @@ async def stats_database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Async
                 "CREATE TABLE core.user_media_listened (id serial PRIMARY KEY, "
                 "user_id int, media_id int, date_added timestamptz, "
                 "CONSTRAINT uq_user_media_listened_user_date UNIQUE (user_id, date_added))",
-                "CREATE TABLE spotify.track (id int PRIMARY KEY, album_id int)",
-                "CREATE TABLE spotify.album (id int PRIMARY KEY, name text, image_id int)",
-                "CREATE TABLE spotify.artist (id int PRIMARY KEY, name text)",
-                "CREATE TABLE spotify.album_artist (album_id int, artist_id int)",
-                "CREATE TABLE youtube_music.track (id int PRIMARY KEY, album_id int)",
-                "CREATE TABLE youtube_music.album (id int PRIMARY KEY, title text, image_id int)",
-                "CREATE TABLE youtube_music.artist (id int PRIMARY KEY, name text)",
-                "CREATE TABLE youtube_music.album_artists (album_id int, artist_id int)",
+                "CREATE TABLE core.song (id int PRIMARY KEY, name text, album_id int, "
+                "image_id int, duration_ms int, real_duration_ms int)",
+                "CREATE TABLE core.video (id int PRIMARY KEY, name text, image_id int, "
+                "duration_ms int, real_duration_ms int)",
+                "CREATE TABLE core.album (id int PRIMARY KEY, name text, image_id int)",
+                "CREATE TABLE core.artist (id int PRIMARY KEY, name text, image_id int)",
+                "CREATE TABLE core.album_artist (album_id int, artist_id int, position int)",
                 "INSERT INTO core.media VALUES (10, 'spotify-album'), (20, 'other-artist'), "
                 "(30, 'yt-album'), (40, 'uncredited')",
                 "INSERT INTO core.image VALUES (100)",
-                "INSERT INTO spotify.album VALUES (10, 'Shared Title', 100), "
-                "(20, 'Shared Title', 100), (40, 'Instrumental', 100)",
-                "INSERT INTO spotify.artist VALUES (1, 'Artist A'), (2, 'Artist B'), (3, 'Guest')",
-                # Repeated credits must still be deduplicated and sorted by the provider.
-                "INSERT INTO spotify.album_artist VALUES (10, 3), (10, 1), (10, 1), (20, 2)",
-                "INSERT INTO spotify.track VALUES (1, 10), (2, 10), (3, 20), (4, 40)",
-                "INSERT INTO youtube_music.album VALUES (30, 'Shared Title', 100)",
-                "INSERT INTO youtube_music.artist VALUES (1, 'Artist A'), (3, 'Guest')",
-                "INSERT INTO youtube_music.album_artists VALUES (30, 1), (30, 3)",
-                "INSERT INTO youtube_music.track VALUES (5, 30)",
+                "INSERT INTO core.album VALUES (10, 'Shared Title', 100), "
+                "(20, 'Shared Title', 100), (40, 'Instrumental', 100), "
+                "(30, 'Shared Title', 100)",
+                # Each source's artists are separate core artists with the same names.
+                "INSERT INTO core.artist VALUES (101, 'Artist A', 100), "
+                "(102, 'Artist B', 100), (103, 'Guest', 100), "
+                "(111, 'Artist A', 100), (113, 'Guest', 100)",
+                # Credit order differs between sources; the names still match.
+                "INSERT INTO core.album_artist VALUES (10, 103, 0), (10, 101, 1), "
+                "(20, 102, 0), (30, 111, 0), (30, 113, 1)",
+                "INSERT INTO core.song (id, album_id) VALUES (1, 10), (2, 10), (3, 20), "
+                "(4, 40), (5, 30)",
                 # Each range includes distinct totals, repeated intervals, and another user.
                 "INSERT INTO core.user_media_listen_interval "
                 "(user_id, media_id, date_added, time_ms_start, time_ms_end) "
@@ -116,7 +111,7 @@ async def stats_database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Async
 
 
 @pytest.mark.parametrize("days, multiplier", [(1, 1), (7, 2), (30, 3)])
-async def test_album_rankings_preserve_totals_credits_and_cross_provider_merging(
+async def test_album_rankings_preserve_totals_credits_and_merge_matching_albums(
     stats_database: AsyncEngine,
     days: int,
     multiplier: int,
@@ -188,10 +183,10 @@ async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
         # A large unrelated catalog must not increase artist aggregation work.
         for statement in (
             "INSERT INTO core.media SELECT n, 'unplayed-' || n FROM generate_series(1000, 2999) n",
-            "INSERT INTO spotify.album SELECT n, 'Unplayed ' || n, 100 "
+            "INSERT INTO core.album SELECT n, 'Unplayed ' || n, 100 "
             "FROM generate_series(1000, 2999) n",
-            "INSERT INTO spotify.album_artist SELECT n, 1 FROM generate_series(1000, 2999) n",
-            "INSERT INTO spotify.track SELECT n, 1000 + n % 2000 "
+            "INSERT INTO core.album_artist SELECT n, 101, 0 FROM generate_series(1000, 2999) n",
+            "INSERT INTO core.song (id, album_id) SELECT n, 1000 + n % 2000 "
             "FROM generate_series(10000, 59999) n",
             "ANALYZE",
         ):
@@ -218,7 +213,7 @@ async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
             assert all(n["Actual Loops"] <= 4 for n in subplans)
             assert not plan.get("JIT", {}).get("Options", {}).get("Optimization", False)
             if access_class is StatsAccess:
-                track_scans = [n for n in nodes if n.get("Relation Name") == "track"]
+                track_scans = [n for n in nodes if n.get("Relation Name") == "song"]
                 assert track_scans
                 assert all(
                     n["Actual Rows"] + n.get("Rows Removed by Filter", 0) <= 5 for n in track_scans

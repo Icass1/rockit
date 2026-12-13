@@ -28,7 +28,6 @@ from sqlalchemy.sql.selectable import CompoundSelect
 import core.access.collectionAccess as collection_access
 import core.access.librarySearchAccess as library_access
 import default.access.collectionSource as default_source
-from core.access.adminSearchAccess import AdminSearchAccess
 from core.access.collectionCatalog import CollectionCatalog, CollectionCatalogSource
 from core.access.librarySearchAccess import LibrarySearchAccess
 from core.framework.user.librarySearch import LibrarySearch
@@ -112,16 +111,15 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     monkeypatch.setattr(
         collection_access, "collection_sources", [default_source.DefaultCollectionSource()]
     )
-    monkeypatch.setattr(
-        AdminSearchAccess,
-        "get_search_index_fragment",
-        lambda: (
-            """
+
+    def fixture_search_index() -> str:
+        return """
         SELECT id AS internal_id, name, artist AS subtitle, 4 AS media_type_key,
                '' AS public_id, '' AS provider_name, NULL AS image_id FROM fixture.song
     """
-        ),
-    )
+
+    monkeypatch.setattr(library_access, "search_index_query", fixture_search_index)
+    monkeypatch.setattr(collection_access, "search_index_query", fixture_search_index)
     catalog = CollectionCatalog()
 
     def metadata_statement() -> CompoundSelect[Any]:

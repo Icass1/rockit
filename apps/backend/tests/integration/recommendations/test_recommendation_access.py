@@ -25,11 +25,11 @@ async def catalogue(database: AsyncSession) -> AsyncSession:
         + [dict(id=30, public_id="playlist-30", provider_id=1, media_type_key=3)],
     )
     await database.execute(
-        insert(shared_metadata.tables["rockit.album"]),
+        insert(shared_metadata.tables["core.album"]),
         dict(id=20, name="Album", release_date="2026", image_id=1),
     )
     await database.execute(
-        insert(shared_metadata.tables["rockit.song"]),
+        insert(shared_metadata.tables["core.song"]),
         [
             dict(
                 id=i,

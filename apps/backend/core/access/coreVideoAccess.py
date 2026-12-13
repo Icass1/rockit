@@ -23,9 +23,11 @@ class CoreVideoAccess:
         duration_ms: int | None,
         image_id: int | None,
         artist_ids: list[int],
+        storage_object_id: int | None = None,
     ) -> Result[CoreVideoRow]:
         """Create a video in core with its first values from the source. The artists must
-        already exist in core; their order is kept."""
+        already exist in core; their order is kept. Uploads pass their file; downloaded
+        videos record it later with set_video_file_async."""
         media_result = await MediaAccess.create_media_async(
             session=session,
             provider_id=provider_id,
@@ -41,6 +43,7 @@ class CoreVideoAccess:
             name=name,
             duration_ms=duration_ms,
             image_id=image_id,
+            storage_object_id=storage_object_id,
         )
         session.add(video)
         await session.flush()

@@ -28,9 +28,11 @@ class CoreSongAccess:
         artist_ids: list[int],
         is_explicit: bool | None = None,
         explicit_source: str | None = None,
+        storage_object_id: int | None = None,
     ) -> Result[CoreSongRow]:
         """Create a song in core with its first values from the source. The album and the
-        artists must already exist in core; the artist order is kept."""
+        artists must already exist in core; the artist order is kept. Uploads pass their
+        file; downloaded songs record it later with set_song_file_async."""
         media_result = await MediaAccess.create_media_async(
             session=session,
             provider_id=provider_id,
@@ -51,6 +53,7 @@ class CoreSongAccess:
             disc_number=disc_number,
             track_number=track_number,
             image_id=image_id,
+            storage_object_id=storage_object_id,
         )
         session.add(song)
         await session.flush()

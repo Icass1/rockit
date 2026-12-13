@@ -1,16 +1,19 @@
 from typing import cast
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import Select
 
+from core.access.coreAlbumAccess import CoreAlbumAccess
+from core.access.coreArtistAccess import CoreArtistAccess
+from core.access.coreSongAccess import CoreSongAccess
+from core.access.coreVideoAccess import CoreVideoAccess
 from core.access.db.ormModels.media import CoreMediaRow
+from core.access.db.ormModels.song import CoreSongRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
-from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.models.localSong import LocalSong
-from core.utils.createId import create_id
 from logger import getLogger
 from result import Result, ResultCode
 from rockit.access.db.associationTables.album_artists import album_artists
@@ -80,19 +83,40 @@ class RockitAccess:
         track_number: int,
         storage_object_id: int,
     ) -> Result[RockitSongRow]:
-        """Create a new song in core.media and rockit.song."""
+        """Create an uploaded song in core first, then keep the original upload record in
+        rockit.song under the same id."""
 
         try:
-            core_media: CoreMediaRow = CoreMediaRow(
-                public_id=create_id(32),
+            a_result_artists = await RockitAccess._get_or_create_artists_async(
+                session=session,
+                artist_names=artist_names,
                 provider_id=provider_id,
-                media_type_key=MediaTypeEnum.SONG.value,
+                image_id=image_id,
             )
-            session.add(core_media)
-            await session.flush()
+            if a_result_artists.is_not_ok():
+                logger.error(f"Error resolving song artists. {a_result_artists.info()}")
+                return Result(code=a_result_artists.code(), message=a_result_artists.message())
+            artists: list[RockitArtistRow] = a_result_artists.result()
+
+            a_result_core = await CoreSongAccess.create_song_async(
+                session=session,
+                provider_id=provider_id,
+                provider_url="",
+                name=name,
+                album_id=None,
+                duration_ms=duration_ms,
+                disc_number=disc_number,
+                track_number=track_number,
+                image_id=image_id,
+                artist_ids=RockitAccess._core_artist_ids(artists=artists),
+                storage_object_id=storage_object_id,
+            )
+            if a_result_core.is_not_ok():
+                logger.error(f"Error creating the core song. {a_result_core.info()}")
+                return Result(code=a_result_core.code(), message=a_result_core.message())
 
             song: RockitSongRow = RockitSongRow(
-                id=core_media.id,
+                id=a_result_core.result().id,
                 name=name,
                 image_id=image_id,
                 duration_ms=duration_ms,
@@ -102,15 +126,11 @@ class RockitAccess:
             )
             session.add(song)
             await session.flush()
-
-            a_result_artists = await RockitAccess._link_artists_by_name_async(
-                session=session,
-                artist_names=artist_names,
-                image_id=image_id,
-                target=song,
-            )
-            if a_result_artists.is_not_ok():
-                logger.error(f"Error linking artists. {a_result_artists.info()}")
+            for artist in artists:
+                await session.execute(
+                    insert(song_artists).values(song_id=song.id, artist_id=artist.id)
+                )
+            await session.flush()
 
             return Result(code=ResultCode.OK, message="OK", result=song)
 
@@ -127,34 +147,47 @@ class RockitAccess:
         image_id: int,
         release_date: str,
     ) -> Result[RockitAlbumRow]:
-        """Create a new album in core.media and rockit.album."""
+        """Create an uploaded album in core first, then keep the original upload record in
+        rockit.album under the same id."""
 
         try:
-            core_media: CoreMediaRow = CoreMediaRow(
-                public_id=create_id(32),
+            a_result_artists = await RockitAccess._get_or_create_artists_async(
+                session=session,
+                artist_names=artist_names,
                 provider_id=provider_id,
-                media_type_key=MediaTypeEnum.ALBUM.value,
+                image_id=image_id,
             )
-            session.add(core_media)
-            await session.flush()
+            if a_result_artists.is_not_ok():
+                logger.error(f"Error resolving album artists. {a_result_artists.info()}")
+                return Result(code=a_result_artists.code(), message=a_result_artists.message())
+            artists: list[RockitArtistRow] = a_result_artists.result()
+
+            a_result_core = await CoreAlbumAccess.create_album_async(
+                session=session,
+                provider_id=provider_id,
+                provider_url="",
+                name=name,
+                release_date=release_date,
+                image_id=image_id,
+                artist_ids=RockitAccess._core_artist_ids(artists=artists),
+            )
+            if a_result_core.is_not_ok():
+                logger.error(f"Error creating the core album. {a_result_core.info()}")
+                return Result(code=a_result_core.code(), message=a_result_core.message())
 
             album: RockitAlbumRow = RockitAlbumRow(
-                id=core_media.id,
+                id=a_result_core.result().id,
                 name=name,
                 image_id=image_id,
                 release_date=release_date,
             )
             session.add(album)
             await session.flush()
-
-            a_result_artists = await RockitAccess._link_artists_by_name_async(
-                session=session,
-                artist_names=artist_names,
-                image_id=image_id,
-                target=album,
-            )
-            if a_result_artists.is_not_ok():
-                logger.error(f"Error linking artists. {a_result_artists.info()}")
+            for artist in artists:
+                await session.execute(
+                    insert(album_artists).values(album_id=album.id, artist_id=artist.id)
+                )
+            await session.flush()
 
             return Result(code=ResultCode.OK, message="OK", result=album)
 
@@ -170,7 +203,8 @@ class RockitAccess:
         disc_number: int,
         track_number: int,
     ) -> Result[RockitSongRow]:
-        """Add a song to an album by setting its album_id."""
+        """Place a just-uploaded song in its album. This is still part of creating the
+        upload, so core receives the same first values as the upload record."""
 
         try:
             stmt: Select[tuple[RockitSongRow]] = select(RockitSongRow).where(
@@ -185,6 +219,11 @@ class RockitAccess:
             song.album_id = album_id
             song.disc_number = disc_number
             song.track_number = track_number
+            await session.execute(
+                update(CoreSongRow)
+                .where(CoreSongRow.id == song_id)
+                .values(album_id=album_id, disc_number=disc_number, track_number=track_number)
+            )
             await session.flush()
 
             return Result(code=ResultCode.OK, message="OK", result=song)
@@ -384,49 +423,38 @@ class RockitAccess:
             )
 
     @staticmethod
-    async def _link_artists_by_name_async(
+    async def _get_or_create_artists_async(
         session: AsyncSession,
         artist_names: list[str],
+        provider_id: int,
         image_id: int,
-        target: RockitSongRow | RockitAlbumRow | RockitVideoRow,
-    ) -> Result[bool]:
-        """Find or create artists by name and link to target via association table."""
+    ) -> Result[list[RockitArtistRow]]:
+        """Resolve upload artists by name in the given order, creating missing ones."""
 
-        try:
-            for name in artist_names:
-                a_result_artist = await RockitAccess.get_or_create_artist_async(
-                    session=session, name=name, image_id=image_id
-                )
-                if a_result_artist.is_ok():
-                    artist: RockitArtistRow = a_result_artist.result()
-                    if isinstance(target, RockitSongRow):
-                        await session.execute(
-                            insert(song_artists).values(song_id=target.id, artist_id=artist.id)
-                        )
-                    elif isinstance(target, RockitAlbumRow):
-                        await session.execute(
-                            insert(album_artists).values(album_id=target.id, artist_id=artist.id)
-                        )
-                    else:
-                        await session.execute(
-                            insert(video_artists).values(video_id=target.id, artist_id=artist.id)
-                        )
+        artists: list[RockitArtistRow] = []
+        for name in dict.fromkeys(artist_names):
+            a_result_artist = await RockitAccess.get_or_create_artist_async(
+                session=session, name=name, image_id=image_id, provider_id=provider_id
+            )
+            if a_result_artist.is_not_ok():
+                logger.error(f"Error resolving artist. {a_result_artist.info()}")
+                return Result(code=a_result_artist.code(), message=a_result_artist.message())
+            artists.append(a_result_artist.result())
+        return Result(code=ResultCode.OK, message="OK", result=artists)
 
-            await session.flush()
-
-            return Result(code=ResultCode.OK, message="OK", result=True)
-
-        except Exception as e:
-            logger.error(f"Error linking artists: {e}", exc_info=True)
-            return Result(code=ResultCode.GENERAL_ERROR, message="Error linking artists")
+    @staticmethod
+    def _core_artist_ids(artists: list[RockitArtistRow]) -> list[int]:
+        """Core ids of upload artists. get_or_create_artist_async always sets them."""
+        return [artist.media_id for artist in artists if artist.media_id is not None]
 
     @staticmethod
     async def get_or_create_artist_async(
         session: AsyncSession,
         name: str,
         image_id: int,
+        provider_id: int,
     ) -> Result[RockitArtistRow]:
-        """Find an artist by name, or create a new one."""
+        """Find an upload artist by name, or create it in core first and then here."""
 
         try:
             stmt: Select[tuple[RockitArtistRow]] = select(RockitArtistRow).where(
@@ -435,11 +463,24 @@ class RockitAccess:
             result: DBResult[tuple[RockitArtistRow]] = await session.execute(stmt)
             artist: RockitArtistRow | None = result.scalar_one_or_none()
 
-            if artist is not None:
+            if artist is not None and artist.media_id is not None:
                 return Result(code=ResultCode.OK, message="OK", result=artist)
 
-            artist = RockitArtistRow(name=name, image_id=image_id)
-            session.add(artist)
+            a_result_core = await CoreArtistAccess.create_artist_async(
+                session=session,
+                provider_id=provider_id,
+                provider_url="",
+                name=name,
+                image_id=image_id,
+            )
+            if a_result_core.is_not_ok():
+                logger.error(f"Error creating the core artist. {a_result_core.info()}")
+                return Result(code=a_result_core.code(), message=a_result_core.message())
+
+            if artist is None:
+                artist = RockitArtistRow(name=name, image_id=image_id)
+                session.add(artist)
+            artist.media_id = a_result_core.result().id
             await session.flush()
 
             return Result(code=ResultCode.OK, message="OK", result=artist)
@@ -461,19 +502,37 @@ class RockitAccess:
         duration_ms: int,
         storage_object_id: int,
     ) -> Result[RockitVideoRow]:
-        """Create a new video in core.media and rockit.video."""
+        """Create an uploaded video in core first, then keep the original upload record in
+        rockit.video under the same id."""
 
         try:
-            core_media: CoreMediaRow = CoreMediaRow(
-                public_id=create_id(32),
+            a_result_artists = await RockitAccess._get_or_create_artists_async(
+                session=session,
+                artist_names=artist_names,
                 provider_id=provider_id,
-                media_type_key=MediaTypeEnum.VIDEO.value,
+                image_id=image_id,
             )
-            session.add(core_media)
-            await session.flush()
+            if a_result_artists.is_not_ok():
+                logger.error(f"Error resolving video artists. {a_result_artists.info()}")
+                return Result(code=a_result_artists.code(), message=a_result_artists.message())
+            artists: list[RockitArtistRow] = a_result_artists.result()
+
+            a_result_core = await CoreVideoAccess.create_video_async(
+                session=session,
+                provider_id=provider_id,
+                provider_url="",
+                name=name,
+                duration_ms=duration_ms,
+                image_id=image_id,
+                artist_ids=RockitAccess._core_artist_ids(artists=artists),
+                storage_object_id=storage_object_id,
+            )
+            if a_result_core.is_not_ok():
+                logger.error(f"Error creating the core video. {a_result_core.info()}")
+                return Result(code=a_result_core.code(), message=a_result_core.message())
 
             video: RockitVideoRow = RockitVideoRow(
-                id=core_media.id,
+                id=a_result_core.result().id,
                 name=name,
                 image_id=image_id,
                 duration_ms=duration_ms,
@@ -481,15 +540,11 @@ class RockitAccess:
             )
             session.add(video)
             await session.flush()
-
-            a_result_artists = await RockitAccess._link_artists_by_name_async(
-                session=session,
-                artist_names=artist_names,
-                image_id=image_id,
-                target=video,
-            )
-            if a_result_artists.is_not_ok():
-                logger.error(f"Error linking artists. {a_result_artists.info()}")
+            for artist in artists:
+                await session.execute(
+                    insert(video_artists).values(video_id=video.id, artist_id=artist.id)
+                )
+            await session.flush()
 
             return Result(code=ResultCode.OK, message="OK", result=video)
 

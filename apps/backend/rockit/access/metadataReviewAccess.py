@@ -57,7 +57,10 @@ class MetadataReviewAccess:
                 part.strip() for part in changes["artist"].split(",") if part.strip()
             ):
                 found = await RockitAccess.get_or_create_artist_async(
-                    session=session, name=name, image_id=row.image_id
+                    session=session,
+                    name=name,
+                    image_id=row.image_id,
+                    provider_id=media.provider_id,
                 )
                 if found.is_not_ok():
                     logger.error("Cannot resolve reviewed artist: %s", found.info())

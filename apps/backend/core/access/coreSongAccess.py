@@ -1,4 +1,4 @@
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.song import CoreSongRow
@@ -104,3 +104,19 @@ class CoreSongAccess:
             .order_by(CoreSongRow.disc_number, CoreSongRow.track_number, CoreSongRow.id)
         )
         return Result(code=ResultCode.OK, message="OK", result=list(rows.scalars()))
+
+    @staticmethod
+    @safe_async
+    async def set_song_artists_async(
+        session: AsyncSession, song_id: int, artist_ids: list[int]
+    ) -> Result[bool]:
+        """Replace the song's credits in core, in the given order."""
+        await session.execute(delete(CoreSongArtistRow).where(CoreSongArtistRow.song_id == song_id))
+        session.add_all(
+            [
+                CoreSongArtistRow(song_id=song_id, artist_id=artist_id, position=position)
+                for position, artist_id in enumerate(dict.fromkeys(artist_ids))
+            ]
+        )
+        await session.flush()
+        return Result(code=ResultCode.OK, message="OK", result=True)

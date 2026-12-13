@@ -5,8 +5,7 @@ from typing import cast
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.contentRatingAccess import ContentRatingAccess
-from core.access.mediaAccess import MediaAccess
-from core.access.requestAccess import RequestAccess
+from core.access.coreMetadataReviewAccess import CoreMetadataReviewAccess
 from core.enums.requestTypeEnum import RequestTypeEnum
 from logger import getLogger
 from result import Result, ResultCode
@@ -53,8 +52,6 @@ class MetadataReview:
     async def apply_async(
         session: AsyncSession, media_id: int, changes: dict[str, str]
     ) -> Result[bool]:
-        from core.framework import providers
-
         changes = dict(changes)
         genre = changes.pop("genre", None)
         if genre is not None:
@@ -67,22 +64,6 @@ class MetadataReview:
         if not changes:
             return Result[bool].ok(True)
 
-        identity = await RequestAccess.get_media_public_id_from_id_async(
-            session=session, media_id=media_id
-        )
-        if identity.is_not_ok():
-            logger.warning("Metadata identity unavailable: %s", identity.info())
-            return Result[bool].from_result(identity)
-        media = await MediaAccess.get_media_from_public_id_async(
-            session=session, public_id=identity.result(), media_type_keys=None
-        )
-        if media.is_not_ok():
-            logger.warning("Metadata media unavailable: %s", media.info())
-            return Result[bool].from_result(media)
-        provider = providers.find_local_media_provider(media.result().provider_id)
-        if provider is None:
-            logger.warning("Metadata provider unavailable")
-            return Result(code=ResultCode.BAD_REQUEST, message="ADMIN_METADATA_UNSUPPORTED")
-        return await provider.apply_metadata_review_async(
-            session=session, public_id=identity.result(), changes=changes
+        return await CoreMetadataReviewAccess.apply_async(
+            session=session, media_id=media_id, changes=changes
         )

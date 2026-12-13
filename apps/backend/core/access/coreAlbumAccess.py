@@ -1,3 +1,4 @@
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.album import CoreAlbumRow
@@ -51,3 +52,21 @@ class CoreAlbumAccess:
         )
         await session.flush()
         return Result(code=ResultCode.OK, message="OK", result=album)
+
+    @staticmethod
+    @safe_async
+    async def set_album_artists_async(
+        session: AsyncSession, album_id: int, artist_ids: list[int]
+    ) -> Result[bool]:
+        """Replace the album's credits in core, in the given order."""
+        await session.execute(
+            delete(CoreAlbumArtistRow).where(CoreAlbumArtistRow.album_id == album_id)
+        )
+        session.add_all(
+            [
+                CoreAlbumArtistRow(album_id=album_id, artist_id=artist_id, position=position)
+                for position, artist_id in enumerate(dict.fromkeys(artist_ids))
+            ]
+        )
+        await session.flush()
+        return Result(code=ResultCode.OK, message="OK", result=True)

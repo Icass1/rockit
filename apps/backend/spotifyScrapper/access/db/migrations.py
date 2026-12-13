@@ -8,7 +8,7 @@ from core.models.databaseMigration import Migration
 
 MIGRATIONS = (
     Migration(
-        version=14,
+        version=15,
         name="copy_spotify_scrapper_media_into_core",
         statements=(
             """

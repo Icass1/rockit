@@ -9,7 +9,7 @@ from core.models.databaseMigration import Migration
 
 MIGRATIONS = (
     Migration(
-        version=16,
+        version=17,
         name="copy_youtube_media_into_core",
         statements=(
             """

@@ -8,7 +8,7 @@ from core.models.databaseMigration import Migration
 
 MIGRATIONS = (
     Migration(
-        version=18,
+        version=19,
         name="copy_radio_stations_into_core",
         statements=(
             """

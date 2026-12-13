@@ -8,7 +8,7 @@ from core.models.databaseMigration import Migration
 
 MIGRATIONS = (
     Migration(
-        version=15,
+        version=16,
         name="copy_youtube_music_media_into_core",
         statements=(
             """

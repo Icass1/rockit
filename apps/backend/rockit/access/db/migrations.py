@@ -15,7 +15,7 @@ _ROCKIT_PROVIDER = """
 
 MIGRATIONS = (
     Migration(
-        version=17,
+        version=18,
         name="copy_rockit_media_into_core",
         statements=(
             "ALTER TABLE rockit.artist ADD COLUMN IF NOT EXISTS media_id INTEGER",

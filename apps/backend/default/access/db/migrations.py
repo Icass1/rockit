@@ -1,15 +1,17 @@
 """Move Rockit's own playlists into the core tables.
 
 Playlists created in Rockit have no outside source, so core becomes their only record.
-Entry IDs are kept so existing per-user state still points at the same entries. The old
-default_schema tables are left in place and are no longer written.
+Entry IDs are kept so existing per-user state still points at the same entries. This copy
+must run before the provider copies: they take new core.playlist_media IDs from the
+sequence, which would otherwise collide with the kept IDs. The old default_schema tables
+are left in place and are no longer written.
 """
 
 from core.models.databaseMigration import Migration
 
 MIGRATIONS = (
     Migration(
-        version=19,
+        version=13,
         name="copy_default_playlists_into_core",
         statements=(
             """

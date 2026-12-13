@@ -59,7 +59,9 @@ The final runs were sequential, with test runners stopped.
 hold media summaries, typed song/video/album/artist/playlist/station fields,
 artist credits and genres, collection membership, contributor permissions,
 per-user disabled/expanded state, and radio metadata. The number of queried core
-tables no longer grows as providers are added.
+tables no longer grows as providers are added. Each table is declared as a typed
+SQLAlchemy ORM model in its own file under `core/access/db/ormModels/` and
+registered through `core/access/db/db.py`.
 
 Home, library, library search, collection pages, queue pages, basic single-media
 lookups, navigation summaries and statistics use these core records. Album and

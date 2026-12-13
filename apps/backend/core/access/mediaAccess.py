@@ -11,6 +11,7 @@ from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.db.ormModels.user_media_listen_interval import UserMediaListenIntervalRow
 from core.access.providerStorage import provider_storage
 from core.enums.mediaTypeEnum import MediaTypeEnum
+from core.utils.createId import create_id
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
@@ -19,6 +20,30 @@ logger = getLogger(__name__)
 
 
 class MediaAccess:
+    @staticmethod
+    @safe_async
+    async def create_media_async(
+        session: AsyncSession,
+        provider_id: int,
+        media_type: MediaTypeEnum,
+        provider_url: str,
+        is_explicit: bool | None = None,
+        explicit_source: str | None = None,
+    ) -> Result[CoreMediaRow]:
+        """Create the core identity of a media. The typed core row and the provider row
+        both reuse its id."""
+        media = CoreMediaRow(
+            public_id=create_id(32),
+            provider_id=provider_id,
+            media_type_key=media_type.value,
+            provider_url=provider_url,
+            is_explicit=is_explicit,
+            explicit_source=explicit_source,
+        )
+        session.add(media)
+        await session.flush()
+        return Result(code=ResultCode.OK, message="OK", result=media)
+
     @staticmethod
     @safe_async
     async def get_info_storage_async(

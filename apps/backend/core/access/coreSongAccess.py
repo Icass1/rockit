@@ -1,4 +1,4 @@
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.song import CoreSongRow
@@ -93,3 +93,14 @@ class CoreSongAccess:
             .values(real_duration_ms=real_duration_ms)
         )
         return ResultCode(code=ResultCode.OK, message="OK")
+
+    @staticmethod
+    @safe_async
+    async def get_album_song_ids_async(session: AsyncSession, album_id: int) -> Result[list[int]]:
+        """Ids of the album's songs in disc and track order."""
+        rows = await session.execute(
+            select(CoreSongRow.id)
+            .where(CoreSongRow.album_id == album_id)
+            .order_by(CoreSongRow.disc_number, CoreSongRow.track_number, CoreSongRow.id)
+        )
+        return Result(code=ResultCode.OK, message="OK", result=list(rows.scalars()))

@@ -159,26 +159,25 @@ async def test_missing_file_and_ambiguous_editions_are_not_auto_played(
     assert result[0].publicId is None
 
 
-async def test_disabled_provider_song_is_retrieved_through_local_capability(
+async def test_disabled_provider_song_is_still_read_from_core(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Songs are built from core, so a disabled provider does not hide its songs."""
     from core.framework.media import media as module
 
     registry = Providers()
     registry._providers = []
-    registry._offline_media_providers = [ArchivedSource([])]
+    registry._offline_media_providers = []
     monkeypatch.setattr(module, "providers", registry)
-    monkeypatch.setattr(
-        module.MediaAccess,
-        "get_media_from_public_id_async",
-        AsyncMock(
-            return_value=Result(
-                code=ResultCode.OK,
-                message="OK",
-                result=SimpleNamespace(provider_id=42),
-            )
-        ),
+    song = await ArchivedSource([]).get_local_songs_async(
+        session=cast(AsyncSession, AsyncMock()), public_ids=["local-a"]
     )
+    monkeypatch.setattr(module.CoreMedia, "get_songs_async", AsyncMock(return_value=song))
+
+    async def unchanged(session: AsyncSession, response: object) -> Result[object]:
+        return Result(code=ResultCode.OK, message="OK", result=response)
+
+    monkeypatch.setattr(module.ContentRatings, "enrich_async", unchanged)
     result = await Media.get_song_async(
         session=cast(AsyncSession, AsyncMock()), public_id="local-a"
     )

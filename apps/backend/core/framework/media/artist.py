@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.collectionAccess import CollectionAccess
 from core.framework import providers
 from core.framework.media.collection import Collection
+from core.framework.media.coreMedia import CoreMedia
 from core.framework.media.media import Media
 from core.responses.artistPageResponse import ArtistPageResponse
 from core.responses.baseAlbumWithoutSongsResponse import (
@@ -79,7 +80,7 @@ class Artist:
             song_position += len(catalog.songIds)
             album_position += len(catalog.albumIds)
             if song_ids:
-                songs = await provider.get_songs_async(session=session, public_ids=song_ids)
+                songs = await CoreMedia.get_songs_async(session=session, public_ids=song_ids)
                 if songs.is_not_ok():
                     logger.error(f"Artist songs failed: {songs.info()}")
                     page.partial = True

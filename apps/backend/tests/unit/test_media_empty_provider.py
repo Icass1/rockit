@@ -1,4 +1,4 @@
-"""Empty provider replies are unavailable metadata, not index errors."""
+"""An empty core result is unavailable metadata, not an index error."""
 
 from types import SimpleNamespace
 from typing import cast
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.mediaAccess import MediaAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
-from core.framework import providers
+from core.framework.media.coreMedia import CoreMedia
 from core.framework.media.media import Media
 from result import Result, ResultCode
 
@@ -23,7 +23,7 @@ from result import Result, ResultCode
         (MediaTypeEnum.RADIO, "get_stations_async"),
     ],
 )
-async def test_empty_provider_result_is_not_found(
+async def test_empty_core_result_is_not_found(
     monkeypatch: pytest.MonkeyPatch, kind: MediaTypeEnum, method: str
 ) -> None:
     row = SimpleNamespace(provider_id=1, media_type_key=kind.value)
@@ -32,14 +32,11 @@ async def test_empty_provider_result_is_not_found(
         "get_media_from_public_id_async",
         AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=row)),
     )
-    provider = SimpleNamespace(
-        **{method: AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=[]))}
+    monkeypatch.setattr(
+        CoreMedia,
+        method,
+        AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=[])),
     )
-
-    def find_provider(_: int) -> SimpleNamespace:
-        return provider
-
-    monkeypatch.setattr(providers, "find_media_provider", find_provider)
     response = await Media.get_media_async(
         session=cast(AsyncSession, object()), public_id="missing"
     )

@@ -1,4 +1,4 @@
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.video import CoreVideoRow
@@ -81,3 +81,21 @@ class CoreVideoAccess:
             .values(real_duration_ms=real_duration_ms)
         )
         return ResultCode(code=ResultCode.OK, message="OK")
+
+    @staticmethod
+    @safe_async
+    async def set_video_artists_async(
+        session: AsyncSession, video_id: int, artist_ids: list[int]
+    ) -> Result[bool]:
+        """Replace the video's credits in core, in the given order."""
+        await session.execute(
+            delete(CoreVideoArtistRow).where(CoreVideoArtistRow.video_id == video_id)
+        )
+        session.add_all(
+            [
+                CoreVideoArtistRow(video_id=video_id, artist_id=artist_id, position=position)
+                for position, artist_id in enumerate(dict.fromkeys(artist_ids))
+            ]
+        )
+        await session.flush()
+        return Result(code=ResultCode.OK, message="OK", result=True)

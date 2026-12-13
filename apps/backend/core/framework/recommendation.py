@@ -14,6 +14,7 @@ from core.framework.externalRecommendation.externalRecommendations import (
     ExternalRecommendations,
     external_recommendations,
 )
+from core.framework.media.collection import Collection
 from core.framework.media.media import Media
 from core.framework.models.media import MediaModel
 from core.framework.models.recommendation import (
@@ -46,6 +47,8 @@ PROFILE_SEED_LIMIT = 25
 PROFILE_EXCLUDE_LIMIT = 5
 # How many external (not-yet-downloaded) suggestions to show per request.
 DISCOVER_LIMIT = 8
+# Seeds for playlist suggestions come from the playlist's first page of entries.
+PLAYLIST_SEED_LIMIT = 500
 # Ranked local results are reused for this long, so re-rendering the home
 # page or reopening the player does not re-run the candidate query.
 LOCAL_RESULT_CACHE_SECONDS = 60.0
@@ -554,8 +557,12 @@ class Recommendation:
 
         limit = Recommendation.clamp_limit(limit)
 
-        a_playlist = await Media.get_playlist_with_medias_async(
-            session=session, user_id=user_id, public_id=playlist_public_id
+        a_playlist = await Collection.page_async(
+            session=session,
+            public_id=playlist_public_id,
+            user_id=user_id,
+            offset=0,
+            limit=PLAYLIST_SEED_LIMIT,
         )
         if a_playlist.is_not_ok():
             logger.error(f"Error resolving playlist {playlist_public_id}. {a_playlist.info()}")
@@ -564,7 +571,7 @@ class Recommendation:
         # Playlists can hold videos alongside songs; both are valid seeds.
         seed_public_ids: list[str] = [
             item.item.publicId
-            for item in a_playlist.result().medias
+            for item in a_playlist.result().items
             if isinstance(item.item, (BaseSongWithAlbumResponse, BaseVideoResponse))
         ]
         if not seed_public_ids:

@@ -348,28 +348,26 @@ async def test_other_users_library_is_not_searched(graph: Graph) -> None:
     assert [record.public_id for record in found.result()[0]] == ["song-12"]
 
 
-async def test_access_failure_never_calls_a_provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    from core.framework import providers
+async def test_access_failure_never_hydrates(monkeypatch: pytest.MonkeyPatch) -> None:
+    from core.framework.media.coreMedia import CoreMedia
 
     monkeypatch.setattr(
         LibrarySearchAccess,
         "songs_async",
         AsyncMock(return_value=Result(code=ResultCode.GENERAL_ERROR, message="offline")),
     )
-    lookup = AsyncMock()
-    monkeypatch.setattr(providers, "find_media_provider", lookup)
+    hydrate = AsyncMock()
+    monkeypatch.setattr(CoreMedia, "get_songs_async", hydrate)
     found = await LibrarySearch.songs_async(
         session=AsyncMock(spec=AsyncSession), user_id=1, query="song"
     )
     assert found.is_not_ok()
-    lookup.assert_not_called()
+    hydrate.assert_not_awaited()
 
 
-async def test_hydration_is_batched_per_provider_and_preserves_page_order(
+async def test_hydration_is_one_core_batch_and_preserves_page_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-    from core.framework import providers
     from core.framework.models.collection import CollectionRecord
     from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
     from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
@@ -418,23 +416,16 @@ async def test_hydration_is_batched_per_provider_and_preserves_page_order(
         "songs_async",
         AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=(records, 10))),
     )
-    first = SimpleNamespace(
-        get_songs_async=AsyncMock(
-            return_value=Result(
-                code=ResultCode.OK, message="OK", result=[song("song-3"), song("song-1")]
-            )
+    from core.framework.media.coreMedia import CoreMedia
+
+    core_songs = AsyncMock(
+        return_value=Result(
+            code=ResultCode.OK,
+            message="OK",
+            result=[song("song-3"), song("song-1"), song("song-2")],
         )
     )
-    second = SimpleNamespace(
-        get_songs_async=AsyncMock(
-            return_value=Result(code=ResultCode.OK, message="OK", result=[song("song-2")])
-        )
-    )
-
-    def lookup(provider_id: int) -> SimpleNamespace:
-        return first if provider_id == 1 else second
-
-    monkeypatch.setattr(providers, "find_media_provider", lookup)
+    monkeypatch.setattr(CoreMedia, "get_songs_async", core_songs)
     from core.access.contentRatingAccess import ContentRatingAccess
 
     ratings = AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result={}))
@@ -450,5 +441,4 @@ async def test_hydration_is_batched_per_provider_and_preserves_page_order(
     page = found.result()
     assert [song.publicId for song in page.songs] == ["song-1", "song-2", "song-3"]
     assert page.total == 10 and page.hasMore and page.offset == 3
-    first.get_songs_async.assert_awaited_once_with(session=session, public_ids=["song-1", "song-3"])
-    second.get_songs_async.assert_awaited_once_with(session=session, public_ids=["song-2"])
+    core_songs.assert_awaited_once_with(session=session, public_ids=["song-1", "song-2", "song-3"])

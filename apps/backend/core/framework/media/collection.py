@@ -10,6 +10,7 @@ from core.access.collectionAccess import CollectionAccess
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework import providers
 from core.framework.contentRating import ContentRatings
+from core.framework.media.coreMedia import CoreMedia
 from core.framework.media.image import Image
 from core.framework.models.collection import CollectionEntry, CollectionRecord
 from core.framework.models.queue import QueueItem
@@ -120,7 +121,7 @@ class Collection:
     async def hydrate_async(
         session: AsyncSession, records: list[CollectionRecord]
     ) -> Result[dict[str, Any]]:
-        """Hydrate playable media in provider batches; nested collections stay unloaded."""
+        """Hydrate playable media from core in batches; nested collections stay unloaded."""
         result: dict[str, Any] = {}
         groups: defaultdict[tuple[int, int], list[str]] = defaultdict(list)
         collections: list[CollectionRecord] = []
@@ -139,19 +140,18 @@ class Collection:
                     itemCount=record.data.get("item_count", 0),
                 )
             result[record.public_id] = item
-        methods = {4: "get_songs_async", 5: "get_videos_async", 6: "get_stations_async"}
-        for (provider_id, media_type), ids in groups.items():
-            provider = providers.find_media_provider(provider_id=provider_id)
-            if provider is None or media_type not in methods:
-                logger.error("Unsupported provider or media type in collection")
-                return Result(
-                    code=ResultCode.NOT_FOUND,
-                    message="Collection media provider unavailable",
-                )
+        builders = {
+            4: CoreMedia.get_songs_async,
+            5: CoreMedia.get_videos_async,
+            6: CoreMedia.get_stations_async,
+        }
+        for (_, media_type), ids in groups.items():
+            builder = builders.get(media_type)
+            if builder is None:
+                logger.error("Unsupported media type in collection")
+                return Result(code=ResultCode.NOT_FOUND, message="Collection media unavailable")
             for start in range(0, len(ids), 200):
-                response = await getattr(provider, methods[media_type])(
-                    session=session, public_ids=ids[start : start + 200]
-                )
+                response = await builder(session=session, public_ids=ids[start : start + 200])
                 if response.is_not_ok():
                     logger.error(f"Collection hydration failed: {response.info()}")
                     return Result(code=response.code(), message=response.message())

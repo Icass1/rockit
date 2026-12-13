@@ -20,6 +20,7 @@ from core.enums.requestTypeEnum import RequestTypeEnum
 from core.framework import providers
 from core.framework.admin import userRequest
 from core.framework.contentRating import ContentRatings
+from core.framework.media.coreMedia import CoreMedia
 from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.songListResponse import SongListResponse
@@ -311,8 +312,9 @@ async def test_backfill_is_bounded_skips_manual_and_undownloaded_and_defaults_to
     )
     local_songs = [song("song-2"), song("song-3")]
     local_songs[1].downloaded = False
+    core_songs = AsyncMock(return_value=ok(local_songs))
+    monkeypatch.setattr(CoreMedia, "get_songs_async", core_songs)
     provider = SimpleNamespace(
-        get_local_songs_async=AsyncMock(return_value=ok(local_songs)),
         get_content_rating_evidence_async=AsyncMock(return_value=ok({"song-2": True})),
     )
 
@@ -328,9 +330,7 @@ async def test_backfill_is_bounded_skips_manual_and_undownloaded_and_defaults_to
     assert result.result().nextAfter == "song-3" and result.result().hasMore
     assert result.result().examined == 3 and result.result().processed == 1
     page.assert_awaited_once_with(session=session, after="previous", limit=4)
-    provider.get_local_songs_async.assert_awaited_once_with(
-        session=session, public_ids=["song-2", "song-3"]
-    )
+    core_songs.assert_awaited_once_with(session=session, public_ids=["song-2", "song-3"])
     provider.get_content_rating_evidence_async.assert_awaited_once_with(
         session=session, public_ids=["song-2"], allow_remote=False
     )

@@ -1,6 +1,5 @@
 import re
 from logging import Logger
-from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -365,17 +364,6 @@ class YoutubeMusicProvider(BaseMediaProvider):
             if match:
                 return up.path_template.format(match.group(1))
         return None
-
-    def get_collection_provider_url(self, metadata: dict[str, Any], media_type_key: int) -> str:
-        """Build a source link without loading collection contents."""
-        external_id = metadata.get("external_id") or metadata.get("youtube_id")
-        if not external_id:
-            return ""
-        return (
-            f"https://music.youtube.com/browse/{external_id}"
-            if media_type_key == 2
-            else f"https://www.youtube.com/playlist?list={external_id}"
-        )
 
     async def get_media_duration_ms_async(
         self, session: AsyncSession, public_id: str

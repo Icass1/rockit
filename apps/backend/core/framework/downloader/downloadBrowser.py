@@ -89,20 +89,7 @@ class DownloadBrowser:
         groups: list[DownloadBrowseGroupResponse] = []
         for row in visible:
             source_type = MEDIA_TYPE_NAMES.get(row["media_type_key"])
-            provider = (
-                providers.find_media_provider(provider_id=row["provider_id"])
-                if row["provider_id"]
-                else None
-            )
-            external = row["external_id"]
-            provider_url = (
-                provider.get_collection_provider_url(
-                    metadata={"external_id": external},
-                    media_type_key=row["media_type_key"],
-                )
-                if provider and source_type in {"album", "playlist"}
-                else ""
-            )
+            provider_url = row["provider_url"] if source_type in {"album", "playlist"} else ""
             groups.append(
                 DownloadBrowseGroupResponse(
                     publicId=row["public_id"],

@@ -66,13 +66,7 @@ class Collection:
         """Map preloaded metadata to a collection with unloaded children."""
         provider = providers.find_media_provider(provider_id=record.provider_id)
         data = record.data
-        provider_url = (
-            provider.get_collection_provider_url(
-                metadata=data, media_type_key=record.media_type_key
-            )
-            if provider
-            else ""
-        )
+        provider_url = str(data.get("provider_url") or "")
         common: dict[str, Any] = dict(
             provider=provider.get_name() if provider else "",
             publicId=record.public_id,

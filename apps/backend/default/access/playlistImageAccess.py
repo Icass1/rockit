@@ -16,7 +16,7 @@ class PlaylistImageAccess:
     @staticmethod
     @safe_async
     async def artwork_async(session: AsyncSession, playlist_id: int) -> Result[list[ImageRow]]:
-        """Read at most nine distinct artwork references through registered providers."""
+        """Read at most nine distinct artwork references of the playlist's media."""
         metadata = collection_catalog.metadata()
         image_ids = (
             select(metadata.c.image_id, func.min(CorePlaylistMediaRow.position).label("position"))

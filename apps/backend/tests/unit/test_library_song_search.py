@@ -3,6 +3,7 @@
 import unicodedata
 from collections.abc import Iterator
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -16,6 +17,7 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    exists,
     literal,
     select,
     union_all,
@@ -23,12 +25,11 @@ from sqlalchemy import (
 from sqlalchemy.engine import Connection, CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Executable
-from sqlalchemy.sql.selectable import CompoundSelect
+from sqlalchemy.sql.selectable import CompoundSelect, Subquery
 
 import core.access.collectionAccess as collection_access
 import core.access.librarySearchAccess as library_access
 import default.access.collectionSource as default_source
-from core.access.collectionCatalog import CollectionCatalog, CollectionCatalogSource
 from core.access.librarySearchAccess import LibrarySearchAccess
 from core.framework.user.librarySearch import LibrarySearch
 from result import Result, ResultCode
@@ -120,7 +121,6 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
 
     monkeypatch.setattr(library_access, "search_index_query", fixture_search_index)
     monkeypatch.setattr(collection_access, "search_index_query", fixture_search_index)
-    catalog = CollectionCatalog()
 
     def metadata_statement() -> CompoundSelect[Any]:
         return union_all(
@@ -143,17 +143,22 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
             membership.c.position,
             membership.c.added_at.label("added_at"),
         ).where(membership.c.disabled.is_(False))
-        return union_all(
-            album_edges,
-            default_source.DefaultCollectionSource.filter_edges(
-                playlist_edges, membership, user_id
-            ),
+        playlist_edges = playlist_edges.where(
+            ~exists(
+                select(disabled.c.playlist_media_id).where(
+                    disabled.c.user_id == user_id,
+                    disabled.c.playlist_media_id == membership.c.id,
+                )
+            )
         )
+        return union_all(album_edges, playlist_edges)
 
-    catalog.register(
-        CollectionCatalogSource(
-            key="opaque-fixture", metadata=metadata_statement, edges=edge_statement
-        )
+    def catalog_edges(user_id: int) -> Subquery:
+        return edge_statement(user_id).subquery("collection_edges")
+
+    catalog = SimpleNamespace(
+        metadata=lambda: metadata_statement().subquery("collection_metadata"),
+        edges=catalog_edges,
     )
     monkeypatch.setattr(collection_access, "collection_catalog", catalog)
     engine = create_engine("sqlite://")
@@ -368,7 +373,6 @@ async def test_access_failure_never_calls_a_provider(monkeypatch: pytest.MonkeyP
 async def test_hydration_is_batched_per_provider_and_preserves_page_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from types import SimpleNamespace
 
     from core.framework import providers
     from core.framework.models.collection import CollectionRecord

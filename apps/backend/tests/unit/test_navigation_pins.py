@@ -1,6 +1,7 @@
 """Personal pin persistence and permissions with isolated SQL/HTTP fixtures."""
 
 from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -14,18 +15,18 @@ from sqlalchemy import (
     Table,
     create_engine,
     func,
+    literal,
     select,
     union_all,
 )
 from sqlalchemy.engine import Connection, CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Executable
-from sqlalchemy.sql.selectable import CompoundSelect
+from sqlalchemy.sql.selectable import CompoundSelect, Subquery
 
 import core.access.collectionAccess as collection_access
 import core.access.navigationPinAccess as pin_access
 import default.access.collectionSource as default_source
-from core.access.collectionCatalog import CollectionCatalog, CollectionCatalogSource
 from core.access.db.ormModels.user_navigation_list_pin import UserNavigationListPinRow
 from core.access.db.ormModels.user_navigation_pin import UserNavigationPinRow
 from core.access.navigationPinAccess import NavigationPinAccess
@@ -113,14 +114,28 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
     monkeypatch.setattr(
         collection_access, "collection_sources", [default_source.DefaultCollectionSource()]
     )
-    catalog = CollectionCatalog()
 
     def metadata_statement() -> CompoundSelect[Any]:
         return union_all(
             *[select(t.c.id, t.c.name, t.c.image_id) for t in (album, artist, playlist)]
         )
 
-    catalog.register(CollectionCatalogSource(key="fixture", metadata=metadata_statement))
+    def no_edges(user_id: int) -> Subquery:
+        """Pins never traverse collections in these tests."""
+        return (
+            select(
+                literal(None, Integer).label("parent_id"),
+                literal(None, Integer).label("media_id"),
+                literal(None, Integer).label("position"),
+                literal(None, String).label("added_at"),
+            )
+            .where(literal(False))
+            .subquery("collection_edges")
+        )
+
+    catalog = SimpleNamespace(
+        metadata=lambda: metadata_statement().subquery("collection_metadata"), edges=no_edges
+    )
     monkeypatch.setattr(pin_access, "collection_catalog", catalog)
     monkeypatch.setattr(collection_access, "collection_catalog", catalog)
     engine = create_engine("sqlite://")

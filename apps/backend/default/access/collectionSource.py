@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Table, exists, select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql import ColumnElement, Select
+from sqlalchemy.sql import ColumnElement
 
 from core.access.collectionSources import collection_sources
 from core.access.db.shared_metadata import shared_metadata
@@ -40,20 +40,6 @@ class DefaultCollectionSource:
                 ).correlate(playlists),
             )
         ).correlate(media)
-
-    @staticmethod
-    def filter_edges(statement: Select[Any], table: Table, user_id: int) -> Select[Any]:
-        if table is shared_metadata.tables["core.playlist_media"]:
-            disabled = shared_metadata.tables["core.playlist_media_disabled"]
-            statement = statement.where(
-                ~exists(
-                    select(disabled.c.playlist_media_id).where(
-                        disabled.c.user_id == user_id,
-                        disabled.c.playlist_media_id == table.c.id,
-                    )
-                )
-            )
-        return statement
 
     @staticmethod
     @safe_async

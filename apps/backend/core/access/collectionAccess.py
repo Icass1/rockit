@@ -39,13 +39,13 @@ class CollectionAccess:
 
     @staticmethod
     def _names() -> Subquery:
-        """Consume registered metadata without knowing provider table layouts."""
+        """Names of core media, used to browse and search collections."""
         metadata = collection_catalog.metadata()
         return select(metadata.c.id, metadata.c.name).subquery("collection_names")
 
     @staticmethod
     def _edges(user_id: int) -> CTE:
-        """Compose provider-owned membership projections for generic traversal."""
+        """Album and playlist membership from core, for generic traversal."""
         edges = collection_catalog.edges(user_id=user_id)
         return (
             select(edges)
@@ -139,6 +139,7 @@ class CollectionAccess:
                 provider_id=r["provider_id"],
                 media_type_key=r["media_type_key"],
                 name=r["name"],
+                data=dict(provider_url=r["provider_url"]),
             )
             for r in rows
         }
@@ -221,7 +222,7 @@ class CollectionAccess:
                     .outerjoin(media, media.c.id == artists.c.artist_id)
                     .outerjoin(image, image.c.id == artists.c.image_id)
                     .where(artists.c.parent_id.in_(collection_ids))
-                    .order_by(artists.c.artist_id, artists.c.name)
+                    .order_by(artists.c.parent_id, artists.c.position)
                 )
             )
             .mappings()

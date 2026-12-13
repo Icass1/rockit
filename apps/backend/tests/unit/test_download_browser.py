@@ -54,7 +54,7 @@ async def test_browse_limits_headers_and_previews_before_loading_metadata(
             active=0,
             matching=1000,
             manageable=True,
-            external_id="spotify-playlist",
+            provider_url="https://open.spotify.com/playlist/spotify-playlist",
             media_type_key=3,
             provider_id=2,
             image_public_id="cover",
@@ -71,11 +71,6 @@ async def test_browse_limits_headers_and_previews_before_loading_metadata(
     )
     previews = AsyncMock(return_value=ok([]))
     monkeypatch.setattr(DownloadBrowseAccess, "items_async", previews)
-    provider = Mock()
-    provider.get_collection_provider_url.return_value = (
-        "https://open.spotify.com/playlist/spotify-playlist"
-    )
-    monkeypatch.setattr(providers, "find_media_provider", Mock(return_value=provider))
     result = await DownloadBrowser.page_async(
         session=AsyncMock(spec=AsyncSession),
         user_id=1,

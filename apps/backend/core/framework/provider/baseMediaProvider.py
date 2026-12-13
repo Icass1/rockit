@@ -226,14 +226,6 @@ class BaseMediaProvider(BaseProvider):
             message=f"Provider '{self._name}' doesn't implement get_frame_async method.",
         )
 
-    # ------------------------------------------------------------------
-    # Collection links
-    # ------------------------------------------------------------------
-
-    def get_collection_provider_url(self, metadata: dict[str, Any], media_type_key: int) -> str:
-        """Build the provider-owned link for unloaded album or playlist metadata."""
-        return str(metadata.get("provider_url", ""))
-
     def can_manage_downloads(self) -> bool:
         return False
 

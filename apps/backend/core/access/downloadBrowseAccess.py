@@ -174,7 +174,7 @@ class DownloadBrowseAccess:
                 counts.c.matching,
                 counts.c.manageable,
                 meta.c.name,
-                meta.c.external_id,
+                CoreMediaRow.provider_url,
                 CoreMediaRow.media_type_key,
                 CoreMediaRow.provider_id,
                 ImageRow.public_id.label("image_public_id"),

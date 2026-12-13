@@ -22,21 +22,10 @@ class MediaDataAccess:
     @safe_async
     async def get_async(
         session: AsyncSession,
-        media_ids: list[int] | None = None,
-        public_ids: list[str] | None = None,
+        media_ids: list[int],
     ) -> Result[MediaWriteData]:
-        await session.flush()
-        identities = await session.execute(
-            text("""
-                SELECT media.id FROM core.media media
-                JOIN core.provider provider ON provider.id=media.provider_id
-                WHERE provider.module=:module
-                    AND (media.id = ANY(CAST(:ids AS integer[]))
-                         OR media.public_id = ANY(CAST(:public_ids AS text[])))
-            """),
-            {"module": "rockit", "ids": media_ids or [], "public_ids": public_ids or []},
-        )
-        ids = list(identities.scalars())
+        """Read basic records for media IDs that core confirmed this provider owns."""
+        ids = list(media_ids)
         if ids:
             albums = await session.execute(
                 text(
@@ -127,7 +116,7 @@ class MediaDataAccess:
                     'rockit.song:' || s.id::text AS source_key,
                     s.album_id AS parent_id,
                     s.id AS media_id,
-                    s.disc_number::bigint * 1000000 + s.track_number AS POSITION,
+                    s.disc_number::bigint * 1000000 + s.track_number AS position,
                     s.date_added AS added_at,
                     FALSE AS disabled
                 FROM rockit.song s

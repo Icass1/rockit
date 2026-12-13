@@ -65,7 +65,7 @@ async def test_album_artist_map_does_not_drop_a_track_collaborator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "youtubeMusic.framework.youtubeMusic.update_youtube_music_core_async",
+        "youtubeMusic.framework.coreMedia.core_media.publish_async",
         AsyncMock(return_value=Result[bool].ok(True)),
     )
     lead = cast(ArtistRow, SimpleNamespace(id=1, name="Dua Lipa"))

@@ -22,6 +22,7 @@ from default.access.db.ormModels.playlist_contributor import (
     PlaylistContributorRow,
 )
 from default.access.db.ormModels.playlist_media import PlaylistMediaRow
+from default.framework.coreMedia import core_media as default_core_media
 from logger import getLogger
 from result import Result, ResultCode
 from spotify.access.db.ormModels.track import TrackRow
@@ -166,6 +167,12 @@ async def migrate_playlist_async(
                 media_id=media_id,
             )
             session.add(pm)
+
+        published = await default_core_media.publish_async(session=session, media_ids=[playlist.id])
+        if published.is_not_ok():
+            logger.error(f"Cannot publish migrated playlist to core. {published.info()}")
+            await session.rollback()
+            return
 
         await session.commit()
 

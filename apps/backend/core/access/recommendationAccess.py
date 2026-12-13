@@ -2,6 +2,7 @@ from sqlalchemy import Float, Integer, String, bindparam, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.adminSearchAccess import AdminSearchAccess
 from core.access.mediaInfoCte import (
     get_album_info_cte,
     get_artist_info_cte,
@@ -379,15 +380,7 @@ class RecommendationAccess:
         if not artists_and_tracks:
             return Result(code=ResultCode.OK, message="OK", result={})
 
-        from core.framework import providers
-
-        fragments = [p.get_search_index_cte_fragment() for p in providers.get_media_providers()]
-        fragments = [f for f in fragments if f]
-
-        if not fragments:
-            return Result(code=ResultCode.OK, message="OK", result={})
-
-        search_index_cte = "\n\nUNION ALL\n\n".join(fragments)
+        search_index_cte = AdminSearchAccess.get_search_index_fragment()
 
         try:
             sql = text(f"""

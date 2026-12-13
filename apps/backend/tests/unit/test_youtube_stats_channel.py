@@ -6,7 +6,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection, CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Executable
@@ -95,7 +95,7 @@ def catalog(
 async def test_video_rankings_use_the_primary_channel_without_duplicate_credits(
     catalog: tuple[AsyncMock, Connection], access: type[StatsAccess] | type[StatsV2Access]
 ) -> None:
-    session, connection = catalog
+    session, _ = catalog
     result = await access.get_top_videos_async(
         session=session,
         user_id=42,
@@ -111,11 +111,3 @@ async def test_video_rankings_use_the_primary_channel_without_duplicate_credits(
     ]
     assert [video.value for video in videos] == ([2, 1] if access is StatsAccess else [5000, 1000])
     session.execute.assert_awaited_once()
-
-    fragment = YoutubeProvider().get_stats_artist_info_cte_fragment()
-    assert fragment is not None
-    rows = connection.execute(text(f"SELECT * FROM ({fragment}) ORDER BY media_id")).fetchall()
-    assert [tuple(row) for row in rows] == [
-        (1, "channel-one", "Actual Channel", 200),
-        (2, "channel-two", "Second Channel", 300),
-    ]

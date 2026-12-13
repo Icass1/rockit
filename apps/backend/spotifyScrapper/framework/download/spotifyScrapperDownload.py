@@ -11,9 +11,7 @@ from spotifyScrapper.access.db.ormModels.artist import ArtistRow
 from spotifyScrapper.access.db.ormModels.track import TrackRow
 from spotifyScrapper.access.spotifyScrapperAccess import SpotifyScrapperAccess
 from spotifyScrapper.access.trackAccess import TrackAccess
-from spotifyScrapper.framework.coreMedia import (
-    update_core_async as update_spotify_scrapper_core_async,
-)
+from spotifyScrapper.framework.coreMedia import core_media
 from youtube.framework.youtubeDownloader import YouTubeDownloader
 from youtube.framework.youtubeSearch import (
     YoutubeSearch,
@@ -143,40 +141,29 @@ class SpotifyScrapperDownload(BaseDownload):
                 storage_object_id=uploaded.result().id,
                 download_url=downloaded_url,
             )
-            if a_result_update.is_ok():
-                core_update = await update_spotify_scrapper_core_async(
-                    session=session, media_ids=[track.id]
-                )
-                if core_update.is_not_ok():
-                    logger.error("Cannot update basic core media: %s", core_update.info())
-                    return ResultCode(code=core_update.code(), message=core_update.message())
-
             if a_result_update.is_not_ok():
                 logger.error(f"Error updating track: {a_result_update.message()}")
                 return ResultCode(
                     code=ResultCode.GENERAL_ERROR,
                     message=f"Error updating track: {a_result_update.message()}",
                 )
-
             if real_duration_ms is not None:
                 a_result_duration = await TrackAccess.update_track_real_duration_async(
                     session=session,
                     track_id=track.id,
                     real_duration_ms=real_duration_ms,
                 )
-                if a_result_duration.is_ok():
-                    core_update = await update_spotify_scrapper_core_async(
-                        session=session, media_ids=[track.id]
-                    )
-                    if core_update.is_not_ok():
-                        logger.error("Cannot update basic core media: %s", core_update.info())
-                        return ResultCode(code=core_update.code(), message=core_update.message())
                 if a_result_duration.is_not_ok():
                     logger.error(f"Error updating real duration: {a_result_duration.message()}")
             else:
                 logger.warning(
                     f"No real duration available from download result for track {track.id}"
                 )
+
+            core_update = await core_media.publish_async(session=session, media_ids=[track.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return ResultCode(code=core_update.code(), message=core_update.message())
 
             return ResultCode(code=ResultCode.OK, message="Download completed.")
 

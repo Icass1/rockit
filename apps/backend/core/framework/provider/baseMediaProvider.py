@@ -256,65 +256,9 @@ class BaseMediaProvider(BaseProvider):
             message=f"Provider '{self._name}' doesn't implement get_frame_async method.",
         )
 
-    # ------------------------------------------------------------------
-    # Stats CTE fragments
-    # Each method returns a bare SELECT … block (no CTE name, no UNION ALL)
-    # that will be combined with other providers' fragments via UNION ALL.
-    # Return None if the provider has no contribution for that CTE.
-    # ------------------------------------------------------------------
-
-    def get_recommendation_playlist_edges_cte_fragment(self) -> str | None:
-        """SELECT playlist_id, media_id for playlist co-occurrence ranking."""
-        return None
-
-    def get_stats_media_info_cte_fragment(self) -> str | None:
-        """
-        SELECT fragment for media_info (media_id, duration_ms, public_id, media_name,
-        image_url, media_type_key).
-        """
-        return None
-
-    def get_stats_artist_info_cte_fragment(self) -> str | None:
-        """
-        SELECT fragment for artist_info (media_id, artist_public_id, artist_name,
-        artist_image_url).
-        """
-        return None
-
-    def get_stats_album_info_cte_fragment(self) -> str | None:
-        """SELECT fragment for album_info, including image ID and artist names."""
-        return None
-
-    def get_stats_genre_info_cte_fragment(self) -> str | None:
-        """SELECT fragment for genre_info (media_id, genre_name).
-
-        A media item may produce multiple rows (multiple artists, each with
-        multiple genres). Return None if the provider has no genre data.
-        """
-        return None
-
     def get_collection_provider_url(self, metadata: dict[str, Any], media_type_key: int) -> str:
         """Build the provider-owned link for unloaded album or playlist metadata."""
         return str(metadata.get("provider_url", ""))
-
-    def get_search_index_cte_fragment(self) -> str | None:
-        """SELECT fragment for search_index.
-
-        Columns: internal_id, public_id, name, subtitle, media_type_key,
-        provider_name, image_id.
-
-        image_id must be an internal integer image ID or a typed NULL integer,
-        never an external URL. UNION resolves types before media filters apply.
-
-        The subtitle column carries the item's related context (e.g. artist /
-        channel / album names for songs, albums and videos; NULL otherwise). It
-        is matched by the admin fuzzy-search and shown alongside the item name.
-
-        Used by the admin fuzzy-search feature to build a full index of every
-        searchable media item across all providers. Return None if the provider
-        has no contribution.
-        """
-        return None
 
     def can_manage_downloads(self) -> bool:
         return False

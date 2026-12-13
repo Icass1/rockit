@@ -21,7 +21,6 @@ from core.responses.basePlaylistWithoutMediasResponse import (
 )
 from core.types.playlistContributor import PlaylistContributor
 from core.utils.timeIt import time_it
-from default.access.recommendationAccess import RecommendationAccess
 from default.framework.default import Default
 from default.framework.models.playlist import PlaylistWithDetailsModel
 from default.framework.playlist import Playlist
@@ -251,22 +250,6 @@ class DefaultProvider(BaseMediaProvider):
     ) -> Result[int]:
         """Get the duration of a default playlist in milliseconds."""
         return Result(code=ResultCode.OK, message="OK", result=0)
-
-    def get_recommendation_playlist_edges_cte_fragment(self) -> str | None:
-        return RecommendationAccess.playlist_edges_cte_fragment()
-
-    def get_search_index_cte_fragment(self) -> str | None:
-        return f"""    SELECT cm.id                          AS internal_id,
-           cm.public_id                    AS public_id,
-           pl.name                         AS name,
-           NULL                            AS subtitle,
-           {MediaTypeEnum.PLAYLIST.value}  AS media_type_key,
-           p.name                          AS provider_name,
-           ci.id AS image_id
-    FROM   default_schema.playlist pl
-    JOIN   core.media    cm ON cm.id = pl.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = pl.image_id"""
 
 
 provider = DefaultProvider()

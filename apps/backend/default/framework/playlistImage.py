@@ -11,7 +11,7 @@ from core.framework.media.image import Image
 from core.framework.storage import Storage
 from default.access.playlistAccess import PlaylistAccess
 from default.access.playlistImageAccess import PlaylistImageAccess
-from default.framework.coreMedia import update_core_async as update_default_core_async
+from default.framework.coreMedia import core_media
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -145,9 +145,11 @@ class PlaylistImage:
         provider_write = await PlaylistImageAccess.assign_async(
             session=session, playlist_id=row.id, image=image.result()
         )
-        if provider_write.is_ok():
-            core_update = await update_default_core_async(session=session, media_ids=[row.id])
-            if core_update.is_not_ok():
-                logger.error("Cannot update basic core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
+        if provider_write.is_not_ok():
+            logger.error("Provider media write failed: %s", provider_write.info())
+            return provider_write
+        core_update = await core_media.publish_async(session=session, media_ids=[row.id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update basic core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return provider_write

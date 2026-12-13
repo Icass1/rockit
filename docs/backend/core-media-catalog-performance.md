@@ -70,25 +70,33 @@ pagination, ordering, duplicate occurrences, visibility and cycle handling.
 Provider integration remains available for discovery, imports, downloads,
 provider-specific operations, and optional detail enrichment.
 
-Provider framework methods explicitly publish basic media after their provider
-write succeeds. Provider access reads its own records into typed `MediaWriteData`;
-the provider framework passes that data to `core.framework.media.writer.MediaWriter`.
-Only core access inserts, updates or deletes the core catalog rows. The same
-session keeps provider and core changes in one transaction, and access mutations
-flush while the caller owns the commit. There is no projection registry,
-automatic mapping discovery, ORM write hook or synchronization trigger.
+Each provider business owns one `MediaPublisher` in `<business>/framework/coreMedia.py`,
+built from its `access/mediaDataAccess.py` reader. Provider framework methods call
+`core_media.publish_async(...)` after their provider write succeeds. Core first keeps
+only the media IDs that belong to that business (matched on the registered provider
+module), the reader turns those IDs into typed `MediaWriteData`, and only
+`core.access.mediaWriteAccess` inserts, updates or deletes core catalog rows. The same
+session keeps provider and core changes in one transaction, and the caller owns the
+commit. There is no ORM write hook or synchronization trigger.
 
 This explicit flow covers imports, metadata reviews, download reference changes,
-playlist edits, permissions and per-user collection state. The provider data
-reader checks ownership before publishing IDs. Core handles its own bulk file
-cleanup after the provider file records are cleared.
+playlist edits, permissions and per-user collection state. Single playlist-entry
+edits (adding, removing, disabling, enabling or expanding one entry) use
+`publish_items_async`, which rewrites only those entries and their per-user state
+instead of the whole playlist. Core handles its own bulk file cleanup after the
+provider file records are cleared.
 
-Provider-owned migrations backfill existing records once during upgrade. They
-hold source write locks until backfill commits, so the initial upgrade needs a
-write pause. The backfill refreshes PostgreSQL planner statistics explicitly.
-Migration 13 removes synchronization triggers from earlier revisions
-of this PR. Subsequent writes require the explicit provider method call; direct
-SQL edits outside the application must also call it or update core themselves.
+The same publishers rebuild the catalog, so each provider's mapping to core exists
+once. Migration 12 queues a rebuild of every business in
+`core.catalog_rebuild_request`; startup applies queued rebuilds in one transaction,
+under an advisory lock, before the backend serves requests, then refreshes planner
+statistics. Upgrading an existing installation therefore pauses startup while the
+catalog is backfilled. To repair drift after database edits made outside the
+application, run `python -m apps.backend catalog-rebuild [--business spotify]`.
+
+Tests guard the explicit flow in two ways: a static check fails when a provider
+framework function writes catalog data through provider access without publishing,
+and persistence tests compare core after incremental publishes with a full rebuild.
 
 Artwork and file references stay in core storage records; public object URLs are
 built at response time and artwork URLs are reused within a request. Bulk lookup
@@ -138,7 +146,8 @@ those to inspect item identities, counts, order, and payload size.
 
 - Full backend suite with real PostgreSQL: 972 tests and 43 subtests passed
   (`--ignore=tests/integration/listening_rewards`, as required by the backend guide).
-- Core persistence checks cover explicit provider writes, backfill/rebuild idempotency, disabled providers,
+- Core persistence checks cover explicit provider writes, rebuild idempotency and repair,
+  item-level playlist publishing, incremental-versus-rebuild parity, disabled providers,
   transactional edits and rollback, private access revocation, duplicate playlist
   entries, per-user state, radio metadata, detail failure and bulk array lookup.
 - PostgreSQL plan checks cover small listening ranges and many played albums

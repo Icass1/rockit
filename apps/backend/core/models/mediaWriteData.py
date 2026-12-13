@@ -166,3 +166,14 @@ class MediaWriteData:
     codecs: list[StationCodecData] = field(default_factory=lambda: [])
     tags: list[StationTagData] = field(default_factory=lambda: [])
     station_tags: list[StationTagLinkData] = field(default_factory=lambda: [])
+
+
+@dataclass
+class CollectionItemsWriteData:
+    """Individual collection entries; requested keys without an item are removed."""
+
+    parent_ids: list[int] = field(default_factory=lambda: [])
+    item_keys: list[str] = field(default_factory=lambda: [])
+    items: list[CollectionItemData] = field(default_factory=lambda: [])
+    disabled_items: list[CollectionItemDisabledData] = field(default_factory=lambda: [])
+    expanded_items: list[CollectionItemExpandedData] = field(default_factory=lambda: [])

@@ -15,7 +15,7 @@ from core.responses.searchResponse import (
 from logger import getLogger
 from radioBrowser.access.db.ormModels.station import StationRow
 from radioBrowser.access.radioAccess import RadioAccess
-from radioBrowser.framework.coreMedia import update_core_async as update_radio_core_async
+from radioBrowser.framework.coreMedia import core_media
 from radioBrowser.framework.radioBrowserApi import RadioBrowserApi
 from radioBrowser.responses.radioBrowserStation import (
     RadioBrowserStationResponse,
@@ -124,16 +124,15 @@ class Radio:
         a_batch = await RadioAccess.batch_get_or_create_all_async(
             session=session, stations_data=stations_data, provider_id=provider_id
         )
-        if a_batch.is_ok():
-            core_update = await update_radio_core_async(
-                session=session, media_ids=[station.id for station in a_batch.result().values()]
-            )
-            if core_update.is_not_ok():
-                logger.error("Cannot update basic core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
         if a_batch.is_not_ok():
             logger.error(f"Batch station creation failed: {a_batch.info()}")
             return Result(code=a_batch.code(), message=a_batch.message())
+        core_update = await core_media.publish_async(
+            session=session, media_ids=[station.id for station in a_batch.result().values()]
+        )
+        if core_update.is_not_ok():
+            logger.error("Cannot update basic core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
 
         station_map: dict[str, StationRow] = a_batch.result()
 
@@ -187,16 +186,15 @@ class Radio:
         a_batch = await RadioAccess.batch_get_or_create_all_async(
             session=session, stations_data=stations_data, provider_id=provider_id
         )
-        if a_batch.is_ok():
-            core_update = await update_radio_core_async(
-                session=session, media_ids=[station.id for station in a_batch.result().values()]
-            )
-            if core_update.is_not_ok():
-                logger.error("Cannot update basic core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
         if a_batch.is_not_ok():
             logger.error(f"Batch station creation failed: {a_batch.info()}")
             return Result(code=a_batch.code(), message=a_batch.message())
+        core_update = await core_media.publish_async(
+            session=session, media_ids=[station.id for station in a_batch.result().values()]
+        )
+        if core_update.is_not_ok():
+            logger.error("Cannot update basic core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
 
         station_map: dict[str, StationRow] = a_batch.result()
 
@@ -258,18 +256,17 @@ class Radio:
             tags=tags_list,
             language_codes=language_codes_list,
         )
-        if a_result_station.is_ok():
-            core_update = await update_radio_core_async(
-                session=session, media_ids=[a_result_station.result().id]
-            )
-            if core_update.is_not_ok():
-                logger.error("Cannot update basic core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
         if a_result_station.is_not_ok():
             return Result(
                 code=a_result_station.code(),
                 message=a_result_station.message(),
             )
+        core_update = await core_media.publish_async(
+            session=session, media_ids=[a_result_station.result().id]
+        )
+        if core_update.is_not_ok():
+            logger.error("Cannot update basic core media: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
 
         station: StationRow = a_result_station.result()
         public_id = station.core_station.public_id if station.core_station else ""

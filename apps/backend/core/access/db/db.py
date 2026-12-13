@@ -43,6 +43,9 @@ from core.access.db.ormModels.bookmark import BookmarkRow as BookmarkRow
 from core.access.db.ormModels.buildUploadSession import (
     BuildUploadSessionRow as BuildUploadSessionRow,
 )
+from core.access.db.ormModels.catalog_rebuild_request import (
+    CoreCatalogRebuildRequestRow as CoreCatalogRebuildRequestRow,
+)
 from core.access.db.ormModels.collection_item import CoreCollectionItemRow as CoreCollectionItemRow
 from core.access.db.ormModels.collection_item_disabled import (
     CoreCollectionItemDisabledRow as CoreCollectionItemDisabledRow,

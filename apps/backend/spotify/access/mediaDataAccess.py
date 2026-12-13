@@ -24,29 +24,16 @@ class MediaDataAccess:
     @safe_async
     async def get_async(
         session: AsyncSession,
-        media_ids: list[int] | None = None,
-        public_ids: list[str] | None = None,
+        media_ids: list[int],
     ) -> Result[MediaWriteData]:
-        await session.flush()
-        identities = await session.execute(
-            text("""
-                SELECT media.id FROM core.media media
-                JOIN core.provider provider ON provider.id=media.provider_id
-                WHERE provider.module=:module
-                    AND (media.id = ANY(CAST(:ids AS integer[]))
-                         OR media.public_id = ANY(CAST(:public_ids AS text[])))
-            """),
-            {"module": "spotify", "ids": media_ids or [], "public_ids": public_ids or []},
-        )
-        ids = list(identities.scalars())
+        """Read basic records for media IDs that core confirmed this provider owns."""
+        ids = list(media_ids)
         if ids:
             albums = await session.execute(
-                text(
-                    """
-                SELECT DISTINCT album_id FROM spotify.track WHERE id = ANY(CAST(:media_ids AS
-                    integer[])) AND album_id IS NOT NULL
-                """
-                ),
+                text("""
+                    SELECT DISTINCT album_id FROM spotify.track
+                    WHERE id = ANY(CAST(:media_ids AS integer[])) AND album_id IS NOT NULL
+                """),
                 {"media_ids": ids},
             )
             ids.extend(albums.scalars())
@@ -119,15 +106,16 @@ class MediaDataAccess:
                     s.image_id AS image_id,
                     'https://open.spotify.com/artist/' || s.spotify_id AS provider_url
                 FROM spotify.artist s
-                WHERE (s.id = ANY(CAST(:media_ids AS integer[]))
-                    OR s.id IN
-                    (SELECT c.artist_id
-                FROM spotify.track_artist c
-                WHERE c.track_id = ANY(CAST(:media_ids AS integer[])))
-                    OR s.id IN
-                    (SELECT c.artist_id
-                FROM spotify.album_artist c
-                WHERE c.album_id = ANY(CAST(:media_ids AS integer[]))))
+                WHERE s.id IN (
+                    SELECT a.id FROM spotify.artist a
+                    WHERE a.id = ANY(CAST(:media_ids AS integer[]))
+                    UNION
+                    SELECT c.artist_id FROM spotify.track_artist c
+                    WHERE c.track_id = ANY(CAST(:media_ids AS integer[]))
+                    UNION
+                    SELECT c.artist_id FROM spotify.album_artist c
+                    WHERE c.album_id = ANY(CAST(:media_ids AS integer[]))
+                )
                 ORDER BY s.id FOR UPDATE OF s
                 """),
             {"media_ids": ids},
@@ -139,24 +127,20 @@ class MediaDataAccess:
                     'spotify.genre:' || s.id::text AS source_key,
                     s.name AS name
                 FROM spotify.genre s
-                WHERE (s.id IN
-                    (SELECT ag.genre_id
-                FROM spotify.artist_genre ag
-                WHERE ag.artist_id IN
-                    (SELECT s.id
-                FROM spotify.artist s
-                WHERE s.id = ANY(CAST(:media_ids AS integer[]))
-                    OR s.id IN
-                    (SELECT c.artist_id
-                FROM spotify.track_artist c
-                WHERE c.track_id = ANY(CAST(:media_ids AS
-                    integer[])))
-                    OR s.id IN
-                    (SELECT c.artist_id
-                FROM spotify.album_artist c
-                WHERE c.album_id = ANY(CAST(:media_ids AS
-                    integer[]))))))
-                """),
+                WHERE s.id IN (
+                    SELECT ag.genre_id FROM spotify.artist_genre ag
+                    WHERE ag.artist_id IN (
+                        SELECT a.id FROM spotify.artist a
+                        WHERE a.id = ANY(CAST(:media_ids AS integer[]))
+                        UNION
+                        SELECT c.artist_id FROM spotify.track_artist c
+                        WHERE c.track_id = ANY(CAST(:media_ids AS integer[]))
+                        UNION
+                        SELECT c.artist_id FROM spotify.album_artist c
+                        WHERE c.album_id = ANY(CAST(:media_ids AS integer[]))
+                    )
+                )
+            """),
             {"media_ids": ids},
         )
         data.genres.extend(GenreData(**dict(row)) for row in rows.mappings())
@@ -166,7 +150,7 @@ class MediaDataAccess:
                     'spotify.track:' || s.id::text AS source_key,
                     s.album_id AS parent_id,
                     s.id AS media_id,
-                    s.disc_number::bigint * 1000000 + s.track_number AS POSITION,
+                    s.disc_number::bigint * 1000000 + s.track_number AS position,
                     s.date_added AS added_at,
                     FALSE AS disabled
                 FROM spotify.track s
@@ -179,11 +163,11 @@ class MediaDataAccess:
         rows = await session.execute(
             text("""
                 SELECT
-                    'spotify.playlist_track:' || s.playlist_id::text || ':' || s.song_id::text AS
-                    source_key,
+                    'spotify.playlist_track:' || s.playlist_id::text || ':'
+                        || s.song_id::text AS source_key,
                     s.playlist_id AS parent_id,
                     s.song_id AS media_id,
-                    s.song_id AS POSITION,
+                    s.song_id AS position,
                     s.added_at AS added_at,
                     s.disabled AS disabled
                 FROM spotify.playlist_track s
@@ -257,22 +241,19 @@ class MediaDataAccess:
         rows = await session.execute(
             text("""
                 SELECT
-                'spotify.artist:' || s.artist_id::text AS artist_key,
-                'spotify.genre:' ||
-                s.genre_id::text AS genre_key
+                    'spotify.artist:' || s.artist_id::text AS artist_key,
+                    'spotify.genre:' || s.genre_id::text AS genre_key
                 FROM spotify.artist_genre s
-                WHERE (s.artist_id IN
-                (SELECT s.id
-                FROM spotify.artist s
-                WHERE s.id = ANY(CAST(:media_ids AS integer[]))
-                OR s.id IN
-                (SELECT c.artist_id
-                FROM spotify.track_artist c
-                WHERE c.track_id = ANY(CAST(:media_ids AS integer[])))
-                OR s.id IN
-                (SELECT c.artist_id
-                FROM spotify.album_artist c
-                WHERE c.album_id = ANY(CAST(:media_ids AS integer[])))))
+                WHERE s.artist_id IN (
+                    SELECT a.id FROM spotify.artist a
+                    WHERE a.id = ANY(CAST(:media_ids AS integer[]))
+                    UNION
+                    SELECT c.artist_id FROM spotify.track_artist c
+                    WHERE c.track_id = ANY(CAST(:media_ids AS integer[]))
+                    UNION
+                    SELECT c.artist_id FROM spotify.album_artist c
+                    WHERE c.album_id = ANY(CAST(:media_ids AS integer[]))
+                )
             """),
             {"media_ids": ids},
         )

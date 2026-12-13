@@ -53,8 +53,12 @@ async def database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSessio
             await session.execute(
                 insert(shared_metadata.tables["core.provider"]),
                 [
-                    dict(id=1, name="Default", module="default"),
-                    dict(id=2, name="RockIt", module="rockit"),
+                    dict(id=1, name="Default", module="default.framework.provider.defaultProvider"),
+                    dict(
+                        id=2,
+                        name="RockIt",
+                        module="apps.backend.rockit.framework.provider.rockitProvider",
+                    ),
                 ],
             )
             await session.execute(

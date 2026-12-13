@@ -70,6 +70,13 @@ registry in `core/framework/providers/providers.py`. Implement the relevant sear
 media lookup, URL matching, and download operations in the provider business.
 Preserve Result contracts, public identifiers, and download/WebSocket events.
 
+Browsing reads the persistent core catalog, not provider tables. After every provider
+write that changes catalog data, the provider framework calls its business's
+`core_media.publish_async(...)` (or `publish_items_async(...)` for single collection
+entries) in the same session, after checking the write's Result. Keep the provider's
+mapping to core only in its `access/mediaDataAccess.py` reader, which the catalog
+rebuild (`python -m apps.backend catalog-rebuild`) also uses.
+
 For a feature:
 
 1. Define typed request and response models in the relevant business.

@@ -24,12 +24,136 @@ from core.access.db.ormModels.station_country import CoreStationCountryRow
 from core.access.db.ormModels.station_tag import CoreStationTagRow
 from core.access.db.ormModels.station_tag_link import CoreStationTagLinkRow
 from core.access.db.ormModels.video import CoreVideoRow
-from core.models.mediaWriteData import MediaWriteData
+from core.models.mediaWriteData import CollectionItemsWriteData, MediaWriteData
 from core.utils.safeAsyncCall import safe_async
 from result import Result
 
+# Providers register their module path, optionally behind the bootstrap package prefix.
+_OWNED_BY_BUSINESS = (
+    "split_part(regexp_replace(provider.module, '^(apps\\.)?backend\\.', ''), '.', 1) = :business"
+)
+
 
 class MediaWriteAccess:
+    @staticmethod
+    @safe_async
+    async def get_owned_ids_async(
+        session: AsyncSession, business: str, media_ids: list[int], public_ids: list[str]
+    ) -> Result[list[int]]:
+        """Keep only core media identities that belong to the given provider business."""
+        if not media_ids and not public_ids:
+            return Result[list[int]].ok([])
+        await session.flush()
+        rows = await session.execute(
+            text(
+                f"""
+                SELECT media.id FROM core.media media
+                JOIN core.provider provider ON provider.id = media.provider_id
+                WHERE {_OWNED_BY_BUSINESS}
+                    AND (media.id = ANY(CAST(:ids AS integer[]))
+                        OR media.public_id = ANY(CAST(:public_ids AS text[])))
+                ORDER BY media.id
+                """
+            ),
+            {"business": business, "ids": media_ids, "public_ids": public_ids},
+        )
+        return Result[list[int]].ok(list(rows.scalars()))
+
+    @staticmethod
+    @safe_async
+    async def list_owned_ids_async(
+        session: AsyncSession, business: str, after_id: int, limit: int
+    ) -> Result[list[int]]:
+        """Page through a provider business's core media identities in ID order."""
+        rows = await session.execute(
+            text(
+                f"""
+                SELECT media.id FROM core.media media
+                JOIN core.provider provider ON provider.id = media.provider_id
+                WHERE {_OWNED_BY_BUSINESS} AND media.id > :after_id
+                ORDER BY media.id
+                LIMIT :limit
+                """
+            ),
+            {"business": business, "after_id": after_id, "limit": limit},
+        )
+        return Result[list[int]].ok(list(rows.scalars()))
+
+    @staticmethod
+    @safe_async
+    async def save_items_async(
+        session: AsyncSession, data: CollectionItemsWriteData
+    ) -> Result[bool]:
+        """Replace individual collection entries and their per-user state."""
+        if not data.item_keys:
+            return Result[bool].ok(True)
+        await session.execute(
+            text(
+                """
+                SELECT id FROM core.media WHERE id = ANY(CAST(:ids AS integer[]))
+                ORDER BY id FOR UPDATE
+                """
+            ),
+            {"ids": data.parent_ids},
+        )
+        current = [item.source_key for item in data.items]
+        await session.execute(
+            text(
+                """
+                DELETE FROM core.collection_item
+                WHERE source_key = ANY(CAST(:keys AS text[]))
+                    AND NOT source_key = ANY(CAST(:current AS text[]))
+                """
+            ),
+            {"keys": data.item_keys, "current": current},
+        )
+        await session.execute(
+            text(
+                """
+                DELETE FROM core.collection_item_disabled
+                WHERE source_key = ANY(CAST(:keys AS text[]))
+                """
+            ),
+            {"keys": current},
+        )
+        await session.execute(
+            text(
+                """
+                DELETE FROM core.collection_item_expanded
+                WHERE source_key = ANY(CAST(:keys AS text[]))
+                """
+            ),
+            {"keys": current},
+        )
+        if data.items:
+            statement = insert(CoreCollectionItemRow)
+            statement = statement.on_conflict_do_update(
+                index_elements=["source_key"],
+                set_={
+                    "parent_id": statement.excluded.parent_id,
+                    "media_id": statement.excluded.media_id,
+                    "position": statement.excluded.position,
+                    "added_at": statement.excluded.added_at,
+                    "disabled": statement.excluded.disabled,
+                },
+            )
+            await session.execute(statement, [asdict(row) for row in data.items])
+        if data.disabled_items:
+            await session.execute(
+                insert(CoreCollectionItemDisabledRow).on_conflict_do_nothing(
+                    index_elements=["source_key", "user_id"]
+                ),
+                [asdict(row) for row in data.disabled_items],
+            )
+        if data.expanded_items:
+            await session.execute(
+                insert(CoreCollectionItemExpandedRow).on_conflict_do_nothing(
+                    index_elements=["source_key", "user_id"]
+                ),
+                [asdict(row) for row in data.expanded_items],
+            )
+        return Result[bool].ok(True)
+
     @staticmethod
     @safe_async
     async def save_async(session: AsyncSession, data: MediaWriteData) -> Result[bool]:

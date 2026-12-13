@@ -42,6 +42,12 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     await add_initial_content_async()
 
     await db_context.wait_for_session_local_async()
+    from core.framework.media.catalogRebuild import CatalogRebuild
+
+    rebuilt = await CatalogRebuild.ensure_requested_async()
+    if rebuilt.is_not_ok():
+        logger.critical(f"Core catalog rebuild failed: {rebuilt.info()}")
+        raise RuntimeError("Core catalog rebuild failed")
 
     # Provider health failures do not prevent the API from starting.
     for provider in providers.get_providers():

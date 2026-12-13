@@ -31,6 +31,12 @@ parser.add_argument(
     type=int,
     help="User ID used by commands that operate on one user",
 )
+parser.add_argument(
+    "--business",
+    type=str,
+    default=None,
+    help="Provider business for catalog-rebuild, such as spotify; omit for all",
+)
 parser.add_argument("--refresh-rating-sources", action="store_true")
 parser.add_argument("--rating-after", default="")
 parser.add_argument("--rating-pages", type=int, default=1)
@@ -296,6 +302,12 @@ async def main() -> None:
             sys.exit()
 
         await db_context.wait_for_session_local_async()
+        from core.framework.media.catalogRebuild import CatalogRebuild
+
+        rebuilt = await CatalogRebuild.ensure_requested_async()
+        if rebuilt.is_not_ok():
+            logger.critical(f"Core catalog rebuild failed: {rebuilt.info()}")
+            sys.exit(1)
 
     first_loop = True
 
@@ -349,6 +361,19 @@ async def main() -> None:
                 if command_to_run:
                     return
 
+            elif command == "catalog-rebuild":
+                from core.framework.media.catalogRebuild import CatalogRebuild
+
+                async with db_context.session_scope_async() as session:
+                    rebuilt = await CatalogRebuild.rebuild_async(
+                        session=session, business=args.business
+                    )
+                    if rebuilt.is_not_ok():
+                        logger.error("Core catalog rebuild failed: %s", rebuilt.info())
+                        await session.rollback()
+                    else:
+                        logger.info("Rebuilt %s core catalog media", rebuilt.result())
+
             elif command == "models":
                 from core.utils.addInit import add_init_to_orm
                 from core.utils.enumGenerator import generate_enum_schemas
@@ -388,6 +413,7 @@ async def main() -> None:
             elif command == "update-video-durations":
                 from core.framework.objectFiles import ObjectFiles
                 from youtube.access.videoAccess import VideoAccess
+                from youtube.framework.coreMedia import core_media
 
                 try:
                     import ffmpeg  # type: ignore
@@ -435,9 +461,7 @@ async def main() -> None:
 
                             video.duration_ms = int(duration * 1000)
                             video.real_duration_ms = real_duration
-                            from youtube.framework.coreMedia import update_core_async
-
-                            core_update = await update_core_async(
+                            core_update = await core_media.publish_async(
                                 session=session, media_ids=[video.id]
                             )
                             if core_update.is_not_ok():

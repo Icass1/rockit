@@ -32,7 +32,7 @@ def artwork(color: str = "red") -> bytes:
 @pytest.fixture
 def owner(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "default.framework.playlistImage.update_default_core_async",
+        "default.framework.coreMedia.core_media.publish_async",
         AsyncMock(return_value=Result[bool].ok(True)),
     )
     playlist = PlaylistRow(id=10, name="Mix", image_id=1, owner_id=7)

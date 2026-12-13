@@ -15,7 +15,7 @@ from youtube.framework.youtubeSearch import (
 from youtubeMusic.access.db.ormModels.artist import ArtistRow
 from youtubeMusic.access.db.ormModels.track import TrackRow
 from youtubeMusic.access.youtubeMusicAccess import YoutubeMusicAccess
-from youtubeMusic.framework.coreMedia import update_core_async as update_youtube_music_core_async
+from youtubeMusic.framework.coreMedia import core_media
 
 logger = getLogger(__name__)
 
@@ -140,17 +140,13 @@ class YoutubeMusicDownload(BaseDownload):
             updated = await YoutubeMusicAccess.update_track_path_async(
                 session=session, track_id=self.track_id, storage_object_id=uploaded.result().id
             )
-            if updated.is_ok():
-                core_update = await update_youtube_music_core_async(
-                    session=session, media_ids=[self.track_id]
-                )
-                if core_update.is_not_ok():
-                    logger.error("Cannot update basic core media: %s", core_update.info())
-                    return ResultCode(code=core_update.code(), message=core_update.message())
-
             if updated.is_not_ok():
                 logger.error(f"Could not update downloaded track: {updated.info()}")
                 return ResultCode(code=updated.code(), message=updated.message())
+            core_update = await core_media.publish_async(session=session, media_ids=[self.track_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return ResultCode(code=core_update.code(), message=core_update.message())
 
             return ResultCode(code=ResultCode.OK, message="Download completed.")
 

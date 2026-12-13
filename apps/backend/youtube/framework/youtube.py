@@ -15,7 +15,7 @@ from result import Result, ResultCode
 from youtube.access.db.ormModels.channel import ChannelRow
 from youtube.access.db.ormModels.video import VideoRow
 from youtube.access.youtubeAccess import YouTubeAccess
-from youtube.framework.coreMedia import update_core_async as update_youtube_core_async
+from youtube.framework.coreMedia import core_media
 from youtube.framework.youtubeApi import youtube_api
 from youtube.responses.channelResponse import YoutubeChannelResponse
 from youtube.responses.videoResponse import YoutubeVideoResponse
@@ -255,18 +255,17 @@ class YouTube:
                 provider_id=provider_id,
                 image_id=channel_image_id,
             )
-            if a_result_channel_row.is_ok():
-                core_update = await update_youtube_core_async(
-                    session=session, media_ids=[a_result_channel_row.result().id]
-                )
-                if core_update.is_not_ok():
-                    logger.error("Cannot update basic core media: %s", core_update.info())
-                    return Result(code=core_update.code(), message=core_update.message())
             if a_result_channel_row.is_not_ok():
                 return Result(
                     code=a_result_channel_row.code(),
                     message=a_result_channel_row.message(),
                 )
+            core_update = await core_media.publish_async(
+                session=session, media_ids=[a_result_channel_row.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
 
             channel_row: ChannelRow = a_result_channel_row.result()
 
@@ -295,18 +294,17 @@ class YouTube:
                 provider_id=provider_id,
                 image_id=video_image_id,
             )
-            if a_result_video_row.is_ok():
-                core_update = await update_youtube_core_async(
-                    session=session, media_ids=[a_result_video_row.result().id]
-                )
-                if core_update.is_not_ok():
-                    logger.error("Cannot update basic core media: %s", core_update.info())
-                    return Result(code=core_update.code(), message=core_update.message())
             if a_result_video_row.is_not_ok():
                 return Result(
                     code=a_result_video_row.code(),
                     message=a_result_video_row.message(),
                 )
+            core_update = await core_media.publish_async(
+                session=session, media_ids=[a_result_video_row.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
 
             video_row = a_result_video_row.result()
 

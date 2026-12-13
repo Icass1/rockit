@@ -18,10 +18,9 @@ class CoreCollectionItemDisabledRow(CoreBase):
         Integer, ForeignKey("core.user.id", ondelete="CASCADE"), primary_key=True, nullable=False
     )
 
-    def __init__(
-        self,
-        source_key: str,
-        user_id: int,
-    ) -> None:
-        self.source_key = source_key
-        self.user_id = user_id
+    def __init__(self, source_key: str, user_id: int) -> None:
+        kwargs: dict[str, int | str] = {}
+        kwargs["source_key"] = source_key
+        kwargs["user_id"] = user_id
+        for k, v in kwargs.items():
+            setattr(self, k, v)

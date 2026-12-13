@@ -26,7 +26,9 @@ class LyricsRow(LrclibBase, TableAutoincrementId, TablePublicId, TableDateUpdate
         {"schema": "lrclib", "extend_existing": True},
     )
 
-    search_document: Mapped[str] = mapped_column(TSVECTOR, nullable=False, server_default="")
+    search_document: Mapped[str] = mapped_column(
+        TSVECTOR, nullable=False, default="", server_default=""
+    )
 
     media_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("core.media.id"), nullable=False, unique=True

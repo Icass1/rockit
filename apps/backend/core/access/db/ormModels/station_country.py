@@ -13,11 +13,11 @@ class CoreStationCountryRow(CoreBase):
     country_code: Mapped[str | None] = mapped_column(String, nullable=True)
 
     def __init__(
-        self,
-        source_key: str,
-        name: str | None = None,
-        country_code: str | None = None,
+        self, source_key: str, name: str | None = None, country_code: str | None = None
     ) -> None:
-        self.source_key = source_key
-        self.name = name
-        self.country_code = country_code
+        kwargs: dict[str, None | str] = {}
+        kwargs["source_key"] = source_key
+        kwargs["name"] = name
+        kwargs["country_code"] = country_code
+        for k, v in kwargs.items():
+            setattr(self, k, v)

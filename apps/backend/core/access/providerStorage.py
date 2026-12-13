@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.selectable import Subquery
 
+from core.access.mediaWriteAccess import MediaWriteAccess
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -92,6 +93,10 @@ class ProviderStorage:
                 logger.error(f"Could not clear local files for {source.key}: {result.info()}")
                 return Result(code=result.code(), message=result.message())
             paths.extend(result.result())
+        core_update = await MediaWriteAccess.clear_files_async(session=session, media_ids=media_ids)
+        if core_update.is_not_ok():
+            logger.error("Cannot clear basic core files: %s", core_update.info())
+            return Result(code=core_update.code(), message=core_update.message())
         return Result(code=ResultCode.OK, message="OK", result=paths)
 
 

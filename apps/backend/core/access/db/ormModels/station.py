@@ -32,12 +32,15 @@ class CoreStationRow(CoreBase):
         country_key: str | None = None,
         codec_key: str | None = None,
     ) -> None:
-        self.id = id
-        self.stream_url = stream_url
-        self.image_url = image_url
-        self.homepage = homepage
-        self.bitrate = bitrate
-        self.geo_lat = geo_lat
-        self.geo_long = geo_long
-        self.country_key = country_key
-        self.codec_key = codec_key
+        kwargs: dict[str, None | float | int | str] = {}
+        kwargs["id"] = id
+        kwargs["stream_url"] = stream_url
+        kwargs["image_url"] = image_url
+        kwargs["homepage"] = homepage
+        kwargs["bitrate"] = bitrate
+        kwargs["geo_lat"] = geo_lat
+        kwargs["geo_long"] = geo_long
+        kwargs["country_key"] = country_key
+        kwargs["codec_key"] = codec_key
+        for k, v in kwargs.items():
+            setattr(self, k, v)

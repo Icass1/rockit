@@ -5,7 +5,6 @@ from sqlalchemy.orm import selectinload
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
-from spotify.access.coreMediaAccess import CoreMediaAccess
 from spotify.access.db.ormModels.track import TrackRow
 
 logger = getLogger(__name__)
@@ -92,11 +91,7 @@ class TrackAccess:
 
             track.storage_object_id = None
 
-            core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_id])
-            if core_update.is_not_ok():
-                logger.error("Cannot update core media: %s", core_update.info())
-                return ResultCode(code=core_update.code(), message=core_update.message())
-            await session.commit()
+            await session.flush()
 
             await session.refresh(track)
             session.expunge(track)
@@ -134,9 +129,5 @@ class TrackAccess:
 
         # The worker publishes the reference after validating the uploaded object.
         await session.flush()
-        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[track_id])
-        if core_update.is_not_ok():
-            logger.error("Cannot update core media: %s", core_update.info())
-            return ResultCode(code=core_update.code(), message=core_update.message())
 
         return ResultCode(code=ResultCode.OK, message="Track updated.")

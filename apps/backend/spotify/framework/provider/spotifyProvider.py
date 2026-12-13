@@ -8,6 +8,7 @@ from core.access.enumAccess import EnumAccess
 from core.access.storedFiles import audio_identity_async
 from core.framework.audio.silence import request_bounds
 from core.framework.downloader.baseDownload import BaseDownload
+from core.framework.metadataReview import MetadataReviews
 from core.framework.models.localSong import LocalSong
 from core.framework.models.urlPattern import UrlPattern
 from core.framework.objectFiles import ObjectFiles
@@ -33,6 +34,7 @@ from spotify.access.metadataReviewAccess import MetadataReviewAccess
 from spotify.access.spotifyAccess import SpotifyAccess
 from spotify.access.trackAccess import TrackAccess
 from spotify.enums.copyrightTypeEnum import CopyrightTypeEnum
+from spotify.framework.coreMedia import update_core_async as update_spotify_core_async
 from spotify.framework.download.spotifyDownload import SpotifyDownload
 from spotify.framework.spotify import Spotify
 from spotify.responses.albumResponse import SpotifyAlbumResponse
@@ -69,9 +71,19 @@ class SpotifyProvider(BaseMediaProvider):
     async def apply_metadata_review_async(
         self, session: AsyncSession, public_id: str, changes: dict[str, str]
     ) -> Result[bool]:
-        return await MetadataReviewAccess.apply_async(
-            session=session, public_id=public_id, changes=changes
+        updated = await MetadataReviews.apply_async(
+            session=session,
+            public_id=public_id,
+            changes=changes,
+            tables=MetadataReviewAccess.tables(),
         )
+        if updated.is_not_ok():
+            return updated
+        core_update = await update_spotify_core_async(session=session, public_ids=[public_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update basic core media: %s", core_update.info())
+            return Result[bool].from_result(core_update)
+        return updated
 
     async def get_content_rating_evidence_async(
         self, session: AsyncSession, public_ids: list[str], allow_remote: bool = False
@@ -639,6 +651,11 @@ class SpotifyProvider(BaseMediaProvider):
         a_result_clear = await TrackAccess.clear_track_path_async(
             session=session, track_id=track.id
         )
+        if a_result_clear.is_ok():
+            core_update = await update_spotify_core_async(session=session, media_ids=[track.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return ResultCode(code=core_update.code(), message=core_update.message())
         if a_result_clear.is_not_ok():
             logger.error(f"Error clearing track path. {a_result_clear.info()}")
             return ResultCode(code=a_result_clear.code(), message=a_result_clear.message())

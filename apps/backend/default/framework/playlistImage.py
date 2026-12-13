@@ -11,6 +11,7 @@ from core.framework.media.image import Image
 from core.framework.storage import Storage
 from default.access.playlistAccess import PlaylistAccess
 from default.access.playlistImageAccess import PlaylistImageAccess
+from default.framework.coreMedia import update_core_async as update_default_core_async
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -141,6 +142,12 @@ class PlaylistImage:
         if image.is_not_ok():
             logger.error("Cannot store playlist cover: %s", image.info())
             return Result(code=image.code(), message=image.message())
-        return await PlaylistImageAccess.assign_async(
+        provider_write = await PlaylistImageAccess.assign_async(
             session=session, playlist_id=row.id, image=image.result()
         )
+        if provider_write.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[row.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
+        return provider_write

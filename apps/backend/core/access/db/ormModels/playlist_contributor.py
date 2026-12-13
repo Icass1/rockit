@@ -16,12 +16,10 @@ class CorePlaylistContributorRow(CoreBase):
     )
     role_key: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    def __init__(
-        self,
-        playlist_id: int,
-        user_id: int,
-        role_key: int,
-    ) -> None:
-        self.playlist_id = playlist_id
-        self.user_id = user_id
-        self.role_key = role_key
+    def __init__(self, playlist_id: int, user_id: int, role_key: int) -> None:
+        kwargs: dict[str, int] = {}
+        kwargs["playlist_id"] = playlist_id
+        kwargs["user_id"] = user_id
+        kwargs["role_key"] = role_key
+        for k, v in kwargs.items():
+            setattr(self, k, v)

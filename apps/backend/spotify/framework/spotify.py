@@ -22,6 +22,7 @@ from spotify.access.db.ormModels.artist import ArtistRow
 from spotify.access.db.ormModels.playlist import PlaylistRow
 from spotify.access.db.ormModels.track import TrackRow
 from spotify.access.spotifyAccess import SpotifyAccess
+from spotify.framework.coreMedia import update_core_async as update_spotify_core_async
 from spotify.framework.spotifyApi import spotify_api
 from spotify.responses.albumResponse import SpotifyAlbumResponse
 from spotify.responses.artistResponse import SpotifyArtistResponse
@@ -272,6 +273,13 @@ class Spotify:
                 image_id=artist_image_id,
             )
             if a_result_create_artist.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a_result_create_artist.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if a_result_create_artist.is_ok():
                 artist_map[raw_artist.id] = a_result_create_artist.result()
 
         album_image_id: int | None = None
@@ -288,13 +296,20 @@ class Spotify:
             provider_id=provider_id,
             image_id=album_image_id,
         )
+        if a_album.is_ok():
+            core_update = await update_spotify_core_async(
+                session=session, media_ids=[a_album.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_album.is_not_ok():
             return Result(code=a_album.code(), message=a_album.message())
 
         album_row: AlbumRow = a_album.result()
 
         for raw_track in api_tracks:
-            await SpotifyAccess.get_or_create_track(
+            provider_write = await SpotifyAccess.get_or_create_track(
                 is_explicit=True if raw_track.explicit is True else None,
                 raw=raw_track,
                 artist_map=artist_map,
@@ -302,6 +317,16 @@ class Spotify:
                 session=session,
                 provider_id=provider_id,
             )
+            if provider_write.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[provider_write.result()[0].id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if provider_write.is_not_ok():
+                logger.error("Provider write failed: %s", provider_write.info())
+                return Result(code=provider_write.code(), message=provider_write.message())
 
         return await get_album_with_songs_response_async(
             session=session,
@@ -413,6 +438,13 @@ class Spotify:
                 image_id=artist_image_id,
             )
             if a.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if a.is_ok():
                 artist_map[raw_artist.id] = a.result()
             else:
                 logger.error(f"Failed to get/create artist {raw_artist.id}: {a.message()}")
@@ -431,6 +463,13 @@ class Spotify:
             provider_id=provider_id,
             image_id=album_image_id,
         )
+        if a_result_album.is_ok():
+            core_update = await update_spotify_core_async(
+                session=session, media_ids=[a_result_album.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result_album.is_not_ok():
             return Result(code=a_result_album.code(), message=a_result_album.message())
 
@@ -447,6 +486,13 @@ class Spotify:
                 provider_id=provider_id,
                 session=session,
             )
+            if a_result_create_track.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a_result_create_track.result()[0].id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
 
             if a_result_create_track.is_not_ok():
                 logger.error(f"Error creating spotify track. {a_result_create_track.info()}")
@@ -531,6 +577,13 @@ class Spotify:
             provider_id=provider_id,
             image_id=artist_image_id,
         )
+        if a.is_ok():
+            core_update = await update_spotify_core_async(
+                session=session, media_ids=[a.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a.is_not_ok():
             return Result(code=a.code(), message=a.message())
 
@@ -659,6 +712,13 @@ class Spotify:
                 image_id=artist_image_id,
             )
             if a.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if a.is_ok():
                 artist_map[raw_artist.id] = a.result()
 
         album_row_map: dict[str, AlbumRow] = {}
@@ -679,6 +739,13 @@ class Spotify:
                 provider_id=provider_id,
                 image_id=album_image_id,
             )
+            if a_result_album.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a_result_album.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
             if a_result_album.is_ok():
                 album_row_map[raw_album.id] = a_result_album.result()
 
@@ -702,6 +769,13 @@ class Spotify:
                 provider_id=provider_id,
             )
             if a_result_track.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a_result_track.result()[0].id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if a_result_track.is_ok():
                 track_row_map[raw_track.id] = a_result_track.result()[0]
 
         playlist_image_id: int | None = None
@@ -718,6 +792,13 @@ class Spotify:
             provider_id=provider_id,
             image_id=playlist_image_id,
         )
+        if a_result_playlist.is_ok():
+            core_update = await update_spotify_core_async(
+                session=session, media_ids=[a_result_playlist.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
 
         if a_result_playlist.is_not_ok():
             return Result(
@@ -903,6 +984,13 @@ class Spotify:
                 image_id=artist_image_id,
             )
             if a_result_artist.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a_result_artist.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if a_result_artist.is_ok():
                 artist_map[raw_artist.id] = a_result_artist.result()
 
         album_map: dict[str, AlbumRow] = {}
@@ -924,6 +1012,13 @@ class Spotify:
                 image_id=album_image_id,
             )
             if a_result_album.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a_result_album.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if a_result_album.is_ok():
                 album_map[raw_album.id] = a_result_album.result()
 
         for raw_track in raw_tracks:
@@ -933,7 +1028,7 @@ class Spotify:
             album_row = album_map.get(album_id) if album_id else None
             if not album_row:
                 continue
-            await SpotifyAccess.get_or_create_track(
+            provider_write = await SpotifyAccess.get_or_create_track(
                 is_explicit=True if raw_track.explicit is True else None,
                 session=session,
                 raw=raw_track,
@@ -941,6 +1036,16 @@ class Spotify:
                 album_row=album_row,
                 provider_id=provider_id,
             )
+            if provider_write.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[provider_write.result()[0].id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if provider_write.is_not_ok():
+                logger.error("Provider write failed: %s", provider_write.info())
+                return Result(code=provider_write.code(), message=provider_write.message())
 
         a_result_new = await Spotify.get_albums_from_db(
             session=session, spotify_ids=missing_album_ids
@@ -1129,6 +1234,13 @@ class Spotify:
                 image_id=artist_image_id,
             )
             if a_result_artist.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[a_result_artist.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if a_result_artist.is_ok():
                 artist_map[raw_artist.id] = a_result_artist.result()
 
         a_result_new = await Spotify.get_artists_from_db(
@@ -1256,13 +1368,23 @@ class Spotify:
                 )
                 if a_img.is_ok():
                     playlist_image_id = a_img.result().id
-            await SpotifyAccess.get_or_create_playlist(
+            provider_write = await SpotifyAccess.get_or_create_playlist(
                 session=session,
                 raw=raw_playlist,
                 track_row_map=track_row_map,
                 provider_id=provider_id,
                 image_id=playlist_image_id,
             )
+            if provider_write.is_ok():
+                core_update = await update_spotify_core_async(
+                    session=session, media_ids=[provider_write.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
+            if provider_write.is_not_ok():
+                logger.error("Provider write failed: %s", provider_write.info())
+                return Result(code=provider_write.code(), message=provider_write.message())
 
         return await Spotify.get_playlists_from_db(session=session, spotify_ids=spotify_ids)
 

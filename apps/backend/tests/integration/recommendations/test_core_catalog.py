@@ -15,11 +15,11 @@ from core.framework.media.catalog import Catalog
 from core.framework.media.collection import Collection
 from core.framework.media.details import MediaDetails
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
-from default.access.coreMediaAccess import CoreMediaAccess as PlaylistCoreAccess
-from radioBrowser.access.coreMediaAccess import CoreMediaAccess as RadioCoreAccess
+from default.framework.coreMedia import update_core_async as update_playlist_core
+from radioBrowser.framework.coreMedia import update_core_async as update_radio_core
 from result import Result
-from rockit.access.coreMediaAccess import CoreMediaAccess as RockitCoreAccess
 from rockit.access.db.migrations import MIGRATIONS as ROCKIT_MIGRATIONS
+from rockit.framework.coreMedia import update_core_async as update_rockit_core
 
 
 async def add(session: AsyncSession, table: str, values: dict[str, Any]) -> None:
@@ -47,7 +47,7 @@ async def seed_song(session: AsyncSession) -> None:
         ),
     )
     await add(session, "rockit.song_artists", dict(song_id=101, artist_id=101))
-    synced = await RockitCoreAccess.update_async(session=session, media_ids=[101])
+    synced = await update_rockit_core(session=session, media_ids=[101])
     assert synced.is_ok(), synced.info()
 
 
@@ -77,7 +77,7 @@ async def test_core_reads_survive_disabled_provider_and_follow_transactional_edi
     await database.execute(text("UPDATE rockit.song SET name='Renamed song' WHERE id=101"))
     stale = await Catalog.summaries_async(session=database, public_ids=["catalog-song"])
     assert stale.is_ok() and stale.result()["catalog-song"].name == "Catalog song"
-    synced = await RockitCoreAccess.update_async(session=database, media_ids=[101])
+    synced = await update_rockit_core(session=database, media_ids=[101])
     assert synced.is_ok(), synced.info()
     changed = await Catalog.summaries_async(session=database, public_ids=["catalog-song"])
     assert changed.is_ok(), changed.info()
@@ -109,7 +109,7 @@ async def test_collection_permissions_duplicates_disabled_and_expanded_state_fol
             "default_schema.playlist_media",
             dict(id=position, playlist_id=102, media_id=101, position=position),
         )
-    synced = await PlaylistCoreAccess.update_async(session=database, media_ids=[102])
+    synced = await update_playlist_core(session=database, media_ids=[102])
     assert synced.is_ok(), synced.info()
     denied = await Catalog.summaries_async(
         session=database, public_ids=["catalog-playlist"], user_id=2
@@ -120,7 +120,7 @@ async def test_collection_permissions_duplicates_disabled_and_expanded_state_fol
         "default_schema.playlist_contributor",
         dict(playlist_id=102, user_id=2, role_key=2),
     )
-    synced = await PlaylistCoreAccess.update_async(session=database, media_ids=[102])
+    synced = await update_playlist_core(session=database, media_ids=[102])
     assert synced.is_ok(), synced.info()
     allowed = await Collection.page_async(session=database, public_id="catalog-playlist", user_id=2)
     assert allowed.is_ok(), allowed.info()
@@ -136,7 +136,7 @@ async def test_collection_permissions_duplicates_disabled_and_expanded_state_fol
         dict(playlist_media_id=2, playlist_id=102, user_id=2, is_expanded=True),
     )
     await database.execute(text("UPDATE default_schema.playlist_media SET position=3 WHERE id=2"))
-    synced = await PlaylistCoreAccess.update_async(session=database, media_ids=[102])
+    synced = await update_playlist_core(session=database, media_ids=[102])
     assert synced.is_ok(), synced.info()
     entries = await CollectionAccess.entries_async(session=database, parent_id=102, user_id=2)
     assert entries.is_ok(), entries.info()
@@ -146,7 +146,7 @@ async def test_collection_permissions_duplicates_disabled_and_expanded_state_fol
     await database.execute(
         text("DELETE FROM default_schema.playlist_contributor WHERE playlist_id=102 AND user_id=2")
     )
-    synced = await PlaylistCoreAccess.update_async(session=database, media_ids=[102])
+    synced = await update_playlist_core(session=database, media_ids=[102])
     assert synced.is_ok(), synced.info()
     revoked = await Collection.metadata_async(
         session=database, public_id="catalog-playlist", user_id=2
@@ -156,7 +156,7 @@ async def test_collection_permissions_duplicates_disabled_and_expanded_state_fol
         text("DELETE FROM default_schema.user_disabled_playlist_media WHERE playlist_media_id=1")
     )
     await database.execute(text("DELETE FROM default_schema.playlist_media WHERE id=1"))
-    synced = await PlaylistCoreAccess.update_async(session=database, media_ids=[102])
+    synced = await update_playlist_core(session=database, media_ids=[102])
     assert synced.is_ok(), synced.info()
     assert (
         await database.scalar(text("SELECT count(*) FROM core.collection_item WHERE parent_id=102"))
@@ -280,7 +280,7 @@ async def test_storage_and_radio_metadata_are_updated_explicitly(
         ),
     )
     await add(database, "radio_browser.station_tag", dict(station_id=201, tag_id=1))
-    synced = await RadioCoreAccess.update_async(session=database, media_ids=[201])
+    synced = await update_radio_core(session=database, media_ids=[201])
     assert synced.is_ok(), synced.info()
     radio = await Catalog.summaries_async(session=database, public_ids=["catalog-radio"])
     assert radio.is_ok(), radio.info()
@@ -288,7 +288,7 @@ async def test_storage_and_radio_metadata_are_updated_explicitly(
     assert station.type == "station" and station.countryCode == "ES" and station.tags == "Jazz"
     assert station.codec == "AAC" and station.streamUrl == "https://example.test/stream"
     await database.execute(text("UPDATE radio_browser.country SET name='España' WHERE id=1"))
-    synced = await RadioCoreAccess.update_async(session=database, media_ids=[201])
+    synced = await update_radio_core(session=database, media_ids=[201])
     assert synced.is_ok(), synced.info()
     updated = await CatalogAccess.read_async(session=database, public_ids=["catalog-radio"])
     assert updated.is_ok() and updated.result().media["catalog-radio"]["country"] == "España"
@@ -305,8 +305,8 @@ async def test_core_updates_have_no_database_sync_triggers(database: AsyncSessio
 
 async def test_provider_write_methods_keep_core_current(database: AsyncSession) -> None:
     from default.access.playlistAccess import PlaylistAccess
-    from rockit.access.metadataReviewAccess import MetadataReviewAccess
     from rockit.access.rockitAccess import RockitAccess
+    from rockit.framework.provider.rockitProvider import RockItProvider
 
     created = await RockitAccess.create_song_async(
         session=database,
@@ -321,11 +321,13 @@ async def test_provider_write_methods_keep_core_current(database: AsyncSession) 
     )
     assert created.is_ok(), created.info()
     song_id = created.result().id
+    synced = await update_rockit_core(session=database, media_ids=[song_id])
+    assert synced.is_ok(), synced.info()
     public_id = await database.scalar(
         text("SELECT public_id FROM core.media WHERE id=:id"), {"id": song_id}
     )
     assert isinstance(public_id, str)
-    edited = await MetadataReviewAccess.apply_async(
+    edited = await RockItProvider().apply_metadata_review_async(
         session=database,
         public_id=public_id,
         changes={"title": "Edited title", "artist": "Another artist"},
@@ -347,19 +349,27 @@ async def test_provider_write_methods_keep_core_current(database: AsyncSession) 
     )
     assert playlist.is_ok(), playlist.info()
     playlist_id = playlist.result().id
+    synced = await update_playlist_core(session=database, media_ids=[playlist_id])
+    assert synced.is_ok(), synced.info()
     linked = await PlaylistAccess.add_media_to_playlist_async(
         session=database, playlist_id=playlist_id, media_id=song_id
     )
     assert linked.is_ok(), linked.info()
     entry_id = linked.result().id
+    synced = await update_playlist_core(session=database, media_ids=[playlist_id])
+    assert synced.is_ok(), synced.info()
     added = await PlaylistAccess.add_contributor_async(
         session=database, playlist_id=playlist_id, user_id=2, role_key=2
     )
     assert added.is_ok(), added.info()
+    synced = await update_playlist_core(session=database, media_ids=[playlist_id])
+    assert synced.is_ok(), synced.info()
     disabled = await PlaylistAccess.disable_media_for_user_async(
         session=database, user_id=2, playlist_media_id=entry_id
     )
     assert disabled.is_ok(), disabled.info()
+    synced = await update_playlist_core(session=database, media_ids=[playlist_id])
+    assert synced.is_ok(), synced.info()
     hidden = await CollectionAccess.entries_async(
         session=database, parent_id=playlist_id, user_id=2
     )
@@ -368,6 +378,8 @@ async def test_provider_write_methods_keep_core_current(database: AsyncSession) 
         session=database, user_id=2, playlist_media_id=entry_id
     )
     assert enabled.is_ok(), enabled.info()
+    synced = await update_playlist_core(session=database, media_ids=[playlist_id])
+    assert synced.is_ok(), synced.info()
     visible = await CollectionAccess.entries_async(
         session=database, parent_id=playlist_id, user_id=2
     )
@@ -376,12 +388,16 @@ async def test_provider_write_methods_keep_core_current(database: AsyncSession) 
         session=database, playlist_id=playlist_id, user_id=2
     )
     assert revoked.is_ok(), revoked.info()
+    synced = await update_playlist_core(session=database, media_ids=[playlist_id])
+    assert synced.is_ok(), synced.info()
     denied = await Collection.metadata_async(
         session=database, public_id=playlist.result().core_playlist.public_id, user_id=2
     )
     assert denied.is_not_ok()
     deleted = await PlaylistAccess.delete_playlist_async(session=database, playlist_id=playlist_id)
     assert deleted.is_ok(), deleted.info()
+    synced = await update_playlist_core(session=database, media_ids=[playlist_id])
+    assert synced.is_ok(), synced.info()
     assert (
         await database.scalar(
             text("SELECT count(*) FROM core.playlist WHERE id=:id"), {"id": playlist_id}
@@ -446,8 +462,8 @@ async def test_music_provider_download_writes_update_core(
     )
     link = "track_artists" if module == "youtubeMusic" else "track_artist"
     await add(database, f"{schema}.{link}", dict(track_id=303, artist_id=301))
-    core_access = import_module(f"{module}.access.coreMediaAccess").CoreMediaAccess
-    seeded = await core_access.update_async(session=database, media_ids=[301, 302, 303])
+    update_core = import_module(f"{module}.framework.coreMedia").update_core_async
+    seeded = await update_core(session=database, media_ids=[301, 302, 303])
     assert seeded.is_ok(), seeded.info()
     writer = (
         import_module(f"{module}.access.youtubeMusicAccess").YoutubeMusicAccess
@@ -459,9 +475,17 @@ async def test_music_provider_download_writes_update_core(
         session=database, track_id=303, storage_object_id=1, **kwargs
     )
     assert updated.is_ok(), updated.message()
+    # Provider access does not write core; its framework publishes the change.
+    assert (
+        await database.scalar(text("SELECT storage_object_id FROM core.song WHERE id=303")) is None
+    )
+    synced = await update_core(session=database, media_ids=[303])
+    assert synced.is_ok(), synced.info()
     assert await database.scalar(text("SELECT storage_object_id FROM core.song WHERE id=303")) == 1
-    storage = import_module(f"{module}.access.downloadStorage")
-    cleared = await storage.clear_track_files(session=database, media_ids=[303])
+    from core.access.providerStorage import provider_storage
+
+    storage = provider_storage
+    cleared = await storage.clear_files_async(session=database, media_ids=[303])
     assert cleared.is_ok(), cleared.info()
     assert (
         await database.scalar(text("SELECT storage_object_id FROM core.song WHERE id=303")) is None
@@ -469,7 +493,7 @@ async def test_music_provider_download_writes_update_core(
     if module != "youtubeMusic":
         await add(database, f"{schema}.genre", dict(id=1, name="Jazz"))
         await add(database, f"{schema}.artist_genre", dict(artist_id=301, genre_id=1))
-        refreshed = await core_access.update_async(session=database, media_ids=[301])
+        refreshed = await update_core(session=database, media_ids=[301])
         assert refreshed.is_ok(), refreshed.info()
         assert (
             await database.scalar(
@@ -479,8 +503,13 @@ async def test_music_provider_download_writes_update_core(
             == 1
         )
     if module in ("spotify", "youtubeMusic"):
-        review = import_module(f"{module}.access.metadataReviewAccess").MetadataReviewAccess
-        renamed = await review.apply_async(
+        review = import_module(
+            f"{module}.framework.provider.{module[0].lower() + module[1:]}Provider"
+        )
+        reviewer = (
+            review.YoutubeMusicProvider() if module == "youtubeMusic" else review.SpotifyProvider()
+        )
+        renamed = await reviewer.apply_metadata_review_async(
             session=database, public_id=f"{module}-303", changes={"title": "Reviewed song"}
         )
         assert renamed.is_ok(), renamed.info()
@@ -491,8 +520,8 @@ async def test_music_provider_download_writes_update_core(
 
 
 async def test_youtube_download_writes_update_core(database: AsyncSession) -> None:
-    from youtube.access.coreMediaAccess import CoreMediaAccess
-    from youtube.access.videoAccess import VideoAccess
+    from youtube.framework.coreMedia import update_core_async
+    from youtube.framework.video import Video as VideoAccess
 
     await add(database, "core.provider", dict(id=3, name="YouTube", module="youtube"))
     for media_id, kind in [(401, 1), (402, 5)]:
@@ -517,7 +546,7 @@ async def test_youtube_download_writes_update_core(database: AsyncSession) -> No
             duration_ms=60000,
         ),
     )
-    copied = await CoreMediaAccess.update_async(session=database, media_ids=[401, 402])
+    copied = await update_core_async(session=database, media_ids=[401, 402])
     assert copied.is_ok(), copied.info()
     updated = await VideoAccess.update_video_path_async(
         session=database, video_id=402, storage_object_id=1
@@ -555,6 +584,8 @@ async def test_radio_import_methods_update_core(database: AsyncSession) -> None:
         tags=["Jazz"],
     )
     assert single.is_ok(), single.info()
+    synced = await update_radio_core(session=database, media_ids=[single.result().id])
+    assert synced.is_ok(), synced.info()
     bulk = await RadioAccess.batch_get_or_create_all_async(
         session=database,
         provider_id=3,
@@ -571,7 +602,26 @@ async def test_radio_import_methods_update_core(database: AsyncSession) -> None:
         ],
     )
     assert bulk.is_ok(), bulk.info()
+    synced = await update_radio_core(
+        session=database, media_ids=[station.id for station in bulk.result().values()]
+    )
+    assert synced.is_ok(), synced.info()
     assert (
         await database.execute(text("SELECT name FROM core.media_summary ORDER BY name"))
     ).scalars().all() == ["Bulk station", "Single station"]
     assert await database.scalar(text("SELECT count(*) FROM core.station_tag_link")) == 2
+
+
+async def test_provider_framework_cannot_replace_another_providers_core_data(
+    database: AsyncSession,
+) -> None:
+    await seed_song(session=database)
+    unchanged = await update_playlist_core(
+        session=database, media_ids=[101], public_ids=["catalog-song"]
+    )
+    assert unchanged.is_ok(), unchanged.info()
+    found = await Catalog.summaries_async(session=database, public_ids=["catalog-song"])
+    assert found.is_ok(), found.info()
+    song = found.result()["catalog-song"]
+    assert isinstance(song, BaseSongWithAlbumResponse)
+    assert song.name == "Catalog song" and song.artists[0].name == "Catalog Artist"

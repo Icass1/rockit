@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
 from result import Result, ResultCode
-from youtubeMusic.access.coreMediaAccess import CoreMediaAccess
 from youtubeMusic.access.db.ormModels.album import AlbumRow
 from youtubeMusic.access.db.ormModels.artist import ArtistRow
 from youtubeMusic.access.db.ormModels.track import TrackRow
@@ -65,8 +64,12 @@ async def test_track_extraction_preserves_both_artists(monkeypatch: pytest.Monke
 async def test_album_artist_map_does_not_drop_a_track_collaborator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    lead = cast(ArtistRow, SimpleNamespace(name="Dua Lipa"))
-    guest = cast(ArtistRow, SimpleNamespace(name="Angèle"))
+    monkeypatch.setattr(
+        "youtubeMusic.framework.youtubeMusic.update_youtube_music_core_async",
+        AsyncMock(return_value=Result[bool].ok(True)),
+    )
+    lead = cast(ArtistRow, SimpleNamespace(id=1, name="Dua Lipa"))
+    guest = cast(ArtistRow, SimpleNamespace(id=2, name="Angèle"))
     monkeypatch.setattr(
         ImageDownload,
         "download_and_create_internal_image_async",
@@ -176,12 +179,3 @@ async def test_album_tracks_keep_string_and_object_collaborator_credits(
     response = await YoutubeMusicApi.get_album_tracks_async(youtube_id="album")
     assert response.is_ok(), response.info()
     assert [track.artists for track in response.result()] == [["Dua Lipa", "Angèle"]] * 2
-
-
-@pytest.fixture(autouse=True)
-def core_update(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    # These tests isolate credit batching or artwork loading. Core persistence
-    # and the real write entry points are exercised against PostgreSQL separately.
-    update = AsyncMock(return_value=Result[bool].ok(True))
-    monkeypatch.setattr(CoreMediaAccess, "update_async", update)
-    return update

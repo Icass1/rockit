@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -129,9 +130,10 @@ def add_init_to_orm() -> None:
 
                 if "nullable=False" in line:
                     nullable = False
-                if not nullable and "default=" in line:
+                default_match = re.search(r"(?<!\w)default=", line)
+                if not nullable and default_match is not None:
                     default_value = ""
-                    for k in line.split("default=")[1]:
+                    for k in line[default_match.end() :]:
                         if k == ")" or k == ",":
                             break
                         default_value += k

@@ -23,16 +23,15 @@ class CoreMediaSummaryRow(CoreBase):
     image_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("core.image.id"), nullable=True
     )
-    provider_url: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    provider_url: Mapped[str] = mapped_column(String, nullable=False, default="", server_default="")
 
     def __init__(
-        self,
-        id: int,
-        name: str,
-        image_id: int | None = None,
-        provider_url: str = "",
+        self, id: int, name: str, image_id: int | None = None, provider_url: str = ""
     ) -> None:
-        self.id = id
-        self.name = name
-        self.image_id = image_id
-        self.provider_url = provider_url
+        kwargs: dict[str, None | int | str] = {}
+        kwargs["id"] = id
+        kwargs["name"] = name
+        kwargs["image_id"] = image_id
+        kwargs["provider_url"] = provider_url
+        for k, v in kwargs.items():
+            setattr(self, k, v)

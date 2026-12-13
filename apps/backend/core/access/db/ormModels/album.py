@@ -13,10 +13,9 @@ class CoreAlbumRow(CoreBase):
     )
     release_date: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    def __init__(
-        self,
-        id: int,
-        release_date: str | None = None,
-    ) -> None:
-        self.id = id
-        self.release_date = release_date
+    def __init__(self, id: int, release_date: str | None = None) -> None:
+        kwargs: dict[str, None | int | str] = {}
+        kwargs["id"] = id
+        kwargs["release_date"] = release_date
+        for k, v in kwargs.items():
+            setattr(self, k, v)

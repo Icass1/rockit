@@ -18,10 +18,9 @@ class CoreStationTagLinkRow(CoreBase):
         nullable=False,
     )
 
-    def __init__(
-        self,
-        station_id: int,
-        tag_key: str,
-    ) -> None:
-        self.station_id = station_id
-        self.tag_key = tag_key
+    def __init__(self, station_id: int, tag_key: str) -> None:
+        kwargs: dict[str, int | str] = {}
+        kwargs["station_id"] = station_id
+        kwargs["tag_key"] = tag_key
+        for k, v in kwargs.items():
+            setattr(self, k, v)

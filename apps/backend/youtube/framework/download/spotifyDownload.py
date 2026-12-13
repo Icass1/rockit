@@ -11,6 +11,7 @@ from spotify.access.db.ormModels.artist import ArtistRow
 from spotify.access.db.ormModels.track import TrackRow
 from spotify.access.spotifyAccess import SpotifyAccess
 from spotify.access.trackAccess import TrackAccess
+from spotify.framework.coreMedia import update_core_async as update_spotify_core_async
 from youtube.framework.youtubeDownloader import YouTubeDownloader
 from youtube.framework.youtubeSearch import (
     YoutubeSearch,
@@ -141,6 +142,11 @@ class SpotifyDownload(BaseDownload):
                 storage_object_id=uploaded.result().id,
                 download_url=downloaded_url,
             )
+            if a_result_update.is_ok():
+                core_update = await update_spotify_core_async(session=session, media_ids=[track.id])
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return ResultCode(code=core_update.code(), message=core_update.message())
 
             if a_result_update.is_not_ok():
                 logger.error(f"Error updating track: {a_result_update.message()}")

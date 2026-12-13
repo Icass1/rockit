@@ -19,7 +19,6 @@ from core.utils.safeAsyncCall import safe_async
 from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
-from spotifyScrapper.access.coreMediaAccess import CoreMediaAccess
 from spotifyScrapper.access.db.associationTables.album_artists import (
     album_artists,
 )
@@ -541,12 +540,6 @@ class SpotifyScrapperAccess:
                             artist_row.external_images.add(a_ext.result())  # type: ignore[arg-type]
 
             await session.flush()
-            core_update = await CoreMediaAccess.update_async(
-                session=session, media_ids=[artist_row.id]
-            )
-            if core_update.is_not_ok():
-                logger.error("Cannot update core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=artist_row)
 
         except IntegrityError as e:
@@ -651,12 +644,6 @@ class SpotifyScrapperAccess:
                             album_row.external_images.add(a_ext.result())  # type: ignore[arg-type]
 
             await session.flush()
-            core_update = await CoreMediaAccess.update_async(
-                session=session, media_ids=[album_row.id]
-            )
-            if core_update.is_not_ok():
-                logger.error("Cannot update core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=album_row)
 
         except IntegrityError:
@@ -742,12 +729,6 @@ class SpotifyScrapperAccess:
                         track_row.artists.add(artist_map[a.id])  # type: ignore[arg-type]
 
             await session.flush()
-            core_update = await CoreMediaAccess.update_async(
-                session=session, media_ids=[track_row.id]
-            )
-            if core_update.is_not_ok():
-                logger.error("Cannot update core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=(track_row, core_song))
 
         except IntegrityError:
@@ -853,12 +834,6 @@ class SpotifyScrapperAccess:
                     session.add(pt)
 
             await session.flush()
-            core_update = await CoreMediaAccess.update_async(
-                session=session, media_ids=[playlist_row.id]
-            )
-            if core_update.is_not_ok():
-                logger.error("Cannot update core media: %s", core_update.info())
-                return Result(code=core_update.code(), message=core_update.message())
             return Result(code=ResultCode.OK, message="OK", result=playlist_row)
 
         except IntegrityError:

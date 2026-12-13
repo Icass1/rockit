@@ -40,6 +40,7 @@ from default.access.db.ormModels.playlist_contributor import (
 )
 from default.access.db.ormModels.playlist_media import PlaylistMediaRow
 from default.access.playlistAccess import PlaylistAccess
+from default.framework.coreMedia import update_core_async as update_default_core_async
 from default.framework.default import Default
 from default.framework.models.playlist import (
     MediaInfoModel,
@@ -155,6 +156,13 @@ class Playlist:
             description=description,
             is_public=is_public,
         )
+        if a_result_playlist.is_ok():
+            core_update = await update_default_core_async(
+                session=session, media_ids=[a_result_playlist.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result_playlist.is_not_ok():
             logger.error(f"Error creating playlist. {a_result_playlist.info()}")
             return Result(
@@ -163,17 +171,26 @@ class Playlist:
             )
 
         playlist = a_result_playlist.result()
-        await PlaylistAccess.add_contributor_async(
+        provider_write = await PlaylistAccess.add_contributor_async(
             session=session,
             playlist_id=playlist.id,
             user_id=owner_id,
             role_key=PlaylistContributorRoleEnum.OWNER.value,
         )
+        if provider_write.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
+        if provider_write.is_not_ok():
+            logger.error("Provider write failed: %s", provider_write.info())
+            return Result(code=provider_write.code(), message=provider_write.message())
 
         await UserAccess.add_user_library_media(
             session=session, user_id=owner_id, media_id=playlist.id
         )
 
+        await session.commit()
         await SendToUser.send_to_user(
             user_id=owner_id,
             message=PlaylistCreatedMessage(publicId=playlist.core_playlist.public_id),
@@ -397,6 +414,11 @@ class Playlist:
             description=description,
             is_public=is_public,
         )
+        if a_result_playlist.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result_playlist.is_not_ok():
             logger.error(f"Error updating playlist. {a_result_playlist.info()}")
             return Result(
@@ -406,6 +428,7 @@ class Playlist:
 
         playlist: PlaylistRow = a_result_playlist.result()
 
+        await session.commit()
         if name is not None and name != old_name:
             await SendToUser.send_to_user(
                 user_id=user_id,
@@ -469,6 +492,11 @@ class Playlist:
         a_result: Result[bool] = await PlaylistAccess.delete_playlist_async(
             session=session, playlist_id=playlist_id
         )
+        if a_result.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result.is_not_ok():
             logger.error(f"Error deleting playlist. {a_result.info()}")
             return Result(
@@ -476,6 +504,7 @@ class Playlist:
                 message=a_result.message(),
             )
 
+        await session.commit()
         await SendToUser.send_to_user(
             user_id=user_id,
             message=PlaylistDeletedMessage(publicId=playlist_public_id_to_delete),
@@ -542,6 +571,11 @@ class Playlist:
             playlist_id=playlist_id,
             media_id=media_row.id,
         )
+        if a_result.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result.is_not_ok():
             logger.error(f"Error adding media to playlist. {a_result.info()}")
             return Result(
@@ -555,6 +589,7 @@ class Playlist:
         a_result_contributors: Result[
             list[PlaylistContributorRow]
         ] = await PlaylistAccess.get_contributors_async(session=session, playlist_id=playlist_id)
+        await session.commit()
         if a_result_contributors.is_ok():
             message = MediaAddedToPlaylistMessage(
                 publicId=media_row.public_id,
@@ -639,6 +674,11 @@ class Playlist:
         a_result: Result[bool] = await PlaylistAccess.remove_media_from_playlist_async(
             session=session, playlist_media_id=playlist_media_id
         )
+        if a_result.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result.is_not_ok():
             logger.error(f"Error removing media from playlist. {a_result.info()}")
             return Result(
@@ -649,6 +689,7 @@ class Playlist:
         a_result_contributors: Result[
             list[PlaylistContributorRow]
         ] = await PlaylistAccess.get_contributors_async(session=session, playlist_id=playlist_id)
+        await session.commit()
         if a_result_contributors.is_ok():
             message = MediaRemovedFromPlaylistMessage(
                 publicId=media_row.public_id,
@@ -710,6 +751,11 @@ class Playlist:
             user_id=new_user_id,
             role_key=role.value,
         )
+        if a_result.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result.is_not_ok():
             logger.error(f"Error adding contributor. {a_result.info()}")
             return Result(
@@ -777,6 +823,11 @@ class Playlist:
         a_result = await PlaylistAccess.remove_contributor_async(
             session=session, playlist_id=playlist_id, user_id=target_user_id
         )
+        if a_result.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result.is_not_ok():
             logger.error(f"Error removing contributor. {a_result.info()}")
             return Result(
@@ -835,6 +886,11 @@ class Playlist:
         a_result = await PlaylistAccess.disable_media_for_user_async(
             session=session, user_id=user_id, playlist_media_id=playlist_media_id
         )
+        if a_result.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result.is_not_ok():
             logger.error(f"Error disabling media. {a_result.info()}")
             return Result(
@@ -893,6 +949,11 @@ class Playlist:
         a_result = await PlaylistAccess.enable_media_for_user_async(
             session=session, user_id=user_id, playlist_media_id=playlist_media_id
         )
+        if a_result.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist_id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result.is_not_ok():
             logger.error(f"Error enabling media. {a_result.info()}")
             return Result(
@@ -1139,10 +1200,16 @@ class Playlist:
             )
         playlist_media: PlaylistMediaRow = a_result_pm.result()
 
-        return await PlaylistAccess.set_user_media_expanded_async(
+        provider_write = await PlaylistAccess.set_user_media_expanded_async(
             session=session,
             user_id=user_id,
             playlist_id=playlist.id,
             playlist_media_id=playlist_media.id,
             is_expanded=is_expanded,
         )
+        if provider_write.is_ok():
+            core_update = await update_default_core_async(session=session, media_ids=[playlist.id])
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
+        return provider_write

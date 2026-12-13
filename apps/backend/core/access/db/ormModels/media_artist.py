@@ -18,10 +18,9 @@ class CoreMediaArtistRow(CoreBase):
         nullable=False,
     )
 
-    def __init__(
-        self,
-        media_id: int,
-        artist_key: str,
-    ) -> None:
-        self.media_id = media_id
-        self.artist_key = artist_key
+    def __init__(self, media_id: int, artist_key: str) -> None:
+        kwargs: dict[str, int | str] = {}
+        kwargs["media_id"] = media_id
+        kwargs["artist_key"] = artist_key
+        for k, v in kwargs.items():
+            setattr(self, k, v)

@@ -11,10 +11,9 @@ class CoreStationCodecRow(CoreBase):
     source_key: Mapped[str] = mapped_column(String, primary_key=True, nullable=False)
     name: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    def __init__(
-        self,
-        source_key: str,
-        name: str | None = None,
-    ) -> None:
-        self.source_key = source_key
-        self.name = name
+    def __init__(self, source_key: str, name: str | None = None) -> None:
+        kwargs: dict[str, None | str] = {}
+        kwargs["source_key"] = source_key
+        kwargs["name"] = name
+        for k, v in kwargs.items():
+            setattr(self, k, v)

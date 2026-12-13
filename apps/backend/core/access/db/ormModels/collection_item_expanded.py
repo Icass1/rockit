@@ -19,12 +19,10 @@ class CoreCollectionItemExpandedRow(CoreBase):
     )
     is_expanded: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
-    def __init__(
-        self,
-        source_key: str,
-        user_id: int,
-        is_expanded: bool,
-    ) -> None:
-        self.source_key = source_key
-        self.user_id = user_id
-        self.is_expanded = is_expanded
+    def __init__(self, source_key: str, user_id: int, is_expanded: bool) -> None:
+        kwargs: dict[str, bool | int | str] = {}
+        kwargs["source_key"] = source_key
+        kwargs["user_id"] = user_id
+        kwargs["is_expanded"] = is_expanded
+        for k, v in kwargs.items():
+            setattr(self, k, v)

@@ -4,7 +4,7 @@ Measured on 2026-12-13. The original implementation reproduced the requested slo
 library: its first five-sample library run had a **4,703.97 ms median**. A repeat
 against the original source measured the two library-page data requests together
 at **4,617.12 ms**. The core implementation reduced that combined load to
-**660.50 ms**, an **85.7% reduction**.
+**670.36 ms**, an **85.5% reduction**.
 
 ## Results
 
@@ -15,11 +15,11 @@ JSON serialization through FastAPI and httpx's ASGI transport.
 
 | Request | Original median (ms) | Core median (ms) | Reduction | SQL statements | Provider lookups |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Library page data (library + stats concurrently) | 4617.12 | 660.50 | 85.7% | 138 → 34 | 3 → 0 |
-| Library response | 4657.97 | 539.87 | 88.4% | 116 → 12 | 3 → 0 |
-| Home response | 671.51 | 396.13 | 41.0% | 89 → 28 | 1 → 0 |
-| Library statistics | 510.47 | 413.37 | 19.0% | 22 → 22 | 0 → 0 |
-| Playlist first 100 entries | 206.72 | 156.39 | 24.3% | 37 → 26 | 1 → 0 |
+| Library page data (library + stats concurrently) | 4617.12 | 670.36 | 85.5% | 138 → 34 | 3 → 0 |
+| Library response | 4657.97 | 541.80 | 88.4% | 116 → 12 | 3 → 0 |
+| Home response | 671.51 | 388.73 | 42.1% | 89 → 28 | 1 → 0 |
+| Library statistics | 510.47 | 390.23 | 23.6% | 22 → 22 | 0 → 0 |
+| Playlist first 100 entries | 206.72 | 147.52 | 28.6% | 37 → 26 | 1 → 0 |
 
 “Provider lookups” counts calls to media provider getter methods; these are
 in-process calls and may use either local queries or remote services. The seeded
@@ -70,13 +70,18 @@ pagination, ordering, duplicate occurrences, visibility and cycle handling.
 Provider integration remains available for discovery, imports, downloads,
 provider-specific operations, and optional detail enrichment.
 
-Each provider explicitly calls its own `CoreMediaAccess.update_async` method
-from its write operations, before committing. Imports, metadata reviews,
-download reference changes, playlist edits, permissions and per-user collection
-state update core in that same transaction. The methods batch the changed IDs
-and contain ordinary provider-owned SQL; there is no projection registry,
-automatic discovery of write mappings, ORM event hook or synchronization trigger.
-Local artist creation also calls `update_artists_async` explicitly.
+Provider framework methods explicitly publish basic media after their provider
+write succeeds. Provider access reads its own records into typed `MediaWriteData`;
+the provider framework passes that data to `core.framework.media.writer.MediaWriter`.
+Only core access inserts, updates or deletes the core catalog rows. The same
+session keeps provider and core changes in one transaction, and access mutations
+flush while the caller owns the commit. There is no projection registry,
+automatic mapping discovery, ORM write hook or synchronization trigger.
+
+This explicit flow covers imports, metadata reviews, download reference changes,
+playlist edits, permissions and per-user collection state. The provider data
+reader checks ownership before publishing IDs. Core handles its own bulk file
+cleanup after the provider file records are cleared.
 
 Provider-owned migrations backfill existing records once during upgrade. They
 hold source write locks until backfill commits, so the initial upgrade needs a
@@ -131,7 +136,7 @@ those to inspect item identities, counts, order, and payload size.
 
 ## Verification
 
-- Full backend suite with real PostgreSQL: 962 tests and 43 subtests passed
+- Full backend suite with real PostgreSQL: 972 tests and 43 subtests passed
   (`--ignore=tests/integration/listening_rewards`, as required by the backend guide).
 - Core persistence checks cover explicit provider writes, backfill/rebuild idempotency, disabled providers,
   transactional edits and rollback, private access revocation, duplicate playlist
@@ -139,7 +144,9 @@ those to inspect item identities, counts, order, and payload size.
 - PostgreSQL plan checks cover small listening ranges and many played albums
   alongside a large unplayed credit catalog.
 - Ruff lint/format and backend Pyright passed.
-- DTOs regenerated from backend models. Dictionary default factories now produce
+- DTOs and ORM constructors regenerated twice with no changes on the second run.
+  The constructor generator distinguishes client defaults from database server defaults.
+  Dictionary default factories now produce
   object defaults in generated Zod schemas.
 - Frontend suite: 197 tests passed; workspace type checks and web lint passed.
 - Native device/emulator execution and browser paint timing were not performed.

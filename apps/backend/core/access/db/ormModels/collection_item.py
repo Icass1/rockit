@@ -26,7 +26,9 @@ class CoreCollectionItemRow(CoreBase):
     added_at: Mapped[datetime] = mapped_column(
         TZAwareTimestamp, nullable=False, server_default=func.now()
     )
-    disabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    disabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     def __init__(
         self,
@@ -34,13 +36,15 @@ class CoreCollectionItemRow(CoreBase):
         parent_id: int,
         media_id: int,
         position: int,
-        added_at: datetime | None = None,
+        added_at: datetime,
         disabled: bool = False,
     ) -> None:
-        self.source_key = source_key
-        self.parent_id = parent_id
-        self.media_id = media_id
-        self.position = position
-        if added_at is not None:
-            self.added_at = added_at
-        self.disabled = disabled
+        kwargs: dict[str, bool | datetime | int | str] = {}
+        kwargs["source_key"] = source_key
+        kwargs["parent_id"] = parent_id
+        kwargs["media_id"] = media_id
+        kwargs["position"] = position
+        kwargs["added_at"] = added_at
+        kwargs["disabled"] = disabled
+        for k, v in kwargs.items():
+            setattr(self, k, v)

@@ -21,10 +21,9 @@ class CoreArtistGenreRow(CoreBase):
         nullable=False,
     )
 
-    def __init__(
-        self,
-        artist_key: str,
-        genre_key: str,
-    ) -> None:
-        self.artist_key = artist_key
-        self.genre_key = genre_key
+    def __init__(self, artist_key: str, genre_key: str) -> None:
+        kwargs: dict[str, str] = {}
+        kwargs["artist_key"] = artist_key
+        kwargs["genre_key"] = genre_key
+        for k, v in kwargs.items():
+            setattr(self, k, v)

@@ -16,7 +16,7 @@ class CoreArtistRow(CoreBase):
     image_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("core.image.id"), nullable=True
     )
-    provider_url: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    provider_url: Mapped[str] = mapped_column(String, nullable=False, default="", server_default="")
 
     def __init__(
         self,
@@ -26,8 +26,11 @@ class CoreArtistRow(CoreBase):
         image_id: int | None = None,
         provider_url: str = "",
     ) -> None:
-        self.source_key = source_key
-        self.name = name
-        self.media_id = media_id
-        self.image_id = image_id
-        self.provider_url = provider_url
+        kwargs: dict[str, None | int | str] = {}
+        kwargs["source_key"] = source_key
+        kwargs["name"] = name
+        kwargs["media_id"] = media_id
+        kwargs["image_id"] = image_id
+        kwargs["provider_url"] = provider_url
+        for k, v in kwargs.items():
+            setattr(self, k, v)

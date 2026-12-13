@@ -30,6 +30,7 @@ from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
 from youtubeMusic.access.youtubeMusicAccess import YoutubeMusicAccess
+from youtubeMusic.framework.coreMedia import update_core_async as update_youtube_music_core_async
 from youtubeMusic.framework.download.imageDownload import ImageDownload
 from youtubeMusic.framework.download.youtubeMusicDownload import (
     YoutubeMusicDownload,
@@ -159,12 +160,17 @@ class YoutubeMusic:
                 logger.error(f"Error getting placeholder image: {a_result_image.info()}")
                 return Result(code=a_result_image.code(), message=a_result_image.message())
 
-        return await YoutubeMusicAccess.get_or_create_artist_with_image_id_async(
-            session=session,
-            raw=raw,
-            provider_id=provider_id,
-            image_id=image_id,
+        provider_write = await YoutubeMusicAccess.get_or_create_artist_with_image_id_async(
+            session=session, raw=raw, provider_id=provider_id, image_id=image_id
         )
+        if provider_write.is_ok():
+            core_update = await update_youtube_music_core_async(
+                session=session, media_ids=[provider_write.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
+        return provider_write
 
     @staticmethod
     async def get_or_create_album_async(
@@ -181,13 +187,21 @@ class YoutubeMusic:
             return Result(code=a_result_img.code(), message=a_result_img.message())
         image_id = a_result_img.result().id
 
-        return await YoutubeMusicAccess.get_or_create_album_with_image_id_async(
+        provider_write = await YoutubeMusicAccess.get_or_create_album_with_image_id_async(
             session=session,
             raw=raw,
             artist_map=artist_map,
             provider_id=provider_id,
             image_id=image_id,
         )
+        if provider_write.is_ok():
+            core_update = await update_youtube_music_core_async(
+                session=session, media_ids=[provider_write.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
+        return provider_write
 
     @staticmethod
     async def get_or_create_track_async(
@@ -212,12 +226,20 @@ class YoutubeMusic:
             additional = await YoutubeMusicAccess.get_or_create_track_artists_async(
                 session=session, names=missing, provider_id=provider_id, image_id=image_id
             )
+            if additional.is_ok():
+                core_update = await update_youtube_music_core_async(
+                    session=session,
+                    media_ids=[artist.id for artist in additional.result().values()],
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
             if additional.is_not_ok():
                 logger.error(f"Could not preserve track collaborators. {additional.info()}")
                 return Result(code=additional.code(), message=additional.message())
             artist_map = {**artist_map, **additional.result()}
 
-        return await YoutubeMusicAccess.get_or_create_track_with_image_id_async(
+        provider_write = await YoutubeMusicAccess.get_or_create_track_with_image_id_async(
             session=session,
             raw=raw,
             artist_map=artist_map,
@@ -225,6 +247,14 @@ class YoutubeMusic:
             provider_id=provider_id,
             image_id=image_id,
         )
+        if provider_write.is_ok():
+            core_update = await update_youtube_music_core_async(
+                session=session, media_ids=[provider_write.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
+        return provider_write
 
     @staticmethod
     async def add_track_async(
@@ -1013,6 +1043,13 @@ class YoutubeMusic:
             provider_id=provider_id,
             image_id=playlist_image_id,
         )
+        if a_result_created.is_ok():
+            core_update = await update_youtube_music_core_async(
+                session=session, media_ids=[a_result_created.result().id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return Result(code=core_update.code(), message=core_update.message())
         if a_result_created.is_not_ok():
             logger.error(f"Error persisting playlist. {a_result_created.info()}")
             return Result(code=a_result_created.code(), message=a_result_created.message())
@@ -1377,6 +1414,13 @@ class YoutubeMusic:
         a_result_clear: ResultCode = await YoutubeMusicAccess.update_track_path_async(
             session=session, track_id=track.id, storage_object_id=None
         )
+        if a_result_clear.is_ok():
+            core_update = await update_youtube_music_core_async(
+                session=session, media_ids=[track.id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return ResultCode(code=core_update.code(), message=core_update.message())
         if a_result_clear.is_not_ok():
             logger.error(f"Error clearing track path. {a_result_clear.info()}")
             return ResultCode(code=a_result_clear.code(), message=a_result_clear.message())

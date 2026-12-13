@@ -14,7 +14,9 @@ class CorePlaylistRow(CoreBase):
     description: Mapped[str | None] = mapped_column(String, nullable=True)
     owner_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("core.user.id"), nullable=True)
     owner_name: Mapped[str | None] = mapped_column(String, nullable=True)
-    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    is_public: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
 
     def __init__(
         self,
@@ -24,8 +26,11 @@ class CorePlaylistRow(CoreBase):
         owner_name: str | None = None,
         is_public: bool = True,
     ) -> None:
-        self.id = id
-        self.description = description
-        self.owner_id = owner_id
-        self.owner_name = owner_name
-        self.is_public = is_public
+        kwargs: dict[str, None | bool | int | str] = {}
+        kwargs["id"] = id
+        kwargs["description"] = description
+        kwargs["owner_id"] = owner_id
+        kwargs["owner_name"] = owner_name
+        kwargs["is_public"] = is_public
+        for k, v in kwargs.items():
+            setattr(self, k, v)

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.storedFiles import audio_identity_async
 from core.framework.audio.silence import request_bounds
 from core.framework.downloader.baseDownload import BaseDownload
+from core.framework.metadataReview import MetadataReviews
 from core.framework.models.localSong import LocalSong
 from core.framework.models.urlPattern import UrlPattern
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
@@ -30,6 +31,7 @@ from youtubeMusic.access.artistCatalogAccess import ArtistCatalogAccess
 from youtubeMusic.access.db.ormModels.track import TrackRow
 from youtubeMusic.access.metadataReviewAccess import MetadataReviewAccess
 from youtubeMusic.access.youtubeMusicAccess import YoutubeMusicAccess
+from youtubeMusic.framework.coreMedia import update_core_async
 from youtubeMusic.framework.youtubeMusic import YoutubeMusic, youtube_music
 
 logger: Logger = getLogger(__name__)
@@ -77,9 +79,19 @@ class YoutubeMusicProvider(BaseMediaProvider):
     async def apply_metadata_review_async(
         self, session: AsyncSession, public_id: str, changes: dict[str, str]
     ) -> Result[bool]:
-        return await MetadataReviewAccess.apply_async(
-            session=session, public_id=public_id, changes=changes
+        updated = await MetadataReviews.apply_async(
+            session=session,
+            public_id=public_id,
+            changes=changes,
+            tables=MetadataReviewAccess.tables(),
         )
+        if updated.is_not_ok():
+            return updated
+        core_update = await update_core_async(session=session, public_ids=[public_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update basic core media: %s", core_update.info())
+            return Result[bool].from_result(core_update)
+        return updated
 
     async def get_content_rating_evidence_async(
         self, session: AsyncSession, public_ids: list[str], allow_remote: bool = False

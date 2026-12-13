@@ -33,6 +33,7 @@ from rockit.access.db.ormModels.song import RockitSongRow
 from rockit.access.db.ormModels.video import RockitVideoRow
 from rockit.access.metadataReviewAccess import MetadataReviewAccess
 from rockit.access.rockitAccess import RockitAccess
+from rockit.framework.coreMedia import update_core_async
 from rockit.framework.rockit import Rockit
 
 logger: Logger = getLogger(__name__)
@@ -42,9 +43,16 @@ class RockItProvider(BaseMediaProvider, BaseUploadProvider):
     async def apply_metadata_review_async(
         self, session: AsyncSession, public_id: str, changes: dict[str, str]
     ) -> Result[bool]:
-        return await MetadataReviewAccess.apply_async(
+        updated = await MetadataReviewAccess.apply_async(
             session=session, public_id=public_id, changes=changes
         )
+        if updated.is_not_ok():
+            return updated
+        core_update = await update_core_async(session=session, public_ids=[public_id])
+        if core_update.is_not_ok():
+            logger.error("Cannot update basic core media: %s", core_update.info())
+            return Result[bool].from_result(core_update)
+        return updated
 
     async def find_local_songs_async(
         self, session: AsyncSession, titles: list[str]

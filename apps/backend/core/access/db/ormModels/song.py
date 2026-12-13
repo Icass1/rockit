@@ -35,10 +35,13 @@ class CoreSongRow(CoreBase):
         real_duration_ms: int | None = None,
         storage_object_id: int | None = None,
     ) -> None:
-        self.id = id
-        self.duration_ms = duration_ms
-        self.disc_number = disc_number
-        self.track_number = track_number
-        self.album_id = album_id
-        self.real_duration_ms = real_duration_ms
-        self.storage_object_id = storage_object_id
+        kwargs: dict[str, None | int] = {}
+        kwargs["id"] = id
+        kwargs["duration_ms"] = duration_ms
+        kwargs["disc_number"] = disc_number
+        kwargs["track_number"] = track_number
+        kwargs["album_id"] = album_id
+        kwargs["real_duration_ms"] = real_duration_ms
+        kwargs["storage_object_id"] = storage_object_id
+        for k, v in kwargs.items():
+            setattr(self, k, v)

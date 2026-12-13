@@ -35,6 +35,9 @@ from spotifyScrapper.access.db.ormModels.track import TrackRow
 from spotifyScrapper.access.spotifyScrapperAccess import SpotifyScrapperAccess
 from spotifyScrapper.access.trackAccess import TrackAccess
 from spotifyScrapper.enums.copyrightTypeEnum import CopyrightTypeEnum
+from spotifyScrapper.framework.coreMedia import (
+    update_core_async as update_spotify_scrapper_core_async,
+)
 from spotifyScrapper.framework.download.spotifyScrapperDownload import (
     SpotifyScrapperDownload,
 )
@@ -701,6 +704,13 @@ class SpotifyScrapperProvider(BaseMediaProvider):
         a_result_clear = await TrackAccess.clear_track_path_async(
             session=session, track_id=track.id
         )
+        if a_result_clear.is_ok():
+            core_update = await update_spotify_scrapper_core_async(
+                session=session, media_ids=[track.id]
+            )
+            if core_update.is_not_ok():
+                logger.error("Cannot update basic core media: %s", core_update.info())
+                return ResultCode(code=core_update.code(), message=core_update.message())
         if a_result_clear.is_not_ok():
             logger.error(f"Error clearing track path. {a_result_clear.info()}")
             return ResultCode(code=a_result_clear.code(), message=a_result_clear.message())

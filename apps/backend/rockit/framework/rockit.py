@@ -29,6 +29,7 @@ from rockit.access.db.ormModels.album import RockitAlbumRow
 from rockit.access.db.ormModels.song import RockitSongRow
 from rockit.access.db.ormModels.video import RockitVideoRow
 from rockit.access.rockitAccess import RockitAccess
+from rockit.framework.coreMedia import update_core_async as update_rockit_core_async
 
 logger: Logger = getLogger(__name__)
 
@@ -116,6 +117,13 @@ class Rockit:
                 disc_number=disc_number,
                 track_number=track_number,
             )
+            if a_result_song.is_ok():
+                core_update = await update_rockit_core_async(
+                    session=session, media_ids=[a_result_song.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
             if a_result_song.is_not_ok():
                 logger.error(f"Error creating song. {a_result_song.info()}")
                 return Result(code=a_result_song.code(), message=a_result_song.message())
@@ -182,6 +190,13 @@ class Rockit:
                 image_id=image_id,
                 release_date=release_date,
             )
+            if a_result_album.is_ok():
+                core_update = await update_rockit_core_async(
+                    session=session, media_ids=[a_result_album.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
             if a_result_album.is_not_ok():
                 logger.error(f"Error creating album. {a_result_album.info()}")
                 return Result(code=a_result_album.code(), message=a_result_album.message())
@@ -220,17 +235,34 @@ class Rockit:
                     disc_number=1,
                     track_number=track_number,
                 )
+                if a_result_song.is_ok():
+                    core_update = await update_rockit_core_async(
+                        session=session, media_ids=[a_result_song.result().id]
+                    )
+                    if core_update.is_not_ok():
+                        logger.error("Cannot update basic core media: %s", core_update.info())
+                        return Result(code=core_update.code(), message=core_update.message())
                 if a_result_song.is_not_ok():
                     logger.error(f"Error creating song '{song_title}'. {a_result_song.info()}")
                     continue
 
-                await RockitAccess.add_song_to_album_async(
+                provider_write = await RockitAccess.add_song_to_album_async(
                     session=session,
                     album_id=album.id,
                     song_id=a_result_song.result().id,
                     disc_number=1,
                     track_number=track_number,
                 )
+                if provider_write.is_ok():
+                    core_update = await update_rockit_core_async(
+                        session=session, media_ids=[provider_write.result().id]
+                    )
+                    if core_update.is_not_ok():
+                        logger.error("Cannot update basic core media: %s", core_update.info())
+                        return Result(code=core_update.code(), message=core_update.message())
+                if provider_write.is_not_ok():
+                    logger.error("Provider write failed: %s", provider_write.info())
+                    return Result(code=provider_write.code(), message=provider_write.message())
 
             a_result_mapping: Result[
                 dict[int, str]
@@ -303,6 +335,13 @@ class Rockit:
                 duration_ms=duration_ms,
                 storage_object_id=uploaded.result().id,
             )
+            if a_result_video.is_ok():
+                core_update = await update_rockit_core_async(
+                    session=session, media_ids=[a_result_video.result().id]
+                )
+                if core_update.is_not_ok():
+                    logger.error("Cannot update basic core media: %s", core_update.info())
+                    return Result(code=core_update.code(), message=core_update.message())
             if a_result_video.is_not_ok():
                 logger.error(f"Error creating video. {a_result_video.info()}")
                 return Result(code=a_result_video.code(), message=a_result_video.message())

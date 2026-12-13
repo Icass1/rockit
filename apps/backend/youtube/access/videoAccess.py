@@ -10,7 +10,6 @@ from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
 from result import Result, ResultCode
-from youtube.access.coreMediaAccess import CoreMediaAccess
 from youtube.access.db.ormModels.video import VideoRow
 
 logger: Logger = getLogger(__name__)
@@ -35,10 +34,6 @@ class VideoAccess:
         video.storage_object_id = storage_object_id
 
         await session.flush()
-        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[video_id])
-        if core_update.is_not_ok():
-            logger.error("Cannot update core media: %s", core_update.info())
-            return ResultCode(code=core_update.code(), message=core_update.message())
 
         return ResultCode(code=ResultCode.OK, message="OK")
 
@@ -60,10 +55,6 @@ class VideoAccess:
         video.real_duration_ms = real_duration_ms
 
         await session.flush()
-        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[video_id])
-        if core_update.is_not_ok():
-            logger.error("Cannot update core media: %s", core_update.info())
-            return ResultCode(code=core_update.code(), message=core_update.message())
 
         return ResultCode(code=ResultCode.OK, message="OK")
 
@@ -83,11 +74,7 @@ class VideoAccess:
         video.storage_object_id = None
 
         await session.flush()
-        core_update = await CoreMediaAccess.update_async(session=session, media_ids=[video_id])
-        if core_update.is_not_ok():
-            logger.error("Cannot update core media: %s", core_update.info())
-            return ResultCode(code=core_update.code(), message=core_update.message())
-        await session.commit()
+        await session.flush()
 
         return ResultCode(code=ResultCode.OK, message="OK")
 

@@ -48,7 +48,10 @@ export * from "@/models/interfaces/events/volumeChanged";
 export * from "@/managers/eventManager";
 
 export * from "@/utils/arrayTools";
-export { type QueueMediaItem } from "@/models/interfaces/queue";
+export {
+    getQueueItemDuration,
+    type QueueMediaItem,
+} from "@/models/interfaces/queue";
 
 export * from "@/rockit/rockitRef";
 export * from "@/managers/baseUserManager";

@@ -342,6 +342,7 @@ class Collection:
             logger.error("Provider omitted a queue item")
             return Result(code=ResultCode.NOT_FOUND, message="Queue media unavailable")
         markers: defaultdict[int, set[int]] = defaultdict(set)
+        bookmark_names: dict[tuple[int, int | None], str | None] = {}
         if user_id:
             bookmarks = await BookmarkAccess.get_bookmark_timestamps_by_user_and_medias_async(
                 session=session, user_id=user_id, media_ids=list(set(ordered))
@@ -349,6 +350,17 @@ class Collection:
             if bookmarks.is_not_ok():
                 logger.error(f"Queue bookmarks failed: {bookmarks.info()}")
                 return Result(code=bookmarks.code(), message=bookmarks.message())
+            names = await BookmarkAccess.get_queue_bookmark_names_async(
+                session=session, user_id=user_id, media_ids=list(set(ordered))
+            )
+            if names.is_not_ok():
+                logger.error(f"Queue bookmark names failed: {names.info()}")
+                return Result(code=names.code(), message=names.message())
+            for media_id, timestamp, description in names.result():
+                if isfinite(timestamp) and 0 <= timestamp <= 2_147_483.647:
+                    bookmark_names.setdefault(
+                        (media_id, round(timestamp * 1000)), description or ""
+                    )
             for bookmark_media_id, timestamp in bookmarks.result():
                 if not isfinite(timestamp) or not 0 <= timestamp <= 2_147_483.647:
                     continue
@@ -417,6 +429,9 @@ class Collection:
                             media=medias[ids[media_id]],
                             sortedIndex=i,
                             randomIndex=random_indexes[i],
+                            bookmarkName=bookmark_names.get(
+                                (media_id, queue_items[i].start_time_ms)
+                            ),
                             startTimeMs=queue_items[i].start_time_ms,
                             endTimeMs=queue_items[i].end_time_ms,
                         )
@@ -446,6 +461,7 @@ class Collection:
                         media=medias[ids[media_id]],
                         sortedIndex=i,
                         randomIndex=random_indexes[i],
+                        bookmarkName=bookmark_names.get((media_id, queue_items[i].start_time_ms)),
                         startTimeMs=queue_items[i].start_time_ms,
                         endTimeMs=queue_items[i].end_time_ms,
                     )

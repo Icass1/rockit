@@ -56,6 +56,20 @@ class BookmarkAccess:
 
     @staticmethod
     @safe_async
+    async def get_queue_bookmark_names_async(
+        session: AsyncSession, user_id: int, media_ids: list[int]
+    ) -> Result[list[tuple[int, float, str | None]]]:
+        """Load bookmark labels for queue entries in one query."""
+        stmt = (
+            select(BookmarkRow.media_id, BookmarkRow.timestamp, BookmarkRow.description)
+            .where(BookmarkRow.user_id == user_id, BookmarkRow.media_id.in_(media_ids))
+            .order_by(BookmarkRow.id)
+        )
+        rows = (await session.execute(stmt)).all()
+        return Result(code=ResultCode.OK, message="OK", result=[(r[0], r[1], r[2]) for r in rows])
+
+    @staticmethod
+    @safe_async
     async def get_bookmark_by_public_id_async(
         session: AsyncSession, public_id: str, user_id: int
     ) -> Result[BookmarkRow]:

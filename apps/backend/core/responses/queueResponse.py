@@ -18,6 +18,7 @@ class QueueResponseItem(BaseModel):
         | BaseSongWithoutAlbumResponse
         | BaseStationResponse
     )
+    bookmarkName: str | None = None
     startTimeMs: int | None = None
     endTimeMs: int | None = None
     randomIndex: int

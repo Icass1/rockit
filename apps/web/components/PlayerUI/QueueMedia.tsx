@@ -4,13 +4,12 @@ import { JSX } from "react";
 import Image from "next/image";
 import { useStore } from "@nanostores/react";
 import { ExplicitBadge } from "@rockit/ui";
-import { GripVertical, Pause, Play } from "lucide-react";
-import { QueueItem } from "@/models/interfaces/queue";
+import { Bookmark, GripVertical, Pause, Play } from "lucide-react";
 import {
-    getMediaArtists,
-    getMediaDuration,
-    isDownloadable,
-} from "@/models/types/media";
+    getQueueItemDuration,
+    type QueueItem,
+} from "@/models/interfaces/queue";
+import { getMediaArtists, isDownloadable } from "@/models/types/media";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { getTime } from "@/lib/utils/getTime";
 import Artists from "@/components/Artists/Artists";
@@ -88,8 +87,15 @@ export function QueueMedia({
 
             <div className="max-w-full min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
+                    {media.bookmarkName !== null &&
+                        media.bookmarkName !== undefined && (
+                            <Bookmark
+                                aria-hidden="true"
+                                className="text-primary h-4 w-4 shrink-0"
+                            />
+                        )}
                     <p className="text-foreground-strong truncate text-base font-semibold">
-                        {media.media.name}
+                        {media.bookmarkName || media.media.name}
                     </p>
                     <ExplicitBadge
                         explicit={
@@ -117,7 +123,7 @@ export function QueueMedia({
             </div>
 
             <p className="text-foreground shrink-0 px-2 text-sm">
-                {getTime(getMediaDuration(media.media) ?? 0)}
+                {getTime(getQueueItemDuration(media) ?? 0)}
             </p>
         </div>
     );

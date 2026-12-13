@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import {
     getMediaArtistsString,
+    getQueueItemDuration,
     isDownloadable,
+    type QueueMediaItem,
     type TQueueMedia,
 } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
@@ -12,7 +14,7 @@ import {
     useThemedStyles,
     type DesignTheme,
 } from "@rockit/ui";
-import { Menu, Trash2 } from "@rockit/ui/icons";
+import { Bookmark, Menu, Trash2 } from "@rockit/ui/icons";
 import { Image } from "expo-image";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
@@ -25,7 +27,7 @@ import QueueDragHandle from "@/components/Player/QueueDragHandle";
 const DELETE_WIDTH = 80;
 
 interface QueueItemProps {
-    media: TQueueMedia;
+    item: QueueMediaItem;
     index: number;
     isActive: boolean;
     isDragging?: boolean;
@@ -38,7 +40,7 @@ interface QueueItemProps {
 }
 
 export default function QueueItem({
-    media,
+    item,
     index,
     isActive,
     isDragging = false,
@@ -48,6 +50,8 @@ export default function QueueItem({
     onDelete,
     onPlay,
 }: QueueItemProps) {
+    const media = item.media;
+    const duration = getQueueItemDuration(item);
     const [translation] = useState(() => new Animated.Value(0));
     const { vocabulary } = useVocabulary();
     const theme = useDesignTheme();
@@ -108,7 +112,7 @@ export default function QueueItem({
             >
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={media.name}
+                    accessibilityLabel={item.bookmarkName || media.name}
                     accessibilityState={{
                         selected: isActive,
                         busy: isDragging,
@@ -135,16 +139,26 @@ export default function QueueItem({
                     />
 
                     <View style={styles.info}>
-                        <Text
-                            style={[
-                                styles.title,
-                                isActive && { color: theme.legacy.accent },
-                                isNotDownloaded && styles.titleNotDownloaded,
-                            ]}
-                            numberOfLines={1}
-                        >
-                            {media.name}
-                        </Text>
+                        <View style={styles.titleRow}>
+                            {item.bookmarkName !== null &&
+                                item.bookmarkName !== undefined && (
+                                    <Bookmark
+                                        size={14}
+                                        color={theme.colors.primary}
+                                    />
+                                )}
+                            <Text
+                                style={[
+                                    styles.title,
+                                    isActive && { color: theme.legacy.accent },
+                                    isNotDownloaded &&
+                                        styles.titleNotDownloaded,
+                                ]}
+                                numberOfLines={1}
+                            >
+                                {item.bookmarkName || media.name}
+                            </Text>
+                        </View>
                         <View
                             style={{
                                 flexDirection: "row",
@@ -172,6 +186,15 @@ export default function QueueItem({
                             </Text>
                         </View>
                     </View>
+
+                    {duration != null && (
+                        <Text style={styles.artist}>
+                            {Math.floor(duration / 60)}:
+                            {Math.floor(duration % 60)
+                                .toString()
+                                .padStart(2, "0")}
+                        </Text>
+                    )}
 
                     {/* Drag handle — only active when drag prop is provided */}
                     {drag && (
@@ -249,7 +272,14 @@ const createStyles = (theme: DesignTheme) =>
             flex: 1,
             minWidth: 0,
         },
+        titleRow: {
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+            minWidth: 0,
+        },
         title: {
+            flexShrink: 1,
             fontSize: theme.typography.body,
             fontWeight: "600",
             color: theme.legacy.white,

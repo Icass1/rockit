@@ -70,6 +70,25 @@ registry in `core/framework/providers/providers.py`. Implement the relevant sear
 media lookup, URL matching, and download operations in the provider business.
 Preserve Result contracts, public identifiers, and download/WebSocket events.
 
+### Core is the library
+
+Core tables (`core.media`, `song`, `album`, `artist`, `video`, `playlist`, `station`
+and their link tables) hold the editable library. Provider tables keep the original
+source data and may differ from core after an edit.
+
+- Create media core first: the provider creates the core rows (core access
+  `create_*_async`), then links its own rows to them. Core values are seeded only at
+  creation; there is no automatic sync from provider data.
+- Every read comes from core: responses (`CoreMedia`), collections
+  (`CollectionCatalog`, `CollectionAccess`), search (`search_index_query`), stats,
+  recommendations and stored files (`MediaFiles`). Never build a query that asks
+  each provider for an SQL fragment and unions the results.
+- Edits, such as accepted metadata reviews (`CoreMetadataReviewAccess`), change core
+  only. Technical facts learned later (stored files, real duration) are written to
+  core too.
+- Provider hooks are only for provider work that core starts, such as clearing a
+  provider's own downloaded files.
+
 For a feature:
 
 1. Define typed request and response models in the relevant business.

@@ -70,6 +70,10 @@ async def clear_track_files(session: AsyncSession, media_ids: list[int]) -> Resu
     await session.execute(
         update(table).where(table.c.id.in_(media_ids)).values(storage_object_id=None)
     )
+    core_song = shared_metadata.tables["core.song"]
+    await session.execute(
+        update(core_song).where(core_song.c.id.in_(media_ids)).values(storage_object_id=None)
+    )
     return Result(code=ResultCode.OK, message="OK", result=paths)
 
 

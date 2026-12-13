@@ -8,11 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from core.access.coreAlbumAccess import CoreAlbumAccess
+from core.access.coreArtistAccess import CoreArtistAccess, NewCoreArtist
+from core.access.corePlaylistAccess import CorePlaylistAccess
+from core.access.coreSongAccess import CoreSongAccess
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.models.localSong import LocalSong
-from core.utils.createId import create_id
 from core.utils.safeAsyncCall import safe_async
 from core.utils.timeIt import time_it
 from logger import getLogger
@@ -415,6 +418,12 @@ class YoutubeMusicAccess:
                 message=f"Track {track_id} not found",
             )
         track_row.storage_object_id = storage_object_id
+        core_result = await CoreSongAccess.set_song_file_async(
+            session=session, song_id=track_id, storage_object_id=storage_object_id
+        )
+        if core_result.is_not_ok():
+            logger.error(f"Failed to record the track file in core. {core_result.info()}")
+            return core_result
         await session.flush()
         return ResultCode(code=ResultCode.OK, message="OK")
 
@@ -451,6 +460,12 @@ class YoutubeMusicAccess:
         return Result(code=ResultCode.OK, message="OK", result=track_links)
 
     @staticmethod
+    def _artist_ids_by_name(names: list[str], artist_map: dict[str, ArtistRow]) -> list[int]:
+        """Artist ids for the credited names, in credit order."""
+        by_name = {artist.name: artist.id for artist in artist_map.values()}
+        return [by_name[name] for name in names if name in by_name]
+
+    @staticmethod
     @safe_async
     async def get_or_create_artist_with_image_id_async(
         session: AsyncSession,
@@ -464,16 +479,19 @@ class YoutubeMusicAccess:
         if existing:
             return Result(code=ResultCode.OK, message="OK", result=existing)
 
-        core_artist = CoreMediaRow(
-            public_id=create_id(32),
+        a_result_core = await CoreArtistAccess.create_artist_async(
+            session=session,
             provider_id=provider_id,
-            media_type_key=MediaTypeEnum.ARTIST.value,
+            provider_url=f"https://music.youtube.com/channel/{raw.youtube_id}",
+            name=raw.name,
+            image_id=image_id,
         )
-        session.add(core_artist)
-        await session.flush()
+        if a_result_core.is_not_ok():
+            logger.error(f"Failed to create the core artist. {a_result_core.info()}")
+            return Result(code=a_result_core.code(), message=a_result_core.message())
 
         artist_row = ArtistRow(
-            id=core_artist.id,
+            id=a_result_core.result().id,
             youtube_id=raw.youtube_id,
             name=raw.name,
             image_id=image_id,
@@ -495,21 +513,22 @@ class YoutubeMusicAccess:
             select(ArtistRow).where(ArtistRow.youtube_id.in_(list(identities.values())))
         )
         existing = {artist.youtube_id: artist for artist in result.scalars().all()}
-        missing = {
-            name: CoreMediaRow(
-                public_id=create_id(32),
-                provider_id=provider_id,
-                media_type_key=MediaTypeEnum.ARTIST.value,
-            )
-            for name, identity in identities.items()
-            if identity not in existing
-        }
+        missing = [name for name, identity in identities.items() if identity not in existing]
         if missing:
-            session.add_all(list(missing.values()))
-            await session.flush()
+            # Collaborators only known by name have no YouTube Music page to link to.
+            a_result_core = await CoreArtistAccess.create_artists_async(
+                session=session,
+                provider_id=provider_id,
+                artists=[
+                    NewCoreArtist(name=name, image_id=image_id, provider_url="") for name in missing
+                ],
+            )
+            if a_result_core.is_not_ok():
+                logger.error(f"Failed to create core collaborators. {a_result_core.info()}")
+                return Result(code=a_result_core.code(), message=a_result_core.message())
             artists = [
-                ArtistRow(id=media.id, youtube_id=identities[name], name=name, image_id=image_id)
-                for name, media in missing.items()
+                ArtistRow(id=core.id, youtube_id=identities[name], name=name, image_id=image_id)
+                for name, core in zip(missing, a_result_core.result(), strict=True)
             ]
             session.add_all(artists)
             await session.flush()
@@ -556,25 +575,35 @@ class YoutubeMusicAccess:
         if existing:
             return Result(code=ResultCode.OK, message="OK", result=existing)
 
-        core_album = CoreMediaRow(
-            public_id=create_id(32),
+        release_date = str(raw.release_year) if raw.release_year else ""
+        a_result_core = await CoreAlbumAccess.create_album_async(
+            session=session,
             provider_id=provider_id,
-            media_type_key=MediaTypeEnum.ALBUM.value,
+            provider_url=f"https://music.youtube.com/browse/{raw.youtube_id}",
+            name=raw.title,
+            release_date=release_date,
+            image_id=image_id,
+            artist_ids=YoutubeMusicAccess._artist_ids_by_name(
+                names=raw.artists or [], artist_map=artist_map
+            ),
         )
-        session.add(core_album)
-        await session.flush()
+        if a_result_core.is_not_ok():
+            logger.error(f"Failed to create the core album. {a_result_core.info()}")
+            return Result(code=a_result_core.code(), message=a_result_core.message())
+        core_album = await session.get(CoreMediaRow, a_result_core.result().id)
 
         album_row = AlbumRow(
-            id=core_album.id,
+            id=a_result_core.result().id,
             youtube_id=raw.youtube_id,
             image_id=image_id,
             title=raw.title,
-            release_date=str(raw.release_year) if raw.release_year else "",
+            release_date=release_date,
             year=raw.release_year,
         )
         session.add(album_row)
         await session.flush()
-        album_row.core_album = core_album
+        if core_album is not None:
+            album_row.core_album = core_album
 
         if raw.artists:
             await session.refresh(album_row, attribute_names=["artists"])
@@ -619,18 +648,29 @@ class YoutubeMusicAccess:
                 return Result(code=linked.code(), message=linked.message())
             return Result(code=ResultCode.OK, message="OK", result=existing)
 
-        core_track = CoreMediaRow(
-            public_id=create_id(32),
+        a_result_core = await CoreSongAccess.create_song_async(
+            session=session,
             provider_id=provider_id,
-            media_type_key=MediaTypeEnum.SONG.value,
+            provider_url=f"https://music.youtube.com/watch?v={raw.youtube_id}",
+            name=raw.title,
+            album_id=album_row.id,
+            duration_ms=raw.duration_ms,
+            disc_number=raw.disc_number,
+            track_number=raw.track_number,
+            image_id=image_id,
+            artist_ids=YoutubeMusicAccess._artist_ids_by_name(
+                names=raw.artists, artist_map=artist_map
+            ),
+            is_explicit=raw.explicit,
+            explicit_source="youtubeMusic:catalog" if raw.explicit is not None else None,
         )
-        core_track.is_explicit = raw.explicit
-        core_track.explicit_source = "youtubeMusic:catalog" if raw.explicit is not None else None
-        session.add(core_track)
-        await session.flush()
+        if a_result_core.is_not_ok():
+            logger.error(f"Failed to create the core song. {a_result_core.info()}")
+            return Result(code=a_result_core.code(), message=a_result_core.message())
+        core_track = await session.get(CoreMediaRow, a_result_core.result().id)
 
         track_row = TrackRow(
-            id=core_track.id,
+            id=a_result_core.result().id,
             youtube_id=raw.youtube_id,
             title=raw.title,
             duration_ms=raw.duration_ms,
@@ -642,7 +682,8 @@ class YoutubeMusicAccess:
         )
         session.add(track_row)
         await session.flush()
-        track_row.core_song = core_track
+        if core_track is not None:
+            track_row.core_song = core_track
         track_row.album = album_row
 
         linked = await YoutubeMusicAccess.add_track_artist_links_async(
@@ -932,16 +973,24 @@ class YoutubeMusicAccess:
         if existing:
             return Result(code=ResultCode.OK, message="OK", result=existing)
 
-        core_playlist = CoreMediaRow(
-            public_id=create_id(32),
+        a_result_core = await CorePlaylistAccess.create_playlist_async(
+            session=session,
             provider_id=provider_id,
-            media_type_key=MediaTypeEnum.PLAYLIST.value,
+            provider_url=f"https://music.youtube.com/playlist?list={raw.youtube_id}",
+            name=raw.title or "",
+            description=raw.description,
+            image_id=image_id,
+            owner_id=None,
+            owner_name="",
+            is_public=True,
         )
-        session.add(core_playlist)
-        await session.flush()
+        if a_result_core.is_not_ok():
+            logger.error(f"Failed to create the core playlist. {a_result_core.info()}")
+            return Result(code=a_result_core.code(), message=a_result_core.message())
+        core_playlist = await session.get(CoreMediaRow, a_result_core.result().id)
 
         playlist_row = PlaylistRow(
-            id=core_playlist.id,
+            id=a_result_core.result().id,
             youtube_id=raw.youtube_id,
             name=raw.title or "",
             owner="",
@@ -950,9 +999,11 @@ class YoutubeMusicAccess:
         )
         session.add(playlist_row)
         await session.flush()
-        playlist_row.core_playlist = core_playlist
+        if core_playlist is not None:
+            playlist_row.core_playlist = core_playlist
 
-        position = 0
+        added_at = datetime.now(UTC)
+        track_ids: list[int] = []
         for raw_track in raw.tracks:
             track_row = track_row_map.get(raw_track.youtube_id)
             if not track_row:
@@ -961,12 +1012,19 @@ class YoutubeMusicAccess:
                 PlaylistTrackRow(
                     playlist_id=playlist_row.id,
                     song_id=track_row.id,
-                    position=position,
-                    added_at=datetime.now(UTC),
+                    position=len(track_ids),
+                    added_at=added_at,
                     disabled=False,
                 )
             )
-            position += 1
+            track_ids.append(track_row.id)
+
+        a_result_entries = await CorePlaylistAccess.append_playlist_media_async(
+            session=session, playlist_id=playlist_row.id, media_ids=track_ids, added_at=added_at
+        )
+        if a_result_entries.is_not_ok():
+            logger.error(f"Failed to add the core playlist tracks. {a_result_entries.info()}")
+            return Result(code=a_result_entries.code(), message=a_result_entries.message())
 
         await session.flush()
         return Result(code=ResultCode.OK, message="OK", result=playlist_row)

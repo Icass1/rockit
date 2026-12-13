@@ -772,6 +772,7 @@ export class BaseQueueManager {
                 listPublicId: listPublicId,
                 queueMediaId: index,
                 sortedIndex: index,
+                bookmarkName: items?.[index]?.bookmarkName ?? null,
                 startTimeMs: items?.[index]?.startTimeMs ?? null,
                 endTimeMs: items?.[index]?.endTimeMs ?? null,
             };

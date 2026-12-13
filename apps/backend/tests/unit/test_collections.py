@@ -244,6 +244,19 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
         BookmarkAccess, "get_bookmark_timestamps_by_user_and_medias_async", bookmarks
     )
 
+    monkeypatch.setattr(
+        BookmarkAccess,
+        "get_queue_bookmark_names_async",
+        AsyncMock(
+            return_value=Result.ok(
+                [
+                    (tracks[0].id, timestamp, f"Section {i}")
+                    for i, timestamp in enumerate(timestamps)
+                ]
+            )
+        ),
+    )
+
     # Force a non-first track to lead the shuffle without relying on chance.
     def reverse_order(values: list[int]) -> None:
         values.reverse()
@@ -263,6 +276,9 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
 
     assert result.is_ok(), result.info()
     response = result.result()
+    if bookmark_count:
+        assert response.queue[0].bookmarkName == "Section 0"
+        assert response.queue[1].bookmarkName == "Section 1"
     first_count = bookmark_count or 1
     count = first_count + 2
     expected_type = queue_type if persist else QueueTypeEnum.SORTED

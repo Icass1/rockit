@@ -1,0 +1,101 @@
+"""One-time copy of Spotify media into the core tables.
+
+Core then holds the editable version and spotify keeps the original source data.
+Every statement only adds missing rows, so existing core edits are never replaced.
+"""
+
+from core.models.databaseMigration import Migration
+
+MIGRATIONS = (
+    Migration(
+        version=13,
+        name="copy_spotify_media_into_core",
+        statements=(
+            """
+            INSERT INTO core.artist (id, name, image_id)
+            SELECT a.id, a.name, a.image_id FROM spotify.artist a
+            ON CONFLICT (id) DO NOTHING
+            """,
+            """
+            INSERT INTO core.genre (name)
+            SELECT DISTINCT g.name FROM spotify.genre g
+            ON CONFLICT (name) DO NOTHING
+            """,
+            """
+            INSERT INTO core.artist_genre (artist_id, genre_id)
+            SELECT ag.artist_id, cg.id
+            FROM spotify.artist_genre ag
+            JOIN spotify.genre g ON g.id = ag.genre_id
+            JOIN core.genre cg ON cg.name = g.name
+            ON CONFLICT DO NOTHING
+            """,
+            """
+            INSERT INTO core.album (id, name, release_date, image_id)
+            SELECT a.id, a.name, a.release_date, a.image_id FROM spotify.album a
+            ON CONFLICT (id) DO NOTHING
+            """,
+            """
+            INSERT INTO core.album_artist (album_id, artist_id, position)
+            SELECT aa.album_id, aa.artist_id,
+                   ROW_NUMBER() OVER (PARTITION BY aa.album_id ORDER BY aa.artist_id) - 1
+            FROM spotify.album_artist aa
+            ON CONFLICT DO NOTHING
+            """,
+            """
+            INSERT INTO core.song (
+                id, name, album_id, duration_ms, real_duration_ms,
+                disc_number, track_number, image_id, storage_object_id
+            )
+            SELECT t.id, t.name, t.album_id, t.duration_ms, t.real_duration_ms,
+                   t.disc_number, t.track_number, NULL, t.storage_object_id
+            FROM spotify.track t
+            ON CONFLICT (id) DO NOTHING
+            """,
+            """
+            INSERT INTO core.song_artist (song_id, artist_id, position)
+            SELECT ta.track_id, ta.artist_id,
+                   ROW_NUMBER() OVER (PARTITION BY ta.track_id ORDER BY ta.artist_id) - 1
+            FROM spotify.track_artist ta
+            ON CONFLICT DO NOTHING
+            """,
+            """
+            INSERT INTO core.playlist (id, name, description, image_id, owner_name, is_public)
+            SELECT p.id, p.name, p.description, p.image_id, p.owner, TRUE
+            FROM spotify.playlist p
+            ON CONFLICT (id) DO NOTHING
+            """,
+            """
+            INSERT INTO core.playlist_media (playlist_id, media_id, position, added_at, disabled)
+            SELECT pt.playlist_id, pt.song_id,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY pt.playlist_id ORDER BY pt.added_at, pt.song_id
+                   ) - 1,
+                   pt.added_at, pt.disabled
+            FROM spotify.playlist_track pt
+            WHERE NOT EXISTS (
+                SELECT 1 FROM core.playlist_media cpm WHERE cpm.playlist_id = pt.playlist_id
+            )
+            """,
+            """
+            UPDATE core.media m
+            SET provider_url = 'https://open.spotify.com/artist/' || a.spotify_id
+            FROM spotify.artist a WHERE m.id = a.id AND m.provider_url = ''
+            """,
+            """
+            UPDATE core.media m
+            SET provider_url = 'https://open.spotify.com/album/' || a.spotify_id
+            FROM spotify.album a WHERE m.id = a.id AND m.provider_url = ''
+            """,
+            """
+            UPDATE core.media m
+            SET provider_url = 'https://open.spotify.com/track/' || t.spotify_id
+            FROM spotify.track t WHERE m.id = t.id AND m.provider_url = ''
+            """,
+            """
+            UPDATE core.media m
+            SET provider_url = 'https://open.spotify.com/playlist/' || p.spotify_id
+            FROM spotify.playlist p WHERE m.id = p.id AND m.provider_url = ''
+            """,
+        ),
+    ),
+)

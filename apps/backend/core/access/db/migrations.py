@@ -101,6 +101,16 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE core.user_queue ADD COLUMN IF NOT EXISTS end_time_ms INTEGER",
         ),
     ),
+    # Core media tables are created by create_all. Each provider's own migration then
+    # copies its existing records into them once (versions 13-19).
+    Migration(
+        version=12,
+        name="add_core_media_provider_url",
+        statements=(
+            "ALTER TABLE core.media ADD COLUMN IF NOT EXISTS provider_url VARCHAR "
+            "NOT NULL DEFAULT ''",
+        ),
+    ),
 )
 
 

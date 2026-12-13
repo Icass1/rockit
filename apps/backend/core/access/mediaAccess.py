@@ -9,7 +9,7 @@ from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.db.ormModels.user_media_listen_interval import UserMediaListenIntervalRow
-from core.access.providerStorage import provider_storage
+from core.access.mediaFiles import MediaFiles
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.createId import create_id
 from core.utils.safeAsyncCall import safe_async
@@ -49,8 +49,8 @@ class MediaAccess:
     async def get_info_storage_async(
         session: AsyncSession, public_id: str
     ) -> Result[list[StorageObjectRow]]:
-        """Resolve a song/video's stored file using provider-owned projections."""
-        files = provider_storage.files()
+        """Resolve a song's or video's stored file from core."""
+        files = MediaFiles.files()
         rows = await session.execute(
             select(CoreMediaRow.id, StorageObjectRow)
             .outerjoin(files, files.c.id == CoreMediaRow.id)

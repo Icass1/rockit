@@ -171,6 +171,9 @@ class YoutubeMusicProvider(BaseMediaProvider):
     def can_manage_downloads(self) -> bool:
         return True
 
+    async def clear_files_async(self, session: AsyncSession, media_ids: list[int]) -> Result[bool]:
+        return await YoutubeMusicAccess.clear_files_async(session=session, track_ids=media_ids)
+
     def __init__(self) -> None:
         super().__init__()
 

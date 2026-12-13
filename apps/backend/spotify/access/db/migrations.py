@@ -44,10 +44,11 @@ MIGRATIONS = (
             """
             INSERT INTO core.song (
                 id, name, album_id, duration_ms, real_duration_ms,
-                disc_number, track_number, image_id, storage_object_id
+                disc_number, track_number, image_id, storage_object_id, isrc
             )
             SELECT t.id, t.name, t.album_id, t.duration_ms, t.real_duration_ms,
-                   t.disc_number, t.track_number, NULL, t.storage_object_id
+                   t.disc_number, t.track_number, NULL, t.storage_object_id,
+                   NULLIF(t.isrc, '')
             FROM spotify.track t
             ON CONFLICT (id) DO NOTHING
             """,

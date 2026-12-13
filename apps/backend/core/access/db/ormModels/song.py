@@ -37,6 +37,7 @@ class CoreSongRow(CoreBase):
     storage_object_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("core.storage_object.id"), nullable=True
     )
+    isrc: Mapped[str | None] = mapped_column(String, nullable=True)
 
     def __init__(
         self,
@@ -49,6 +50,7 @@ class CoreSongRow(CoreBase):
         real_duration_ms: int | None = None,
         image_id: int | None = None,
         storage_object_id: int | None = None,
+        isrc: str | None = None,
     ) -> None:
         kwargs: dict[str, None | int | str] = {}
         kwargs["id"] = id
@@ -60,5 +62,6 @@ class CoreSongRow(CoreBase):
         kwargs["real_duration_ms"] = real_duration_ms
         kwargs["image_id"] = image_id
         kwargs["storage_object_id"] = storage_object_id
+        kwargs["isrc"] = isrc
         for k, v in kwargs.items():
             setattr(self, k, v)

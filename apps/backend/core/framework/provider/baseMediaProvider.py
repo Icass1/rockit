@@ -229,6 +229,11 @@ class BaseMediaProvider(BaseProvider):
     def can_manage_downloads(self) -> bool:
         return False
 
+    async def clear_files_async(self, session: AsyncSession, media_ids: list[int]) -> Result[bool]:
+        """Core cleared the stored files of these songs and videos. A provider that keeps
+        its own file reference clears it here, in the same transaction."""
+        return Result(code=ResultCode.OK, message="OK", result=True)
+
     async def add_media_to_playlist_async(
         self,
         session: AsyncSession,

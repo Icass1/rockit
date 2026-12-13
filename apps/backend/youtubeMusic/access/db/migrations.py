@@ -31,10 +31,11 @@ MIGRATIONS = (
             """
             INSERT INTO core.song (
                 id, name, album_id, duration_ms, real_duration_ms,
-                disc_number, track_number, image_id, storage_object_id
+                disc_number, track_number, image_id, storage_object_id, isrc
             )
             SELECT t.id, t.title, t.album_id, t.duration_ms, NULL,
-                   t.disc_number, t.track_number, t.image_id, t.storage_object_id
+                   t.disc_number, t.track_number, t.image_id, t.storage_object_id,
+                   t.isrc
             FROM youtube_music.track t
             ON CONFLICT (id) DO NOTHING
             """,

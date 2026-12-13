@@ -1,7 +1,7 @@
 from logging import Logger
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import Select, and_
+from sqlalchemy import Select, and_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
@@ -136,3 +136,12 @@ class VideoAccess:
         videos: list[VideoRow] = list(result.scalars().all())
 
         return Result(code=ResultCode.OK, message="OK", result=videos)
+
+    @staticmethod
+    @safe_async
+    async def clear_files_async(session: AsyncSession, video_ids: list[int]) -> Result[bool]:
+        """Forget the provider's own file reference after core cleared the files."""
+        await session.execute(
+            update(VideoRow).where(VideoRow.id.in_(video_ids)).values(storage_object_id=None)
+        )
+        return Result(code=ResultCode.OK, message="OK", result=True)

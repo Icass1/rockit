@@ -792,6 +792,7 @@ class SpotifyAccess:
                 ],
                 is_explicit=is_explicit,
                 explicit_source="spotify:catalog" if is_explicit is not None else None,
+                isrc=isrc or None,
             )
             if a_result_core_song.is_not_ok():
                 logger.error(f"Failed to create the core song. {a_result_core_song.info()}")

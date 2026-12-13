@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import Select, and_, func
+from sqlalchemy import Select, and_, func, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -663,6 +663,7 @@ class YoutubeMusicAccess:
             ),
             is_explicit=raw.explicit,
             explicit_source="youtubeMusic:catalog" if raw.explicit is not None else None,
+            isrc=raw.isrc,
         )
         if a_result_core.is_not_ok():
             logger.error(f"Failed to create the core song. {a_result_core.info()}")
@@ -1076,3 +1077,12 @@ class YoutubeMusicAccess:
             message="OK",
             result={row[0]: row[1] for row in result.all()},
         )
+
+    @staticmethod
+    @safe_async
+    async def clear_files_async(session: AsyncSession, track_ids: list[int]) -> Result[bool]:
+        """Forget the provider's own file reference after core cleared the files."""
+        await session.execute(
+            update(TrackRow).where(TrackRow.id.in_(track_ids)).values(storage_object_id=None)
+        )
+        return Result(code=ResultCode.OK, message="OK", result=True)

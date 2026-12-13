@@ -29,6 +29,7 @@ class CoreSongAccess:
         is_explicit: bool | None = None,
         explicit_source: str | None = None,
         storage_object_id: int | None = None,
+        isrc: str | None = None,
     ) -> Result[CoreSongRow]:
         """Create a song in core with its first values from the source. The album and the
         artists must already exist in core; the artist order is kept. Uploads pass their
@@ -54,6 +55,7 @@ class CoreSongAccess:
             track_number=track_number,
             image_id=image_id,
             storage_object_id=storage_object_id,
+            isrc=isrc,
         )
         session.add(song)
         await session.flush()

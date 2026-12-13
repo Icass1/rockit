@@ -22,6 +22,7 @@ from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
 from youtube.access.db.ormModels.video import VideoRow
+from youtube.access.videoAccess import VideoAccess
 from youtube.access.youtubeAccess import YouTubeAccess
 from youtube.framework.download.youtubeDownload import YoutubeDownload
 from youtube.framework.video import Video
@@ -78,6 +79,9 @@ class YoutubeProvider(BaseMediaProvider):
 
     def can_manage_downloads(self) -> bool:
         return True
+
+    async def clear_files_async(self, session: AsyncSession, media_ids: list[int]) -> Result[bool]:
+        return await VideoAccess.clear_files_async(session=session, video_ids=media_ids)
 
     def __init__(self) -> None:
         super().__init__()

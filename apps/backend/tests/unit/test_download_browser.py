@@ -125,6 +125,7 @@ class GroupActionFixture:
     hide: AsyncMock
     queue: Mock
     store: FakeObjectStore
+    provider_clear: AsyncMock
 
 
 @pytest.fixture
@@ -146,6 +147,9 @@ def group_action(
     )
     provider = Mock()
     provider.can_manage_downloads.return_value = True
+    provider.clear_files_async = AsyncMock(
+        return_value=Result(code=ResultCode.OK, message="OK", result=True)
+    )
     monkeypatch.setattr(providers, "find_media_provider", Mock(return_value=provider))
     monkeypatch.setattr(
         DownloadBrowseAccess,
@@ -170,6 +174,7 @@ def group_action(
         hide=hide,
         queue=queue,
         store=object_store,
+        provider_clear=provider.clear_files_async,
     )
 
 
@@ -186,12 +191,14 @@ async def test_group_actions_are_atomic_batches_and_preserve_source_context(
     session.commit.assert_awaited_once()
     if action == "delete":
         fixture.clear.assert_awaited_once_with(session=session, media_ids=[20])
+        fixture.provider_clear.assert_awaited_once_with(session=session, media_ids=[20])
         assert "song.mp3" not in fixture.store.objects
         assert list(fixture.store.objects.values()) == [b"audio"]
         fixture.hide.assert_awaited_once_with(session=session, group=fixture.group)
         fixture.queue.assert_not_called()
     else:
         fixture.clear.assert_not_awaited()
+        fixture.provider_clear.assert_not_awaited()
         assert fixture.store.objects == {"song.mp3": b"audio"}
         fixture.reset.assert_awaited_once_with(
             session=session, group=fixture.group, download_ids=[12]

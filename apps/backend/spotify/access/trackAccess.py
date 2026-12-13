@@ -1,3 +1,4 @@
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -144,3 +145,12 @@ class TrackAccess:
         await session.flush()
 
         return ResultCode(code=ResultCode.OK, message="Track updated.")
+
+    @staticmethod
+    @safe_async
+    async def clear_files_async(session: AsyncSession, track_ids: list[int]) -> Result[bool]:
+        """Forget the provider's own file reference after core cleared the files."""
+        await session.execute(
+            update(TrackRow).where(TrackRow.id.in_(track_ids)).values(storage_object_id=None)
+        )
+        return Result(code=ResultCode.OK, message="OK", result=True)

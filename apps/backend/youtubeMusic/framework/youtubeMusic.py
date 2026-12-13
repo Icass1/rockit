@@ -797,17 +797,18 @@ class YoutubeMusic:
         if a_albums.is_ok():
             albums_result = a_albums.result()
             album_a: Result[
-                dict[str, str]
-            ] = await YoutubeMusicAccess.get_album_public_ids_by_youtube_ids_async(
+                dict[str, tuple[str, bool]]
+            ] = await YoutubeMusicAccess.get_search_album_availability_async(
                 session=session,
                 youtube_ids=[al.youtube_id for al in albums_result],
             )
             if album_a.is_not_ok():
                 logger.error(f"Error getting album public IDs. {album_a.info()}")
-                album_public_ids: dict[str, str] = {}
+                album_availability: dict[str, tuple[str, bool]] = {}
             else:
-                album_public_ids: dict[str, str] = album_a.result()
+                album_availability = album_a.result()
             for album in albums_result:
+                public_id, downloaded = album_availability.get(album.youtube_id, (None, False))
                 result.append(
                     BaseSearchResultsItem(
                         type="album",
@@ -818,12 +819,9 @@ class YoutubeMusic:
                             ArtistSearchResultsItem(name=name, url="") for name in album.artists
                         ],
                         provider=YoutubeMusic.provider_name,
-                        downloaded=None,
-                        url=(
-                            f"/album/{album_public_ids[album.youtube_id]}"
-                            if album.youtube_id in album_public_ids
-                            else None
-                        ),
+                        publicId=public_id,
+                        downloaded=downloaded,
+                        url=f"/album/{public_id}" if public_id else None,
                     )
                 )
         else:

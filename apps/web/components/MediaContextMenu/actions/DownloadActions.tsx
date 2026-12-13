@@ -1,6 +1,7 @@
 import type { JSX } from "react";
+import { useRouter } from "next/navigation";
 import type { BaseSearchResultsItem } from "@/dto";
-import { isSearchResult } from "@rockit/shared";
+import { EEvent, isSearchResult } from "@rockit/shared";
 import { HardDriveDownload, Play, RefreshCw } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -40,26 +41,6 @@ export function RetryDownloadAction({
     );
 }
 
-async function addFromUrlThenDownload(
-    media: ActionComponentProps["media"],
-    addToLibrary: boolean
-): Promise<void> {
-    const searchItem = media as BaseSearchResultsItem;
-    const result = await Http.startDownloadFromUrl({
-        url: searchItem.providerUrl,
-        addToPlaylist: false,
-        addToLibrary,
-        playlistPublicId: null,
-    });
-    if (!result.isOk()) {
-        rockIt.notificationManager.notifyError(result.message);
-        return;
-    }
-    rockIt.notificationManager.notifySuccess(
-        rockIt.vocabularyManager.vocabulary.DOWNLOAD_STARTED
-    );
-}
-
 export function DownloadSearchResultAndPlayAction({
     media,
     vocabulary,
@@ -83,46 +64,73 @@ export function DownloadSearchResultAndPlayAction({
     );
 }
 
-export function DownloadSearchResultAction({
+function SearchResultDownloadOption({
     media,
     vocabulary,
-}: ActionComponentProps): JSX.Element {
-    const download = (): void => {
-        addFromUrlThenDownload(media, false);
+    loading,
+    setLoading,
+    addToLibrary,
+}: ActionComponentProps & { addToLibrary: boolean }): JSX.Element {
+    const router = useRouter();
+    const download = async (): Promise<void> => {
+        if (!isSearchResult(media) || loading) return;
+        setLoading(true);
+        try {
+            const result = await Http.startDownloadFromUrl({
+                url: media.providerUrl,
+                addToPlaylist: false,
+                addToLibrary,
+                playlistPublicId: null,
+            });
+            if (!result.isOk()) {
+                rockIt.notificationManager.notifyError(result.message);
+                return;
+            }
+            rockIt.notificationManager.notifySuccess(
+                vocabulary.DOWNLOAD_STARTED
+            );
+            const item = result.result.data;
+            if (addToLibrary) {
+                rockIt.eventManager.dispatchEvent(EEvent.MediaAddedToLibrary, {
+                    publicId: item.publicId,
+                });
+            }
+            if (item.type === "album") router.push(item.url);
+        } catch {
+            rockIt.notificationManager.notifyError(
+                vocabulary.ERROR_STARTING_DOWNLOAD
+            );
+        } finally {
+            setLoading(false);
+        }
     };
 
+    const from = addToLibrary
+        ? vocabulary.SEARCH_DOWNLOAD_AND_ADD_FROM
+        : vocabulary.SEARCH_DOWNLOAD_FROM;
+    const fallback = addToLibrary
+        ? vocabulary.DOWNLOAD_AND_ADD_TO_LIBRARY
+        : vocabulary.DOWNLOAD_TO_SERVER;
     return (
-        <ContextMenuOption onClick={download}>
+        <ContextMenuOption onClick={download} disable={loading}>
             <HardDriveDownload className="h-5 w-5" />
             {isSearchResult(media)
-                ? vocabulary.SEARCH_DOWNLOAD_FROM.replace(
-                      "{provider}",
-                      media.provider
-                  )
-                : vocabulary.DOWNLOAD_TO_SERVER}
+                ? from.replace("{provider}", media.provider)
+                : fallback}
         </ContextMenuOption>
     );
 }
 
-export function DownloadSearchResultAndAddToLibraryAction({
-    media,
-    vocabulary,
-}: ActionComponentProps): JSX.Element {
-    const download = (): void => {
-        addFromUrlThenDownload(media, true);
-    };
+export function DownloadSearchResultAction(
+    props: ActionComponentProps
+): JSX.Element {
+    return <SearchResultDownloadOption {...props} addToLibrary={false} />;
+}
 
-    return (
-        <ContextMenuOption onClick={download}>
-            <HardDriveDownload className="h-5 w-5" />
-            {isSearchResult(media)
-                ? vocabulary.SEARCH_DOWNLOAD_AND_ADD_FROM.replace(
-                      "{provider}",
-                      media.provider
-                  )
-                : vocabulary.DOWNLOAD_AND_ADD_TO_LIBRARY}
-        </ContextMenuOption>
-    );
+export function DownloadSearchResultAndAddToLibraryAction(
+    props: ActionComponentProps
+): JSX.Element {
+    return <SearchResultDownloadOption {...props} addToLibrary />;
 }
 
 export function DownloadZipAction({

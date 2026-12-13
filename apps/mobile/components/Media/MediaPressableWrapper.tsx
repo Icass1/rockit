@@ -10,6 +10,7 @@ import {
     getMediaAudioUrl,
     getMediaSubtitle,
     getMediaVideoUrl,
+    getSearchAlbumPath,
     isFeaturedCollectionId,
     isList,
     isPlayable,
@@ -22,9 +23,12 @@ import {
 } from "@rockit/shared";
 import { useDesignTheme } from "@rockit/ui";
 import {
+    Check,
     CheckSquare,
     Download,
+    ExternalLink,
     FileArchive,
+    Globe,
     HardDriveDownload,
     Heart,
     Info,
@@ -67,6 +71,7 @@ import MediaInfoContent from "@/components/MediaInfo/MediaInfoContent";
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
+    sources?: readonly BaseSearchResultsItem[];
     allMedia: TMedia[];
     children: React.ReactNode;
     extraOptions?: ContextMenuOption[];
@@ -79,6 +84,7 @@ interface MediaCardProps {
 
 const MediaPressableWrapper = memo(function MediaPressableWrapper({
     media,
+    sources,
     allMedia,
     children,
     extraOptions,
@@ -96,6 +102,8 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const { vocabulary } = useVocabulary();
     const router = useTypedRouter();
     const handlePlay = useHandlePlay();
+    const pendingSearchDownloads = useRef(new Set<string>());
+    const selectedSource = useRef<string>(undefined);
     const [editMetadataMedia, setEditMetadataMedia] = useState<TMedia | null>(
         null
     );
@@ -145,6 +153,125 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const buildMainMenu = useCallback(
         (media: TMedia | BaseSearchResultsItem): ContextMenuConfig => {
             const options: ContextMenuOption[] = [];
+            if (isSearchResult(media) && sources && sources.length > 1) {
+                options.push({
+                    label: `${vocabulary.SEARCH_CHOOSE_SOURCE} · ${media.provider}`,
+                    icon: Globe,
+                    showArrow: true,
+                    onPress: () =>
+                        show({
+                            title: vocabulary.SEARCH_CHOOSE_SOURCE,
+                            subtitle: media.name,
+                            backAction: () => show(buildMainMenu(media)),
+                            options: sources.map((source) => ({
+                                label: source.downloaded
+                                    ? `${source.provider} · ${vocabulary.SEARCH_SOURCE_DOWNLOADED}`
+                                    : source.provider,
+                                icon:
+                                    source.providerUrl === media.providerUrl
+                                        ? Check
+                                        : Globe,
+                                onPress: () => {
+                                    selectedSource.current = source.providerUrl;
+                                    show(buildMainMenu(source));
+                                },
+                            })),
+                        }),
+                });
+            }
+            if (isSearchResult(media) && media.type === "album") {
+                const albumPath = getSearchAlbumPath(media);
+                if (albumPath) {
+                    options.push({
+                        label: vocabulary.GO_TO_ALBUM,
+                        icon: ExternalLink,
+                        onPress: () => {
+                            hide();
+                            router.push(albumPath);
+                        },
+                    });
+                }
+                const publicId = media.publicId;
+                if (publicId && media.downloaded) {
+                    options.push({
+                        label: vocabulary.PLAY,
+                        icon: Play,
+                        onPress: () => {
+                            hide();
+                            void rockIt.queueManager.playCollection(publicId);
+                        },
+                    });
+                }
+            }
+            if (
+                isSearchResult(media) &&
+                (media.type === "album" ||
+                    media.type === "song" ||
+                    media.type === "video") &&
+                !media.downloaded &&
+                media.providerUrl
+            ) {
+                const download = async (addToLibrary: boolean) => {
+                    const pending = pendingSearchDownloads.current;
+                    if (pending.has(media.providerUrl)) return;
+                    pending.add(media.providerUrl);
+                    hide();
+                    try {
+                        const result = await Http.startDownloadFromUrl({
+                            url: media.providerUrl,
+                            addToLibrary,
+                            addToPlaylist: false,
+                            playlistPublicId: null,
+                        });
+                        if (!result.isOk()) {
+                            toasterManager.notifyError(result.message);
+                            return;
+                        }
+                        const downloaded = result.result.data;
+                        if (addToLibrary) {
+                            EventManager.getInstance().dispatchEvent(
+                                EEvent.MediaAddedToLibrary,
+                                { publicId: downloaded.publicId }
+                            );
+                        }
+                        toasterManager.notifySuccess(
+                            vocabulary.DOWNLOAD_STARTED
+                        );
+                        if (downloaded.type === "album")
+                            router.push(downloaded.url);
+                    } catch {
+                        toasterManager.notifyError(
+                            vocabulary.ERROR_STARTING_DOWNLOAD
+                        );
+                    } finally {
+                        pending.delete(media.providerUrl);
+                    }
+                };
+                options.push(
+                    {
+                        label: vocabulary.SEARCH_DOWNLOAD_FROM.replace(
+                            "{provider}",
+                            media.provider
+                        ),
+                        icon: HardDriveDownload,
+                        onPress: () => void download(false),
+                    },
+                    {
+                        label: vocabulary.SEARCH_DOWNLOAD_AND_ADD_FROM.replace(
+                            "{provider}",
+                            media.provider
+                        ),
+                        icon: HardDriveDownload,
+                        onPress: () => void download(true),
+                    },
+                    {
+                        label: vocabulary.ADD_TO_PLAYLIST_AND_DOWNLOAD,
+                        icon: PlusCircle,
+                        showArrow: true,
+                        onPress: () => showPlaylistPicker(media, true),
+                    }
+                );
+            }
             if (media.type === "song" || media.type === "video") {
                 options.push({
                     label: vocabulary.MEDIA_INFO_TITLE,
@@ -193,26 +320,43 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                     icon: Heart,
                     onPress: async () => {
                         hide();
-                        if (isSearchResult(media)) {
-                            toasterManager.notifyWarn(vocabulary.TODO);
-                        } else {
-                            const response = await Http.addMediaToLibrary(
-                                media.publicId
-                            );
-
-                            if (response.isOk()) {
-                                toasterManager.notifyInfo(
-                                    vocabulary.MEDIA_ADDED_TO_LIBRARY
-                                );
-                                EventManager.getInstance().dispatchEvent(
-                                    EEvent.MediaAddedToLibrary,
-                                    { publicId: media.publicId }
-                                );
+                        try {
+                            let publicId = media.publicId;
+                            if (publicId) {
+                                const response =
+                                    await Http.addMediaToLibrary(publicId);
+                                if (!response.isOk()) {
+                                    toasterManager.notifyError(
+                                        vocabulary.FAILED_TO_ADD_MEDIA_TO_LIBRARY
+                                    );
+                                    return;
+                                }
                             } else {
-                                toasterManager.notifyError(
-                                    vocabulary.FAILED_TO_ADD_MEDIA_TO_LIBRARY
-                                );
+                                const response = await Http.addFromUrlAsync({
+                                    url: media.providerUrl,
+                                    addToLibrary: true,
+                                    addToPlaylist: false,
+                                    playlistPublicId: null,
+                                });
+                                if (!response.isOk()) {
+                                    toasterManager.notifyError(
+                                        vocabulary.FAILED_TO_ADD_MEDIA_TO_LIBRARY
+                                    );
+                                    return;
+                                }
+                                publicId = response.result.data.publicId;
                             }
+                            toasterManager.notifySuccess(
+                                vocabulary.MEDIA_ADDED_TO_LIBRARY
+                            );
+                            EventManager.getInstance().dispatchEvent(
+                                EEvent.MediaAddedToLibrary,
+                                { publicId }
+                            );
+                        } catch {
+                            toasterManager.notifyError(
+                                vocabulary.FAILED_TO_ADD_MEDIA_TO_LIBRARY
+                            );
                         }
                     },
                 });
@@ -585,11 +729,13 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             vocabulary,
             selection,
             exportDownload,
+            router,
+            sources,
         ]
     );
 
     const showPlaylistPicker = useCallback(
-        async (item: TMedia | BaseSearchResultsItem) => {
+        async (item: TMedia | BaseSearchResultsItem, download = false) => {
             let playlists: {
                 publicId: string;
                 name: string;
@@ -607,7 +753,9 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
 
             show({
                 imageUrl: item.imageUrl,
-                title: vocabulary.ADD_MEDIA_TO_PLAYLIST,
+                title: download
+                    ? vocabulary.ADD_TO_PLAYLIST_AND_DOWNLOAD
+                    : vocabulary.ADD_MEDIA_TO_PLAYLIST,
                 subtitle: item.name,
                 backAction: () => show(buildMainMenu(item)),
                 options: playlists.map((pl) => ({
@@ -615,15 +763,18 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                     icon: Music,
                     onPress: async () => {
                         hide();
-                        if (!isSearchResult(item)) {
+                        const publicId = item.publicId;
+                        if (
+                            publicId &&
+                            (!isSearchResult(item) ||
+                                (item.type === "album" && !download))
+                        ) {
                             const session =
                                 rockIt.userManager.sessionAtom.get();
                             try {
-                                const ids = isFeaturedCollectionId(
-                                    item.publicId
-                                )
+                                const ids = isFeaturedCollectionId(publicId)
                                     ? await Http.resolveCollectionQueue(
-                                          item.publicId
+                                          publicId
                                       ).then((response) => {
                                           if (!response.isOk())
                                               throw new Error(response.message);
@@ -636,7 +787,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                                               ),
                                           ];
                                       })
-                                    : [item.publicId];
+                                    : [publicId];
                                 if (!ids.length)
                                     throw new Error("Empty collection");
                                 for (const mediaPublicId of ids) {
@@ -661,7 +812,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                                 EventManager.getInstance().dispatchEvent(
                                     EEvent.MediaAddedToPlaylist,
                                     {
-                                        publicId: ids[0] ?? item.publicId,
+                                        publicId: ids[0] ?? publicId,
                                         playlistPublicId: pl.publicId,
                                         position: 0,
                                     }
@@ -681,15 +832,20 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                             }
                             return;
                         }
-                        const response = await Http.addFromUrlAsync({
+                        const payload = {
                             url: item.providerUrl,
                             addToPlaylist: true,
                             addToLibrary: false,
                             playlistPublicId: pl.publicId,
-                        });
+                        };
+                        const response = download
+                            ? await Http.startDownloadFromUrl(payload)
+                            : await Http.addFromUrlAsync(payload);
                         if (response.isOk()) {
                             toasterManager.notifySuccess(
-                                `${item.name} ${vocabulary.ADDED_TO_PLAYLIST}`
+                                download
+                                    ? vocabulary.DOWNLOAD_STARTED
+                                    : `${item.name} ${vocabulary.ADDED_TO_PLAYLIST}`
                             );
                         } else {
                             toasterManager.notifyError(
@@ -698,11 +854,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                             return;
                         }
 
-                        const eventManager = EventManager.getInstance();
-                        eventManager.dispatchEvent(EEvent.MediaAddedToLibrary, {
-                            publicId: response.result.data.publicId,
-                        });
-                        eventManager.dispatchEvent(
+                        EventManager.getInstance().dispatchEvent(
                             EEvent.MediaAddedToPlaylist,
                             {
                                 publicId: response.result.data.publicId,
@@ -722,16 +874,24 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             isSearchResult: isSearchResult(media),
             menuOnly: !!menuOnly,
         });
-        if (!isSearchResult(media)) {
+        if (
+            !isSearchResult(media) ||
+            sources?.length ||
+            media.type === "album"
+        ) {
+            const active =
+                sources?.find(
+                    (source) => source.providerUrl === selectedSource.current
+                ) ?? media;
             show({
-                ...buildMainMenu(media),
+                ...buildMainMenu(active),
                 collectionId:
                     !isSearchResult(media) && isList(media)
                         ? media.publicId
                         : undefined,
             });
         }
-    }, [media, menuOnly, show, buildMainMenu]);
+    }, [media, menuOnly, show, buildMainMenu, sources]);
 
     const handlePress = useCallback(() => {
         if (selection?.active) {
@@ -746,9 +906,20 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
         }
         if (onPress) {
             onPress();
+            return;
+        }
+        const albumPath = isSearchResult(media)
+            ? getSearchAlbumPath(media)
+            : undefined;
+        if (!menuOnly && albumPath) {
+            router.push(albumPath);
         } else if (menuOnly || isSearchResult(media)) {
+            const active =
+                sources?.find(
+                    (source) => source.providerUrl === selectedSource.current
+                ) ?? media;
             show({
-                ...buildMainMenu(media),
+                ...buildMainMenu(active),
                 collectionId:
                     !isSearchResult(media) && isList(media)
                         ? media.publicId
@@ -776,6 +947,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
         onPress,
         listPublicId,
         selection,
+        sources,
     ]);
 
     const openedInitially = useRef(false);

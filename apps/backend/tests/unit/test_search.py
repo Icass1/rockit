@@ -9,7 +9,13 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.framework.media import search
+from core.framework.media.media import Media
 from core.requests.searchProviderRequest import SearchProviderRequest
+from core.responses.searchProviderResponse import (
+    SearchProviderInfo,
+    SearchProviderResponse,
+    SearchProvidersResponse,
+)
 from core.responses.searchResponse import BaseSearchResultsItem
 from result import Result, ResultCode
 
@@ -40,6 +46,37 @@ def item(
         downloaded=False,
         url=None,
     )
+
+
+async def test_combined_search_can_preserve_provider_choices(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sources = ["one", "two"]
+    monkeypatch.setattr(
+        search.provider_search,
+        "catalog",
+        lambda: SearchProvidersResponse(
+            providers=[SearchProviderInfo(id=source, name=source) for source in sources]
+        ),
+    )
+    albums = [
+        item(1, "album").model_copy(
+            update={"provider": source, "providerUrl": f"https://example.com/{source}"}
+        )
+        for source in sources
+    ]
+    monkeypatch.setattr(
+        search.provider_search,
+        "search_async",
+        AsyncMock(
+            side_effect=[ok(SearchProviderResponse(results=[album])) for album in albums * 2]
+        ),
+    )
+    session = AsyncMock(spec=AsyncSession)
+    legacy = await Media.search_async(session=session, query="Album")
+    all_sources = await Media.search_async(session=session, query="Album", include_sources=True)
+    assert legacy.result().results == albums[:1]
+    assert all_sources.result().results == albums
 
 
 @pytest.fixture

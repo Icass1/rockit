@@ -2,6 +2,7 @@ import {
     EMediaContextAction,
     EMediaContextLocation,
     EMediaType,
+    getSearchAlbumPath,
     isDownloadable,
 } from "@rockit/shared";
 import type { LucideIcon } from "lucide-react";
@@ -80,9 +81,9 @@ const ACTION_REGISTRY: ActionDef[] = [
         type: "submenu",
         icon: ListPlus,
         labelKey: "ADD_TO_PLAYLIST_AND_DOWNLOAD",
-        mediaTypes: [EMediaType.Song, EMediaType.Video],
+        mediaTypes: [EMediaType.Song, EMediaType.Video, EMediaType.Album],
         locations: [EMediaContextLocation.SEARCH],
-        condition: (m) => isSearchResult(m) && !m.downloaded,
+        condition: (m) => isSearchResult(m) && !m.downloaded && !!m.providerUrl,
     },
     {
         id: EMediaContextAction.Navigate,
@@ -90,7 +91,7 @@ const ACTION_REGISTRY: ActionDef[] = [
         icon: ExternalLink,
         labelKey: "GO_TO_ALBUM",
         mediaTypes: [EMediaType.Album, EMediaType.Playlist, EMediaType.Artist],
-        condition: (m) => !isSearchResult(m),
+        condition: (m) => !isSearchResult(m) || !!getSearchAlbumPath(m),
     },
     {
         id: EMediaContextAction.AddToLibrary,
@@ -128,7 +129,9 @@ const ACTION_REGISTRY: ActionDef[] = [
         icon: PlayCircle,
         labelKey: "PLAY_LIST",
         mediaTypes: [EMediaType.Album, EMediaType.Playlist],
-        condition: (m) => !isSearchResult(m),
+        condition: (m) =>
+            !isSearchResult(m) ||
+            (m.type === "album" && !!m.publicId && m.downloaded === true),
     },
     {
         id: EMediaContextAction.AddToQueueTop,
@@ -218,18 +221,18 @@ const ACTION_REGISTRY: ActionDef[] = [
         type: "action",
         icon: HardDriveDownload,
         labelKey: "DOWNLOAD_TO_SERVER",
-        mediaTypes: [EMediaType.Song, EMediaType.Video],
+        mediaTypes: [EMediaType.Song, EMediaType.Video, EMediaType.Album],
         locations: [EMediaContextLocation.SEARCH],
-        condition: (m) => isSearchResult(m) && !m.downloaded,
+        condition: (m) => isSearchResult(m) && !m.downloaded && !!m.providerUrl,
     },
     {
         id: EMediaContextAction.DownloadSearchResultAndAddToLibrary,
         type: "action",
         icon: HardDriveDownload,
         labelKey: "DOWNLOAD_AND_ADD_TO_LIBRARY",
-        mediaTypes: [EMediaType.Song, EMediaType.Video],
+        mediaTypes: [EMediaType.Song, EMediaType.Video, EMediaType.Album],
         locations: [EMediaContextLocation.SEARCH],
-        condition: (m) => isSearchResult(m) && !m.downloaded,
+        condition: (m) => isSearchResult(m) && !m.downloaded && !!m.providerUrl,
     },
     {
         id: EMediaContextAction.RemoveFromQueue,
@@ -415,10 +418,14 @@ const MEDIA_BLUEPRINTS: Partial<Record<EMediaType, BlueprintEntry[]>> = {
         EMediaContextAction.RemoveFromPlaylist,
     ],
     [EMediaType.Album]: [
+        EMediaContextAction.Navigate,
+        EMediaContextAction.DownloadSearchResult,
+        EMediaContextAction.DownloadSearchResultAndAddToLibrary,
+        EMediaContextAction.AddToPlaylistAndDownload,
+        "---",
         EMediaContextAction.PinNavigation,
         EMediaContextAction.PlayList,
         EMediaContextAction.AddToPlaylist,
-        EMediaContextAction.Navigate,
         "---",
         EMediaContextAction.EditMetadata,
         "---",

@@ -149,7 +149,7 @@ export default function PlayerQueue() {
                         }
                     >
                         <QueueItem
-                            media={item.media}
+                            item={item}
                             index={index}
                             drag={
                                 reordering

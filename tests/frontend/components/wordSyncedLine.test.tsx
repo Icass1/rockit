@@ -7,7 +7,7 @@ import { WordSyncedLine } from "../../../apps/web/components/Lyrics/WordSyncedLi
 
 afterEach(cleanup);
 
-it("highlights words on playback and seeking, preserving whitespace and releasing its subscription", () => {
+it("fills words continuously when enabled, and handles seeking and unsubscribing", () => {
     const clock = createAtom<number | null>(0);
     const line = {
         text: "Hello world",
@@ -19,7 +19,13 @@ it("highlights words on playback and seeking, preserving whitespace and releasin
         ],
     };
     const view = render(
-        <WordSyncedLine clock={clock} line={line} active offset={2} />
+        <WordSyncedLine
+            clock={clock}
+            line={line}
+            active
+            continuous
+            offset={2}
+        />
     );
     const states = () =>
         [...view.container.querySelectorAll("span")].map((el) =>
@@ -52,15 +58,16 @@ it("highlights words on playback and seeking, preserving whitespace and releasin
     expect(clock.lc).toBe(0);
 });
 
-it("holds every word white during a gap and only retires the line when the next one starts", () => {
-    const clock = createAtom<number | null>(1.9);
+it("lights complete words by default, keeping the line white until the next starts", () => {
+    const clock = createAtom<number | null>(0.6);
     const lines = [
         {
             text: "Hola mundo",
             timestamp_s: 0,
             end_timestamp_s: 3.8,
             words: [
-                { text: "Hola ", timestamp_s: 0, end_timestamp_s: 1 },
+                { text: "Ho", timestamp_s: 0, end_timestamp_s: 0.5 },
+                { text: "la ", timestamp_s: 0.5, end_timestamp_s: 1 },
                 { text: "mundo", timestamp_s: 1, end_timestamp_s: 2 },
             ],
         },
@@ -93,8 +100,11 @@ it("holds every word white during a gap and only retires the line when the next 
             '[data-word-state="past"].text-foreground-strong'
         ),
     ];
-    expect(finished()).toHaveLength(1);
-    for (const time of [2, 2.25, 2.49]) {
+    expect(finished().map((word) => word.textContent)).toEqual(["Hola "]);
+    act(() => clock.set(0.1));
+    expect(finished().map((word) => word.textContent)).toEqual(["Hola "]);
+    expect(current()?.querySelector('[data-word-state="active"]')).toBeNull();
+    for (const time of [1, 2, 2.25, 2.49]) {
         act(() => clock.set(time));
         expect(current()?.textContent).toBe("Hola mundo");
         expect(finished()).toHaveLength(2);

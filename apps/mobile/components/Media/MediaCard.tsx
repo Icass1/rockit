@@ -13,11 +13,13 @@ import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
+    sources?: readonly BaseSearchResultsItem[];
     aspectRatio?: number;
 }
 
 const MediaCardInner = memo(function MediaCardInner({
     media,
+    sources,
     aspectRatio = 1,
 }: MediaCardProps) {
     const styles = useThemedStyles(createStyles);
@@ -28,6 +30,7 @@ const MediaCardInner = memo(function MediaCardInner({
     return (
         <MediaPressableWrapper
             media={media}
+            sources={sources}
             allMedia={!isSearchResult(media) ? [media] : []}
         >
             <View style={styles.container}>

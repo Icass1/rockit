@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, type JSX, type ReactNode } from "react";
+import Link from "next/link";
 import { useStore } from "@nanostores/react";
 import {
     EMediaContextLocation,
+    getSearchAlbumPath,
     type BaseSearchResultsItem,
 } from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -21,6 +23,7 @@ export default function SearchResultCard({
 }): JSX.Element {
     useStore(rockIt.searchManager.resultsAtom);
     const sources = rockIt.searchManager.getSources(media);
+    const albumPath = getSearchAlbumPath(media);
     const playing = useRef(false);
     const canPlay =
         media.type === "song" && Boolean(media.downloaded && media.publicId);
@@ -40,38 +43,51 @@ export default function SearchResultCard({
             playing.current = false;
         }
     };
+    const card = (
+        <div
+            onClick={canPlay ? play : undefined}
+            className={
+                featured
+                    ? "bg-muted/50 hover:bg-muted w-full max-w-xl rounded-2xl p-5 transition-colors md:p-6"
+                    : media.type === "video"
+                      ? "w-64 shrink-0 md:w-80"
+                      : "w-36 shrink-0 md:w-48"
+            }
+        >
+            {children}
+            <div className="text-foreground mt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
+                {sources.map((source) => (
+                    <div
+                        key={source.providerUrl}
+                        role="img"
+                        title={source.provider}
+                        aria-label={source.provider}
+                        className="bg-muted max-w-full rounded-full px-2 py-1"
+                    >
+                        <ProviderTag name={source.provider} iconOnly />
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
     return (
         <MediaContextMenu
             media={media}
             sources={sources}
             location={EMediaContextLocation.SEARCH}
-            openOnLeftClick={!canPlay && media.type !== "radio"}
+            openOnLeftClick={!albumPath && !canPlay && media.type !== "radio"}
         >
-            <div
-                onClick={canPlay ? play : undefined}
-                className={
-                    featured
-                        ? "bg-muted/50 hover:bg-muted w-full max-w-xl rounded-2xl p-5 transition-colors md:p-6"
-                        : media.type === "video"
-                          ? "w-64 shrink-0 md:w-80"
-                          : "w-36 shrink-0 md:w-48"
-                }
-            >
-                {children}
-                <div className="text-foreground mt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
-                    {sources.map((source) => (
-                        <div
-                            key={source.providerUrl}
-                            role="img"
-                            title={source.provider}
-                            aria-label={source.provider}
-                            className="bg-muted max-w-full rounded-full px-2 py-1"
-                        >
-                            <ProviderTag name={source.provider} iconOnly />
-                        </div>
-                    ))}
-                </div>
-            </div>
+            {albumPath ? (
+                <Link
+                    href={albumPath}
+                    prefetch={false}
+                    className="focus-visible:outline-ring block rounded-lg focus-visible:outline-2"
+                >
+                    {card}
+                </Link>
+            ) : (
+                card
+            )}
         </MediaContextMenu>
     );
 }

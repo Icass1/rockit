@@ -10,6 +10,8 @@ export * from "@/dto";
 export * from "@/utils/dateUtils";
 export * from "@/utils/mediaInfo";
 export * from "@/utils/filterUtils";
+export { groupSearchResults } from "@/utils/searchResultGroups";
+export type { SearchResultGroup } from "@/models/interfaces/searchResultGroup";
 
 export * from "@/audio/queueLogic";
 export { type Station } from "@/models/types/station";
@@ -46,7 +48,10 @@ export * from "@/models/interfaces/events/volumeChanged";
 export * from "@/managers/eventManager";
 
 export * from "@/utils/arrayTools";
-export { type QueueMediaItem } from "@/models/interfaces/queue";
+export {
+    getQueueItemDuration,
+    type QueueMediaItem,
+} from "@/models/interfaces/queue";
 
 export * from "@/rockit/rockitRef";
 export * from "@/managers/baseUserManager";

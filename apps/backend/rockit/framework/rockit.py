@@ -637,6 +637,7 @@ class Rockit:
                                 type="album",
                                 name=album.name,
                                 providerUrl=f"/rockit/album/{pid}",
+                                publicId=pid or None,
                                 imageUrl=img_url,
                                 artists=[
                                     ArtistSearchResultsItem(

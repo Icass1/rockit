@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LyricsCorrectionContextResponse } from "@/dto";
-import {
-    lyricLineFillEnd,
-    lyricSeekTime,
-    lyricWordFill,
-    type ReadonlyAtom,
-} from "@/shared/index";
-import { useStore } from "@nanostores/react";
+import { lyricSeekTime, type ReadonlyAtom } from "@/shared/index";
 import { designTokens, withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
+import { useLyricWordHighlights } from "@rockit/ui/headless/useLyricWordHighlights";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -20,26 +15,30 @@ function ActiveLyricWords({
     clock,
     offset,
     nextLineStart,
+    continuous,
 }: {
     line: LyricsCorrectionContextResponse["lines"][number];
     clock: ReadonlyAtom<number>;
     offset: number;
     nextLineStart?: number | null;
+    continuous: boolean;
 }) {
-    const time = useStore(clock);
-    const end = lyricLineFillEnd(line.end_timestamp_s, nextLineStart);
+    const words = useLyricWordHighlights(
+        clock,
+        line,
+        true,
+        continuous,
+        offset,
+        nextLineStart
+    );
+    if (!words) return <>{line.text}</>;
     return (
         <>
-            {line.words?.map((word, index) => (
+            {words.map((word, index) => (
                 <HighlightedLyricWord
                     key={index}
                     text={word.text}
-                    fill={lyricWordFill(
-                        word,
-                        time,
-                        offset,
-                        line.words?.[index + 1]?.timestamp_s ?? end
-                    )}
+                    fill={word.fill}
                 />
             ))}
         </>
@@ -52,11 +51,13 @@ export default function PlayerLyricsScroll({
     currentIndex,
     clock,
     seekTo,
+    continuous,
 }: {
     lyrics: LyricsCorrectionContextResponse;
     currentIndex: number | null;
     clock: ReadonlyAtom<number>;
     seekTo: (seconds: number) => Promise<void>;
+    continuous: boolean;
 }) {
     const styles = useThemedStyles(createStyles);
     const theme = useDesignTheme();
@@ -171,6 +172,7 @@ export default function PlayerLyricsScroll({
                     >
                         {currentIndex === index && line.words?.length ? (
                             <ActiveLyricWords
+                                continuous={continuous}
                                 line={line}
                                 clock={clock}
                                 offset={lyrics.offset}

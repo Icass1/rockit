@@ -1,7 +1,9 @@
+import math
 from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.bookmarkAccess import BookmarkAccess
 from core.access.catalogAccess import CatalogAccess
 from core.access.db.ormModels.language import LanguageRow
 from core.access.db.ormModels.media import CoreMediaRow
@@ -85,6 +87,23 @@ class User:
 
         queue_items, total, page_offset = a_result_queue.result()
 
+        bookmark_names: dict[tuple[int, int | None], str | None] = {}
+        bounded_media_ids = list(
+            {item.media_id for item in queue_items if item.start_time_ms is not None}
+        )
+        if bounded_media_ids:
+            bookmarks = await BookmarkAccess.get_queue_bookmark_names_async(
+                session=session, user_id=user_id, media_ids=bounded_media_ids
+            )
+            if bookmarks.is_not_ok():
+                logger.error(f"Error loading queue bookmarks. {bookmarks.info()}")
+                return Result(code=bookmarks.code(), message=bookmarks.message())
+            for media_id, timestamp, description in bookmarks.result():
+                if math.isfinite(timestamp) and 0 <= timestamp <= 2_147_483.647:
+                    bookmark_names.setdefault(
+                        (media_id, round(timestamp * 1000)), description or ""
+                    )
+
         # Queue rows already include identities; hydrate only the requested page
         # from core, independently of remote provider availability.
         list_ids = list(
@@ -132,6 +151,7 @@ class User:
                         media=medias[item.media.public_id],
                         sortedIndex=item.sorted_index,
                         randomIndex=item.random_index,
+                        bookmarkName=bookmark_names.get((item.media_id, item.start_time_ms)),
                         startTimeMs=item.start_time_ms,
                         endTimeMs=item.end_time_ms,
                     )

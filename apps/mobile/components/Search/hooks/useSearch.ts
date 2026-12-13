@@ -52,6 +52,7 @@ export function useSearch() {
                 try {
                     const response = await Http.searchAsync({
                         query: text.trim(),
+                        includeSources: true,
                     });
                     if (request !== version.current) return;
                     if (response.isOk() && response.result) {

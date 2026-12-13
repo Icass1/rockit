@@ -258,6 +258,7 @@ class Downloader:
             )
             if a_result_playlist.is_not_ok():
                 logger.error(f"Error adding media to playlist. {a_result_playlist.info()}")
+                return Result(code=a_result_playlist.code(), message=a_result_playlist.message())
 
         if add_to_library:
             a_result_library = await User.add_media_to_library(

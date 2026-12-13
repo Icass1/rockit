@@ -261,7 +261,7 @@ function LyricsPanel({ isVideo }: { isVideo: boolean }): JSX.Element {
                     <button
                         type="button"
                         onClick={(): void => setLyricsOpen((p) => !p)}
-                        className="ignore-click-player-ui text-foreground-strong/80 hover:text-foreground-strong absolute top-1/2 left-2 z-30 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full transition-colors"
+                        className="ignore-click-player-ui text-foreground-strong/80 hover:text-foreground-strong focus-visible:outline-ring absolute top-1/2 left-0 z-30 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full transition-colors focus-visible:outline-2"
                         title={
                             lyricsOpen
                                 ? $vocabulary.PIP_HIDE_LYRICS
@@ -279,7 +279,8 @@ function LyricsPanel({ isVideo }: { isVideo: boolean }): JSX.Element {
                         />
                     </button>
                     <div
-                        className={`h-full min-h-0 overflow-hidden transition-all duration-500 ease-in-out ${
+                        inert={!lyricsOpen}
+                        className={`ml-8 h-full min-h-0 overflow-hidden transition-all duration-500 ease-in-out ${
                             lyricsOpen
                                 ? "pointer-events-auto max-w-full translate-x-0 opacity-100"
                                 : "pointer-events-none max-w-0 -translate-x-full opacity-0"

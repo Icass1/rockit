@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useSyncExternalStore, type JSX } from "react";
+import type { JSX } from "react";
 import type { BaseDynamicLyricsItem } from "@/dto";
-import { lyricLineFillEnd, lyricWordFill } from "@/utils/lyricsTiming";
+import { useLyricWordHighlights } from "@rockit/ui/headless/useLyricWordHighlights";
 import type { ReadonlyAtom } from "@/lib/store";
 import { HighlightedLyricWord } from "@/components/Lyrics/HighlightedLyricWord";
 
@@ -11,40 +11,33 @@ export function WordSyncedLine({
     line,
     clock,
     active,
+    continuous = false,
     nextLineStart,
     offset = 0,
 }: {
     line: BaseDynamicLyricsItem;
     clock: ReadonlyAtom<number | null>;
     active: boolean;
+    continuous?: boolean;
     nextLineStart?: number | null;
     offset?: number;
 }): JSX.Element {
-    const snapshot = useCallback(
-        () => (active ? clock.get() : null),
-        [active, clock]
+    const words = useLyricWordHighlights(
+        clock,
+        line,
+        active,
+        continuous,
+        offset,
+        nextLineStart
     );
-    const subscribe = useCallback(
-        (notify: () => void) =>
-            active && line.words?.length ? clock.listen(notify) : () => {},
-        [active, clock, line.words?.length]
-    );
-    const time = useSyncExternalStore(subscribe, snapshot, () => null);
-    if (!active || time === null || !line.words?.length)
-        return <>{line.text}</>;
-    const end = lyricLineFillEnd(line.end_timestamp_s, nextLineStart);
+    if (!words) return <>{line.text}</>;
     return (
         <>
-            {line.words.map((word, index) => (
+            {words.map((word, index) => (
                 <HighlightedLyricWord
                     key={index}
                     text={word.text}
-                    fill={lyricWordFill(
-                        word,
-                        time,
-                        offset,
-                        line.words?.[index + 1]?.timestamp_s ?? end
-                    )}
+                    fill={word.fill}
                 />
             ))}
         </>

@@ -72,6 +72,16 @@ export function isSearchResult(
     return false;
 }
 
+export function getSearchAlbumPath(
+    media: BaseSearchResultsItem
+): string | undefined {
+    if (media.type !== "album") return undefined;
+    const publicId =
+        media.publicId ||
+        media.url?.match(/^\/(?:rockit\/)?album\/([\w-]+)$/)?.[1];
+    return publicId ? `/album/${encodeURIComponent(publicId)}` : undefined;
+}
+
 export function isDownloadable(media: TMedia): media is DownloadableMediaType {
     switch (media.type) {
         case "song":

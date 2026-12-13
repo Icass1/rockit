@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import type { BaseSearchResultsItem } from "@rockit/shared";
+import type { BaseSearchResultsItem, SearchResultGroup } from "@rockit/shared";
 import { EEvent, EventManager } from "@rockit/shared";
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Heart, Music, PlusCircle } from "@rockit/ui/icons";
@@ -18,7 +18,7 @@ type ItemLayout = "row" | "grid" | "artist";
 
 interface SearchSectionProps {
     title: string;
-    items: BaseSearchResultsItem[];
+    items: SearchResultGroup[];
     layout?: ItemLayout;
 }
 
@@ -129,21 +129,21 @@ export default function SearchSection({
     );
 
     const renderGridItem = useCallback(
-        ({ item }: { item: BaseSearchResultsItem }) => (
+        ({ item }: { item: SearchResultGroup }) => (
             <View style={styles.gridItem}>
-                <MediaCard media={item} />
+                <MediaCard media={item.media} sources={item.sources} />
             </View>
         ),
         [styles]
     );
 
     const renderArtistItem = useCallback(
-        ({ item }: { item: BaseSearchResultsItem }) => (
+        ({ item }: { item: SearchResultGroup }) => (
             <View style={styles.artistItem}>
                 <ArtistAvatar
-                    imageUrl={item.imageUrl}
-                    name={item.name}
-                    onPress={() => handlePress(item)}
+                    imageUrl={item.media.imageUrl}
+                    name={item.media.name}
+                    onPress={() => handlePress(item.media)}
                 />
             </View>
         ),
@@ -157,10 +157,7 @@ export default function SearchSection({
               ? renderArtistItem
               : renderGridItem;
 
-    const keyExtractor = useCallback(
-        (item: BaseSearchResultsItem) => item.providerUrl,
-        []
-    );
+    const keyExtractor = useCallback((item: SearchResultGroup) => item.key, []);
 
     if (items.length === 0) return null;
 

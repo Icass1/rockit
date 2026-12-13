@@ -40,7 +40,10 @@ export class LibraryManager {
     }
 
     async addMediaToLibrary(media: TMediaWithSearch): Promise<void> {
-        if (isSearchResult(media)) {
+        if (
+            isSearchResult(media) &&
+            (media.type !== "album" || !media.publicId)
+        ) {
             const searchItem = media;
             rockIt.notificationManager.notifyInfo(
                 rockIt.vocabularyManager.vocabulary.ADDING_MEDIA_TO_LIBRARY
@@ -62,7 +65,7 @@ export class LibraryManager {
                     `"${searchItem.name}" ${rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY}`
                 );
             }
-        } else {
+        } else if (media.publicId) {
             const res = await Http.addMediaToLibrary(media.publicId);
             if (!res.isOk()) {
                 rockIt.notificationManager.notifyError(res.message);

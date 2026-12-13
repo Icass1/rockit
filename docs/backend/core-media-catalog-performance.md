@@ -122,7 +122,7 @@ those to inspect item identities, counts, order, and payload size.
 
 ## Verification
 
-- Full backend suite with real PostgreSQL: 948 tests and 43 subtests passed
+- Full backend suite with real PostgreSQL: 955 tests and 43 subtests passed
   (`--ignore=tests/integration/listening_rewards`, as required by the backend guide).
 - Core persistence checks cover backfill/rebuild idempotency, disabled providers,
   transactional edits and rollback, private access revocation, duplicate playlist
@@ -132,5 +132,5 @@ those to inspect item identities, counts, order, and payload size.
 - Ruff lint/format and backend Pyright passed.
 - DTOs regenerated from backend models. Dictionary default factories now produce
   object defaults in generated Zod schemas.
-- Frontend suite: 195 tests passed; workspace type checks and web lint passed.
+- Frontend suite: 197 tests passed; workspace type checks and web lint passed.
 - Native device/emulator execution and browser paint timing were not performed.

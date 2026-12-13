@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import { type LyricsCorrectionContextResponse } from "@/dto";
+import { useLyricHighlightPreference } from "@/platform/useLyricHighlightPreference";
 import { getMediaArtists } from "@/shared/index";
 import { withAlpha } from "@rockit/theme";
-import { useThemedStyles, type DesignTheme } from "@rockit/ui";
+import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { useActiveLyricIndex } from "@rockit/ui/headless/useActiveLyricIndex";
 import { useLyricPlaybackClock } from "@rockit/ui/headless/useLyricPlaybackClock";
-import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import {
+    StyleSheet,
+    Switch,
+    Text,
+    useWindowDimensions,
+    View,
+} from "react-native";
 import { Http } from "@/lib/http";
 import { usePlayer } from "@/lib/PlayerContext";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -15,9 +22,11 @@ import PlayerLyricsScroll from "@/components/Player/PlayerLyricsScroll";
 
 export default function PlayerLyrics() {
     const styles = useThemedStyles(createStyles);
+    const theme = useDesignTheme();
     const { width, height, fontScale } = useWindowDimensions();
     const { currentMedia, seekTo, isPlayerVisible } = usePlayer();
     const { vocabulary } = useVocabulary();
+    const [continuous, setContinuous] = useLyricHighlightPreference();
 
     const [fetchedLyrics, setLyrics] =
         useState<LyricsCorrectionContextResponse>();
@@ -54,10 +63,11 @@ export default function PlayerLyrics() {
         return () => clearInterval(timer);
     }, [lyrics?.syncStatus]);
 
+    const hasTimedWords =
+        lyrics?.lines.some((line) => line.words?.length) ?? false;
     const clock = useLyricPlaybackClock(
         rockIt.mediaPlayerManager,
-        isPlayerVisible &&
-            (lyrics?.lines.some((line) => line.words?.length) ?? false)
+        isPlayerVisible && hasTimedWords
     );
     const activeIndex = useActiveLyricIndex(
         clock,
@@ -68,7 +78,31 @@ export default function PlayerLyrics() {
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.headerTitle}>{vocabulary.LYRICS}</Text>
+                <View style={styles.headerRow}>
+                    <Text style={styles.headerTitle}>{vocabulary.LYRICS}</Text>
+                    {hasTimedWords && (
+                        <View style={styles.highlightControl}>
+                            <Text
+                                style={styles.highlightLabel}
+                                accessible={false}
+                            >
+                                {vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
+                            </Text>
+                            <Switch
+                                accessibilityLabel={
+                                    vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT
+                                }
+                                value={continuous}
+                                onValueChange={setContinuous}
+                                trackColor={{
+                                    false: theme.legacy.gray800,
+                                    true: theme.legacy.accent,
+                                }}
+                                thumbColor={theme.legacy.white}
+                            />
+                        </View>
+                    )}
+                </View>
                 {lyrics?.syncStatus === "pending" && (
                     <Text style={styles.headerSubtitle}>
                         {vocabulary.LYRICS_SOURCE_PENDING}
@@ -116,6 +150,7 @@ export default function PlayerLyrics() {
                     currentIndex={activeIndex < 0 ? null : activeIndex}
                     clock={clock}
                     seekTo={seekTo}
+                    continuous={continuous}
                 />
             )}
         </View>
@@ -140,6 +175,24 @@ const createStyles = (theme: DesignTheme) =>
             fontSize: theme.typography.subtitle,
             fontWeight: "700",
             color: theme.legacy.white,
+        },
+        headerRow: {
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            columnGap: theme.spacing.sm,
+        },
+        highlightControl: {
+            flexDirection: "row",
+            alignItems: "center",
+            flexShrink: 1,
+            gap: theme.spacing.sm,
+        },
+        highlightLabel: {
+            flexShrink: 1,
+            fontSize: theme.typography.label,
+            color: theme.legacy.gray400,
         },
         headerSubtitle: {
             fontSize: 13,

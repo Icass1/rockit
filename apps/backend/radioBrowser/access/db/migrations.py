@@ -30,6 +30,11 @@ MIGRATIONS = (
             LEFT JOIN radio_browser.codec codec ON codec.id = s.codec_id
             ON CONFLICT (id) DO NOTHING
             """,
+            """
+            UPDATE core.media m
+            SET provider_url = 'https://www.radio-browser.info/station/' || s.radio_id
+            FROM radio_browser.station s WHERE m.id = s.id AND m.provider_url = ''
+            """,
         ),
     ),
 )

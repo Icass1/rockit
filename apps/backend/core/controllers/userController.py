@@ -28,6 +28,9 @@ from core.requests.updateCrossfadeRequest import UpdateCrossfadeRequest
 from core.requests.updateDownloadSettingsRequest import UpdateDownloadSettingsRequest
 from core.requests.updateLangRequest import UpdateLangRequest
 from core.requests.updateListeningHeatmapRequest import UpdateListeningHeatmapRequest
+from core.requests.updateLoudnessNormalizationRequest import (
+    UpdateLoudnessNormalizationRequest,
+)
 from core.requests.updatePasswordRequest import UpdatePasswordRequest
 from core.requests.updateThemeRequest import UpdateThemeRequest
 from core.requests.updateVolumeRequest import UpdateVolumeRequest
@@ -88,6 +91,7 @@ async def get_user(request: Request) -> UserSettingsResponse:
         crossfade=user.cross_fade_ms,
         volume=user.volume,
         showListeningHeatmap=user.show_listening_heatmap,
+        normalizeLoudness=user.normalize_loudness,
         theme=user.theme,
         queueType=QueueTypeEnum(user.queue_type_enum),
         repeatMode=RepeatModeEnum(user.repeat_mode_enum),
@@ -192,6 +196,7 @@ async def get_session(request: Request) -> SessionResponse:
         currentTimeMs=a_result_user.result().current_time_ms,
         volume=a_result_user.result().volume,
         showListeningHeatmap=a_result_user.result().show_listening_heatmap,
+        normalizeLoudness=a_result_user.result().normalize_loudness,
         autoAddToLibrary=a_result_user.result().auto_add_downloads_to_library,
         theme=a_result_user.result().theme,
     )
@@ -663,5 +668,25 @@ async def update_listening_heatmap(
     )
     if result.is_not_ok():
         logger.error("Cannot save listening history preference: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
+
+
+@router.post("/loudness-normalization")
+async def update_loudness_normalization(
+    request: Request, payload: UpdateLoudnessNormalizationRequest
+) -> OkResponse:
+    """Persist whether the authenticated user's playback is loudness-normalized."""
+    current_user = AuthMiddleware.get_current_user(request=request)
+    if current_user.is_not_ok():
+        logger.error("Cannot identify loudness preference owner: %s", current_user.info())
+        raise HTTPException(status_code=current_user.get_http_code(), detail=current_user.message())
+    result = await User.update_loudness_normalization_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=current_user.result().id,
+        enabled=payload.enabled,
+    )
+    if result.is_not_ok():
+        logger.error("Cannot save loudness preference: %s", result.info())
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return OkResponse()

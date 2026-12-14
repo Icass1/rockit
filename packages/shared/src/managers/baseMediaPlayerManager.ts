@@ -1,3 +1,4 @@
+import { loudnessNormalizationFactor } from "@/audio/loudnessNormalization";
 import { resolveNextOnEnd, resolveOnMediaError } from "@/audio/queueLogic";
 import { getRockIt } from "@/rockit/rockitRef";
 import { EQueueAction } from "@/models/enums/queueAction";
@@ -114,6 +115,10 @@ export abstract class BaseMediaPlayerManager {
     protected getNativePosition(_kind: TMediaKind): number {
         throw new Error("Not implemented: getNativePosition");
     }
+    /**
+     * Apply the user's volume. Platforms multiply it by `normalizationFactor`
+     * of the media each element plays; `getNativeVolume` returns the user's value.
+     */
     protected setNativeVolume(_kind: TMediaKind, _vol: number): void {
         throw new Error("Not implemented: setNativeVolume");
     }
@@ -300,6 +305,12 @@ export abstract class BaseMediaPlayerManager {
         socket.onMessage(EWebSocketMessage.CurrentMedia, onCurrentMedia);
         socket.onMessage(EWebSocketMessage.CurrentTime, onCurrentTime);
         const unsubscribeResume = this.subscribeToResume(onVisibility);
+        // The setting arrives with the session and changes when the user toggles it.
+        const unsubscribeSession = getRockIt().userManager.sessionAtom.listen(
+            (): void => {
+                if (isCurrent()) this.refreshLoudnessNormalization();
+            }
+        );
         if (this._resumeMediaAfterRestart) {
             const resume = this._pendingMediaResume;
             void Promise.resolve()
@@ -324,6 +335,7 @@ export abstract class BaseMediaPlayerManager {
             socket.offMessage(EWebSocketMessage.CurrentMedia, onCurrentMedia);
             socket.offMessage(EWebSocketMessage.CurrentTime, onCurrentTime);
             unsubscribeResume();
+            unsubscribeSession();
         };
     }
 
@@ -1123,6 +1135,39 @@ export abstract class BaseMediaPlayerManager {
         } else {
             this._playingAtom.set(false);
         }
+    }
+
+    // ===== Loudness normalization =====
+
+    /** On unless the user turned it off; sessions saved before the setting default on. */
+    protected loudnessNormalizationEnabled(): boolean {
+        return (
+            getRockIt().userManager.sessionAtom.get()?.normalizeLoudness !==
+            false
+        );
+    }
+
+    /**
+     * Factor (0..1] a platform multiplies the user's volume by for this media.
+     * Platforms apply it per native element, so a crossfade keeps each track's own.
+     */
+    protected normalizationFactor(
+        media: TPlayableMedia | null | undefined
+    ): number {
+        return loudnessNormalizationFactor(
+            media,
+            this.loudnessNormalizationEnabled()
+        );
+    }
+
+    /** Reapply the volume so a changed setting is heard immediately. */
+    protected refreshLoudnessNormalization(): void {
+        const media = getRockIt().queueManager.currentMedia;
+        if (!media) return;
+        this.setNativeVolume(
+            this._effectiveKind(media),
+            this._volumeAtom.get()
+        );
     }
 
     set volume(value: number) {

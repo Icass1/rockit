@@ -55,6 +55,10 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
     show_listening_heatmap: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # Play every song at a similar perceived loudness, from its stored measurement.
+    normalize_loudness: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     volume: Mapped[float] = mapped_column(DOUBLE_PRECISION, nullable=False, default=1)
     cross_fade_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lang_id: Mapped[int] = mapped_column(
@@ -104,6 +108,7 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         queue_type_key: int = 2,
         repeat_mode_key: int = 1,
         show_listening_heatmap: bool = True,
+        normalize_loudness: bool = True,
         volume: float = 1,
         cross_fade_ms: int = 0,
         lang_id: int = 1,
@@ -127,6 +132,7 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         kwargs["queue_type_key"] = queue_type_key
         kwargs["repeat_mode_key"] = repeat_mode_key
         kwargs["show_listening_heatmap"] = show_listening_heatmap
+        kwargs["normalize_loudness"] = normalize_loudness
         kwargs["volume"] = volume
         kwargs["cross_fade_ms"] = cross_fade_ms
         kwargs["lang_id"] = lang_id

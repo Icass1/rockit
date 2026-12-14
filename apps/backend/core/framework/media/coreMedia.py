@@ -19,6 +19,7 @@ from core.access.db.ormModels.image import ImageRow
 from core.access.imageAccess import ImageAccess
 from core.framework.media.image import Image
 from core.framework.storage import Storage
+from core.responses.audioLoudnessResponse import AudioLoudnessResponse
 from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
 from core.responses.baseArtistResponse import BaseArtistResponse
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
@@ -131,7 +132,17 @@ class CoreMedia:
             duration_ms=record.song.duration_ms,
             discNumber=record.song.disc_number,
             trackNumber=record.song.track_number,
+            loudness=CoreMedia._loudness(record),
             album=album,
+        )
+
+    @staticmethod
+    def _loudness(record: CoreSongRecord | CoreVideoRecord) -> AudioLoudnessResponse | None:
+        loudness = record.loudness
+        if loudness is None or loudness.integrated_lufs is None or loudness.true_peak_dbtp is None:
+            return None
+        return AudioLoudnessResponse(
+            integratedLufs=loudness.integrated_lufs, truePeakDbtp=loudness.true_peak_dbtp
         )
 
     @staticmethod
@@ -148,6 +159,7 @@ class CoreMedia:
             duration_ms=record.video.duration_ms,
             artists=[CoreMedia._artist(artist, images) for artist in record.artists],
             downloaded=record.storage_object is not None,
+            loudness=CoreMedia._loudness(record),
         )
 
     @staticmethod

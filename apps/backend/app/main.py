@@ -53,6 +53,13 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         downloads_manager.download_manager(), name="Download Manager"
     )
     # asyncio.create_task(telegram_bot_task(), name="Rockit Telegram Bot")
+    from core.framework.audio.loudness import loudness_scanner
+
+    loudness_task = (
+        asyncio.create_task(loudness_scanner.run_async(), name="Loudness Scanner")
+        if settings.LOUDNESS_ANALYSIS_ENABLED
+        else None
+    )
 
     try:
         yield
@@ -60,11 +67,14 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         from core.framework.audio.silence import shutdown_bounds
 
         await shutdown_bounds()
-        download_task.cancel()
-        try:
-            await download_task
-        except asyncio.CancelledError:
-            pass
+        for task in (download_task, loudness_task):
+            if task is None:
+                continue
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
         from core.framework.websocket.webSocketManager import ws_manager
 
         closed_sockets = await ws_manager.close_all_async()

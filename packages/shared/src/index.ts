@@ -14,6 +14,7 @@ export { groupSearchResults } from "@/utils/searchResultGroups";
 export type { SearchResultGroup } from "@/models/interfaces/searchResultGroup";
 
 export * from "@/audio/queueLogic";
+export * from "@/audio/loudnessNormalization";
 export { type Station } from "@/models/types/station";
 export { type Vocabulary } from "@/models/types/vocabulary";
 

@@ -2,6 +2,7 @@
 // Do not modify this file manually.
 
 import { z } from "zod";
+import { AudioLoudnessResponseSchema } from "./audioLoudnessResponse";
 import { BaseArtistResponseSchema } from "./baseArtistResponse";
 
 export const BaseVideoResponseSchema = z.object({
@@ -18,6 +19,10 @@ export const BaseVideoResponseSchema = z.object({
     duration_ms: z.number().nullable(),
     artists: z.array(z.lazy(() => BaseArtistResponseSchema)),
     downloaded: z.boolean(),
+    loudness: z
+        .lazy(() => AudioLoudnessResponseSchema)
+        .nullable()
+        .default(null),
 });
 
 export type BaseVideoResponse = z.infer<typeof BaseVideoResponseSchema>;

@@ -28,6 +28,7 @@ def test_session_includes_saved_download_preference(
         current_time_ms=None,
         volume=0.5,
         show_listening_heatmap=True,
+        normalize_loudness=not enabled,
         theme="dark",
         auto_add_downloads_to_library=enabled,
     )
@@ -41,6 +42,7 @@ def test_session_includes_saved_download_preference(
 
     assert response.status_code == 200
     assert response.json()["autoAddToLibrary"] is enabled
+    assert response.json()["normalizeLoudness"] is (not enabled)
     assert response.json()["username"] == "listener"
 
 

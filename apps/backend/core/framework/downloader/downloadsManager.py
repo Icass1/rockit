@@ -10,11 +10,13 @@ from core.access.db.ormModels.downloadStatus import DownloadStatusRow
 from core.access.downloadAccess import DownloadAccess
 from core.enums.downloadStatusEnum import TERMINAL_DOWNLOAD_STATUS_KEYS, DownloadStatusEnum
 from core.framework import providers
+from core.framework.audio.loudness import loudness_scanner
 from core.framework.contentRating import ContentRatings
 from core.framework.downloader.baseDownload import BaseDownload
 from core.framework.models.ongoingDownload import OngoingDownload
 from core.framework.notification import Notification
 from core.framework.websocket.webSocketManager import ws_manager
+from core.utils.afterCommit import after_commit
 from logger import getLogger
 from result import ResultCode
 
@@ -182,6 +184,7 @@ class DownloadsManager:
                                         code=ResultCode.OK, message="Already finished"
                                     )
                                 if a_result.is_ok():
+                                    after_commit(session, loudness_scanner.wake_async)
                                     rating = await ContentRatings.ingest_download_async(
                                         session=session, public_id=d.public_id
                                     )

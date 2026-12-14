@@ -2,6 +2,7 @@
 // Do not modify this file manually.
 
 import { z } from "zod";
+import { AudioLoudnessResponseSchema } from "./audioLoudnessResponse";
 import { BaseArtistResponseSchema } from "./baseArtistResponse";
 import { YoutubeChannelResponseSchema } from "./youtubeChannelResponse";
 
@@ -19,6 +20,10 @@ export const YoutubeVideoResponseSchema = z.object({
     duration_ms: z.number().nullable(),
     artists: z.array(z.lazy(() => BaseArtistResponseSchema)),
     downloaded: z.boolean(),
+    loudness: z
+        .lazy(() => AudioLoudnessResponseSchema)
+        .nullable()
+        .default(null),
     youtubeId: z.string(),
     viewCount: z.number(),
     likeCount: z.number(),

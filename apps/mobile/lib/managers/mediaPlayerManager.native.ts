@@ -4,6 +4,7 @@ import {
     getMediaAudioUrl,
     getMediaDuration,
     getMediaVideoUrl,
+    getRockIt,
     type ReadonlyAtom,
     type TMediaKind,
     type TPlayableMedia,
@@ -263,16 +264,20 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
     }
 
     protected override setNativeVolume(kind: TMediaKind, vol: number): void {
+        // Single deck: the current media's loudness applies to the one player.
+        const level =
+            vol *
+            this.normalizationFactor(getRockIt().queueManager.currentMedia);
         if (kind === "audio") {
-            if (this._audioPlayer) this._audioPlayer.volume = vol;
+            if (this._audioPlayer) this._audioPlayer.volume = level;
         } else {
-            this._videoPlayer.volume = vol;
+            this._videoPlayer.volume = level;
         }
     }
 
-    protected override getNativeVolume(kind: TMediaKind): number {
-        if (kind === "audio") return this._audioPlayer?.volume ?? 1;
-        return this._videoPlayer.volume ?? 1;
+    protected override getNativeVolume(_kind: TMediaKind): number {
+        // Players run at volume × normalization; callers expect the user's value.
+        return this._volumeAtom.get();
     }
 
     protected override isNativePaused(kind: TMediaKind): boolean {

@@ -977,3 +977,15 @@ class User:
         if result.is_not_ok():
             logger.error("Cannot update listening history preference: %s", result.info())
         return result
+
+    @staticmethod
+    async def update_loudness_normalization_async(
+        session: AsyncSession, user_id: int, enabled: bool
+    ) -> Result[bool]:
+        """Turn loudness-normalized playback on or off for a user."""
+        result = await UserAccess.update_user_loudness_normalization_async(
+            session=session, user_id=user_id, enabled=enabled
+        )
+        if result.is_not_ok():
+            logger.error("Cannot update loudness preference: %s", result.info())
+        return result

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useRef, type JSX } from "react";
+import { memo, useState, type JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { DownloadBrowseGroupResponse } from "@/dto";
@@ -26,6 +26,7 @@ import { useContextMenu } from "@/components/ui/ContextMenu/context";
 import ContextMenu from "@/components/ui/ContextMenu/ContextMenu";
 import ContextMenuOption from "@/components/ui/ContextMenu/Option";
 import ContextMenuTrigger from "@/components/ui/ContextMenu/Trigger";
+import { Dialog } from "@/components/ui/Dialog";
 
 function GroupMenuButton({
     label,
@@ -73,11 +74,11 @@ function DownloadGroupSection({
         if (allCancelled) {
             void rockIt.downloaderManager.runGroupActionAsync(group, "delete");
         } else {
-            confirmation.current?.showModal();
+            setConfirmingDelete(true);
         }
     };
     const expanded = detail?.groupId === group.publicId;
-    const confirmation = useRef<HTMLDialogElement>(null);
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
     const title =
         group.sourceType === "album"
             ? vocabulary.ALBUMS
@@ -373,10 +374,11 @@ function DownloadGroupSection({
                     </button>
                 </div>
             )}
-            <dialog
-                ref={confirmation}
-                aria-labelledby={`delete-${group.publicId}`}
-                className="overlay-surface m-auto max-w-md p-6"
+            <Dialog
+                open={confirmingDelete}
+                onClose={() => setConfirmingDelete(false)}
+                titleId={`delete-${group.publicId}`}
+                size="md"
             >
                 <h3 id={`delete-${group.publicId}`} className="font-semibold">
                     {group.name}
@@ -387,14 +389,14 @@ function DownloadGroupSection({
                 <div className="flex justify-end gap-3">
                     <button
                         className={buttonClass}
-                        onClick={() => confirmation.current?.close()}
+                        onClick={() => setConfirmingDelete(false)}
                     >
                         {vocabulary.CANCEL}
                     </button>
                     <button
                         className={buttonClass}
                         onClick={() => {
-                            confirmation.current?.close();
+                            setConfirmingDelete(false);
                             void rockIt.downloaderManager.runGroupActionAsync(
                                 group,
                                 "delete"
@@ -404,7 +406,7 @@ function DownloadGroupSection({
                         {vocabulary.DELETE}
                     </button>
                 </div>
-            </dialog>
+            </Dialog>
         </section>
     );
 }

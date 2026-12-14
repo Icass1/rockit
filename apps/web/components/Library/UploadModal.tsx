@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type JSX } from "react";
+import { useCallback, useId, useRef, useState, type JSX } from "react";
 import { UploadResponseSchema, type UploadSongRequest } from "@/dto";
 import { BACKEND_URL } from "@/environment";
 import {
@@ -14,14 +14,13 @@ import {
     Upload,
     X,
 } from "lucide-react";
-import { createPortal } from "react-dom";
 import type { SongFile, UploadType } from "@/models/upload";
-import { useBackdropDismiss } from "@/hooks/useBackdropDismiss";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { extractMp3Cover } from "@/lib/utils/extractMp3Cover";
 import UploadCoverPreview from "@/components/Library/UploadCoverPreview";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { Dialog } from "@/components/ui/Dialog";
 
 // Types.
 
@@ -187,6 +186,7 @@ export default function UploadModal({
     onClose,
 }: UploadModalProps): JSX.Element | null {
     const $vocabulary = useVocabulary();
+    const titleId = useId();
     const [uploadType, setUploadType] = useState<UploadType>("song");
     const [isDragging, setIsDragging] = useState(false);
     const [uploading, setUploading] = useState(false);
@@ -235,7 +235,6 @@ export default function UploadModal({
         reset();
         onClose();
     }, [uploading, reset, onClose]);
-    const backdropDismiss = useBackdropDismiss<HTMLDivElement>(handleClose);
 
     // File helpers.
 
@@ -897,7 +896,6 @@ export default function UploadModal({
     // Render.
 
     if (!isOpen) return null;
-    if (typeof window === "undefined") return null;
 
     const tabs: {
         key: UploadType;
@@ -909,125 +907,128 @@ export default function UploadModal({
         { key: "video", label: $vocabulary.UPLOAD_VIDEO, icon: Clapperboard },
     ];
 
-    return createPortal(
-        <div
-            className="overlay-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
-            {...backdropDismiss}
+    return (
+        <Dialog
+            open={isOpen}
+            onClose={handleClose}
+            titleId={titleId}
+            size="3xl"
+            className="open:flex open:flex-col"
         >
-            <div className="overlay-surface flex max-h-[90vh] w-full flex-col p-5 md:max-h-[85vh] md:max-w-3xl md:p-6">
-                {/* Header */}
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h2 className="text-foreground-strong text-xl font-bold">
-                            {$vocabulary.UPLOAD_TITLE}
-                        </h2>
-                        <p className="text-muted-foreground mt-0.5 text-xs">
-                            {$vocabulary.UPLOAD_HINT}
+            {/* Header */}
+            <div className="mb-4 flex items-center justify-between">
+                <div>
+                    <h2
+                        id={titleId}
+                        className="text-foreground-strong text-xl font-bold"
+                    >
+                        {$vocabulary.UPLOAD_TITLE}
+                    </h2>
+                    <p className="text-muted-foreground mt-0.5 text-xs">
+                        {$vocabulary.UPLOAD_HINT}
+                    </p>
+                </div>
+                <button
+                    onClick={handleClose}
+                    disabled={uploading}
+                    className="text-muted-foreground hover:bg-muted hover:text-foreground-strong rounded-full p-2 transition disabled:opacity-50"
+                    aria-label={$vocabulary.CANCEL}
+                >
+                    <X className="h-5 w-5" />
+                </button>
+            </div>
+
+            {/* Type tabs */}
+            <div className="mb-4 flex flex-wrap gap-1.5">
+                {tabs.map(({ key, label, icon: Icon }): JSX.Element => (
+                    <button
+                        key={key}
+                        onClick={(): void => {
+                            if (!uploading) {
+                                setUploadType(key);
+                                reset();
+                            }
+                        }}
+                        className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                            uploadType === key
+                                ? "bg-primary-hover text-primary-foreground"
+                                : "bg-muted text-muted-foreground hover:text-foreground-strong"
+                        }`}
+                    >
+                        <Icon className="h-4 w-4" />
+                        {label}
+                    </button>
+                ))}
+            </div>
+
+            {/* Drop zone / form */}
+
+            <div
+                className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border-2 border-dashed transition-colors ${
+                    isDragging
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:border-border-strong"
+                }`}
+                onDragEnter={handleDragEnter}
+                onDragOver={(e): void => e.preventDefault()}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+            >
+                {uploadType === "song" && renderSongContent()}
+                {uploadType === "album" && renderAlbumContent()}
+                {uploadType === "video" && renderVideoContent()}
+            </div>
+
+            {/* Footer */}
+            <div className="mt-4 flex items-center justify-between gap-3">
+                {uploadError ? (
+                    <p className="text-destructive-soft text-sm">
+                        {uploadError}
+                    </p>
+                ) : totalBytes > 0 ? (
+                    <div className="flex flex-1 flex-col gap-1">
+                        <div className="bg-accent h-1.5 w-full max-w-60 overflow-hidden rounded-full">
+                            <div
+                                className="bg-primary h-full rounded-full transition-all duration-300"
+                                style={{
+                                    width: `${(uploadedBytes / totalBytes) * 100}%`,
+                                }}
+                            />
+                        </div>
+                        <p className="text-muted-foreground text-xs">
+                            {formatBytes(uploadedBytes)} /{" "}
+                            {formatBytes(totalBytes)}
                         </p>
                     </div>
+                ) : (
+                    <p className="text-subtle-foreground text-xs">
+                        {renderStatusText()}
+                    </p>
+                )}
+                <div className="flex shrink-0 gap-2">
                     <button
                         onClick={handleClose}
                         disabled={uploading}
-                        className="text-muted-foreground hover:bg-muted hover:text-foreground-strong rounded-full p-2 transition disabled:opacity-50"
-                        aria-label={$vocabulary.CANCEL}
+                        className="border-border-strong text-foreground hover:border-border-strong hover:text-foreground-strong rounded-md border px-3 py-2 text-sm whitespace-nowrap transition disabled:opacity-50"
                     >
-                        <X className="h-5 w-5" />
+                        {$vocabulary.CANCEL}
+                    </button>
+                    <button
+                        onClick={handleSubmit}
+                        disabled={
+                            uploading ||
+                            (uploadType === "song" && !canSubmitSong) ||
+                            (uploadType === "album" && !canSubmitAlbum) ||
+                            (uploadType === "video" && !canSubmitVideo)
+                        }
+                        className="bg-primary-hover text-primary-foreground hover:bg-primary hover:text-primary-foreground rounded-md px-3 py-2 text-sm font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        {uploading
+                            ? $vocabulary.UPLOAD_IN_PROGRESS
+                            : $vocabulary.UPLOAD_ACTION}
                     </button>
                 </div>
-
-                {/* Type tabs */}
-                <div className="mb-4 flex flex-wrap gap-1.5">
-                    {tabs.map(({ key, label, icon: Icon }): JSX.Element => (
-                        <button
-                            key={key}
-                            onClick={(): void => {
-                                if (!uploading) {
-                                    setUploadType(key);
-                                    reset();
-                                }
-                            }}
-                            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                                uploadType === key
-                                    ? "bg-primary-hover text-primary-foreground"
-                                    : "bg-muted text-muted-foreground hover:text-foreground-strong"
-                            }`}
-                        >
-                            <Icon className="h-4 w-4" />
-                            {label}
-                        </button>
-                    ))}
-                </div>
-
-                {/* Drop zone / form */}
-
-                <div
-                    className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border-2 border-dashed transition-colors ${
-                        isDragging
-                            ? "border-primary bg-primary/10"
-                            : "border-border hover:border-border-strong"
-                    }`}
-                    onDragEnter={handleDragEnter}
-                    onDragOver={(e): void => e.preventDefault()}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                >
-                    {uploadType === "song" && renderSongContent()}
-                    {uploadType === "album" && renderAlbumContent()}
-                    {uploadType === "video" && renderVideoContent()}
-                </div>
-
-                {/* Footer */}
-                <div className="mt-4 flex items-center justify-between gap-3">
-                    {uploadError ? (
-                        <p className="text-destructive-soft text-sm">
-                            {uploadError}
-                        </p>
-                    ) : totalBytes > 0 ? (
-                        <div className="flex flex-1 flex-col gap-1">
-                            <div className="bg-accent h-1.5 w-full max-w-60 overflow-hidden rounded-full">
-                                <div
-                                    className="bg-primary h-full rounded-full transition-all duration-300"
-                                    style={{
-                                        width: `${(uploadedBytes / totalBytes) * 100}%`,
-                                    }}
-                                />
-                            </div>
-                            <p className="text-muted-foreground text-xs">
-                                {formatBytes(uploadedBytes)} /{" "}
-                                {formatBytes(totalBytes)}
-                            </p>
-                        </div>
-                    ) : (
-                        <p className="text-subtle-foreground text-xs">
-                            {renderStatusText()}
-                        </p>
-                    )}
-                    <div className="flex shrink-0 gap-2">
-                        <button
-                            onClick={handleClose}
-                            disabled={uploading}
-                            className="border-border-strong text-foreground hover:border-border-strong hover:text-foreground-strong rounded-md border px-3 py-2 text-sm whitespace-nowrap transition disabled:opacity-50"
-                        >
-                            {$vocabulary.CANCEL}
-                        </button>
-                        <button
-                            onClick={handleSubmit}
-                            disabled={
-                                uploading ||
-                                (uploadType === "song" && !canSubmitSong) ||
-                                (uploadType === "album" && !canSubmitAlbum) ||
-                                (uploadType === "video" && !canSubmitVideo)
-                            }
-                            className="bg-primary-hover text-primary-foreground hover:bg-primary hover:text-primary-foreground rounded-md px-3 py-2 text-sm font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            {uploading
-                                ? $vocabulary.UPLOAD_IN_PROGRESS
-                                : $vocabulary.UPLOAD_ACTION}
-                        </button>
-                    </div>
-                </div>
             </div>
-        </div>,
-        document.body
+        </Dialog>
     );
 }

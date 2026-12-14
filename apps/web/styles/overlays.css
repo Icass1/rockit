@@ -18,8 +18,7 @@
     box-shadow: var(--overlay-shadow);
 }
 
-.overlay-surface::backdrop,
-.overlay-backdrop {
+.overlay-surface::backdrop {
     background: var(--overlay-backdrop);
 }
 

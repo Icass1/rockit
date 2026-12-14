@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.statsV2Access import StatsV2Access, StatsV2SummaryData
+from core.framework.media.media import Media
 from core.responses.statsHeatmapCellResponse import StatsHeatmapCellResponse
 from core.responses.statsInsightsResponse import StatsInsightsResponse
 from core.responses.statsMinutesEntryResponse import StatsMinutesEntryResponse
@@ -143,29 +144,26 @@ class StatsV2:
                 logger.error(f"Error getting v2 stats insights: {insights_result.info()}")
                 return Result(code=insights_result.code(), message=insights_result.message())
 
-            return Result(
-                code=ResultCode.OK,
-                message="OK",
-                result=UserStatsV2Response(
-                    summary=StatsV2SummaryResponse(
-                        uniqueMediasListened=s.unique_medias_listened,
-                        uniqueSongsListened=s.unique_songs_listened,
-                        uniqueVideosListened=s.unique_videos_listened,
-                        totalListenSessions=s.total_sessions,
-                        totalPlayTimeMs=s.total_play_time_ms,
-                        totalPlayTimeMinutes=round(s.total_play_time_minutes, 1),
-                        avgPlayTimePerMediaMs=round(s.avg_play_time_per_media_ms, 2),
-                        currentStreak=streak_result.result() or 0,
-                    ),
-                    minutes=minutes_result.result() or [],
-                    topSongs=top_songs_result.result() or [],
-                    topVideos=top_videos_result.result() or [],
-                    topAlbums=top_albums_result.result() or [],
-                    topArtists=top_artists_result.result() or [],
-                    heatmap=heatmap_result.result() or [],
-                    insights=insights_result.result(),
+            response = UserStatsV2Response(
+                summary=StatsV2SummaryResponse(
+                    uniqueMediasListened=s.unique_medias_listened,
+                    uniqueSongsListened=s.unique_songs_listened,
+                    uniqueVideosListened=s.unique_videos_listened,
+                    totalListenSessions=s.total_sessions,
+                    totalPlayTimeMs=s.total_play_time_ms,
+                    totalPlayTimeMinutes=round(s.total_play_time_minutes, 1),
+                    avgPlayTimePerMediaMs=round(s.avg_play_time_per_media_ms, 2),
+                    currentStreak=streak_result.result() or 0,
                 ),
+                minutes=minutes_result.result() or [],
+                topSongs=top_songs_result.result() or [],
+                topVideos=top_videos_result.result() or [],
+                topAlbums=top_albums_result.result() or [],
+                topArtists=top_artists_result.result() or [],
+                heatmap=heatmap_result.result() or [],
+                insights=insights_result.result(),
             )
+            return await Media.attach_stats_playables_async(session=session, response=response)
         except Exception as e:
             logger.error(f"Error getting v2 user stats: {e}", exc_info=True)
             return Result(

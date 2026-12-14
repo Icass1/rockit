@@ -28,6 +28,8 @@ from core.responses.searchResponse import (
     SearchResultsResponse,
 )
 from core.responses.songListResponse import SongListResponse
+from core.responses.userStatsResponse import UserStatsResponse
+from core.responses.userStatsV2Response import UserStatsV2Response
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -39,6 +41,7 @@ _module_search_call_count: int = 0
 logger: Logger = getLogger(__name__)
 
 TMedia = TypeVar("TMedia")
+TStatsResponse = TypeVar("TStatsResponse", UserStatsResponse, UserStatsV2Response)
 
 
 class Media:
@@ -144,6 +147,29 @@ class Media:
             logger.warning("Could not enrich song content ratings: %s", enriched.info())
             return songs
         return enriched.result().songs
+
+    @staticmethod
+    async def attach_stats_playables_async(
+        session: AsyncSession, response: TStatsResponse
+    ) -> Result[TStatsResponse]:
+        """Batch-load the playable media behind a stats response's top songs and videos
+        (two queries) so clients can queue them without one request per item."""
+
+        a_songs = await CoreMedia.get_songs_async(
+            session=session, public_ids=[item.publicId for item in response.topSongs]
+        )
+        if a_songs.is_not_ok():
+            logger.error(f"Error loading stats top songs. {a_songs.info()}")
+            return Result(code=a_songs.code(), message=a_songs.message())
+        a_videos = await CoreMedia.get_videos_async(
+            session=session, public_ids=[item.publicId for item in response.topVideos]
+        )
+        if a_videos.is_not_ok():
+            logger.error(f"Error loading stats top videos. {a_videos.info()}")
+            return Result(code=a_videos.code(), message=a_videos.message())
+        response.topSongMedias = a_songs.result()
+        response.topVideoMedias = a_videos.result()
+        return await ContentRatings.enrich_async(session=session, response=response)
 
     @staticmethod
     async def get_media_from_public_id_async(

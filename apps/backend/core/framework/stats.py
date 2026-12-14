@@ -388,26 +388,23 @@ class Stats:
                 session, user_id
             )
 
-            return Result(
-                code=ResultCode.OK,
-                message="OK",
-                result=UserStatsResponse(
-                    summary=StatsSummaryResponse(
-                        mediasListened=s["medias_listened"],
-                        songsListened=s["songs_listened"],
-                        videosListened=s["videos_listened"],
-                        minutesListened=round(s["total_minutes"], 1),
-                        avgMinutesPerSong=round(s["avg_minutes"], 2),
-                        currentStreak=streak_result.result() or 0,
-                    ),
-                    minutes=minutes_result.result() or [],
-                    topSongs=top_songs_result.result() or [],
-                    topVideos=top_videos_result.result() or [],
-                    topAlbums=top_albums_result.result() or [],
-                    topArtists=top_artists_result.result() or [],
-                    heatmap=heatmap_result.result() or [],
+            response = UserStatsResponse(
+                summary=StatsSummaryResponse(
+                    mediasListened=s["medias_listened"],
+                    songsListened=s["songs_listened"],
+                    videosListened=s["videos_listened"],
+                    minutesListened=round(s["total_minutes"], 1),
+                    avgMinutesPerSong=round(s["avg_minutes"], 2),
+                    currentStreak=streak_result.result() or 0,
                 ),
+                minutes=minutes_result.result() or [],
+                topSongs=top_songs_result.result() or [],
+                topVideos=top_videos_result.result() or [],
+                topAlbums=top_albums_result.result() or [],
+                topArtists=top_artists_result.result() or [],
+                heatmap=heatmap_result.result() or [],
             )
+            return await Media.attach_stats_playables_async(session=session, response=response)
         except Exception as e:
             logger.error(f"Error getting user stats: {e}", exc_info=True)
             return Result(

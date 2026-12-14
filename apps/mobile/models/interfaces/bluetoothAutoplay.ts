@@ -14,6 +14,7 @@ export interface BluetoothAutoplaySettings extends BluetoothAutoplayPreferences 
     devices: BluetoothDevice[];
     permissionGranted: boolean;
     canOpenAutomatically: boolean;
+    canStartInBackground: boolean;
 }
 
 export interface BluetoothAutoplayNativeModule {
@@ -27,4 +28,5 @@ export interface BluetoothAutoplayNativeModule {
     consumeBluetoothAutoplay(): Promise<"waiting" | "play" | null>;
     clearBluetoothAutoplay(): void;
     openBluetoothLaunchSettings(): Promise<void>;
+    openBluetoothBackgroundSettings(): Promise<void>;
 }

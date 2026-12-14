@@ -43,6 +43,10 @@ class RockItAutoMediaService : MediaBrowserServiceCompat() {
 
     @Volatile
     private var isForeground = false
+        set(value) {
+            field = value
+            isRunningInForeground = value
+        }
 
     // Set once the user hits the notification's Stop action or removes the
     // app task. Guards against a late, in-flight
@@ -94,6 +98,30 @@ class RockItAutoMediaService : MediaBrowserServiceCompat() {
         private const val QUEUE_ID = "queue"
         const val CHANNEL_ID = "rockit_playback"
         const val NOTIFICATION_ID = 42
+        private const val ACTION_BLUETOOTH_AUTOPLAY = "com.rockit.mobile.BLUETOOTH_AUTOPLAY"
+
+        /** Lets JS skip redundant service starts, which Android 12+ may reject in the background. */
+        @Volatile
+        var isRunningInForeground = false
+            private set
+
+        /**
+         * Starts playback from a Bluetooth broadcast without opening the Activity, so it also
+         * works while the device is locked. Returns false when Android blocks the start.
+         */
+        fun startBluetoothAutoplay(context: Context): Boolean = try {
+            val intent = Intent(context, RockItAutoMediaService::class.java)
+                .setAction(ACTION_BLUETOOTH_AUTOPLAY)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Bluetooth autoplay could not start in the background", e)
+            false
+        }
     }
 
     override fun onCreate() {
@@ -123,8 +151,36 @@ class RockItAutoMediaService : MediaBrowserServiceCompat() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_BLUETOOTH_AUTOPLAY) {
+            startBluetoothAutoplayTask()
+            return START_NOT_STICKY
+        }
         MediaButtonReceiver.handleIntent(mediaSession, intent)
         return START_NOT_STICKY
+    }
+
+    // startForegroundService requires startForeground within seconds, before JS has
+    // restored the queue, so show a placeholder until the real track is known.
+    private fun startBluetoothAutoplayTask() {
+        if (isStopped) return
+        try {
+            if (!isForeground) {
+                startForeground(NOTIFICATION_ID, buildNotification())
+                isForeground = true
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Bluetooth autoplay could not enter the foreground", e)
+            stopSelf()
+            return
+        }
+        BluetoothAutoplayTask.start(this) {
+            // Keep the service only if the task actually started playback.
+            if (!MediaStateManager.isPlaying && !isStopped) {
+                stopForeground(true)
+                isForeground = false
+                stopSelf()
+            }
+        }
     }
 
     // The service is only ever started when playback begins (see
@@ -304,7 +360,7 @@ class RockItAutoMediaService : MediaBrowserServiceCompat() {
             android.R.drawable.ic_media_play
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(MediaStateManager.title)
+            .setContentTitle(MediaStateManager.title.ifEmpty { getString(R.string.app_name) })
             .setContentText(MediaStateManager.artist.ifEmpty { null })
             .setSmallIcon(R.mipmap.ic_launcher)
             .setLargeIcon(currentArtwork)
@@ -395,6 +451,7 @@ class RockItAutoMediaService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isForeground = false
         executor.shutdownNow()
         MediaStateManager.removeChangeListener(stateChangeListener)
         unregisterReceiver(noisyReceiver)

@@ -6,9 +6,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from core.access.coreStationAccess import CoreStationAccess
 from core.access.db.ormModels.media import CoreMediaRow
 from core.enums.mediaTypeEnum import MediaTypeEnum
-from core.utils.createId import create_id
 from core.utils.timeIt import time_it
 from logger import getLogger
 from radioBrowser.access.db.ormModels.codec import CodecRow
@@ -621,16 +621,30 @@ class RadioAccess:
     ) -> None:
         """Create a single station inside a savepoint (caller must handle IntegrityError)."""
 
-        core = CoreMediaRow(
-            public_id=create_id(32),
+        raw_tags: list[str] = sd.get("tags") or []
+        station_tags: list[str] = [tag.strip() for tag in raw_tags]
+        a_result_core = await CoreStationAccess.create_station_async(
+            session=session,
             provider_id=provider_id,
-            media_type_key=MediaTypeEnum.RADIO.value,
+            provider_url=f"https://www.radio-browser.info/station/{sd['radio_id']}",
+            name=sd["name"],
+            stream_url=sd["stream_url"],
+            image_url=sd.get("favicon_url"),
+            homepage=sd.get("homepage"),
+            bitrate=sd.get("bitrate"),
+            country=sd.get("country"),
+            country_code=sd.get("country_code"),
+            codec=sd.get("codec"),
+            tags=[tag for tag in station_tags if tag],
+            geo_lat=sd.get("geo_lat"),
+            geo_long=sd.get("geo_long"),
         )
-        session.add(core)
-        await session.flush()
+        if a_result_core.is_not_ok():
+            logger.error(f"Failed to create the core station. {a_result_core.info()}")
+            return
 
         station = StationRow(
-            id=core.id,
+            id=a_result_core.result().id,
             radio_id=sd["radio_id"],
             name=sd["name"],
             stream_url=sd["stream_url"],
@@ -743,16 +757,28 @@ class RadioAccess:
 
             try:
                 async with session.begin_nested():
-                    core_station = CoreMediaRow(
-                        public_id=create_id(32),
+                    a_result_core = await CoreStationAccess.create_station_async(
+                        session=session,
                         provider_id=provider_id,
-                        media_type_key=MediaTypeEnum.RADIO.value,
+                        provider_url=f"https://www.radio-browser.info/station/{radio_id}",
+                        name=name,
+                        stream_url=stream_url,
+                        image_url=favicon_url,
+                        homepage=homepage,
+                        bitrate=bitrate,
+                        country=country,
+                        country_code=country_code,
+                        codec=codec,
+                        tags=[tag.strip() for tag in tags or [] if tag.strip()],
+                        geo_lat=geo_lat,
+                        geo_long=geo_long,
                     )
-                    session.add(core_station)
-                    await session.flush()
+                    if a_result_core.is_not_ok():
+                        logger.error(f"Failed to create the core station. {a_result_core.info()}")
+                        return Result(code=a_result_core.code(), message=a_result_core.message())
 
                     station_row = StationRow(
-                        id=core_station.id,
+                        id=a_result_core.result().id,
                         radio_id=radio_id,
                         name=name,
                         stream_url=stream_url,
@@ -803,11 +829,10 @@ class RadioAccess:
 
                     await session.flush()
 
-                    station_row.core_station = core_station
-
                     await session.refresh(
                         station_row,
                         [
+                            "core_station",
                             "tags_rel",
                             "language_codes_rel",
                             "country_rel",

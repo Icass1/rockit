@@ -3,6 +3,7 @@ from logging import Logger
 from sqlalchemy import Float, Integer, String, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.searchIndex import search_index_query
 from core.framework.media.image import Image
 from core.models.searchIndex import SearchIndexEntry
 from core.utils.safeAsyncCall import safe_async
@@ -20,21 +21,12 @@ FUZZY_SCORE_CUTOFF = 30.0
 
 class AdminSearchAccess:
     @staticmethod
-    def get_search_index_fragment() -> str:
-        """Reuse provider-owned search metadata across admin and collection search."""
-        from core.framework import providers
-
-        fragments = [p.get_search_index_cte_fragment() for p in providers.get_media_providers()]
-        return "\n\nUNION ALL\n\n".join(fragment for fragment in fragments if fragment)
-
-    @staticmethod
     @safe_async
     async def search_media_index_async(
         session: AsyncSession, query: str, limit: int
     ) -> Result[list[SearchIndexEntry]]:
-        """Search every searchable media item (song, album, artist, video, playlist,
-        radio station, ...) across all providers that contribute a search index
-        fragment.
+        """Search every searchable core media item (song, album, artist, video,
+        playlist, radio station).
 
         Ranks exact internal id / public id matches first, then by PostgreSQL
         trigram similarity (pg_trgm) on both the item name and its related
@@ -43,9 +35,7 @@ class AdminSearchAccess:
         full catalog in Python.
         """
 
-        search_index_cte = AdminSearchAccess.get_search_index_fragment()
-        if not search_index_cte:
-            return Result(code=ResultCode.OK, message="OK", result=[])
+        search_index_cte = search_index_query()
 
         query_id = int(query) if query.isdigit() else None
 

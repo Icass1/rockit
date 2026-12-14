@@ -19,7 +19,7 @@ logger = getLogger(__name__)
 class NavigationPinAccess:
     @staticmethod
     def _metadata() -> Subquery:
-        """Consume the local summary capability supplied by registered providers."""
+        """Names and artwork of core media."""
         return collection_catalog.metadata()
 
     @staticmethod

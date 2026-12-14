@@ -2,6 +2,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.db.ormModels.media import CoreMediaRow
 from core.access.downloadAccess import DownloadAccess
 from core.access.downloadBrowseAccess import DownloadBrowseAccess
 from core.enums.downloadStatusEnum import TERMINAL_DOWNLOAD_STATUS_KEYS, DownloadStatusEnum
@@ -27,6 +28,24 @@ logger = getLogger(__name__)
 
 
 class DownloadBrowser:
+    @staticmethod
+    async def _clear_provider_files_async(
+        session: AsyncSession, media: list[CoreMediaRow]
+    ) -> Result[bool]:
+        """Tell each provider which of its songs and videos lost their file in core."""
+        by_provider: dict[int, list[int]] = {}
+        for item in media:
+            by_provider.setdefault(item.provider_id, []).append(item.id)
+        for provider_id, media_ids in by_provider.items():
+            provider = providers.find_media_provider(provider_id=provider_id)
+            if provider is None:
+                continue
+            cleared = await provider.clear_files_async(session=session, media_ids=media_ids)
+            if cleared.is_not_ok():
+                logger.error(f"Provider could not clear its files: {cleared.info()}")
+                return Result(code=cleared.code(), message=cleared.message())
+        return Result(code=ResultCode.OK, message="OK", result=True)
+
     @staticmethod
     async def item_async(session: AsyncSession, row: dict[str, Any]) -> DownloadItemResponse:
         """Build a lightweight tile directly from local metadata and latest progress."""
@@ -56,6 +75,11 @@ class DownloadBrowser:
         query: str,
     ) -> Result[DownloadBrowseResponse]:
         """Read a bounded page with six preview tiles per group and global counters."""
+        manageable_provider_ids = [
+            provider.get_id().result()
+            for provider in providers.get_media_providers()
+            if provider.can_manage_downloads() and provider.get_id().is_ok()
+        ]
         result = await DownloadBrowseAccess.groups_async(
             session=session,
             user_id=user_id,
@@ -63,6 +87,7 @@ class DownloadBrowser:
             status=status,
             kind=kind,
             query=query,
+            manageable_provider_ids=manageable_provider_ids,
         )
         totals = await DownloadBrowseAccess.totals_async(session=session, user_id=user_id)
         if result.is_not_ok() or totals.is_not_ok():
@@ -89,20 +114,7 @@ class DownloadBrowser:
         groups: list[DownloadBrowseGroupResponse] = []
         for row in visible:
             source_type = MEDIA_TYPE_NAMES.get(row["media_type_key"])
-            provider = (
-                providers.find_media_provider(provider_id=row["provider_id"])
-                if row["provider_id"]
-                else None
-            )
-            external = row["external_id"]
-            provider_url = (
-                provider.get_collection_provider_url(
-                    metadata={"external_id": external},
-                    media_type_key=row["media_type_key"],
-                )
-                if provider and source_type in {"album", "playlist"}
-                else ""
-            )
+            provider_url = row["provider_url"] if source_type in {"album", "playlist"} else ""
             groups.append(
                 DownloadBrowseGroupResponse(
                     publicId=row["public_id"],
@@ -288,6 +300,12 @@ class DownloadBrowser:
                 logger.error(f"Could not clear download paths: {cleared.info()}")
                 return Result(code=cleared.code(), message=cleared.message())
             paths = cleared.result()
+            forgotten = await DownloadBrowser._clear_provider_files_async(
+                session=session, media=[media for _, media in rows]
+            )
+            if forgotten.is_not_ok():
+                logger.error(f"Could not clear provider download paths: {forgotten.info()}")
+                return Result(code=forgotten.code(), message=forgotten.message())
         backups: list[str] = []
         try:
             for key in dict.fromkeys(paths):

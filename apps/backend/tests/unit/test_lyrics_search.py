@@ -42,7 +42,7 @@ async def test_lyrics_search_batches_hydration_and_preserves_rank(
             )
         ),
     )
-    owner = Mock()
+    owner = SimpleNamespace()
     owner.get_songs_async = AsyncMock(
         return_value=ok(
             [
@@ -76,9 +76,8 @@ async def test_lyrics_search_batches_hydration_and_preserves_rank(
             ]
         )
     )
-    monkeypatch.setattr(
-        lyricsSearch.providers, "find_local_media_provider", Mock(return_value=owner)
-    )
+    monkeypatch.setattr(lyricsSearch.CoreMedia, "get_songs_async", owner.get_songs_async)
+    monkeypatch.setattr(lyricsSearch.CoreMedia, "get_videos_async", owner.get_videos_async)
     result = await LyricsSearch().search_page_async(
         session=AsyncMock(spec=AsyncSession), query="hello world", limit=15
     )

@@ -40,6 +40,9 @@ async def get_playlist_list_response(
 
     result: list[BasePlaylistWithMediasResponse] = []
     for p in playlists:
+        if p.owner_id is None:
+            logger.error(f"Playlist {p.public_id} has no owner.")
+            raise HTTPException(status_code=404, detail="Playlist owner not found.")
         a_result_owner: Result[UserRow] = await UserAccess.get_user_from_id(
             session=session, user_id=p.owner_id
         )

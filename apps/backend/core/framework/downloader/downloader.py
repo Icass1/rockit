@@ -17,6 +17,7 @@ from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import providers
 from core.framework.downloader import downloads_manager
 from core.framework.downloader.deferredDownload import DeferredDownload
+from core.framework.media.coreMedia import CoreMedia
 from core.framework.media.media import Media
 from core.framework.models.media import MediaModel
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
@@ -40,6 +41,8 @@ from logger import getLogger
 from result import Result, ResultCode
 
 logger: Logger = getLogger(__name__)
+# The most entries of one album or playlist that a single download request queues.
+COLLECTION_DOWNLOAD_LIMIT = 10000
 
 
 class Downloader:
@@ -60,30 +63,23 @@ class Downloader:
         core_row: CoreMediaRow = a_result_core.result()
         type_key: int = core_row.media_type_key
 
-        provider: BaseMediaProvider | None = providers.find_media_provider(
-            provider_id=core_row.provider_id
-        )
-        if provider is None:
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found")
+        if type_key in (MediaTypeEnum.PLAYLIST.value, MediaTypeEnum.ALBUM.value):
+            from core.framework.media.collection import Collection
 
-        if type_key == MediaTypeEnum.PLAYLIST.value:
-            a_result_playlist = await provider.get_playlists_with_medias_async(
-                session=session, user_id=user_id, public_ids=[public_id]
+            page = await Collection.page_async(
+                session=session,
+                public_id=public_id,
+                user_id=user_id,
+                offset=0,
+                limit=COLLECTION_DOWNLOAD_LIMIT,
             )
-            if a_result_playlist.is_not_ok():
-                return Result(code=a_result_playlist.code(), message=a_result_playlist.message())
-            playlist = a_result_playlist.result()[0]
-            song_ids = [m.item.publicId for m in playlist.medias if hasattr(m.item, "publicId")]
-            return Result(code=ResultCode.OK, message="OK", result=song_ids)
-
-        if type_key == MediaTypeEnum.ALBUM.value:
-            a_result_album = await provider.get_albums_async(
-                session=session, public_ids=[public_id]
-            )
-            if a_result_album.is_not_ok():
-                return Result(code=a_result_album.code(), message=a_result_album.message())
-            album = a_result_album.result()[0]
-            song_ids = [s.publicId for s in album.songs]
+            if page.is_not_ok():
+                return Result(code=page.code(), message=page.message())
+            song_ids = [
+                entry.item.publicId
+                for entry in page.result().items
+                if entry.item.type in ("song", "video")
+            ]
             return Result(code=ResultCode.OK, message="OK", result=song_ids)
 
         return Result(
@@ -521,68 +517,31 @@ class Downloader:
 
             media_by_id = {media.id: media for media in a_result_medias.result()}
 
-            # 3. Batch fetch provider metadata (name/image/artist) grouped by
-            #    provider + media type, executing batches serially on the request session.
+            # 3. Batch fetch core metadata (name/image/artist).
             #    Build a lookup public_id -> (name, imageUrl, subtitle).
-            batches: list[tuple[BaseMediaProvider, str, list[str]]] = []
-
-            by_provider_type: dict[tuple[int, int], list[str]] = {}
+            song_ids: list[str] = []
+            video_ids: list[str] = []
             for download in downloads:
                 media: CoreMediaRow | None = media_by_id.get(download.media_id)
                 if media is None:
                     continue
-                if media.media_type_key not in (
-                    MediaTypeEnum.SONG.value,
-                    MediaTypeEnum.VIDEO.value,
-                ):
-                    continue
-                key: tuple[int, int] = (media.provider_id, media.media_type_key)
-                by_provider_type.setdefault(key, []).append(media.public_id)
-
-            for (provider_id, media_type_key), public_ids in by_provider_type.items():
-                provider: BaseMediaProvider | None = providers.find_media_provider(
-                    provider_id=provider_id
-                )
-                if provider is None:
-                    continue
-                if media_type_key == MediaTypeEnum.SONG.value:
-                    batches.append((provider, "song", public_ids))
-                elif media_type_key == MediaTypeEnum.VIDEO.value:
-                    batches.append((provider, "video", public_ids))
-
-            async def fetch_provider_batch(
-                provider: BaseMediaProvider, media_type: str, public_ids: list[str]
-            ) -> None:
-                try:
-                    if media_type == "song":
-                        a_result = await provider.get_songs_async(
-                            session=session, public_ids=public_ids
-                        )
-                        if a_result.is_ok():
-                            for song in a_result.result():
-                                subtitle = song.artists[0].name if song.artists else None
-                                provider_meta[song.publicId] = (
-                                    song.name,
-                                    song.imageUrl,
-                                    subtitle,
-                                )
-                    elif media_type == "video":
-                        a_result = await provider.get_videos_async(
-                            session=session, public_ids=public_ids
-                        )
-                        if a_result.is_ok():
-                            for video in a_result.result():
-                                subtitle = video.artists[0].name if video.artists else None
-                                provider_meta[video.publicId] = (
-                                    video.name,
-                                    video.imageUrl,
-                                    subtitle,
-                                )
-                except Exception as e:
-                    logger.error(f"Error fetching provider batch. {e}", exc_info=True)
-
-            for provider, media_type, public_ids in batches:
-                await fetch_provider_batch(provider, media_type, list(dict.fromkeys(public_ids)))
+                if media.media_type_key == MediaTypeEnum.SONG.value:
+                    song_ids.append(media.public_id)
+                elif media.media_type_key == MediaTypeEnum.VIDEO.value:
+                    video_ids.append(media.public_id)
+            songs = await CoreMedia.get_songs_async(
+                session=session, public_ids=list(dict.fromkeys(song_ids))
+            )
+            videos = await CoreMedia.get_videos_async(
+                session=session, public_ids=list(dict.fromkeys(video_ids))
+            )
+            if songs.is_not_ok() or videos.is_not_ok():
+                failed = songs if songs.is_not_ok() else videos
+                logger.error(f"Error loading download metadata. {failed.info()}")
+            else:
+                for item in [*songs.result(), *videos.result()]:
+                    subtitle = item.artists[0].name if item.artists else None
+                    provider_meta[item.publicId] = (item.name, item.imageUrl, subtitle)
 
         # 4. Assemble the response groups/items.
         result_groups: list[DownloadGroupResponse] = []

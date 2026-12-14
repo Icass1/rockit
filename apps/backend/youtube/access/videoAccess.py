@@ -1,10 +1,11 @@
 from logging import Logger
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import Select, and_
+from sqlalchemy import Select, and_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from core.access.coreVideoAccess import CoreVideoAccess
 from core.access.db.ormModels.media import CoreMediaRow
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.safeAsyncCall import safe_async
@@ -32,6 +33,12 @@ class VideoAccess:
             )
 
         video.storage_object_id = storage_object_id
+        core_result = await CoreVideoAccess.set_video_file_async(
+            session=session, video_id=video_id, storage_object_id=storage_object_id
+        )
+        if core_result.is_not_ok():
+            logger.error(f"Failed to record the video file in core. {core_result.info()}")
+            return core_result
 
         await session.flush()
 
@@ -53,6 +60,13 @@ class VideoAccess:
             )
 
         video.real_duration_ms = real_duration_ms
+        if real_duration_ms is not None:
+            core_result = await CoreVideoAccess.set_video_real_duration_async(
+                session=session, video_id=video_id, real_duration_ms=real_duration_ms
+            )
+            if core_result.is_not_ok():
+                logger.error(f"Failed to record the video duration in core. {core_result.info()}")
+                return core_result
 
         await session.flush()
 
@@ -72,6 +86,12 @@ class VideoAccess:
             )
 
         video.storage_object_id = None
+        core_result = await CoreVideoAccess.set_video_file_async(
+            session=session, video_id=video_id, storage_object_id=None
+        )
+        if core_result.is_not_ok():
+            logger.error(f"Failed to clear the video file in core. {core_result.info()}")
+            return core_result
 
         await session.flush()
         await session.commit()
@@ -116,3 +136,12 @@ class VideoAccess:
         videos: list[VideoRow] = list(result.scalars().all())
 
         return Result(code=ResultCode.OK, message="OK", result=videos)
+
+    @staticmethod
+    @safe_async
+    async def clear_files_async(session: AsyncSession, video_ids: list[int]) -> Result[bool]:
+        """Forget the provider's own file reference after core cleared the files."""
+        await session.execute(
+            update(VideoRow).where(VideoRow.id.in_(video_ids)).values(storage_object_id=None)
+        )
+        return Result(code=ResultCode.OK, message="OK", result=True)

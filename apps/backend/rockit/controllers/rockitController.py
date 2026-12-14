@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from constants import TEMP_PATH
 from core.access.db.ormModels.user import UserRow
 from core.framework import providers
+from core.framework.media.collection import Collection
+from core.framework.media.media import Media
 from core.framework.notification import Notification
-from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.framework.provider.baseUploadProvider import BaseUploadProvider
 from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
@@ -29,6 +30,9 @@ from result import Result
 logger: Logger = getLogger(__name__)
 
 router = APIRouter(prefix="/rockit", tags=["rockit"])
+
+# The most songs one album response lists.
+ALBUM_SONG_LIMIT = 1000
 
 _STREAM_CHUNK_SIZE = 1024 * 1024  # 1MB
 
@@ -265,28 +269,18 @@ async def get_rockit_song(
     public_id: str,
     _: None = Depends(AuthMiddleware.auth_dependency),
 ) -> BaseSongWithAlbumResponse:
-    """Get a RockIt song by public ID."""
+    """Get a RockIt song by public ID, as core holds it."""
 
     session = DBSessionMiddleware.get_session(request=request)
-
-    provider: BaseMediaProvider | None = _get_rockit_media_provider()
-    if provider is None:
-        raise HTTPException(status_code=500, detail="RockIt media provider not found")
-
-    a_result: Result[list[BaseSongWithAlbumResponse]] = await provider.get_songs_async(
-        session=session, public_ids=[public_id]
+    a_result: Result[BaseSongWithAlbumResponse] = await Media.get_song_async(
+        session=session, public_id=public_id
     )
     if a_result.is_not_ok():
         raise HTTPException(
             status_code=a_result.get_http_code(),
             detail=a_result.message(),
         )
-
-    songs: list[BaseSongWithAlbumResponse] = a_result.result()
-    if not songs:
-        raise HTTPException(status_code=404, detail="Song not found")
-
-    return songs[0]
+    return a_result.result()
 
 
 @router.get("/album/{public_id}", response_model=BaseAlbumWithSongsResponse)
@@ -295,37 +289,26 @@ async def get_rockit_album(
     public_id: str,
     _: None = Depends(AuthMiddleware.auth_dependency),
 ) -> BaseAlbumWithSongsResponse:
-    """Get a RockIt album by public ID."""
+    """Get a RockIt album by public ID with its songs, as core holds them."""
 
     session = DBSessionMiddleware.get_session(request=request)
-
-    provider: BaseMediaProvider | None = _get_rockit_media_provider()
-    if provider is None:
-        raise HTTPException(status_code=500, detail="RockIt media provider not found")
-
-    a_result: Result[list[BaseAlbumWithSongsResponse]] = await provider.get_albums_async(
-        session=session, public_ids=[public_id]
+    # Albums are public, so no viewer is needed to read one.
+    a_result = await Collection.page_async(
+        session=session, public_id=public_id, user_id=0, offset=0, limit=ALBUM_SONG_LIMIT
     )
     if a_result.is_not_ok():
         raise HTTPException(
             status_code=a_result.get_http_code(),
             detail=a_result.message(),
         )
-
-    albums: list[BaseAlbumWithSongsResponse] = a_result.result()
-    if not albums:
+    page = a_result.result()
+    album = page.collection
+    if not isinstance(album, BaseAlbumWithSongsResponse):
         raise HTTPException(status_code=404, detail="Album not found")
-
-    return albums[0]
-
-
-def _get_rockit_media_provider() -> BaseMediaProvider | None:
-    """Find the RockIt media provider instance."""
-
-    for p in providers.get_media_providers():
-        if p.get_name() == "RockIt":
-            return p
-    return None
+    songs = [
+        entry.item for entry in page.items if isinstance(entry.item, BaseSongWithAlbumResponse)
+    ]
+    return album.model_copy(update={"songs": songs, "total": page.total, "hasMore": False})
 
 
 def _get_rockit_upload_provider() -> BaseUploadProvider | None:

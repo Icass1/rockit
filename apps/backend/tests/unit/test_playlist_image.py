@@ -9,10 +9,10 @@ from PIL import Image as PillowImage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
+from core.access.db.ormModels.playlist import CorePlaylistRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.framework.media.image import Image
 from core.framework.storage import Storage
-from default.access.db.ormModels.playlist import PlaylistRow
 from default.access.playlistAccess import PlaylistAccess
 from default.access.playlistImageAccess import PlaylistImageAccess
 from default.framework.playlistImage import (
@@ -31,7 +31,7 @@ def artwork(color: str = "red") -> bytes:
 
 @pytest.fixture
 def owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    playlist = PlaylistRow(id=10, name="Mix", image_id=1, owner_id=7)
+    playlist = CorePlaylistRow(id=10, name="Mix", image_id=1, owner_id=7)
     monkeypatch.setattr(
         PlaylistAccess,
         "get_playlist_by_public_id_async",

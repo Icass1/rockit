@@ -1,12 +1,12 @@
 from logging import Logger
 from typing import Any
 
-from sqlalchemy import select, union_all
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
-from core.access.providerStorage import provider_storage
+from core.access.mediaFiles import MediaFiles
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.utils.safeAsyncCall import safe_async
 from logger import getLogger
@@ -47,7 +47,7 @@ class DownloadZipAccess:
     async def get_export_files_async(
         session: AsyncSession, public_ids: list[str]
     ) -> Result[list[ExportFile]]:
-        """Resolve files and provider-owned audio tags with a fixed query count."""
+        """Resolve files and audio tags from core with a fixed query count."""
         if not public_ids:
             return Result(code=ResultCode.OK, message="OK", result=[])
 
@@ -60,21 +60,21 @@ class DownloadZipAccess:
         )
         if not media_ids:
             return Result(code=ResultCode.OK, message="OK", result=[])
-        files = provider_storage.files()
-        statements = [
-            source.audio_tags_statement(media_ids)
-            for source in provider_storage.sources.values()
-            if source.audio_tags_statement is not None
+        files = MediaFiles.files()
+        # Songs carry audio tags; videos export unchanged.
+        tags = MediaFiles.audio_tags(media_ids).subquery("audio_tags")
+        columns: list[Any] = [
+            files.c.name,
+            files.c.path,
+            CoreMediaRow.public_id,
+            tags,
+            ImageRow.storage_object_id.label("cover_storage_object_id"),
         ]
-        # Sources without audio tags (including videos) still export unchanged.
-        tags = union_all(*statements).subquery("audio_tags") if statements else None
-        columns: list[Any] = [files.c.name, files.c.path, CoreMediaRow.public_id]
-        source = files.join(CoreMediaRow, CoreMediaRow.id == files.c.id)
-        if tags is not None:
-            source = source.outerjoin(tags, tags.c.id == files.c.id).outerjoin(
-                ImageRow, ImageRow.id == tags.c.image_id
-            )
-            columns.extend([tags, ImageRow.storage_object_id.label("cover_storage_object_id")])
+        source = (
+            files.join(CoreMediaRow, CoreMediaRow.id == files.c.id)
+            .outerjoin(tags, tags.c.id == files.c.id)
+            .outerjoin(ImageRow, ImageRow.id == tags.c.image_id)
+        )
         rows = await session.execute(
             select(*columns)
             .select_from(source)
@@ -84,7 +84,7 @@ class DownloadZipAccess:
         for row in rows.mappings():
             path = row["path"]
             metadata = None
-            if tags is not None and row["id"] is not None:
+            if row["id"] is not None:
                 cover_storage_object_id = row["cover_storage_object_id"] or 0
                 metadata = AudioTags(
                     artists=tuple(row["artists"] or ()),

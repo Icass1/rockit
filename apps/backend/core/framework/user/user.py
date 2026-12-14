@@ -1,11 +1,12 @@
 import math
 from collections import defaultdict
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.bookmarkAccess import BookmarkAccess
+from core.access.coreSongAccess import CoreSongAccess
 from core.access.db.ormModels.language import LanguageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.provider import ProviderRow
@@ -28,17 +29,18 @@ from core.access.userQueueAccess import UserQueueAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.enums.skipDirectionEnum import SkipDirectionEnum
-from core.framework import providers
 from core.framework.contentRating import ContentRatings
+from core.framework.media.coreMedia import CoreMedia
 from core.framework.models.queue import QueueItem
-from core.framework.models.queueTask import (
-    LibraryTask,
-)
-from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.framework.websocket.sendToUser import SendToUser
 from core.models.queueTimeBounds import QueueTimeBounds
 from core.models.themePreference import ThemePreference
-from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
+from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
+from core.responses.basePlaylistWithMediasResponse import BasePlaylistWithMediasResponse
+from core.responses.basePlaylistWithoutMediasResponse import BasePlaylistWithoutMediasResponse
+from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
+from core.responses.baseStationResponse import BaseStationResponse
+from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.libraryMediaAddedMessage import LibraryMediaAddedMessage
 from core.responses.libraryMediaRemovedMessage import LibraryMediaRemovedMessage
 from core.responses.queueResponse import QueueResponse, QueueResponseItem
@@ -106,7 +108,7 @@ class User:
                     )
 
         # Queue rows already include their media records. Resolve list IDs once,
-        # then hydrate media directly by provider instead of running the full
+        # then build the media from core instead of running the full
         # collection visibility/summary pipeline over every queued track.
         list_ids = list(
             {item.list_media_id for item in queue_items if item.list_media_id is not None}
@@ -121,45 +123,32 @@ class User:
                 return Result(code=identifiers.code(), message=identifiers.message())
             public_ids = identifiers.result()
 
-        grouped_ids: defaultdict[tuple[int, int], set[str]] = defaultdict(set)
+        ids_by_type: defaultdict[int, set[str]] = defaultdict(set)
         for item in queue_items:
-            grouped_ids[(item.media.provider_id, item.media.media_type_key)].add(
-                item.media.public_id
-            )
+            ids_by_type[item.media.media_type_key].add(item.media.public_id)
 
-        hydrate_methods = {
-            MediaTypeEnum.SONG.value: "get_songs_async",
-            MediaTypeEnum.VIDEO.value: "get_videos_async",
-            MediaTypeEnum.RADIO.value: "get_stations_async",
-        }
-        medias: dict[str, Any] = {}
-        for (provider_id, media_type_key), media_public_id_set in grouped_ids.items():
-            media_public_ids = list(media_public_id_set)
-            method_name = hydrate_methods.get(media_type_key)
-            provider: BaseMediaProvider | None = providers.find_media_provider(
-                provider_id=provider_id
+        medias: dict[str, BaseSongWithAlbumResponse | BaseVideoResponse | BaseStationResponse] = {}
+        # Keep parameter lists safely below PostgreSQL's bind limit.
+        for start in range(0, max((len(ids) for ids in ids_by_type.values()), default=0), 5000):
+            songs = await CoreMedia.get_songs_async(
+                session=session,
+                public_ids=sorted(ids_by_type[MediaTypeEnum.SONG.value])[start : start + 5000],
             )
-            if provider is None or method_name is None:
-                logger.error(
-                    f"No queue media provider for provider {provider_id}, "
-                    f"media type {media_type_key}."
-                )
-                continue
-
-            # Keep parameter lists safely below PostgreSQL's bind limit while
-            # avoiding the old 200-item batches and their excess round trips.
-            for start in range(0, len(media_public_ids), 5000):
-                response = await getattr(provider, method_name)(
-                    session=session,
-                    public_ids=media_public_ids[start : start + 5000],
-                )
+            videos = await CoreMedia.get_videos_async(
+                session=session,
+                public_ids=sorted(ids_by_type[MediaTypeEnum.VIDEO.value])[start : start + 5000],
+            )
+            stations = await CoreMedia.get_stations_async(
+                session=session,
+                public_ids=sorted(ids_by_type[MediaTypeEnum.RADIO.value])[start : start + 5000],
+            )
+            for response in (songs, videos, stations):
                 if response.is_not_ok():
-                    logger.error(
-                        f"Error hydrating queue media with provider {provider_id}. "
-                        f"{response.info()}"
-                    )
+                    logger.error(f"Error hydrating queue media. {response.info()}")
                     return Result(code=response.code(), message=response.message())
-                medias.update({media.publicId: media for media in response.result()})
+            medias.update({media.publicId: media for media in songs.result()})
+            medias.update({media.publicId: media for media in videos.result()})
+            medias.update({media.publicId: media for media in stations.result()})
 
         return await ContentRatings.enrich_async(
             session=session,
@@ -194,124 +183,79 @@ class User:
     async def get_user_library_medias(
         session: AsyncSession, user_id: int
     ) -> Result[list[LibraryMediaItem]]:
-        """Get all media in user's library."""
+        """Get all media in user's library, built from core."""
+        from core.access.collectionAccess import CollectionAccess
+        from core.framework.media.collection import Collection
+
         a_result_medias: Result[
             list[tuple[UserLibraryMediaRow, CoreMediaRow, ProviderRow]]
         ] = await UserAccess.get_user_library_medias(session=session, user_id=user_id)
-
         if a_result_medias.is_not_ok():
             logger.error(f"Error getting user media. {a_result_medias.info()}")
             return Result(code=a_result_medias.code(), message=a_result_medias.message())
 
         items = a_result_medias.result()
-        logger.debug(f"Found {len(items)} media items in user library.")
-
-        # Build date_added map: public_id -> date_added
-        date_map: dict[str, datetime] = {}
-        for um, media, _ in items:
-            date_map[media.public_id] = um.date_added
-
-        # Group by (provider_id, media_type_key) so each provider is called once with all IDs
-        groups: dict[tuple[int, int], list[str]] = defaultdict(list)
-        for _, media, provider_row in items:
-            groups[(provider_row.id, media.media_type_key)].append(media.public_id)
+        date_map: dict[str, datetime] = {media.public_id: um.date_added for um, media, _ in items}
+        by_type: dict[int, list[str]] = defaultdict(list)
+        for _, media, _ in items:
+            by_type[media.media_type_key].append(media.public_id)
 
         library_medias: list[LibraryMediaItem] = []
 
-        # Collect all coroutines to run in parallel
-        tasks: list[LibraryTask] = []
-        for (provider_id, media_type_key), public_ids in groups.items():
-            provider_instance: BaseMediaProvider | None = providers.find_media_provider(
-                provider_id=provider_id
+        def add(
+            item: BaseAlbumWithoutSongsResponse
+            | BasePlaylistWithoutMediasResponse
+            | BaseSongWithAlbumResponse
+            | BaseVideoResponse
+            | BaseStationResponse,
+        ) -> None:
+            library_medias.append(LibraryResponseItem(item=item, addedAt=date_map[item.publicId]))
+
+        collection_ids = by_type[MediaTypeEnum.ALBUM.value] + by_type[MediaTypeEnum.PLAYLIST.value]
+        if collection_ids:
+            records = await CollectionAccess.records_async(
+                session=session, public_ids=collection_ids, user_id=user_id
             )
-            if provider_instance is None:
-                logger.error(f"No provider found for provider_id {provider_id}.")
-                continue
-
-            if media_type_key == MediaTypeEnum.ALBUM.value:
-                task = provider_instance.get_albums_async(session=session, public_ids=public_ids)
-                tasks.append(
-                    LibraryTask(
-                        coroutine=task,
-                        media_type="albums",
-                        provider_id=provider_id,
-                    )
-                )
-            elif media_type_key == MediaTypeEnum.PLAYLIST.value:
-                task = provider_instance.get_playlists_without_medias_async(
-                    session=session, user_id=user_id, public_ids=public_ids
-                )
-                tasks.append(
-                    LibraryTask(
-                        coroutine=task,
-                        media_type="playlists",
-                        provider_id=provider_id,
-                    )
-                )
-            elif media_type_key == MediaTypeEnum.SONG.value:
-                task = provider_instance.get_songs_async(session=session, public_ids=public_ids)
-                tasks.append(
-                    LibraryTask(
-                        coroutine=task,
-                        media_type="songs",
-                        provider_id=provider_id,
-                    )
-                )
-            elif media_type_key == MediaTypeEnum.VIDEO.value:
-                task = provider_instance.get_videos_async(session=session, public_ids=public_ids)
-                tasks.append(
-                    LibraryTask(
-                        coroutine=task,
-                        media_type="videos",
-                        provider_id=provider_id,
-                    )
-                )
-            elif media_type_key == MediaTypeEnum.RADIO.value:
-                task = provider_instance.get_stations_async(session=session, public_ids=public_ids)
-                tasks.append(
-                    LibraryTask(
-                        coroutine=task,
-                        media_type="stations",
-                        provider_id=provider_id,
-                    )
-                )
+            if records.is_not_ok():
+                logger.error(f"Error getting library collections. {records.info()}")
             else:
-                logger.warning(
-                    f"Unsupported media type {MediaTypeEnum(media_type_key)} in user "
-                    f"library. Skipping."
-                )
-
-        # Provider calls share one transaction: AsyncSession is not concurrency safe.
-        if tasks:
-            results: list[Result[Any] | BaseException] = []
-            for task in tasks:
-                try:
-                    results.append(await task.coroutine)
-                except Exception as error:
-                    results.append(error)
-            for task, result in zip(tasks, results):
-                if isinstance(result, BaseException):
-                    logger.error(
-                        f"Error getting {task.media_type} from provider "
-                        f"{task.provider_id}: {result}"
-                    )
-                    continue
-
-                a_result: Result[Any] = result
-                if a_result.is_not_ok():
-                    logger.error(
-                        f"Error getting {task.media_type} from provider "
-                        f"{task.provider_id}. {a_result.info()}"
-                    )
-                    continue
-
-                for item in a_result.result():
-                    library_medias.append(
-                        LibraryResponseItem(
-                            item=item,
-                            addedAt=date_map[item.publicId],
+                for summary in await Collection.summaries_async(
+                    session=session, records=records.result()
+                ):
+                    if isinstance(summary, BasePlaylistWithMediasResponse):
+                        add(
+                            BasePlaylistWithoutMediasResponse(
+                                **{
+                                    field: getattr(summary, field)
+                                    for field in BasePlaylistWithoutMediasResponse.model_fields
+                                }
+                            )
                         )
-                    )
+                    else:
+                        add(
+                            BaseAlbumWithoutSongsResponse(
+                                **{
+                                    field: getattr(summary, field)
+                                    for field in BaseAlbumWithoutSongsResponse.model_fields
+                                }
+                            )
+                        )
+
+        songs = await CoreMedia.get_songs_async(
+            session=session, public_ids=by_type[MediaTypeEnum.SONG.value]
+        )
+        videos = await CoreMedia.get_videos_async(
+            session=session, public_ids=by_type[MediaTypeEnum.VIDEO.value]
+        )
+        stations = await CoreMedia.get_stations_async(
+            session=session, public_ids=by_type[MediaTypeEnum.RADIO.value]
+        )
+        for name, result in (("songs", songs), ("videos", videos), ("stations", stations)):
+            if result.is_not_ok():
+                logger.error(f"Error getting library {name}. {result.info()}")
+                continue
+            for item in result.result():
+                add(item)
 
         return Result(code=ResultCode.OK, message="OK", result=library_medias)
 
@@ -428,11 +372,10 @@ class User:
         return Result(code=ResultCode.OK, message="OK", result=a_result.result())
 
     @staticmethod
-    async def like_album(
-        session: AsyncSession, user_id: int, album_public_id: str
-    ) -> Result[list[UserLikedMediaRow]]:
-        """Like all songs in an album by public_id."""
-
+    async def _album_song_ids_async(
+        session: AsyncSession, album_public_id: str
+    ) -> Result[list[int]]:
+        """The core ids of an album's songs."""
         a_result_album_media: Result[
             CoreMediaRow
         ] = await MediaAccess.get_media_from_public_id_async(
@@ -443,44 +386,31 @@ class User:
         if a_result_album_media.is_not_ok():
             logger.error(f"Error getting album media. {a_result_album_media.info()}")
             return Result(code=a_result_album_media.code(), message=a_result_album_media.message())
-
-        album_media: CoreMediaRow = a_result_album_media.result()
-
-        provider: BaseMediaProvider | None = providers.find_media_provider(album_media.provider_id)
-        if provider is None:
-            logger.error(f"No provider found for provider_id {album_media.provider_id}.")
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found for album")
-
-        a_result_album: Result[list[BaseAlbumWithSongsResponse]] = await provider.get_albums_async(
-            session=session, public_ids=[album_public_id]
+        song_ids = await CoreSongAccess.get_album_song_ids_async(
+            session=session, album_id=a_result_album_media.result().id
         )
-        if a_result_album.is_not_ok():
-            logger.error(f"Error getting album from provider. {a_result_album.info()}")
-            return Result(code=a_result_album.code(), message=a_result_album.message())
+        if song_ids.is_not_ok():
+            logger.error(f"Error getting album songs. {song_ids.info()}")
+        return song_ids
 
-        album: BaseAlbumWithSongsResponse = a_result_album.result()[0]
+    @staticmethod
+    async def like_album(
+        session: AsyncSession, user_id: int, album_public_id: str
+    ) -> Result[list[UserLikedMediaRow]]:
+        """Like all songs in an album by public_id."""
+
+        song_ids = await User._album_song_ids_async(
+            session=session, album_public_id=album_public_id
+        )
+        if song_ids.is_not_ok():
+            return Result(code=song_ids.code(), message=song_ids.message())
         liked_songs: list[UserLikedMediaRow] = []
-
-        for song in album.songs:
-            a_result_song_media: Result[
-                CoreMediaRow
-            ] = await MediaAccess.get_media_from_public_id_async(
-                session=session,
-                public_id=song.publicId,
-                media_type_keys=[MediaTypeEnum.SONG],
-            )
-            if a_result_song_media.is_not_ok():
-                logger.warning(f"Could not find media for song {song.publicId}. Skipping.")
-                continue
-
-            song_media: CoreMediaRow = a_result_song_media.result()
-
+        for song_id in song_ids.result():
             a_result_like: Result[UserLikedMediaRow] = await UserLikedMediaAccess.add_like_async(
-                session=session, user_id=user_id, media_id=song_media.id
+                session=session, user_id=user_id, media_id=song_id
             )
             if a_result_like.is_ok():
                 liked_songs.append(a_result_like.result())
-
         return Result(code=ResultCode.OK, message="OK", result=liked_songs)
 
     @staticmethod
@@ -489,54 +419,18 @@ class User:
     ) -> Result[int]:
         """Unlike all songs in an album by public_id."""
 
-        a_result_album_media: Result[
-            CoreMediaRow
-        ] = await MediaAccess.get_media_from_public_id_async(
-            session=session,
-            public_id=album_public_id,
-            media_type_keys=[MediaTypeEnum.ALBUM],
+        song_ids = await User._album_song_ids_async(
+            session=session, album_public_id=album_public_id
         )
-        if a_result_album_media.is_not_ok():
-            logger.error(f"Error getting album media. {a_result_album_media.info()}")
-            return Result(code=a_result_album_media.code(), message=a_result_album_media.message())
-
-        album_media: CoreMediaRow = a_result_album_media.result()
-
-        provider: BaseMediaProvider | None = providers.find_media_provider(album_media.provider_id)
-        if provider is None:
-            logger.error(f"No provider found for provider_id {album_media.provider_id}.")
-            return Result(code=ResultCode.NOT_FOUND, message="Provider not found for album")
-
-        a_result_album: Result[list[BaseAlbumWithSongsResponse]] = await provider.get_albums_async(
-            session=session, public_ids=[album_public_id]
-        )
-        if a_result_album.is_not_ok():
-            logger.error(f"Error getting album from provider. {a_result_album.info()}")
-            return Result(code=a_result_album.code(), message=a_result_album.message())
-
-        album: BaseAlbumWithSongsResponse = a_result_album.result()[0]
+        if song_ids.is_not_ok():
+            return Result(code=song_ids.code(), message=song_ids.message())
         unliked_count: int = 0
-
-        for song in album.songs:
-            a_result_song_media: Result[
-                CoreMediaRow
-            ] = await MediaAccess.get_media_from_public_id_async(
-                session=session,
-                public_id=song.publicId,
-                media_type_keys=[MediaTypeEnum.SONG],
-            )
-            if a_result_song_media.is_not_ok():
-                logger.warning(f"Could not find media for song {song.publicId}. Skipping.")
-                continue
-
-            song_media: CoreMediaRow = a_result_song_media.result()
-
+        for song_id in song_ids.result():
             a_result_unlike: Result[bool] = await UserLikedMediaAccess.remove_like_async(
-                session=session, user_id=user_id, media_id=song_media.id
+                session=session, user_id=user_id, media_id=song_id
             )
             if a_result_unlike.is_ok():
                 unliked_count += 1
-
         return Result(code=ResultCode.OK, message="OK", result=unliked_count)
 
     @staticmethod

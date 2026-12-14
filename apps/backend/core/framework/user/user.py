@@ -225,17 +225,19 @@ class User:
                     if isinstance(summary, BasePlaylistWithMediasResponse):
                         add(
                             BasePlaylistWithoutMediasResponse(
-                                **summary.model_dump(
-                                    include=set(BasePlaylistWithoutMediasResponse.model_fields)
-                                )
+                                **{
+                                    field: getattr(summary, field)
+                                    for field in BasePlaylistWithoutMediasResponse.model_fields
+                                }
                             )
                         )
                     else:
                         add(
                             BaseAlbumWithoutSongsResponse(
-                                **summary.model_dump(
-                                    include=set(BaseAlbumWithoutSongsResponse.model_fields)
-                                )
+                                **{
+                                    field: getattr(summary, field)
+                                    for field in BaseAlbumWithoutSongsResponse.model_fields
+                                }
                             )
                         )
 

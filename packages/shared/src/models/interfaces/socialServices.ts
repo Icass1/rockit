@@ -55,12 +55,14 @@ export interface SharingServices extends FriendServices {
     mediaPlayerManager: Pick<BaseMediaPlayerManager, "play">;
 }
 
-export interface NavigationPinsServices extends Pick<
+export type NavigationPinsServices = Pick<
     FriendServices,
-    "http" | "userManager" | "notificationManager" | "vocabularyManager"
-> {
-    subscribeToResume?: (listener: () => void) => () => void;
-}
+    | "http"
+    | "userManager"
+    | "webSocketManager"
+    | "notificationManager"
+    | "vocabularyManager"
+>;
 
 export interface NotificationInboxServices extends Pick<
     FriendServices,

@@ -453,12 +453,12 @@ class RecommendationAccess:
             )
 
     @staticmethod
-    async def get_community_top_song_ids_async(
+    async def get_community_top_media_ids_async(
         session: AsyncSession,
         exclude_media_ids: list[int],
         limit: int = 15,
     ) -> Result[list[str]]:
-        """Top songs by total play count across all users."""
+        """Top songs and videos by play count across all users in the last 24 hours."""
 
         try:
             sql = text(f"""
@@ -467,7 +467,10 @@ class RecommendationAccess:
                 SELECT uml.media_id, COUNT(*) AS play_count
                 FROM   core.user_media_listened uml
                 JOIN   media_info mi ON mi.media_id = uml.media_id
-                WHERE  mi.media_type_key = {MediaTypeEnum.SONG.value}
+                WHERE  mi.media_type_key IN (
+                           {MediaTypeEnum.SONG.value}, {MediaTypeEnum.VIDEO.value}
+                       )
+                  AND  uml.date_added >= now() - INTERVAL '24 hours'
                 GROUP BY uml.media_id
             )
             SELECT mi.public_id
@@ -491,10 +494,10 @@ class RecommendationAccess:
                 result=[str(r.public_id) for r in rows],
             )
         except Exception as e:
-            logger.error(f"Error in get_community_top_song_ids_async: {e}", exc_info=True)
+            logger.error(f"Error in get_community_top_media_ids_async: {e}", exc_info=True)
             return Result(
                 code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to compute community top songs: {e}",
+                message=f"Failed to compute community top media: {e}",
             )
 
     @staticmethod

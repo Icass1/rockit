@@ -2,6 +2,8 @@
 // Do not modify this file manually.
 
 import { z } from "zod";
+import { BaseSongWithAlbumResponseSchema } from "./baseSongWithAlbumResponse";
+import { BaseVideoResponseSchema } from "./baseVideoResponse";
 import { StatsHeatmapCellResponseSchema } from "./statsHeatmapCellResponse";
 import { StatsMinutesEntryResponseSchema } from "./statsMinutesEntryResponse";
 import { StatsRankedItemResponseSchema } from "./statsRankedItemResponse";
@@ -15,6 +17,10 @@ export const UserStatsResponseSchema = z.object({
     topAlbums: z.array(z.lazy(() => StatsRankedItemResponseSchema)),
     topArtists: z.array(z.lazy(() => StatsRankedItemResponseSchema)),
     heatmap: z.array(z.lazy(() => StatsHeatmapCellResponseSchema)),
+    topSongMedias: z
+        .array(z.lazy(() => BaseSongWithAlbumResponseSchema))
+        .default([]),
+    topVideoMedias: z.array(z.lazy(() => BaseVideoResponseSchema)).default([]),
 });
 
 export type UserStatsResponse = z.infer<typeof UserStatsResponseSchema>;

@@ -77,11 +77,11 @@ class CoreMetadataReviewAccess:
 
     @staticmethod
     async def _artist_ids_async(
-        session: AsyncSession, names: str, media: CoreMediaRow
+        session: AsyncSession, names: list[str], media: CoreMediaRow
     ) -> Result[list[int]]:
-        """Resolve comma-separated artist names to core artists, creating missing ones."""
+        """Resolve artist names, in credit order, to core artists, creating missing ones."""
         artist_ids: list[int] = []
-        for name in dict.fromkeys(part.strip() for part in names.split(",") if part.strip()):
+        for name in dict.fromkeys(name.strip() for name in names if name.strip()):
             ids = await CoreMetadataReviewAccess._find_by_name_async(
                 session=session, row_type=CoreArtistRow, name=name, provider_id=media.provider_id
             )
@@ -147,7 +147,7 @@ class CoreMetadataReviewAccess:
     @staticmethod
     @safe_async
     async def apply_async(
-        session: AsyncSession, media_id: int, changes: dict[str, str]
+        session: AsyncSession, media_id: int, changes: dict[str, str | list[str]]
     ) -> Result[bool]:
         media = await session.get(CoreMediaRow, media_id)
         row_type = _ROWS.get(media.media_type_key) if media is not None else None
@@ -162,9 +162,15 @@ class CoreMetadataReviewAccess:
             logger.warning("Reviewed core record unavailable")
             return Result(code=ResultCode.NOT_FOUND, message="ADMIN_METADATA_IDENTITY_REQUIRED")
 
-        if "artist" in changes:
+        artists = changes.get("artist")
+        album = changes.get("album")
+        release_date = changes.get("releaseDate")
+        title = changes.get("title")
+        if artists is not None:
             artist_ids = await CoreMetadataReviewAccess._artist_ids_async(
-                session=session, names=changes["artist"], media=media
+                session=session,
+                names=[artists] if isinstance(artists, str) else artists,
+                media=media,
             )
             if artist_ids.is_not_ok():
                 return Result(code=artist_ids.code(), message=artist_ids.message())
@@ -183,16 +189,16 @@ class CoreMetadataReviewAccess:
             if credited.is_not_ok():
                 logger.error(f"Cannot apply reviewed artists. {credited.info()}")
                 return credited
-        if "album" in changes and isinstance(row, CoreSongRow):
+        if isinstance(album, str) and isinstance(row, CoreSongRow):
             album_id = await CoreMetadataReviewAccess._album_id_async(
-                session=session, name=changes["album"], song=row, media=media
+                session=session, name=album, song=row, media=media
             )
             if album_id.is_not_ok():
                 return Result(code=album_id.code(), message=album_id.message())
             row.album_id = album_id.result()
-        if "releaseDate" in changes and isinstance(row, CoreAlbumRow):
-            row.release_date = changes["releaseDate"]
-        if "title" in changes:
-            row.name = changes["title"]
+        if isinstance(release_date, str) and isinstance(row, CoreAlbumRow):
+            row.release_date = release_date
+        if isinstance(title, str):
+            row.name = title
         await session.flush()
         return Result(code=ResultCode.OK, message="OK", result=True)

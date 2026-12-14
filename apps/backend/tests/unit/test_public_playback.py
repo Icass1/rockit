@@ -269,7 +269,7 @@ async def test_public_home_only_reads_catalog_recommendations(
 
     monkeypatch.setattr(
         RecommendationAccess,
-        "get_community_top_song_ids_async",
+        "get_community_top_media_ids_async",
         AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=[])),
     )
     personal = AsyncMock(side_effect=AssertionError("Guest must not read personal history"))

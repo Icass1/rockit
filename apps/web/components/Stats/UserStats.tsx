@@ -4,7 +4,6 @@ import { useCallback, type JSX } from "react";
 import type { StatsRankedItemResponse, UserStatsResponse } from "@/dto";
 import { isQueueable } from "@rockit/shared/models/types/media";
 import type { TPlayableMedia } from "@rockit/shared/models/types/media";
-import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import ListeningHeatmap from "@/components/Stats/Charts/ListeningHeatmap";
@@ -27,22 +26,18 @@ export default function UserStats({
     const $vocabulary = useVocabulary();
 
     const handlePlayMedia = useCallback(
-        async (item: StatsRankedItemResponse): Promise<void> => {
+        (item: StatsRankedItemResponse): void => {
             const listKey = `stats-${item.publicId}`;
-            const allItems = data.topSongs.some(
-                (s) => s.publicId === item.publicId
+            // The stats response already carries the playable media, so a click
+            // queues them without any extra requests.
+            const medias = data.topSongMedias.some(
+                (m) => m.publicId === item.publicId
             )
-                ? data.topSongs
-                : data.topVideos;
-
-            const results = await Promise.all(
-                allItems.map((s) => Http.getMediaAsync(s.publicId))
-            );
-
-            const playable = results
-                .filter((r) => r.isOk())
-                .map((r) => r.result.media)
-                .filter((m) => isQueueable(m)) as TPlayableMedia[];
+                ? data.topSongMedias
+                : data.topVideoMedias;
+            const playable = medias.filter((m) =>
+                isQueueable(m)
+            ) as TPlayableMedia[];
 
             if (playable.length === 0) return;
 
@@ -50,7 +45,7 @@ export default function UserStats({
             rockIt.queueManager.moveToMedia(item.publicId);
             rockIt.mediaPlayerManager.play();
         },
-        [data.topSongs, data.topVideos]
+        [data.topSongMedias, data.topVideoMedias]
     );
 
     const handlePlaySong = useCallback(

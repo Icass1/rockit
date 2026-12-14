@@ -1,4 +1,4 @@
-"""Video stats credit the artists core holds for each video, once each."""
+"""Video stats credit the artists core holds for each video, in credit order."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -49,7 +49,7 @@ def catalog(monkeypatch: pytest.MonkeyPatch) -> Iterator[AsyncMock]:
             "INSERT INTO core.artist VALUES (10, 'Actual Artist', 200), (20, 'Second Artist', 300)",
             "INSERT INTO core.video VALUES (1, 'First concert', 100, 30000, NULL), "
             "(2, 'Second concert', 100, 30000, NULL)",
-            "INSERT INTO core.video_artist VALUES (1, 10, 0), (2, 20, 0)",
+            "INSERT INTO core.video_artist VALUES (1, 20, 1), (1, 10, 0), (2, 20, 0)",
             "INSERT INTO core.user_media_listened VALUES "
             "(42, 1, '2026-11-10 12:00:00'), (42, 1, '2026-11-10 13:00:00'), "
             "(42, 2, '2026-11-10 14:00:00')",
@@ -75,7 +75,7 @@ def catalog(monkeypatch: pytest.MonkeyPatch) -> Iterator[AsyncMock]:
 
 
 @pytest.mark.parametrize("access", [StatsAccess, StatsV2Access])
-async def test_video_rankings_credit_the_core_artist_once(
+async def test_video_rankings_credit_every_core_artist_in_order(
     catalog: AsyncMock, access: type[StatsAccess] | type[StatsV2Access]
 ) -> None:
     result = await access.get_top_videos_async(
@@ -88,7 +88,7 @@ async def test_video_rankings_credit_the_core_artist_once(
     assert result.is_ok(), result.info()
     videos = result.result()
     assert [(video.publicId, video.subtitle) for video in videos] == [
-        ("video-one", "Actual Artist"),
+        ("video-one", "Actual Artist, Second Artist"),
         ("video-two", "Second Artist"),
     ]
     assert [video.value for video in videos] == ([2, 1] if access is StatsAccess else [5000, 1000])

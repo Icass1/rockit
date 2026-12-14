@@ -75,12 +75,20 @@ export default function TopMediaChart({
                                     )}
                                 </div>
                                 <div className="relative min-w-0 flex-1">
-                                    <p className="text-foreground-strong truncate text-sm font-semibold">
+                                    <p
+                                        className={`text-foreground-strong truncate font-semibold ${
+                                            item.subtitle
+                                                ? "text-sm"
+                                                : "text-base"
+                                        }`}
+                                    >
                                         {item.name}
                                     </p>
-                                    <p className="text-subtle-foreground truncate text-xs">
-                                        {item.subtitle ?? "RockIt!"}
-                                    </p>
+                                    {item.subtitle && (
+                                        <p className="text-subtle-foreground truncate text-xs">
+                                            {item.subtitle}
+                                        </p>
+                                    )}
                                 </div>
                                 <span className="text-muted-foreground relative text-xs font-semibold tabular-nums">
                                     {formatDuration(item.value)}

@@ -294,10 +294,9 @@ class StatsAccess:
                mi.media_name,
                mi.image_id,
                pc.play_count,
-               (SELECT ai.artist_name
+               (SELECT string_agg(ai.artist_name, ', ' ORDER BY ai.artist_position)
                 FROM   artist_info ai
-                WHERE  ai.media_id = pc.media_id
-                LIMIT  1)           AS subtitle
+                WHERE  ai.media_id = pc.media_id) AS subtitle
         FROM   play_counts pc
         JOIN   media_info  mi ON mi.media_id = pc.media_id
         ORDER BY pc.play_count DESC
@@ -359,10 +358,9 @@ class StatsAccess:
                mi.media_name,
                mi.image_id,
                pc.play_count,
-               (SELECT ai.artist_name
+               (SELECT string_agg(ai.artist_name, ', ' ORDER BY ai.artist_position)
                 FROM   artist_info ai
-                WHERE  ai.media_id = pc.media_id
-                LIMIT  1)           AS subtitle
+                WHERE  ai.media_id = pc.media_id) AS subtitle
         FROM   play_counts pc
         JOIN   media_info  mi ON mi.media_id = pc.media_id
         ORDER BY pc.play_count DESC

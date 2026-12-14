@@ -39,7 +39,7 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     monkeypatch.setattr(
         StatsAccess, "get_current_streak_async", AsyncMock(return_value=Result[int].ok(0))
     )
-    for name in ["get_community_top_song_ids_async", "get_mood_song_ids_async"]:
+    for name in ["get_community_top_media_ids_async", "get_mood_song_ids_async"]:
         monkeypatch.setattr(
             RecommendationAccess, name, AsyncMock(return_value=Result[list[str]].ok([]))
         )

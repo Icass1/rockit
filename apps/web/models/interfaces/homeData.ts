@@ -1,5 +1,6 @@
 import type {
     BaseSongWithAlbumResponse,
+    BaseVideoResponse,
     MediaResponse,
     SongListResponse,
 } from "@/dto";
@@ -12,7 +13,7 @@ export interface HomeData {
     randomSongsLastMonth: BaseSongWithAlbumResponse[];
     nostalgicMix: BaseSongWithAlbumResponse[];
     hiddenGems: BaseSongWithAlbumResponse[];
-    communityTop: BaseSongWithAlbumResponse[];
+    communityTop: (BaseSongWithAlbumResponse | BaseVideoResponse)[];
     monthlyTop: BaseSongWithAlbumResponse[];
     moodSongs: BaseSongWithAlbumResponse[];
     recentlyClickedMedia: MediaResponse["media"][];

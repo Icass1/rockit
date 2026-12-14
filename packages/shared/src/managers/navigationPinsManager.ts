@@ -1,6 +1,10 @@
 import type { NavigationPinResponse } from "@/dto";
 import type { NavigationPinsServices } from "@/models/interfaces/socialServices";
 import type { NavigationPinsStatus } from "@/models/types/navigationPins";
+import {
+    EWebSocketMessage,
+    type WebSocketMessageHandler,
+} from "@/models/types/webSocketMessages";
 import { createArrayAtom, createAtom, type ReadonlyAtom } from "@/lib/store";
 
 /** Personal shortcuts: no collection expansion, disk cache or optimistic permission claims. */
@@ -10,7 +14,6 @@ export class NavigationPinsManager {
     private pending = createArrayAtom<string>([]);
     private initialized = false;
     private unsubscribeSession?: () => void;
-    private unsubscribeResume?: () => void;
     private account = "";
     private epoch = 0;
     private request = 0;
@@ -38,8 +41,9 @@ export class NavigationPinsManager {
         this.initialized = true;
         this.unsubscribeSession =
             this.services.userManager.sessionAtom.subscribe(this.syncAccount);
-        this.unsubscribeResume = this.services.subscribeToResume?.(
-            this.refreshOnWake
+        this.services.webSocketManager.onMessage(
+            EWebSocketMessage.NavigationPinsChanged,
+            this.handleChanged
         );
     }
 
@@ -47,8 +51,10 @@ export class NavigationPinsManager {
         this.initialized = false;
         this.unsubscribeSession?.();
         this.unsubscribeSession = undefined;
-        this.unsubscribeResume?.();
-        this.unsubscribeResume = undefined;
+        this.services.webSocketManager.offMessage(
+            EWebSocketMessage.NavigationPinsChanged,
+            this.handleChanged
+        );
         this.reset();
     }
 
@@ -71,9 +77,14 @@ export class NavigationPinsManager {
         this.status.set("idle");
     }
 
-    private refreshOnWake = (): void => {
-        void this.refreshAsync();
-    };
+    /** Server pushes the authoritative list after changes and on socket connect. */
+    private handleChanged: WebSocketMessageHandler<EWebSocketMessage.NavigationPinsChanged> =
+        (message) => {
+            if (!this.initialized || !this.account) return;
+            this.request++; // A pushed list supersedes any in-flight GET.
+            this.pins.set(message.pins);
+            this.status.set("ready");
+        };
 
     async refreshAsync(): Promise<boolean> {
         if (

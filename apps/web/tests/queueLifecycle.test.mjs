@@ -588,7 +588,7 @@ test("the latest explicit collection/recommendation selection wins", async () =>
     await e.queue.init();
     const first = e.queue.playCollection("collection"),
         old = e.take("createCollectionQueue");
-    const second = e.queue.playRecommendedSongAsync(song("chosen")),
+    const second = e.queue.playRecommendedMediaAsync(song("chosen")),
         fresh = e.take("getSong");
     fresh.resolve(ok(song("chosen")));
     await second;
@@ -669,7 +669,7 @@ test("recommendation selection cannot start a download or play from a stale song
                       kind: "song",
                       song: song("old"),
                   })
-                : e.queue.playRecommendedSongAsync(song("old"));
+                : e.queue.playRecommendedMediaAsync(song("old"));
             const read = e.take("getSong");
             e.queue.stop();
             await e.queue.init();
@@ -691,7 +691,7 @@ test("stale download acknowledgements cannot show success or error in another li
             await e.queue.init();
             const pending =
                 kind === "recommendation"
-                    ? e.queue.playRecommendedSongAsync(song("missing"))
+                    ? e.queue.playRecommendedMediaAsync(song("missing"))
                     : e.queue.playAutoplayRecommendationAsync(
                           kind === "autoplay"
                               ? { kind: "song", song: song("missing") }

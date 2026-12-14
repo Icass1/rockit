@@ -2,6 +2,7 @@ import asyncio
 from logging import Logger
 from typing import TypeVar
 
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
@@ -28,6 +29,8 @@ from core.responses.searchResponse import (
     SearchResultsResponse,
 )
 from core.responses.songListResponse import SongListResponse
+from core.responses.userStatsResponse import UserStatsResponse
+from core.responses.userStatsV2Response import UserStatsV2Response
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -39,6 +42,13 @@ _module_search_call_count: int = 0
 logger: Logger = getLogger(__name__)
 
 TMedia = TypeVar("TMedia")
+TStatsResponse = TypeVar("TStatsResponse", UserStatsResponse, UserStatsV2Response)
+
+
+class _SongAndVideoList(BaseModel):
+    """Wrapper so a mixed song/video list can be enriched in one pass."""
+
+    medias: list[BaseSongWithAlbumResponse | BaseVideoResponse]
 
 
 class Media:
@@ -144,6 +154,60 @@ class Media:
             logger.warning("Could not enrich song content ratings: %s", enriched.info())
             return songs
         return enriched.result().songs
+
+    @staticmethod
+    async def resolve_songs_and_videos_from_public_ids_async(
+        session: AsyncSession,
+        public_ids: list[str],
+    ) -> list[BaseSongWithAlbumResponse | BaseVideoResponse]:
+        """Resolve song and video public_ids to full responses from core. Order
+        follows public_ids; unresolvable ids are silently dropped."""
+
+        if not public_ids:
+            return []
+        unique_ids = list(dict.fromkeys(public_ids))
+        a_songs = await CoreMedia.get_songs_async(session=session, public_ids=unique_ids)
+        if a_songs.is_not_ok():
+            logger.error(f"Error resolving songs from public ids. {a_songs.info()}")
+            return []
+        a_videos = await CoreMedia.get_videos_async(session=session, public_ids=unique_ids)
+        if a_videos.is_not_ok():
+            logger.error(f"Error resolving videos from public ids. {a_videos.info()}")
+            return []
+        by_id: dict[str, BaseSongWithAlbumResponse | BaseVideoResponse] = {
+            media.publicId: media for media in [*a_songs.result(), *a_videos.result()]
+        }
+        medias = [by_id[pid] for pid in public_ids if pid in by_id]
+        enriched = await ContentRatings.enrich_async(
+            session=session, response=_SongAndVideoList(medias=medias)
+        )
+        if enriched.is_not_ok():
+            logger.warning("Could not enrich media content ratings: %s", enriched.info())
+            return medias
+        return enriched.result().medias
+
+    @staticmethod
+    async def attach_stats_playables_async(
+        session: AsyncSession, response: TStatsResponse
+    ) -> Result[TStatsResponse]:
+        """Batch-load the playable media behind a stats response's top songs and videos
+        (two queries) so clients can queue them without one request per item."""
+
+        a_songs = await CoreMedia.get_songs_async(
+            session=session, public_ids=[item.publicId for item in response.topSongs]
+        )
+        if a_songs.is_not_ok():
+            logger.error(f"Error loading stats top songs. {a_songs.info()}")
+            return Result(code=a_songs.code(), message=a_songs.message())
+        a_videos = await CoreMedia.get_videos_async(
+            session=session, public_ids=[item.publicId for item in response.topVideos]
+        )
+        if a_videos.is_not_ok():
+            logger.error(f"Error loading stats top videos. {a_videos.info()}")
+            return Result(code=a_videos.code(), message=a_videos.message())
+        response.topSongMedias = a_songs.result()
+        response.topVideoMedias = a_videos.result()
+        return await ContentRatings.enrich_async(session=session, response=response)
 
     @staticmethod
     async def get_media_from_public_id_async(

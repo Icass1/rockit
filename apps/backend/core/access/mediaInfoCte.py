@@ -52,12 +52,13 @@ def get_media_info_cte(*, inline: bool = False) -> str:
 
 
 def get_artist_info_cte(*, inline: bool = False) -> str:
-    """(media_id, artist_public_id, artist_name, artist_image_id), one row per credited
-    artist of each song and video."""
+    """(media_id, artist_public_id, artist_name, artist_image_id, artist_position), one row
+    per credited artist of each song and video."""
     query = """    SELECT sa.song_id   AS media_id,
            cm.public_id AS artist_public_id,
            a.name       AS artist_name,
-           a.image_id   AS artist_image_id
+           a.image_id   AS artist_image_id,
+           sa.position  AS artist_position
     FROM   core.song_artist sa
     JOIN   core.artist      a  ON a.id = sa.artist_id
     JOIN   core.media       cm ON cm.id = a.id
@@ -67,7 +68,8 @@ def get_artist_info_cte(*, inline: bool = False) -> str:
     SELECT va.video_id  AS media_id,
            cm.public_id AS artist_public_id,
            a.name       AS artist_name,
-           a.image_id   AS artist_image_id
+           a.image_id   AS artist_image_id,
+           va.position  AS artist_position
     FROM   core.video_artist va
     JOIN   core.artist       a  ON a.id = va.artist_id
     JOIN   core.media        cm ON cm.id = a.id"""

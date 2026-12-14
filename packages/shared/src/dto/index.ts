@@ -511,6 +511,10 @@ export {
     type NavigationPinResponse,
 } from "./navigationPinResponse";
 export {
+    NavigationPinsChangedMessageSchema,
+    type NavigationPinsChangedMessage,
+} from "./navigationPinsChangedMessage";
+export {
     NavigationPinsResponseSchema,
     type NavigationPinsResponse,
 } from "./navigationPinsResponse";

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import type { BaseSongWithAlbumResponse } from "@rockit/shared";
+import type {
+    BaseSongWithAlbumResponse,
+    BaseVideoResponse,
+} from "@rockit/shared";
 import { Http } from "@/lib/http";
 import { useVocabulary } from "@/lib/vocabulary";
 import HorizontalSongRow from "@/components/Home/HorizontalSongRow";
@@ -15,8 +18,8 @@ export default function ForYouRow({
     onSongPress,
 }: {
     onSongPress?: (
-        song: BaseSongWithAlbumResponse,
-        allSongs: BaseSongWithAlbumResponse[]
+        song: BaseSongWithAlbumResponse | BaseVideoResponse,
+        allSongs: (BaseSongWithAlbumResponse | BaseVideoResponse)[]
     ) => void;
 }) {
     const { vocabulary } = useVocabulary();

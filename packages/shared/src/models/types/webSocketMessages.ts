@@ -1,6 +1,7 @@
 import type {
     FriendsPresenceChangedMessage,
     ListenTogetherSyncMessage,
+    NavigationPinsChangedMessage,
     NotificationStateMessage,
 } from "@/dto";
 import type {
@@ -68,6 +69,7 @@ export enum EWebSocketMessage {
     CurrentQueue = "current_queue",
     QueueType = "queue_type",
     CurrentTime = "current_time",
+    NavigationPinsChanged = "navigation_pins_changed",
 }
 
 export interface IWebSocketMessagePayloadMap {
@@ -91,6 +93,7 @@ export interface IWebSocketMessagePayloadMap {
     [EWebSocketMessage.CurrentQueue]: CurrentQueueMessage;
     [EWebSocketMessage.QueueType]: QueueTypeMessage;
     [EWebSocketMessage.CurrentTime]: CurrentTimeMessage;
+    [EWebSocketMessage.NavigationPinsChanged]: NavigationPinsChangedMessage;
 }
 
 export type TWebSocketIncomingMessage =
@@ -113,7 +116,8 @@ export type TWebSocketIncomingMessage =
     | CurrentMediaMessage
     | CurrentQueueMessage
     | QueueTypeMessage
-    | CurrentTimeMessage;
+    | CurrentTimeMessage
+    | NavigationPinsChangedMessage;
 
 export type WebSocketMessageHandler<T extends EWebSocketMessage> = (
     data: IWebSocketMessagePayloadMap[T]

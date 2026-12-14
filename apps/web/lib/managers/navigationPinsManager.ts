@@ -8,19 +8,6 @@ export class NavigationPinsManager extends SharedManager {
         super(() => ({
             ...(dependencies ?? rockIt),
             http: Http,
-            subscribeToResume: (listener: () => void) => {
-                const visible = (): void => {
-                    if (!document.hidden) listener();
-                };
-                window.addEventListener("focus", listener);
-                window.addEventListener("online", listener);
-                document.addEventListener("visibilitychange", visible);
-                return () => {
-                    window.removeEventListener("focus", listener);
-                    window.removeEventListener("online", listener);
-                    document.removeEventListener("visibilitychange", visible);
-                };
-            },
         }));
     }
     override start(): void {

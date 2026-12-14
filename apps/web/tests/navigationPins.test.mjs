@@ -104,6 +104,7 @@ function setup() {
     document.hidden = false;
     const state = { server: [], calls: [], errors: [], success: [] };
     const listeners = new Map();
+    const socketHandlers = new Map();
     for (const [name, target] of [
         ["window", window],
         ["document", document],
@@ -123,6 +124,16 @@ function setup() {
     }
     Object.assign(rockIt, {
         userManager: { sessionAtom: atom({ username: "A" }) },
+        webSocketManager: {
+            onMessage(type, fn) {
+                if (!socketHandlers.has(type))
+                    socketHandlers.set(type, new Set());
+                socketHandlers.get(type).add(fn);
+            },
+            offMessage(type, fn) {
+                socketHandlers.get(type)?.delete(fn);
+            },
+        },
         vocabularyManager: {
             vocabulary: {
                 NAV_PINS_UPDATE_ERROR: "error",
@@ -151,7 +162,17 @@ function setup() {
             return ok(state.server);
         },
     });
-    return { state, listeners, manager: new NavigationPinsManager() };
+    const push = (pins) => {
+        for (const fn of socketHandlers.get("navigation_pins_changed") ?? [])
+            fn({ type: "navigation_pins_changed", pins });
+    };
+    return {
+        state,
+        listeners,
+        socketHandlers,
+        push,
+        manager: new NavigationPinsManager(),
+    };
 }
 
 test("only stored albums, playlists and actual artist links are pinnable", () => {
@@ -282,23 +303,34 @@ test("account switch clears shortcuts immediately and ignores old write response
     assert.deepEqual(manager.pendingAtom.get(), []);
 });
 
-test("simultaneous wake events coalesce and refresh changes from another device", async () => {
-    const { manager, state } = setup();
+test("focus and visibility changes never refetch; pushed changes from another device apply", async () => {
+    const { manager, state, push } = setup();
     manager.start();
     await tick();
-    const wait = gate();
-    fixture.Http.getNavigationPinsAsync = async () => {
-        state.calls.push("refresh");
-        await wait.promise;
-        return ok([pin]);
-    };
     window.dispatchEvent(new Event("focus"));
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new Event("online"));
-    assert.deepEqual(state.calls, ["get", "refresh"]);
+    await tick();
+    assert.deepEqual(state.calls, ["get"]);
+    push([pin]);
+    assert.equal(manager.pinsAtom.get().length, 1);
+    assert.equal(manager.statusAtom.get(), "ready");
+    manager.stop();
+});
+
+test("a pushed list supersedes an in-flight GET", async () => {
+    const { manager, push } = setup();
+    const wait = gate();
+    fixture.Http.getNavigationPinsAsync = async () => {
+        await wait.promise;
+        return ok([]);
+    };
+    manager.start();
+    push([pin]);
     wait.release();
     await tick();
     assert.equal(manager.pinsAtom.get().length, 1);
+    manager.stop();
 });
 
 test("removed default Rockit lists are not recreated by refresh or login", async () => {
@@ -327,8 +359,10 @@ test("removed default Rockit lists are not recreated by refresh or login", async
     );
 });
 
-test("pin construction is side-effect free and lifecycle balances session and wake listeners", async () => {
-    const { manager, state, listeners } = setup();
+test("pin construction is side-effect free and lifecycle balances session and socket listeners", async () => {
+    const { manager, state, listeners, socketHandlers, push } = setup();
+    const socket = () =>
+        socketHandlers.get("navigation_pins_changed")?.size ?? 0;
     const session = rockIt.userManager.sessionAtom;
     assert.equal(session.listenerCount, 0);
     assert.equal(listeners.size, 0);
@@ -339,20 +373,19 @@ test("pin construction is side-effect free and lifecycle balances session and wa
     manager.start();
     await tick();
     assert.equal(session.listenerCount, 1);
-    assert.equal(listeners.size, 3);
-    for (const handlers of listeners.values()) assert.equal(handlers.size, 1);
+    assert.equal(listeners.size, 0);
+    assert.equal(socket(), 1);
     session.set({ username: "A", image: "changed" });
     assert.deepEqual(state.calls, ["get"]);
     manager.stop();
     manager.stop();
     assert.equal(session.listenerCount, 0);
-    for (const handlers of listeners.values()) assert.equal(handlers.size, 0);
+    assert.equal(socket(), 0);
     assert.equal(manager.statusAtom.get(), "idle");
     assert.deepEqual(manager.pinsAtom.get(), []);
     assert.deepEqual(manager.pendingAtom.get(), []);
-    window.dispatchEvent(new Event("focus"));
-    window.dispatchEvent(new Event("online"));
-    document.dispatchEvent(new Event("visibilitychange"));
+    push([pin]);
+    assert.deepEqual(manager.pinsAtom.get(), []);
     session.set({ username: "B" });
     assert.equal(await manager.refreshAsync(), false);
     assert.equal(await manager.setPinnedAsync("b", true), false);
@@ -360,7 +393,7 @@ test("pin construction is side-effect free and lifecycle balances session and wa
     manager.start();
     await tick();
     assert.equal(session.listenerCount, 1);
-    for (const handlers of listeners.values()) assert.equal(handlers.size, 1);
+    assert.equal(socket(), 1);
     assert.deepEqual(state.calls, ["get", "get"]);
     manager.stop();
 });
@@ -448,18 +481,4 @@ test("injected pin services track direct account changes and reject reads from a
     assert.deepEqual(state.errors, []);
     manager.stop();
     assert.equal(session.listenerCount, 0);
-});
-
-test("hidden visibility changes do not refresh pins", async () => {
-    const { manager, state } = setup();
-    manager.start();
-    await tick();
-    document.hidden = true;
-    document.dispatchEvent(new Event("visibilitychange"));
-    assert.deepEqual(state.calls, ["get"]);
-    document.hidden = false;
-    document.dispatchEvent(new Event("visibilitychange"));
-    await tick();
-    assert.deepEqual(state.calls, ["get", "get"]);
-    manager.stop();
 });

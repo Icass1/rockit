@@ -51,7 +51,8 @@ class YoutubeMusicTrack:
 
 @dataclass
 class YoutubeMusicAlbum:
-    youtube_id: str
+    # None when the album is only known by name from a track's metadata.
+    youtube_id: str | None
     title: str
     artists: list[str]
     release_year: int | None

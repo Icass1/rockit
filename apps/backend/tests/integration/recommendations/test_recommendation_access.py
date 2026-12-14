@@ -25,11 +25,11 @@ async def catalogue(database: AsyncSession) -> AsyncSession:
         + [dict(id=30, public_id="playlist-30", provider_id=1, media_type_key=3)],
     )
     await database.execute(
-        insert(shared_metadata.tables["rockit.album"]),
+        insert(shared_metadata.tables["core.album"]),
         dict(id=20, name="Album", release_date="2026", image_id=1),
     )
     await database.execute(
-        insert(shared_metadata.tables["rockit.song"]),
+        insert(shared_metadata.tables["core.song"]),
         [
             dict(
                 id=i,
@@ -45,13 +45,19 @@ async def catalogue(database: AsyncSession) -> AsyncSession:
         ],
     )
     await database.execute(
-        insert(shared_metadata.tables["default_schema.playlist"]),
+        insert(shared_metadata.tables["core.playlist"]),
         dict(id=30, name="Playlist", owner_id=1, image_id=1, is_public=True),
     )
     await database.execute(
-        insert(shared_metadata.tables["default_schema.playlist_media"]),
+        insert(shared_metadata.tables["core.playlist_media"]),
         [
-            dict(playlist_id=30, media_id=i, position=position)
+            dict(
+                playlist_id=30,
+                media_id=i,
+                position=position,
+                added_at=datetime.now(tz=UTC),
+                disabled=False,
+            )
             for position, i in enumerate((10, 12))
         ],
     )

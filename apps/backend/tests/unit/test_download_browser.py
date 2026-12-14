@@ -54,7 +54,7 @@ async def test_browse_limits_headers_and_previews_before_loading_metadata(
             active=0,
             matching=1000,
             manageable=True,
-            external_id="spotify-playlist",
+            provider_url="https://open.spotify.com/playlist/spotify-playlist",
             media_type_key=3,
             provider_id=2,
             image_public_id="cover",
@@ -71,11 +71,6 @@ async def test_browse_limits_headers_and_previews_before_loading_metadata(
     )
     previews = AsyncMock(return_value=ok([]))
     monkeypatch.setattr(DownloadBrowseAccess, "items_async", previews)
-    provider = Mock()
-    provider.get_collection_provider_url.return_value = (
-        "https://open.spotify.com/playlist/spotify-playlist"
-    )
-    monkeypatch.setattr(providers, "find_media_provider", Mock(return_value=provider))
     result = await DownloadBrowser.page_async(
         session=AsyncMock(spec=AsyncSession),
         user_id=1,
@@ -130,6 +125,7 @@ class GroupActionFixture:
     hide: AsyncMock
     queue: Mock
     store: FakeObjectStore
+    provider_clear: AsyncMock
 
 
 @pytest.fixture
@@ -151,6 +147,9 @@ def group_action(
     )
     provider = Mock()
     provider.can_manage_downloads.return_value = True
+    provider.clear_files_async = AsyncMock(
+        return_value=Result(code=ResultCode.OK, message="OK", result=True)
+    )
     monkeypatch.setattr(providers, "find_media_provider", Mock(return_value=provider))
     monkeypatch.setattr(
         DownloadBrowseAccess,
@@ -175,6 +174,7 @@ def group_action(
         hide=hide,
         queue=queue,
         store=object_store,
+        provider_clear=provider.clear_files_async,
     )
 
 
@@ -191,12 +191,14 @@ async def test_group_actions_are_atomic_batches_and_preserve_source_context(
     session.commit.assert_awaited_once()
     if action == "delete":
         fixture.clear.assert_awaited_once_with(session=session, media_ids=[20])
+        fixture.provider_clear.assert_awaited_once_with(session=session, media_ids=[20])
         assert "song.mp3" not in fixture.store.objects
         assert list(fixture.store.objects.values()) == [b"audio"]
         fixture.hide.assert_awaited_once_with(session=session, group=fixture.group)
         fixture.queue.assert_not_called()
     else:
         fixture.clear.assert_not_awaited()
+        fixture.provider_clear.assert_not_awaited()
         assert fixture.store.objects == {"song.mp3": b"audio"}
         fixture.reset.assert_awaited_once_with(
             session=session, group=fixture.group, download_ids=[12]

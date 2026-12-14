@@ -41,9 +41,9 @@ async def queue_database() -> AsyncIterator[AsyncEngine]:
                 "UNIQUE (user_id, sorted_index), UNIQUE (user_id, random_index))",
                 'INSERT INTO core."user" VALUES (42, 2, 0, 0)',
                 "CREATE TABLE core.bookmark (user_id INTEGER, media_id INTEGER, "
-                "timestamp DOUBLE PRECISION)",
-                "INSERT INTO core.bookmark VALUES (42, 7, 0), (42, 7, 10), "
-                "(99, 7, 20), (42, 8, 30)",
+                "timestamp DOUBLE PRECISION, mode_key INTEGER)",
+                "INSERT INTO core.bookmark VALUES (42, 7, 0, 1), (42, 7, 10, 2), "
+                "(99, 7, 20, 1), (42, 8, 30, 1)",
                 "INSERT INTO core.user_queue "
                 "(user_id, media_id, queue_id, sorted_index, random_index) "
                 "VALUES (42, 7, 0, 0, 0)",
@@ -112,4 +112,4 @@ async def test_bookmark_marker_lookup_is_scoped_to_viewer_and_requested_media(
             session=session, user_id=42, media_ids=[7]
         )
         assert result.is_ok(), result.info()
-        assert sorted(result.result()) == [(7, 0), (7, 10)]
+        assert sorted(result.result()) == [(7, 0, 1), (7, 10, 2)]

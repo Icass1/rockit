@@ -103,6 +103,28 @@ export default function AudioDeviceSettings() {
                                     {vocabulary.AUDIO_BLUETOOTH_PERMISSION}
                                 </Text>
                             )}
+                            {!settings.canStartInBackground && (
+                                <>
+                                    <Text style={styles.description}>
+                                        {
+                                            vocabulary.AUDIO_BLUETOOTH_BACKGROUND_PERMISSION
+                                        }
+                                    </Text>
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        style={styles.button}
+                                        onPress={() =>
+                                            void manager.openBackgroundSettings()
+                                        }
+                                    >
+                                        <Text style={styles.action}>
+                                            {
+                                                vocabulary.AUDIO_BLUETOOTH_ALLOW_BACKGROUND
+                                            }
+                                        </Text>
+                                    </Pressable>
+                                </>
+                            )}
                             <SettingRow
                                 label={vocabulary.AUDIO_BLUETOOTH_SELECTED_ONLY}
                                 value={toggle(

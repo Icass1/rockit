@@ -118,7 +118,8 @@ async def test_collaborator_lookup_is_batched(count: int) -> None:
     assert result.is_ok(), result.info()
     assert set(result.result()) == set(names)
     assert session.execute.await_count == 1
-    assert session.add_all.call_count == 2
+    # Core media, core artists and source artists: one batch each, whatever the count.
+    assert session.add_all.call_count == 3
 
 
 async def test_existing_track_receives_all_credits_in_one_idempotent_insert() -> None:

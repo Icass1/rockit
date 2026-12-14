@@ -2,22 +2,13 @@
 
 import hashlib
 
-from sqlalchemy import Table, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.selectable import FromClause, ScalarSelect
+from sqlalchemy.sql.selectable import FromClause
 
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.utils.safeAsyncCall import safe_async
 from result import Result, ResultCode
-
-
-def file_key_column(table: Table) -> ScalarSelect[str]:
-    return (
-        select(StorageObjectRow.key)
-        .where(StorageObjectRow.id == table.c.storage_object_id)
-        .correlate(table)
-        .scalar_subquery()
-    )
 
 
 @safe_async

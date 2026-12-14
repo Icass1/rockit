@@ -9,6 +9,7 @@ from core.access.mediaInfoCte import (
     get_media_info_cte,
     get_recommendation_playlist_edges_cte,
 )
+from core.access.searchIndex import search_index_query
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.models.recommendation import LocalCandidate
 from core.utils.safeAsyncCall import safe_async
@@ -371,23 +372,15 @@ class RecommendationAccess:
     ) -> Result[dict[int, list[str]]]:
         """Return up to three artist/title matches per suggestion in one batch.
 
-        Availability is deliberately not decided here: each media provider
-        owns its download/file state, resolved through the generic Media API.
+        Availability is deliberately not decided here; it is resolved through the
+        generic Media API.
         Keys use the SQL's 1-based suggestion ordinality.
         """
 
         if not artists_and_tracks:
             return Result(code=ResultCode.OK, message="OK", result={})
 
-        from core.framework import providers
-
-        fragments = [p.get_search_index_cte_fragment() for p in providers.get_media_providers()]
-        fragments = [f for f in fragments if f]
-
-        if not fragments:
-            return Result(code=ResultCode.OK, message="OK", result={})
-
-        search_index_cte = "\n\nUNION ALL\n\n".join(fragments)
+        search_index_cte = search_index_query()
 
         try:
             sql = text(f"""
@@ -460,12 +453,12 @@ class RecommendationAccess:
             )
 
     @staticmethod
-    async def get_community_top_song_ids_async(
+    async def get_community_top_media_ids_async(
         session: AsyncSession,
         exclude_media_ids: list[int],
         limit: int = 15,
     ) -> Result[list[str]]:
-        """Top songs by total play count across all users."""
+        """Top songs and videos by play count across all users in the last 24 hours."""
 
         try:
             sql = text(f"""
@@ -474,7 +467,10 @@ class RecommendationAccess:
                 SELECT uml.media_id, COUNT(*) AS play_count
                 FROM   core.user_media_listened uml
                 JOIN   media_info mi ON mi.media_id = uml.media_id
-                WHERE  mi.media_type_key = {MediaTypeEnum.SONG.value}
+                WHERE  mi.media_type_key IN (
+                           {MediaTypeEnum.SONG.value}, {MediaTypeEnum.VIDEO.value}
+                       )
+                  AND  uml.date_added >= now() - INTERVAL '24 hours'
                 GROUP BY uml.media_id
             )
             SELECT mi.public_id
@@ -498,10 +494,10 @@ class RecommendationAccess:
                 result=[str(r.public_id) for r in rows],
             )
         except Exception as e:
-            logger.error(f"Error in get_community_top_song_ids_async: {e}", exc_info=True)
+            logger.error(f"Error in get_community_top_media_ids_async: {e}", exc_info=True)
             return Result(
                 code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to compute community top songs: {e}",
+                message=f"Failed to compute community top media: {e}",
             )
 
     @staticmethod

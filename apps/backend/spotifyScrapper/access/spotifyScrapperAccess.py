@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from core.access.coreAlbumAccess import CoreAlbumAccess
+from core.access.coreArtistAccess import CoreArtistAccess
+from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
+from core.access.coreSongAccess import CoreSongAccess
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
@@ -505,16 +509,29 @@ class SpotifyScrapperAccess:
                         message="Failed to get placeholder image",
                     )
 
-            core_artist = CoreMediaRow(
-                public_id=create_id(32),
+            a_result_core_artist = await CoreArtistAccess.create_artist_async(
+                session=session,
                 provider_id=provider_id,
-                media_type_key=MediaTypeEnum.ARTIST.value,
+                provider_url=f"https://open.spotify.com/artist/{raw.id}",
+                name=raw.name or "",
+                image_id=image_id,
             )
-            session.add(core_artist)
-            await session.flush()
+            if a_result_core_artist.is_not_ok():
+                logger.error(f"Failed to create the core artist. {a_result_core_artist.info()}")
+                return Result(
+                    code=a_result_core_artist.code(), message=a_result_core_artist.message()
+                )
+            core_genres = await CoreArtistAccess.set_artist_genres_async(
+                session=session,
+                artist_id=a_result_core_artist.result().id,
+                genre_names=list(raw.genres or []),
+            )
+            if core_genres.is_not_ok():
+                logger.error(f"Failed to set the core artist genres. {core_genres.info()}")
+                return Result(code=core_genres.code(), message=core_genres.message())
 
             artist_row = ArtistRow(
-                id=core_artist.id,
+                id=a_result_core_artist.result().id,
                 spotify_id=raw.id,
                 name=raw.name or "",
                 followers=raw.followers,
@@ -595,16 +612,25 @@ class SpotifyScrapperAccess:
                     message="Failed to create internal image for album",
                 )
 
-            core_album = CoreMediaRow(
-                public_id=create_id(32),
+            a_result_core_album = await CoreAlbumAccess.create_album_async(
+                session=session,
                 provider_id=provider_id,
-                media_type_key=MediaTypeEnum.ALBUM.value,
+                provider_url=f"https://open.spotify.com/album/{raw.id}",
+                name=raw.name or "",
+                release_date=raw.release_date or "",
+                image_id=image_id,
+                artist_ids=[
+                    artist_map[a.id].id for a in raw.artists or [] if a.id and a.id in artist_map
+                ],
             )
-            session.add(core_album)
-            await session.flush()
+            if a_result_core_album.is_not_ok():
+                logger.error(f"Failed to create the core album. {a_result_core_album.info()}")
+                return Result(
+                    code=a_result_core_album.code(), message=a_result_core_album.message()
+                )
 
             album_row = AlbumRow(
-                id=core_album.id,
+                id=a_result_core_album.result().id,
                 spotify_id=raw.id,
                 image_id=image_id,
                 name=raw.name or "",
@@ -701,13 +727,27 @@ class SpotifyScrapperAccess:
                     )
                 return Result(code=ResultCode.OK, message="OK", result=(existing, existing_core))
 
-            core_song = CoreMediaRow(
-                public_id=create_id(32),
+            a_result_core_song = await CoreSongAccess.create_song_async(
+                session=session,
                 provider_id=provider_id,
-                media_type_key=MediaTypeEnum.SONG.value,
+                provider_url=f"https://open.spotify.com/track/{raw.id}",
+                name=raw.name or "",
+                album_id=album_row.id,
+                duration_ms=raw.duration_ms,
+                disc_number=raw.disc_number,
+                track_number=raw.track_number,
+                image_id=None,
+                artist_ids=[
+                    artist_map[a.id].id for a in raw.artists or [] if a.id and a.id in artist_map
+                ],
             )
-            session.add(core_song)
-            await session.flush()
+            if a_result_core_song.is_not_ok():
+                logger.error(f"Failed to create the core song. {a_result_core_song.info()}")
+                return Result(code=a_result_core_song.code(), message=a_result_core_song.message())
+            core_song = await session.get(CoreMediaRow, a_result_core_song.result().id)
+            if core_song is None:
+                logger.error("Core media of a created song is missing.")
+                return Result(code=ResultCode.GENERAL_ERROR, message="Core song not created")
 
             track_row = TrackRow(
                 id=core_song.id,
@@ -782,16 +822,26 @@ class SpotifyScrapperAccess:
             if existing:
                 return Result(code=ResultCode.OK, message="OK", result=existing)
 
-            core_playlist = CoreMediaRow(
-                public_id=create_id(32),
+            a_result_core_playlist = await CorePlaylistAccess.create_playlist_async(
+                session=session,
                 provider_id=provider_id,
-                media_type_key=MediaTypeEnum.PLAYLIST.value,
+                provider_url=f"https://open.spotify.com/playlist/{raw.id}",
+                name=raw.name or "",
+                description=raw.description,
+                image_id=image_id,
+                owner_id=None,
+                owner_name=raw.owner,
+                is_public=True,
             )
-            session.add(core_playlist)
-            await session.flush()
+            if a_result_core_playlist.is_not_ok():
+                logger.error(f"Failed to create the core playlist. {a_result_core_playlist.info()}")
+                return Result(
+                    code=a_result_core_playlist.code(), message=a_result_core_playlist.message()
+                )
+            core_entries: list[NewCorePlaylistEntry] = []
 
             playlist_row = PlaylistRow(
-                id=core_playlist.id,
+                id=a_result_core_playlist.result().id,
                 spotify_id=raw.id,
                 name=raw.name or "",
                 owner=raw.owner,
@@ -832,6 +882,16 @@ class SpotifyScrapperAccess:
                         added_by=item.added_by,
                     )
                     session.add(pt)
+                    core_entries.append(
+                        NewCorePlaylistEntry(media_id=track_row.id, added_at=added_at)
+                    )
+
+            a_result_entries = await CorePlaylistAccess.append_playlist_media_async(
+                session=session, playlist_id=playlist_row.id, entries=core_entries
+            )
+            if a_result_entries.is_not_ok():
+                logger.error(f"Failed to add the core playlist tracks. {a_result_entries.info()}")
+                return Result(code=a_result_entries.code(), message=a_result_entries.message())
 
             await session.flush()
             return Result(code=ResultCode.OK, message="OK", result=playlist_row)

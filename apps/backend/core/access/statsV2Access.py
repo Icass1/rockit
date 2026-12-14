@@ -5,6 +5,11 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.mediaInfoCte import (
+    get_album_info_cte,
+    get_artist_info_cte,
+    get_media_info_cte,
+)
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.media.image import Image
 from core.responses.statsHeatmapCellResponse import StatsHeatmapCellResponse
@@ -24,73 +29,16 @@ HEATMAP_HOURS_END = 24
 LISTENING_SESSION_GAP_MINUTES = 30
 
 
-def _build_cte(name: str, fragments: list[str], *, inline: bool = False) -> str:
-    """Wrap UNION ALL'd SELECT fragments in a named CTE."""
-    materialization = "NOT MATERIALIZED " if inline else ""
-    return f"{name} AS {materialization}(\n" + "\n\nUNION ALL\n\n".join(fragments) + "\n)"
-
-
-def _empty_cte(name: str, columns: list[tuple[str, str]]) -> str:
-    """Return a zero-row CTE with the correct column names and types."""
-    cols = ", ".join(f"NULL::{t} AS {c}" for c, t in columns)
-    return f"{name} AS (SELECT {cols} WHERE false)"
-
-
 def _get_media_info_cte() -> str:
-    from core.framework import providers
-
-    frags = [p.get_stats_media_info_cte_fragment() for p in providers.get_media_providers()]
-    frags = [f for f in frags if f]
-    if not frags:
-        return _empty_cte(
-            "media_info",
-            [
-                ("media_id", "int"),
-                ("duration_ms", "bigint"),
-                ("public_id", "text"),
-                ("media_name", "text"),
-                ("image_id", "int"),
-                ("media_type_key", "int"),
-            ],
-        )
-    return _build_cte("media_info", frags)
+    return get_media_info_cte()
 
 
 def _get_artist_info_cte() -> str:
-    from core.framework import providers
-
-    frags = [p.get_stats_artist_info_cte_fragment() for p in providers.get_media_providers()]
-    frags = [f for f in frags if f]
-    if not frags:
-        return _empty_cte(
-            "artist_info",
-            [
-                ("media_id", "int"),
-                ("artist_public_id", "text"),
-                ("artist_name", "text"),
-                ("artist_image_id", "int"),
-            ],
-        )
-    return _build_cte("artist_info", frags)
+    return get_artist_info_cte()
 
 
 def _get_album_info_cte() -> str:
-    from core.framework import providers
-
-    frags = [p.get_stats_album_info_cte_fragment() for p in providers.get_media_providers()]
-    frags = [f for f in frags if f]
-    if not frags:
-        return _empty_cte(
-            "album_info",
-            [
-                ("media_id", "int"),
-                ("album_public_id", "text"),
-                ("album_name", "text"),
-                ("album_image_id", "int"),
-                ("album_artists", "text"),
-            ],
-        )
-    return _build_cte("album_info", frags, inline=True)
+    return get_album_info_cte(inline=True)
 
 
 def _get_listen_durations_cte() -> str:
@@ -562,10 +510,9 @@ class StatsV2Access:
                mi.media_name,
                mi.image_id,
                ld.total_ms,
-               (SELECT ai.artist_name
+               (SELECT string_agg(ai.artist_name, ', ' ORDER BY ai.artist_position)
                 FROM   artist_info ai
-                WHERE  ai.media_id = ld.media_id
-                LIMIT  1)           AS subtitle
+                WHERE  ai.media_id = ld.media_id) AS subtitle
         FROM   listen_durations ld
         JOIN   media_info  mi ON mi.media_id = ld.media_id
         ORDER BY ld.total_ms DESC
@@ -628,10 +575,9 @@ class StatsV2Access:
                mi.media_name,
                mi.image_id,
                ld.total_ms,
-               (SELECT ai.artist_name
+               (SELECT string_agg(ai.artist_name, ', ' ORDER BY ai.artist_position)
                 FROM   artist_info ai
-                WHERE  ai.media_id = ld.media_id
-                LIMIT  1)           AS subtitle
+                WHERE  ai.media_id = ld.media_id) AS subtitle
         FROM   listen_durations ld
         JOIN   media_info  mi ON mi.media_id = ld.media_id
         ORDER BY ld.total_ms DESC

@@ -1,5 +1,8 @@
 import { memo, useState } from "react";
-import type { BaseSongWithAlbumResponse } from "@rockit/shared";
+import type {
+    BaseSongWithAlbumResponse,
+    BaseVideoResponse,
+} from "@rockit/shared";
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Image } from "expo-image";
 import { Animated, StyleSheet, Text } from "react-native";
@@ -7,13 +10,12 @@ import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
 
 const CARD_WIDTH = 140;
 
+type SongCardMedia = BaseSongWithAlbumResponse | BaseVideoResponse;
+
 interface SongCardProps {
-    song: BaseSongWithAlbumResponse;
-    songs: BaseSongWithAlbumResponse[];
-    onPress?: (
-        song: BaseSongWithAlbumResponse,
-        songs: BaseSongWithAlbumResponse[]
-    ) => void;
+    song: SongCardMedia;
+    songs: SongCardMedia[];
+    onPress?: (song: SongCardMedia, songs: SongCardMedia[]) => void;
 }
 
 const SongCard = memo(function SongCard({

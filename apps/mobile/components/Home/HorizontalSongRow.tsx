@@ -1,16 +1,21 @@
 import { memo, useCallback } from "react";
-import type { BaseSongWithAlbumResponse } from "@rockit/shared";
+import type {
+    BaseSongWithAlbumResponse,
+    BaseVideoResponse,
+} from "@rockit/shared";
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import SongCard from "@/components/Home/SongCard";
 
+type HorizontalSongRowMedia = BaseSongWithAlbumResponse | BaseVideoResponse;
+
 interface HorizontalSongRowProps {
     title: string;
-    songs: BaseSongWithAlbumResponse[];
+    songs: HorizontalSongRowMedia[];
     listKey: string;
     onSongPress?: (
-        song: BaseSongWithAlbumResponse,
-        allSongs: BaseSongWithAlbumResponse[]
+        song: HorizontalSongRowMedia,
+        allSongs: HorizontalSongRowMedia[]
     ) => void;
 }
 
@@ -24,7 +29,7 @@ function HorizontalSongRow({
 }: HorizontalSongRowProps) {
     const styles = useThemedStyles(createStyles);
     const renderItem = useCallback(
-        ({ item }: { item: BaseSongWithAlbumResponse }) => (
+        ({ item }: { item: HorizontalSongRowMedia }) => (
             <SongCard song={item} songs={songs} onPress={onSongPress} />
         ),
         [songs, onSongPress]

@@ -77,10 +77,7 @@ class RockIt {
         ...this,
         onReset: () => toasterManager.clear(),
     }));
-    navigationPinsManager = new NavigationPinsManager(() => ({
-        ...this,
-        subscribeToResume,
-    }));
+    navigationPinsManager = new NavigationPinsManager(() => this);
     sharingManager = new SharingManager(() => this);
     friendManager = new FriendManager(() => this);
     listenTogetherManager = new ListenTogetherManager(() => ({

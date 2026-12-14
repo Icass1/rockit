@@ -5,7 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.navigationPinAccess import NavigationPinAccess
 from core.framework import providers
 from core.framework.media.image import Image
-from core.responses.navigationPinsResponse import NavigationPinResponse, NavigationPinsResponse
+from core.framework.websocket.sendToUser import SendToUser
+from core.responses.navigationPinsResponse import (
+    NavigationPinResponse,
+    NavigationPinsChangedMessage,
+    NavigationPinsResponse,
+)
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -87,4 +92,11 @@ class NavigationPins:
         if saved.is_not_ok():
             logger.error(f"Navigation pin update failed: {saved.info()}")
             return Result(code=saved.code(), message=saved.message())
-        return await NavigationPins.list_async(session=session, user_id=user_id)
+        pins = await NavigationPins.list_async(session=session, user_id=user_id)
+        if pins.is_not_ok():
+            logger.error(f"Navigation pins refresh failed: {pins.info()}")
+            return pins
+        await SendToUser.send_to_user(
+            user_id=user_id, message=NavigationPinsChangedMessage(pins=pins.result().pins)
+        )
+        return pins

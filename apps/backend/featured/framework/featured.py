@@ -8,9 +8,8 @@ from core.access.downloadAccess import DownloadAccess
 from core.access.mediaAccess import MediaAccess
 from core.access.statsAccess import StatsAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
-from core.framework import providers as provider_utils
 from core.framework.core import Core
-from core.framework.provider.baseMediaProvider import BaseMediaProvider
+from core.framework.media.coreMedia import CoreMedia
 from core.responses.baseArtistResponse import BaseArtistResponse
 from core.responses.basePlaylistWithMediasResponse import (
     BasePlaylistWithMediasResponse,
@@ -56,47 +55,24 @@ async def _resolve_medias(
         elif row.media_type_key == MediaTypeEnum.VIDEO.value:
             video_rows.append(row)
 
-    song_groups: dict[int, list[str]] = {}
-    for row in song_rows:
-        song_groups.setdefault(row.provider_id, []).append(row.public_id)
-
-    video_groups: dict[int, list[str]] = {}
-    for row in video_rows:
-        video_groups.setdefault(row.provider_id, []).append(row.public_id)
-
-    song_result_map: dict[str, BaseSongWithAlbumResponse] = {}
-    for provider_id, ids in song_groups.items():
-        provider: BaseMediaProvider | None = provider_utils.find_media_provider(provider_id)
-        if provider is None:
-            logger.error(f"Provider not found for provider_id {provider_id}")
-            continue
-
-        a_result_songs: Result[list[BaseSongWithAlbumResponse]] = await provider.get_songs_async(
-            session=session, public_ids=ids
-        )
-        if a_result_songs.is_not_ok():
-            logger.error(f"Error getting songs from provider. {a_result_songs.info()}")
-            continue
-
-        for song in a_result_songs.result():
-            song_result_map[song.publicId] = song
-
-    video_result_map: dict[str, BaseVideoResponse] = {}
-    for provider_id, ids in video_groups.items():
-        provider = provider_utils.find_media_provider(provider_id)
-        if provider is None:
-            logger.error(f"Provider not found for provider_id {provider_id}")
-            continue
-
-        a_result_videos: Result[list[BaseVideoResponse]] = await provider.get_videos_async(
-            session=session, public_ids=ids
-        )
-        if a_result_videos.is_not_ok():
-            logger.error(f"Error getting videos from provider. {a_result_videos.info()}")
-            continue
-
-        for video in a_result_videos.result():
-            video_result_map[video.publicId] = video
+    a_result_songs = await CoreMedia.get_songs_async(
+        session=session, public_ids=[row.public_id for row in song_rows]
+    )
+    if a_result_songs.is_not_ok():
+        logger.error(f"Error getting featured songs. {a_result_songs.info()}")
+    song_result_map: dict[str, BaseSongWithAlbumResponse] = (
+        {song.publicId: song for song in a_result_songs.result()} if a_result_songs.is_ok() else {}
+    )
+    a_result_videos = await CoreMedia.get_videos_async(
+        session=session, public_ids=[row.public_id for row in video_rows]
+    )
+    if a_result_videos.is_not_ok():
+        logger.error(f"Error getting featured videos. {a_result_videos.info()}")
+    video_result_map: dict[str, BaseVideoResponse] = (
+        {video.publicId: video for video in a_result_videos.result()}
+        if a_result_videos.is_ok()
+        else {}
+    )
 
     now = datetime.now(UTC)
     items: list[

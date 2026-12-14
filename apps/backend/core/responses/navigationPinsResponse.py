@@ -14,3 +14,8 @@ class NavigationPinResponse(BaseModel):
 
 class NavigationPinsResponse(BaseModel):
     pins: list[NavigationPinResponse]
+
+
+class NavigationPinsChangedMessage(BaseModel):
+    type: Literal["navigation_pins_changed"] = "navigation_pins_changed"
+    pins: list[NavigationPinResponse]

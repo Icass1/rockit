@@ -1,7 +1,6 @@
 from sqlalchemy import (
     Integer,
     String,
-    and_,
     any_,
     delete,
     exists,
@@ -18,10 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 from sqlalchemy.sql.selectable import CTE, Subquery
 
-from core.access.adminSearchAccess import AdminSearchAccess
 from core.access.collectionCatalog import collection_catalog
-from core.access.collectionSources import collection_sources
 from core.access.db.shared_metadata import shared_metadata
+from core.access.searchIndex import search_index_query
+from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
 from core.framework.models.collection import CollectionEntry, CollectionRecord
 from core.framework.models.queue import QueueItem
 from core.utils.safeAsyncCall import safe_async
@@ -34,18 +33,37 @@ logger = getLogger(__name__)
 class CollectionAccess:
     @staticmethod
     def _visible(user_id: int) -> ColumnElement[bool]:
-        """SQL predicate shared by browsing, traversal, search, and queue creation."""
-        return and_(*(source.visible(user_id) for source in collection_sources), literal(True))
+        """SQL predicate shared by browsing, traversal, search, and queue creation.
+
+        Everything is visible except private playlists the user neither owns nor
+        contributes to.
+        """
+        media = shared_metadata.tables["core.media"]
+        playlists = shared_metadata.tables["core.playlist"]
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        return ~exists(
+            select(playlists.c.id).where(
+                playlists.c.id == media.c.id,
+                playlists.c.is_public.is_(False),
+                playlists.c.owner_id != user_id,
+                ~exists(
+                    select(contributors.c.playlist_id).where(
+                        contributors.c.playlist_id == playlists.c.id,
+                        contributors.c.user_id == user_id,
+                    )
+                ).correlate(playlists),
+            )
+        ).correlate(media)
 
     @staticmethod
     def _names() -> Subquery:
-        """Consume registered metadata without knowing provider table layouts."""
+        """Names of core media, used to browse and search collections."""
         metadata = collection_catalog.metadata()
         return select(metadata.c.id, metadata.c.name).subquery("collection_names")
 
     @staticmethod
     def _edges(user_id: int) -> CTE:
-        """Compose provider-owned membership projections for generic traversal."""
+        """Album and playlist membership from core, for generic traversal."""
         edges = collection_catalog.edges(user_id=user_id)
         return (
             select(edges)
@@ -139,6 +157,7 @@ class CollectionAccess:
                 provider_id=r["provider_id"],
                 media_type_key=r["media_type_key"],
                 name=r["name"],
+                data=dict(provider_url=r["provider_url"]),
             )
             for r in rows
         }
@@ -221,7 +240,7 @@ class CollectionAccess:
                     .outerjoin(media, media.c.id == artists.c.artist_id)
                     .outerjoin(image, image.c.id == artists.c.image_id)
                     .where(artists.c.parent_id.in_(collection_ids))
-                    .order_by(artists.c.artist_id, artists.c.name)
+                    .order_by(artists.c.parent_id, artists.c.position)
                 )
             )
             .mappings()
@@ -239,11 +258,31 @@ class CollectionAccess:
                     image_public_id=row["image_public_id"],
                 )
             )
-        for source in collection_sources:
-            enriched = await source.enrich_async(session, records, collection_ids)
-            if enriched.is_not_ok():
-                logger.error(f"Error loading collection details: {enriched.info()}")
-                return Result(code=enriched.code(), message=enriched.message())
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        contributor_rows = (
+            (
+                await session.execute(
+                    select(
+                        contributors.c.playlist_id,
+                        contributors.c.role_key,
+                        users.c.public_id,
+                        users.c.username,
+                    )
+                    .join(users, users.c.id == contributors.c.user_id)
+                    .where(contributors.c.playlist_id.in_(collection_ids))
+                )
+            )
+            .mappings()
+            .all()
+        )
+        for row in contributor_rows:
+            records[row["playlist_id"]].data.setdefault("contributors", []).append(
+                dict(
+                    userPublicId=row["public_id"],
+                    username=row["username"],
+                    role=PlaylistContributorRoleEnum(row["role_key"]),
+                )
+            )
         return Result(code=ResultCode.OK, message="OK", result=list(records.values()))
 
     @staticmethod
@@ -280,11 +319,8 @@ class CollectionAccess:
             )
         )
         if query.strip():
-            fragment = AdminSearchAccess.get_search_index_fragment()
-            if not fragment:
-                return Result(code=ResultCode.OK, message="OK", result=([], 0))
             index = (
-                text(fragment)
+                text(search_index_query())
                 .columns(
                     internal_id=Integer,
                     public_id=String,
@@ -321,13 +357,23 @@ class CollectionAccess:
         rows = (await session.execute(stmt)).mappings().all()
         entries = [CollectionEntry(**dict(r)) for r in rows]
         if entries and not recursive:
-            expanded_map: dict[tuple[int, int], bool] = {}
-            for source in collection_sources:
-                result = await source.expanded_async(session, entries, user_id)
-                if result.is_not_ok():
-                    logger.error(f"Error loading expanded collection items: {result.info()}")
-                    return Result(code=result.code(), message=result.message())
-                expanded_map.update(result.result())
+            membership = shared_metadata.tables["core.playlist_media"]
+            expanded = shared_metadata.tables["core.playlist_media_expanded"]
+            values = (
+                await session.execute(
+                    select(
+                        membership.c.playlist_id,
+                        membership.c.position,
+                        expanded.c.is_expanded,
+                    )
+                    .join(expanded, expanded.c.playlist_media_id == membership.c.id)
+                    .where(
+                        expanded.c.user_id == user_id,
+                        membership.c.playlist_id.in_({e.parent_id for e in entries}),
+                    )
+                )
+            ).all()
+            expanded_map = {(pid, position): value for pid, position, value in values}
             for entry in entries:
                 entry.expanded = expanded_map.get((entry.parent_id, entry.position), False)
         return Result(

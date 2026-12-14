@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type JSX } from "react";
+import { Fragment, useState, type JSX } from "react";
 import Image from "next/image";
 import {
     CONTENT_RATING_OPTIONS,
     getContentRatingValue,
-    getMediaArtistsString,
+    getMediaArtists,
     getMediaSubtitle,
     isSearchResult,
     isSongWithAlbum,
@@ -14,7 +14,9 @@ import {
 } from "@rockit/shared";
 import { Loader2, X } from "lucide-react";
 import { createPortal } from "react-dom";
+import { useBackdropDismiss } from "@/hooks/useBackdropDismiss";
 import { Http } from "@/lib/http";
+import { ArtistListEditor } from "@/components/EditMetadata/ArtistListEditor";
 import { LyricsCorrectionEditor } from "@/components/Lyrics/LyricsCorrectionEditor";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
@@ -38,12 +40,6 @@ function getOtherFields(media: TMediaWithSearch): FieldDef[] {
                     key: "title",
                     label: "EDIT_METADATA_FIELD_TITLE",
                     value: media.name,
-                    type: "text",
-                },
-                {
-                    key: "artist",
-                    label: "EDIT_METADATA_FIELD_ARTIST",
-                    value: getMediaArtistsString(media),
                     type: "text",
                 },
                 {
@@ -71,12 +67,6 @@ function getOtherFields(media: TMediaWithSearch): FieldDef[] {
                     type: "text",
                 },
                 {
-                    key: "artist",
-                    label: "EDIT_METADATA_FIELD_ARTIST",
-                    value: getMediaArtistsString(media),
-                    type: "text",
-                },
-                {
                     key: "genre",
                     label: "EDIT_METADATA_FIELD_GENRE",
                     value: "genre" in media ? (media.genre ?? "") : "",
@@ -89,12 +79,6 @@ function getOtherFields(media: TMediaWithSearch): FieldDef[] {
                     key: "title",
                     label: "NAME",
                     value: media.name,
-                    type: "text",
-                },
-                {
-                    key: "artist",
-                    label: "EDIT_METADATA_FIELD_ARTIST",
-                    value: getMediaArtistsString(media),
                     type: "text",
                 },
                 {
@@ -132,6 +116,26 @@ function getOtherFields(media: TMediaWithSearch): FieldDef[] {
     }
 }
 
+function supportsArtists(media: TMediaWithSearch): boolean {
+    return (
+        media.type === "song" ||
+        media.type === "video" ||
+        media.type === "album"
+    );
+}
+
+function normalizeArtists(artists: string[]): string[] {
+    return [...new Set(artists.map((artist) => artist.trim()).filter(Boolean))];
+}
+
+function getInitialArtists(media: TMediaWithSearch): string[] {
+    if (!supportsArtists(media)) return [];
+    const artists = isSearchResult(media)
+        ? media.artists
+        : getMediaArtists(media);
+    return normalizeArtists(artists.map((artist) => artist.name));
+}
+
 export default function EditMetadataModal({
     media,
     onClose,
@@ -140,6 +144,15 @@ export default function EditMetadataModal({
     const [fields, setFields] = useState<FieldDef[]>(() =>
         getOtherFields(media)
     );
+    const initialArtists = getInitialArtists(media);
+    const [artists, setArtists] = useState<string[]>(() =>
+        initialArtists.length > 0 ? initialArtists : [""]
+    );
+    const proposedArtists = normalizeArtists(artists);
+    const artistsChanged =
+        supportsArtists(media) &&
+        proposedArtists.length > 0 &&
+        proposedArtists.join("\n") !== initialArtists.join("\n");
     const [rating, setRating] = useState<ContentRatingValue | null>(null);
     const initialRating = getContentRatingValue(
         media.type === "song" && !isSearchResult(media) ? media : {}
@@ -160,6 +173,7 @@ export default function EditMetadataModal({
 
     const hasChanges =
         rating !== null ||
+        artistsChanged ||
         fields.some(
             (field) =>
                 field.value.trim() &&
@@ -173,7 +187,8 @@ export default function EditMetadataModal({
         setSubmitting(true);
         setError(null);
 
-        const changes: Record<string, string> = {};
+        const changes: Record<string, string | string[]> = {};
+        if (artistsChanged) changes.artist = proposedArtists;
         const initialFields = getOtherFields(media);
         for (const f of fields) {
             if (
@@ -222,13 +237,12 @@ export default function EditMetadataModal({
     const handleClose = (): void => {
         if (!submitting) onClose();
     };
+    const backdropDismiss = useBackdropDismiss<HTMLDivElement>(handleClose);
 
     return createPortal(
         <div
             className="overlay-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
-            onClick={(e): void => {
-                if (e.target === e.currentTarget) handleClose();
-            }}
+            {...backdropDismiss}
         >
             <div className="overlay-surface flex max-h-[90vh] w-full flex-col p-5 md:max-h-[85vh] md:max-w-lg md:p-6">
                 {/* Header */}
@@ -297,52 +311,56 @@ export default function EditMetadataModal({
                         <p className="text-muted-foreground mt-1 text-sm">
                             {$vocabulary.MOBILE_METADATA_REVIEW}
                         </p>
-                        <button
-                            onClick={onClose}
-                            className="bg-primary-hover text-primary-foreground hover:bg-primary hover:text-primary-foreground mt-6 rounded-lg px-6 py-2 text-sm font-semibold transition"
-                        >
-                            {$vocabulary.CANCEL}
-                        </button>
                     </div>
                 ) : (
                     /* Form */
                     <div className="flex-1 space-y-3 overflow-y-auto">
                         {fields.map((field) => (
-                            <div key={field.key}>
-                                <label
-                                    htmlFor={`metadata-${field.key}`}
-                                    className="text-muted-foreground mb-1 block text-xs font-medium tracking-wider uppercase"
-                                >
-                                    {$vocabulary[field.label]}
-                                </label>
-                                {field.type === "textarea" ? (
-                                    <textarea
-                                        id={`metadata-${field.key}`}
-                                        value={field.value}
-                                        onChange={(e): void =>
-                                            handleFieldChange(
-                                                field.key,
-                                                e.target.value
-                                            )
-                                        }
-                                        className="border-border bg-muted text-foreground-strong placeholder-subtle-foreground focus:border-primary focus:ring-primary w-full rounded-lg border p-3 text-sm transition outline-none focus:ring-1"
-                                        rows={4}
-                                    />
-                                ) : (
-                                    <input
-                                        id={`metadata-${field.key}`}
-                                        type="text"
-                                        value={field.value}
-                                        onChange={(e): void =>
-                                            handleFieldChange(
-                                                field.key,
-                                                e.target.value
-                                            )
-                                        }
-                                        className="border-border bg-muted text-foreground-strong placeholder-subtle-foreground focus:border-primary focus:ring-primary w-full rounded-lg border px-3 py-2.5 text-sm transition outline-none focus:ring-1"
-                                    />
-                                )}
-                            </div>
+                            <Fragment key={field.key}>
+                                <div>
+                                    <label
+                                        htmlFor={`metadata-${field.key}`}
+                                        className="text-muted-foreground mb-1 block text-xs font-medium tracking-wider uppercase"
+                                    >
+                                        {$vocabulary[field.label]}
+                                    </label>
+                                    {field.type === "textarea" ? (
+                                        <textarea
+                                            id={`metadata-${field.key}`}
+                                            value={field.value}
+                                            onChange={(e): void =>
+                                                handleFieldChange(
+                                                    field.key,
+                                                    e.target.value
+                                                )
+                                            }
+                                            className="border-border bg-muted text-foreground-strong placeholder-subtle-foreground focus:border-primary focus:ring-primary w-full rounded-lg border p-3 text-sm transition outline-none focus:ring-1"
+                                            rows={4}
+                                        />
+                                    ) : (
+                                        <input
+                                            id={`metadata-${field.key}`}
+                                            type="text"
+                                            value={field.value}
+                                            onChange={(e): void =>
+                                                handleFieldChange(
+                                                    field.key,
+                                                    e.target.value
+                                                )
+                                            }
+                                            className="border-border bg-muted text-foreground-strong placeholder-subtle-foreground focus:border-primary focus:ring-primary w-full rounded-lg border px-3 py-2.5 text-sm transition outline-none focus:ring-1"
+                                        />
+                                    )}
+                                </div>
+                                {field.key === "title" &&
+                                    supportsArtists(media) && (
+                                        <ArtistListEditor
+                                            artists={artists}
+                                            onChange={setArtists}
+                                            disabled={submitting}
+                                        />
+                                    )}
+                            </Fragment>
                         ))}
 
                         {isSong && mediaPublicId && (

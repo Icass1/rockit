@@ -2,6 +2,65 @@
 
 ## To Do
 
+### [CORE] Validar la biblioteca core antes de fusionar la PR #268
+
+- tags: [backend, core, database, migrations]
+- priority: high
+- workload: Normal
+- steps:
+    - [ ] Comprobar que pasa la CI de la PR #268
+    - [ ] Ejecutar las migraciones de copia (13–19) sobre una copia de la BBDD real y medir cuánto tardan
+    - [ ] Revisar filas de providers que no se copien o se copien mal a core
+    - [ ] Probar la app con datos reales: navegar, buscar, reproducir, cola, descargas y editar metadatos
+    ```md
+    La rama refactor/core-first-media convierte core en la biblioteca editable: todo se lee desde core y las revisiones de metadatos solo cambian core. Los tests y los checks pasan, pero las migraciones solo se han ejecutado sobre la BBDD vacía de tests y nadie ha usado la app con esta rama.
+    ```
+
+### [ARTIST] Leer el catálogo del artista desde core
+
+- tags: [backend, core, artist]
+- priority: medium
+- workload: Normal
+    ```md
+    La página de artista todavía pide a cada provider sus canciones y álbumes buscando por nombre (get_artist_catalog_async). Sustituirlo por una consulta sobre las tablas de enlace de core (song_artist, album_artist, video_artist), para que también refleje los artistas corregidos en core.
+    ```
+
+### [COLLECTION] Tomar el nombre del provider desde core en los resúmenes
+
+- tags: [backend, core, collections]
+- priority: low
+- workload: Easy
+    ```md
+    Collection._summary busca el provider en el registro (providers.find_media_provider) solo para obtener su nombre. Core ya guarda el provider de cada media, así que puede leerse en la misma consulta.
+    ```
+
+### [BUG] YouTube guarda la duración en segundos en duration_ms
+
+- tags: [backend, youtube, core, bug]
+- priority: medium
+- workload: Easy
+    ```md
+    YoutubeAccess convierte la duración ISO 8601 de la API a segundos (parse_duration_to_seconds) y la guarda en duration_ms, tanto en la tabla de YouTube como en core. Guardar milisegundos y corregir los vídeos existentes con una migración. Ya ocurría antes de la PR #268.
+    ```
+
+### [CORE] Llevar a core los colaboradores que YouTube Music añade a canciones existentes
+
+- tags: [backend, youtubeMusic, core, metadata]
+- priority: medium
+- workload: Normal
+    ```md
+    Core solo toma los valores del provider al crear la canción. Si YouTube Music acredita después a un colaborador de una canción que ya existe, el crédito se guarda en las tablas de YouTube Music pero no llega a core. Decidir cómo añadir créditos nuevos sin pisar los artistas editados en core. Relacionado con [DOWNLOADS] Admitir colaboradores adicionales en el catálogo musical.
+    ```
+
+### [CLEANUP] Revisar funciones de providers y core que parecen sin uso
+
+- tags: [backend, cleanup]
+- priority: low
+- workload: Easy
+    ```md
+    Un recuento de nombres encuentra unas 57 funciones cuyo nombre solo aparece en su definición, ya en develop (por ejemplo en downloadAccess, imageAccess y friendAccess). Hay falsos positivos, como handlers registrados por decorador o validadores de Pydantic: revisar una a una antes de borrar.
+    ```
+
 ## In Progress
 
 ## Idle

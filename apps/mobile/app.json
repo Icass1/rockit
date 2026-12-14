@@ -31,7 +31,11 @@
                 "android.permission.BLUETOOTH_CONNECT",
                 "android.permission.BLUETOOTH_SCAN",
                 "android.permission.SYSTEM_ALERT_WINDOW",
-                "android.permission.RECEIVE_BOOT_COMPLETED"
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+                "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+                "android.permission.WAKE_LOCK"
             ]
         },
         "web": {

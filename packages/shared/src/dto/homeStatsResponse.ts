@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { BaseSongWithAlbumResponseSchema } from "./baseSongWithAlbumResponse";
+import { BaseVideoResponseSchema } from "./baseVideoResponse";
 import { MediaResponseSchema } from "./mediaResponse";
 
 export const HomeStatsResponseSchema = z.object({
@@ -12,7 +13,12 @@ export const HomeStatsResponseSchema = z.object({
     ),
     nostalgicMix: z.array(z.lazy(() => BaseSongWithAlbumResponseSchema)),
     hiddenGems: z.array(z.lazy(() => BaseSongWithAlbumResponseSchema)),
-    communityTop: z.array(z.lazy(() => BaseSongWithAlbumResponseSchema)),
+    communityTop: z.array(
+        z.union([
+            z.lazy(() => BaseSongWithAlbumResponseSchema),
+            z.lazy(() => BaseVideoResponseSchema),
+        ])
+    ),
     monthlyTop: z.array(z.lazy(() => BaseSongWithAlbumResponseSchema)),
     moodSongs: z.array(z.lazy(() => BaseSongWithAlbumResponseSchema)),
     currentStreak: z.number().default(0),

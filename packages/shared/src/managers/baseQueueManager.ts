@@ -5,6 +5,7 @@ import {
 import {
     type BaseAlbumWithSongsResponse,
     type BaseSongWithAlbumResponse,
+    type BaseVideoResponse,
     type CurrentMediaMessage,
     type CurrentQueueMessageRequestItem,
     type DownloadProgressMessage,
@@ -1737,9 +1738,9 @@ export class BaseQueueManager {
 
     /** Explicit Home/queue selection: missing audio is downloaded on demand,
      * never as a side effect of rendering a recommendation. */
-    async playRecommendedSongAsync(
-        song: BaseSongWithAlbumResponse,
-        songs: BaseSongWithAlbumResponse[] = [song]
+    async playRecommendedMediaAsync(
+        song: BaseSongWithAlbumResponse | BaseVideoResponse,
+        songs: (BaseSongWithAlbumResponse | BaseVideoResponse)[] = [song]
     ): Promise<void> {
         const isCurrent = this._beginPlaybackSelection();
         if (
@@ -1751,7 +1752,10 @@ export class BaseQueueManager {
         }
         this._pendingSelectionAtom.set(song);
         try {
-            const fresh = await getRockIt().http.getSong(song.publicId);
+            const fresh =
+                song.type === "video"
+                    ? await getRockIt().http.getVideoAsync(song.publicId)
+                    : await getRockIt().http.getSong(song.publicId);
             if (!isCurrent()) return;
             if (!fresh.isOk()) {
                 getRockIt().notificationManager.notifyError(fresh.message);

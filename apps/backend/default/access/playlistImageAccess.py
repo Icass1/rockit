@@ -3,9 +3,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.collectionCatalog import collection_catalog
 from core.access.db.ormModels.image import ImageRow
+from core.access.db.ormModels.playlist import CorePlaylistRow
+from core.access.db.ormModels.playlist_media import CorePlaylistMediaRow
 from core.utils.safeAsyncCall import safe_async
-from default.access.db.ormModels.playlist import PlaylistRow
-from default.access.db.ormModels.playlist_media import PlaylistMediaRow
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -16,14 +16,16 @@ class PlaylistImageAccess:
     @staticmethod
     @safe_async
     async def artwork_async(session: AsyncSession, playlist_id: int) -> Result[list[ImageRow]]:
-        """Read at most nine distinct artwork references through registered providers."""
+        """Read at most nine distinct artwork references of the playlist's media."""
         metadata = collection_catalog.metadata()
         image_ids = (
-            select(metadata.c.image_id, func.min(PlaylistMediaRow.position).label("position"))
-            .join(PlaylistMediaRow, PlaylistMediaRow.media_id == metadata.c.id)
-            .where(PlaylistMediaRow.playlist_id == playlist_id, metadata.c.image_id.is_not(None))
+            select(metadata.c.image_id, func.min(CorePlaylistMediaRow.position).label("position"))
+            .join(CorePlaylistMediaRow, CorePlaylistMediaRow.media_id == metadata.c.id)
+            .where(
+                CorePlaylistMediaRow.playlist_id == playlist_id, metadata.c.image_id.is_not(None)
+            )
             .group_by(metadata.c.image_id)
-            .order_by(func.min(PlaylistMediaRow.position), metadata.c.image_id)
+            .order_by(func.min(CorePlaylistMediaRow.position), metadata.c.image_id)
             .limit(9)
             .subquery()
         )
@@ -40,7 +42,7 @@ class PlaylistImageAccess:
         session: AsyncSession, playlist_id: int, image: ImageRow
     ) -> Result[bool]:
         """Assign a new image without modifying shared artwork or placeholders."""
-        playlist = await session.get(PlaylistRow, playlist_id)
+        playlist = await session.get(CorePlaylistRow, playlist_id)
         if playlist is None:
             logger.error("Playlist %s disappeared while assigning artwork", playlist_id)
             return Result(code=ResultCode.NOT_FOUND, message="Playlist not found")

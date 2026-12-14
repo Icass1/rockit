@@ -88,7 +88,7 @@ function CoverflowCardComponent({
 
     function handlePlay(e: React.MouseEvent): void {
         e.stopPropagation();
-        void rockIt.queueManager.playRecommendedSongAsync(song, card.queue);
+        void rockIt.queueManager.playRecommendedMediaAsync(song, card.queue);
     }
 
     return (
@@ -96,7 +96,7 @@ function CoverflowCardComponent({
             media={song}
             location={EMediaContextLocation.HOME}
             onPlay={() =>
-                rockIt.queueManager.playRecommendedSongAsync(song, card.queue)
+                rockIt.queueManager.playRecommendedMediaAsync(song, card.queue)
             }
             triggerClassName="h-full w-full"
             onOpenChange={onMenuOpenChange}

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { SongFile, UploadType } from "@/models/upload";
+import { useBackdropDismiss } from "@/hooks/useBackdropDismiss";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { extractMp3Cover } from "@/lib/utils/extractMp3Cover";
@@ -234,6 +235,7 @@ export default function UploadModal({
         reset();
         onClose();
     }, [uploading, reset, onClose]);
+    const backdropDismiss = useBackdropDismiss<HTMLDivElement>(handleClose);
 
     // File helpers.
 
@@ -910,9 +912,7 @@ export default function UploadModal({
     return createPortal(
         <div
             className="overlay-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
-            onClick={(e): void => {
-                if (e.target === e.currentTarget) handleClose();
-            }}
+            {...backdropDismiss}
         >
             <div className="overlay-surface flex max-h-[90vh] w-full flex-col p-5 md:max-h-[85vh] md:max-w-3xl md:p-6">
                 {/* Header */}

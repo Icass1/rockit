@@ -7,7 +7,7 @@ from core.access.db.ormModels.download import DownloadRow
 from core.access.db.ormModels.downloadGroup import DownloadGroupRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.provider import ProviderRow
-from core.access.providerStorage import provider_storage
+from core.access.mediaFiles import MediaFiles
 from core.framework.models.downloadCandidate import DownloadCandidate
 from core.utils.createId import create_id
 from core.utils.safeAsyncCall import safe_async
@@ -21,7 +21,7 @@ class DownloadReuseAccess:
         session: AsyncSession, public_ids: list[str]
     ) -> Result[list[DownloadCandidate]]:
         """Read playable IDs and their stored file paths in one local batch query."""
-        paths = provider_storage.files()
+        paths = MediaFiles.files()
         rows = (
             await session.execute(
                 select(

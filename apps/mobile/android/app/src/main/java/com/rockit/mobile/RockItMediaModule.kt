@@ -45,6 +45,7 @@ class RockItMediaModule(reactContext: ReactApplicationContext) :
                 putBoolean("openOnConnect", settings.getBoolean("openOnConnect", false))
                 putBoolean("permissionGranted", permitted)
                 putBoolean("canOpenAutomatically", Settings.canDrawOverlays(context))
+                putBoolean("canStartInBackground", BluetoothAutoplay.canStartInBackground(context))
                 putArray("devices", devices)
                 putArray("selectedDevices", Arguments.fromList(selected.toList()))
             })
@@ -94,6 +95,25 @@ class RockItMediaModule(reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun openBluetoothBackgroundSettings(promise: Promise) {
+        val context = reactApplicationContext
+        try {
+            context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            promise.resolve(null)
+        } catch (_: Exception) {
+            // Some devices hide the direct prompt; fall back to the full list.
+            try {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                promise.resolve(null)
+            } catch (error: Exception) {
+                promise.reject("BLUETOOTH_SETTINGS", error)
+            }
+        }
+    }
+
+    @ReactMethod
     fun updateNowPlaying(title: String, artist: String, album: String, artworkUrl: String, duration: Double) {
         MediaStateManager.title = title
         MediaStateManager.artist = artist
@@ -136,6 +156,9 @@ class RockItMediaModule(reactContext: ReactApplicationContext) :
     }
 
     private fun startMediaService() {
+        // Already foreground (for example after a Bluetooth autoplay start): restarting it from
+        // the background can be rejected, and the state listener already updates it.
+        if (RockItAutoMediaService.isRunningInForeground) return
         val context = reactApplicationContext
         val intent = Intent(context, RockItAutoMediaService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

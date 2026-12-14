@@ -18,7 +18,11 @@ class BluetoothConnectionReceiver : BroadcastReceiver() {
                 when (state) {
                     BluetoothProfile.STATE_CONNECTED -> {
                         if (!BluetoothAutoplay.connected(context, device)) return
-                        RockItMediaModule.emitEvent("bluetoothConnected", null)
+                        // The headless task plays without an Activity, so it works while locked.
+                        // If Android blocks it, a running app can still play.
+                        if (!RockItAutoMediaService.startBluetoothAutoplay(context)) {
+                            RockItMediaModule.emitEvent("bluetoothConnected", null)
+                        }
                         if (BluetoothAutoplay.preferences(context).getBoolean("openOnConnect", false)) {
                             tryLaunchApp(context)
                         }

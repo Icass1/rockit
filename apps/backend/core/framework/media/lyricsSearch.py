@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.mediaAccess import MediaAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import providers
+from core.framework.media.coreMedia import CoreMedia
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
@@ -52,23 +53,21 @@ class LyricsSearch(BaseMediaProvider):
         if records.is_not_ok():
             logger.warning("Lyrics media lookup failed: %s", records.info())
             return Result(code=records.code(), message=records.message())
-        groups: dict[tuple[int, int], list[str]] = defaultdict(list)
         by_public_id = {record.public_id: record.id for record in records.result()}
-        for record in records.result():
-            groups[record.provider_id, record.media_type_key].append(record.public_id)
+        song_ids = [
+            r.public_id for r in records.result() if r.media_type_key == MediaTypeEnum.SONG.value
+        ]
+        video_ids = [
+            r.public_id for r in records.result() if r.media_type_key == MediaTypeEnum.VIDEO.value
+        ]
         results: list[BaseSearchResultsItem] = []
-        for (provider_id, kind), public_ids in groups.items():
-            owner = providers.find_local_media_provider(provider_id=provider_id)
-            if owner is None:
-                logger.warning("Lyrics media provider unavailable: %s", provider_id)
-                continue
-            response: Result[list[BaseSongWithAlbumResponse]] | Result[list[BaseVideoResponse]]
-            if kind == MediaTypeEnum.SONG.value:
-                response = await owner.get_songs_async(session=session, public_ids=public_ids)
-            elif kind == MediaTypeEnum.VIDEO.value:
-                response = await owner.get_videos_async(session=session, public_ids=public_ids)
-            else:
-                continue
+        responses: list[
+            Result[list[BaseSongWithAlbumResponse]] | Result[list[BaseVideoResponse]]
+        ] = [
+            await CoreMedia.get_songs_async(session=session, public_ids=song_ids),
+            await CoreMedia.get_videos_async(session=session, public_ids=video_ids),
+        ]
+        for response in responses:
             if response.is_not_ok():
                 logger.warning("Lyrics result hydration failed: %s", response.info())
                 return Result(code=response.code(), message=response.message())

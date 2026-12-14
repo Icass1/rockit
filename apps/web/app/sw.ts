@@ -19,16 +19,21 @@ declare global {
 }
 declare const self: ServiceWorkerGlobalScope;
 
-// Media objects are fetched directly from S3. Keep Range requests and media
-// responses out of Cache Storage so partial responses remain untouched.
+// Let the browser handle media and byte ranges directly. Even NetworkOnly
+// routes pass streaming responses through the worker's fetch event, which can
+// interfere with cross-origin partial responses and long-running playback.
+self.addEventListener("fetch", (event) => {
+    const { request } = event;
+    if (
+        request.headers.has("range") ||
+        request.destination === "audio" ||
+        request.destination === "video"
+    ) {
+        event.stopImmediatePropagation();
+    }
+});
+
 const runtimeCaching = [
-    {
-        matcher: ({ request }: { url: URL; request: Request }) =>
-            request.headers.has("range") ||
-            request.destination === "audio" ||
-            request.destination === "video",
-        handler: new NetworkOnly(),
-    },
     {
         matcher: ({ url }: { url: URL }) =>
             url.origin !== self.location.origin &&

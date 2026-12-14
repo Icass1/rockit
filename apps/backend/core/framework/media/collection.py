@@ -7,9 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.bookmarkAccess import BookmarkAccess
 from core.access.collectionAccess import CollectionAccess
+from core.enums.bookmarkModeEnum import BookmarkModeEnum
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework import providers
 from core.framework.contentRating import ContentRatings
+from core.framework.media.coreMedia import CoreMedia
 from core.framework.media.image import Image
 from core.framework.models.collection import CollectionEntry, CollectionRecord
 from core.framework.models.queue import QueueItem
@@ -66,13 +68,7 @@ class Collection:
         """Map preloaded metadata to a collection with unloaded children."""
         provider = providers.find_media_provider(provider_id=record.provider_id)
         data = record.data
-        provider_url = (
-            provider.get_collection_provider_url(
-                metadata=data, media_type_key=record.media_type_key
-            )
-            if provider
-            else ""
-        )
+        provider_url = str(data.get("provider_url") or "")
         common: dict[str, Any] = dict(
             provider=provider.get_name() if provider else "",
             publicId=record.public_id,
@@ -126,7 +122,7 @@ class Collection:
     async def hydrate_async(
         session: AsyncSession, records: list[CollectionRecord]
     ) -> Result[dict[str, Any]]:
-        """Hydrate playable media in provider batches; nested collections stay unloaded."""
+        """Hydrate playable media from core in batches; nested collections stay unloaded."""
         result: dict[str, Any] = {}
         groups: defaultdict[tuple[int, int], list[str]] = defaultdict(list)
         collections: list[CollectionRecord] = []
@@ -145,19 +141,18 @@ class Collection:
                     itemCount=record.data.get("item_count", 0),
                 )
             result[record.public_id] = item
-        methods = {4: "get_songs_async", 5: "get_videos_async", 6: "get_stations_async"}
-        for (provider_id, media_type), ids in groups.items():
-            provider = providers.find_media_provider(provider_id=provider_id)
-            if provider is None or media_type not in methods:
-                logger.error("Unsupported provider or media type in collection")
-                return Result(
-                    code=ResultCode.NOT_FOUND,
-                    message="Collection media provider unavailable",
-                )
+        builders = {
+            4: CoreMedia.get_songs_async,
+            5: CoreMedia.get_videos_async,
+            6: CoreMedia.get_stations_async,
+        }
+        for (_, media_type), ids in groups.items():
+            builder = builders.get(media_type)
+            if builder is None:
+                logger.error("Unsupported media type in collection")
+                return Result(code=ResultCode.NOT_FOUND, message="Collection media unavailable")
             for start in range(0, len(ids), 200):
-                response = await getattr(provider, methods[media_type])(
-                    session=session, public_ids=ids[start : start + 200]
-                )
+                response = await builder(session=session, public_ids=ids[start : start + 200])
                 if response.is_not_ok():
                     logger.error(f"Collection hydration failed: {response.info()}")
                     return Result(code=response.code(), message=response.message())
@@ -342,6 +337,7 @@ class Collection:
             logger.error("Provider omitted a queue item")
             return Result(code=ResultCode.NOT_FOUND, message="Queue media unavailable")
         markers: defaultdict[int, set[int]] = defaultdict(set)
+        section_starts: defaultdict[int, set[int]] = defaultdict(set)
         bookmark_names: dict[tuple[int, int | None], str | None] = {}
         if user_id:
             bookmarks = await BookmarkAccess.get_bookmark_timestamps_by_user_and_medias_async(
@@ -361,7 +357,7 @@ class Collection:
                     bookmark_names.setdefault(
                         (media_id, round(timestamp * 1000)), description or ""
                     )
-            for bookmark_media_id, timestamp in bookmarks.result():
+            for bookmark_media_id, timestamp, mode_key in bookmarks.result():
                 if not isfinite(timestamp) or not 0 <= timestamp <= 2_147_483.647:
                     continue
                 timestamp_ms = round(timestamp * 1000)
@@ -370,12 +366,16 @@ class Collection:
                     duration_ms is None or timestamp_ms < duration_ms
                 ):
                     markers[bookmark_media_id].add(timestamp_ms)
+                    if mode_key == BookmarkModeEnum.NOTHING.value:
+                        section_starts[bookmark_media_id].add(timestamp_ms)
         sections: list[tuple[int, int | None, int | None]] = []
         for media_id in ordered:
             timestamps = sorted(markers[media_id])
-            if not timestamps:
+            if not section_starts[media_id]:
                 sections.append((media_id, None, None))
             for index, timestamp in enumerate(timestamps):
+                if timestamp not in section_starts[media_id]:
+                    continue
                 end = timestamps[index + 1] if index + 1 < len(timestamps) else None
                 sections.append((media_id, timestamp, end))
         ordered = [media_id for media_id, _, _ in sections]

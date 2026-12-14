@@ -225,6 +225,28 @@ class WebSocketManager:
         except Exception:
             logger.exception("Cannot send notification state to user %s", user_id)
 
+    async def send_navigation_pins_snapshot_async(
+        self, user_id: int, websocket: WebSocket | None = None
+    ) -> None:
+        """Send the visible navigation pins so reconnecting clients resync."""
+        from core import db_context
+        from core.framework.user.navigationPins import NavigationPins
+        from core.responses.navigationPinsResponse import NavigationPinsChangedMessage
+
+        try:
+            async with db_context.session_scope_async() as session:
+                result = await NavigationPins.list_async(session=session, user_id=user_id)
+                if result.is_not_ok():
+                    logger.error("Cannot load navigation pins: %s", result.info())
+                    return
+            message = NavigationPinsChangedMessage(pins=result.result().pins)
+            if websocket is not None:
+                await self.send_to_socket_async(websocket, message)
+            else:
+                await self.send_to_user_async(user_id=user_id, message=message)
+        except Exception:
+            logger.exception("Cannot send navigation pins to user %s", user_id)
+
     async def send_to_user_async(
         self,
         user_id: int,

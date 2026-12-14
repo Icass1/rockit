@@ -13,11 +13,11 @@ from sqlalchemy.engine import Connection, CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
+from core.access.db.ormModels.playlist import CorePlaylistRow
 from core.access.downloadAccess import DownloadAccess
 from core.access.statsAccess import StatsAccess
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
-from default.access.db.ormModels.playlist import PlaylistRow
 from default.access.playlistAccess import PlaylistAccess
 from featured.framework import featured
 from result import Result, ResultCode
@@ -34,7 +34,7 @@ def database() -> Iterator[Connection]:
     """Execute production selection predicates against isolated SQLite tables."""
     engine = create_engine("sqlite://")
     with engine.connect() as connection:
-        for schema in ("core", "default_schema"):
+        for schema in ("core",):
             connection.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
         for ddl in (
             "CREATE TABLE core.media (id INTEGER PRIMARY KEY, public_id TEXT, "
@@ -44,7 +44,7 @@ def database() -> Iterator[Connection]:
             "download_group_id INTEGER, status_key INTEGER, date_ended TIMESTAMP)",
             "CREATE TABLE core.user_library_media (id INTEGER PRIMARY KEY, user_id INTEGER, "
             "media_id INTEGER, date_added TIMESTAMP)",
-            "CREATE TABLE default_schema.playlist (id INTEGER PRIMARY KEY, owner_id INTEGER)",
+            "CREATE TABLE core.playlist (id INTEGER PRIMARY KEY, owner_id INTEGER)",
         ):
             connection.exec_driver_sql(ddl)
         yield connection
@@ -117,9 +117,7 @@ async def test_playlist_options_follow_library_membership(
     database: Connection, owned_only: bool, expected: list[int]
 ) -> None:
     # Playlist 3 is owned but removed from the library; 2 belongs to someone else.
-    database.exec_driver_sql(
-        "INSERT INTO default_schema.playlist VALUES (1, 7), (2, 8), (3, 7), (4, 8)"
-    )
+    database.exec_driver_sql("INSERT INTO core.playlist VALUES (1, 7), (2, 8), (3, 7), (4, 8)")
     database.exec_driver_sql(
         "INSERT INTO core.user_library_media VALUES "
         "(1, 7, 1, '2026-01-01'), (2, 7, 2, '2026-01-02'), (3, 8, 4, '2026-01-03')"
@@ -128,7 +126,7 @@ async def test_playlist_options_follow_library_membership(
 
     def execute(statement: Select[Any]) -> Mock:
         # Narrow projection avoids loading unrelated metadata in this SQL fixture.
-        ids = database.execute(statement.with_only_columns(PlaylistRow.id)).scalars().all()
+        ids = database.execute(statement.with_only_columns(CorePlaylistRow.id)).scalars().all()
         response = Mock()
         response.scalars.return_value.all.return_value = [SimpleNamespace(id=id) for id in ids]
         return response

@@ -7,7 +7,9 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 
 /** Device-local preferences must be available before React or the player starts. */
 object BluetoothAutoplay {
@@ -22,6 +24,18 @@ object BluetoothAutoplay {
     fun hasPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Android 12+ blocks foreground service starts from the background. Turning off battery
+     * optimization exempts the app; before Android 15, "Display over other apps" also does.
+     */
+    fun canStartInBackground(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return power.isIgnoringBatteryOptimizations(context.packageName) ||
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                Settings.canDrawOverlays(context))
+    }
 
     fun allows(context: Context, address: String): Boolean {
         val settings = preferences(context)

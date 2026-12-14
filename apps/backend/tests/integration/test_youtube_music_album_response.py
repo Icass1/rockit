@@ -16,6 +16,18 @@ from youtubeMusic.access.youtubeMusicAccess import YoutubeMusicAccess
 from youtubeMusic.framework.youtubeMusic import YoutubeMusic
 from youtubeMusic.utils.youtubeMusicApi import YoutubeMusicAlbum, YoutubeMusicTrack
 
+# Core media records and the core tables a YouTube Music album and its songs create.
+CORE_TABLES = {
+    "core.media",
+    "core.image",
+    "core.storage_object",
+    "core.artist",
+    "core.album",
+    "core.album_artist",
+    "core.song",
+    "core.song_artist",
+}
+
 
 @pytest.fixture
 async def album_session() -> AsyncIterator[AsyncSession]:
@@ -27,8 +39,7 @@ async def album_session() -> AsyncIterator[AsyncSession]:
             tables = [
                 table
                 for table in shared_metadata.tables.values()
-                if table.schema == "youtube_music"
-                or table in (CoreMediaRow.__table__, ImageRow.__table__, StorageObjectRow.__table__)
+                if table.schema == "youtube_music" or table.fullname in CORE_TABLES
             ]
             await connection.run_sync(
                 lambda sync_connection: shared_metadata.create_all(

@@ -4,15 +4,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.access.imageAccess import ImageAccess
 from core.framework.downloader.baseDownload import BaseDownload
-from core.framework.media.image import Image
 from core.framework.models.urlPattern import UrlPattern
 from core.framework.objectFiles import ObjectFiles
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
 from core.framework.provider.types import AddFromUrlResult
-from core.framework.storage import Storage
-from core.responses.baseArtistResponse import BaseArtistResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.searchResponse import (
     ArtistSearchResultsItem,
@@ -22,6 +18,7 @@ from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
 from youtube.access.db.ormModels.video import VideoRow
+from youtube.access.videoAccess import VideoAccess
 from youtube.access.youtubeAccess import YouTubeAccess
 from youtube.framework.download.youtubeDownload import YoutubeDownload
 from youtube.framework.video import Video
@@ -78,6 +75,9 @@ class YoutubeProvider(BaseMediaProvider):
 
     def can_manage_downloads(self) -> bool:
         return True
+
+    async def clear_files_async(self, session: AsyncSession, media_ids: list[int]) -> Result[bool]:
+        return await VideoAccess.clear_files_async(session=session, video_ids=media_ids)
 
     def __init__(self) -> None:
         super().__init__()
@@ -229,151 +229,6 @@ class YoutubeProvider(BaseMediaProvider):
         high = thumb_dict.get("high", {})
         default = thumb_dict.get("default", {})
         return str(medium.get("url") or high.get("url") or default.get("url") or "")
-
-    @time_it
-    async def get_videos_async(
-        self, session: AsyncSession, public_ids: list[str]
-    ) -> Result[list[BaseVideoResponse]]:
-        """Get videos by public_ids."""
-        if not public_ids:
-            return Result(code=ResultCode.OK, message="OK", result=[])
-
-        videos_result = await YouTubeAccess.get_videos_by_public_ids_async(
-            session=session, public_ids=public_ids
-        )
-        if videos_result.is_not_ok():
-            logger.error(f"Error loading queued YouTube videos. {videos_result.info()}")
-            return Result(code=videos_result.code(), message=videos_result.message())
-
-        records = videos_result.result()
-        image_ids = {
-            image_id
-            for video, _, channel in records
-            for image_id in (video.image_id, channel.image_id)
-        }
-        images_result = await ImageAccess.get_images_by_ids_async(
-            session=session, ids=list(image_ids)
-        )
-        if images_result.is_not_ok():
-            logger.error(f"Error loading queued YouTube images. {images_result.info()}")
-            return Result(code=images_result.code(), message=images_result.message())
-
-        images = images_result.result()
-        image_urls_result = await Image.get_internal_image_urls_async(images=list(images.values()))
-        if image_urls_result.is_not_ok():
-            return Result(code=image_urls_result.code(), message=image_urls_result.message())
-        image_urls = image_urls_result.result()
-
-        provider_name = self.get_name()
-        results_by_public_id: dict[str, BaseVideoResponse] = {}
-        for video, media, channel in records:
-            video_image = images.get(video.image_id)
-            channel_image = images.get(channel.image_id)
-            if video_image is None or channel_image is None:
-                logger.error(f"Missing image for queued YouTube video {media.public_id}")
-                continue
-
-            channel_response = BaseArtistResponse(
-                provider=provider_name,
-                publicId=channel.youtube_id,
-                url=f"https://www.youtube.com/channel/{channel.youtube_id}",
-                providerUrl=f"https://www.youtube.com/channel/{channel.youtube_id}",
-                name=channel.name,
-                imageUrl=image_urls[channel_image.id],
-                dominantColor=channel_image.dominant_color,
-            )
-            results_by_public_id[media.public_id] = BaseVideoResponse(
-                provider=provider_name,
-                publicId=media.public_id,
-                providerUrl=video.youtube_url,
-                name=video.name,
-                videoUrl=Storage.get_public_url(video.storage_object),
-                audioUrl=None,
-                imageUrl=image_urls[video_image.id],
-                dominantColor=video_image.dominant_color,
-                duration_ms=(
-                    video.real_duration_ms if video.real_duration_ms else video.duration_ms
-                ),
-                artists=[channel_response],
-                downloaded=video.storage_object is not None,
-            )
-
-        return Result(
-            code=ResultCode.OK,
-            message="OK",
-            result=[
-                results_by_public_id[public_id]
-                for public_id in public_ids
-                if public_id in results_by_public_id
-            ],
-        )
-
-    def get_stats_media_info_cte_fragment(self) -> str | None:
-        from core.enums.mediaTypeEnum import MediaTypeEnum
-
-        return f"""    SELECT v.id                                           AS media_id,
-           COALESCE(v.real_duration_ms, v.duration_ms)   AS duration_ms,
-           cm.public_id                                   AS public_id,
-           v.name                                         AS media_name,
-           ci.id AS image_id,
-           {MediaTypeEnum.VIDEO.value}                    AS media_type_key
-    FROM   youtube.video v
-    JOIN   core.media    cm ON cm.id = v.id
-    JOIN   core.image    ci ON ci.id = v.image_id"""
-
-    def get_stats_artist_info_cte_fragment(self) -> str | None:
-        return YouTubeAccess.get_stats_artist_info_cte_fragment()
-
-    def get_collection_provider_url(self, metadata: dict[str, Any], media_type_key: int) -> str:
-        """Build a source link without loading collection contents."""
-        external_id = metadata.get("external_id") or metadata.get("youtube_id")
-        if not external_id:
-            return ""
-        return (
-            f"https://music.youtube.com/browse/{external_id}"
-            if media_type_key == 2
-            else f"https://www.youtube.com/playlist?list={external_id}"
-        )
-
-    def get_search_index_cte_fragment(self) -> str | None:
-        from core.enums.mediaTypeEnum import MediaTypeEnum
-
-        return f"""    SELECT cm.id                          AS internal_id,
-           cm.public_id                    AS public_id,
-           v.name                          AS name,
-           ch.name                         AS subtitle,
-           {MediaTypeEnum.VIDEO.value}     AS media_type_key,
-           p.name                          AS provider_name,
-           ci.id AS image_id
-    FROM   youtube.video v
-    JOIN   core.media    cm ON cm.id = v.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = v.image_id
-    JOIN   youtube.channel ch ON ch.id = v.channel_id
-    UNION ALL
-    SELECT cm.id                          AS internal_id,
-           cm.public_id                    AS public_id,
-           ch.name                         AS name,
-           NULL                            AS subtitle,
-           {MediaTypeEnum.ARTIST.value}    AS media_type_key,
-           p.name                          AS provider_name,
-           ci.id AS image_id
-    FROM   youtube.channel ch
-    JOIN   core.media    cm ON cm.id = ch.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = ch.image_id
-    UNION ALL
-    SELECT cm.id                          AS internal_id,
-           cm.public_id                    AS public_id,
-           pl.name                         AS name,
-           NULL                            AS subtitle,
-           {MediaTypeEnum.PLAYLIST.value}  AS media_type_key,
-           p.name                          AS provider_name,
-           ci.id AS image_id
-    FROM   youtube.playlist pl
-    JOIN   core.media    cm ON cm.id = pl.id
-    JOIN   core.provider p  ON p.id = cm.provider_id
-    JOIN   core.image    ci ON ci.id = pl.image_id"""
 
     async def get_media_duration_ms_async(
         self, session: AsyncSession, public_id: str

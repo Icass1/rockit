@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import type { BaseSongWithAlbumResponse } from "@rockit/shared";
+import type {
+    BaseSongWithAlbumResponse,
+    BaseVideoResponse,
+} from "@rockit/shared";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import {
     ActivityIndicator,
@@ -68,10 +71,10 @@ export default function HomeScreen() {
     const section6 = useFadeIn(480);
 
     const handleSongPress = (
-        song: BaseSongWithAlbumResponse,
-        allSongs: BaseSongWithAlbumResponse[]
+        song: BaseSongWithAlbumResponse | BaseVideoResponse,
+        allSongs: (BaseSongWithAlbumResponse | BaseVideoResponse)[]
     ) => {
-        void rockIt.queueManager.playRecommendedSongAsync(song, allSongs);
+        void rockIt.queueManager.playRecommendedMediaAsync(song, allSongs);
     };
 
     if (loading || isLoading) {

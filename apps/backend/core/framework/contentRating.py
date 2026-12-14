@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.contentRatingAccess import ContentRatingAccess
 from core.access.mediaAccess import MediaAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
+from core.framework.media.coreMedia import CoreMedia
 from core.requests.contentRatingRequest import UpdateContentRatingRequest
 from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
 from core.responses.baseArtistResponse import BaseArtistResponse
@@ -179,7 +180,7 @@ class ContentRatings:
             provider = providers.find_media_provider(provider_id)
             if provider is None:
                 continue
-            local = await provider.get_local_songs_async(session=session, public_ids=ids)
+            local = await CoreMedia.get_songs_async(session=session, public_ids=ids)
             if local.is_not_ok():
                 logger.warning("Rating backfill local read failed: %s", local.info())
                 return Result(code=local.code(), message=local.message())

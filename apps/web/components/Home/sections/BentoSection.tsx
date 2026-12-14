@@ -2,7 +2,7 @@
 
 import { useMemo, type JSX } from "react";
 import Image from "next/image";
-import type { BaseSongWithAlbumResponse } from "@/dto";
+import type { BaseSongWithAlbumResponse, BaseVideoResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
 import { EMediaContextLocation } from "@rockit/shared";
 import useMedia from "@/hooks/useMedia";
@@ -12,9 +12,11 @@ import PlayButton from "@/components/Home/PlayButton";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
+type BentoMedia = BaseSongWithAlbumResponse | BaseVideoResponse;
+
 interface BentoSectionProps {
     title: string;
-    songs: BaseSongWithAlbumResponse[];
+    songs: BentoMedia[];
 }
 
 function BentoCard({
@@ -23,8 +25,8 @@ function BentoCard({
     size,
     positionClass,
 }: {
-    song: BaseSongWithAlbumResponse;
-    queue: BaseSongWithAlbumResponse[];
+    song: BentoMedia;
+    queue: BentoMedia[];
     size: "lg" | "s";
     positionClass: string;
 }): JSX.Element {
@@ -38,7 +40,7 @@ function BentoCard({
 
     function handlePlay(e: React.MouseEvent): void {
         e.stopPropagation();
-        void rockIt.queueManager.playRecommendedSongAsync(song, queue);
+        void rockIt.queueManager.playRecommendedMediaAsync(song, queue);
     }
 
     return (
@@ -46,7 +48,7 @@ function BentoCard({
             media={song}
             location={EMediaContextLocation.HOME}
             onPlay={() =>
-                rockIt.queueManager.playRecommendedSongAsync(song, queue)
+                rockIt.queueManager.playRecommendedMediaAsync(song, queue)
             }
             triggerClassName={positionClass}
         >

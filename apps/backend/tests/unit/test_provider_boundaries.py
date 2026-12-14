@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.db.shared_metadata import shared_metadata
 from core.access.downloadBrowseAccess import DownloadBrowseAccess
-from core.access.providerStorage import ProviderStorage, provider_storage
+from core.access.mediaFiles import MediaFiles
 from core.framework import providers
 from core.framework.downloader.downloadsManager import DownloadsManager
 from core.framework.media.media import Media
@@ -28,7 +29,12 @@ def test_core_has_no_concrete_provider_imports_or_schema_names() -> None:
         for p in backend.iterdir()
         if p.name != "core" and (p / "framework/provider").is_dir()
     }
-    schemas = {source.key.split(".")[0] for source in provider_storage.sources.values()}
+    schemas = {
+        table.schema
+        for table in shared_metadata.tables.values()
+        if table.schema and table.schema != "core"
+    }
+    assert schemas
     for path in (backend / "core").rglob("*.py"):
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
@@ -45,52 +51,26 @@ def test_core_has_no_concrete_provider_imports_or_schema_names() -> None:
                 assert not any(node.value.startswith(f"{schema}.") for schema in schemas), path
 
 
-def test_all_registered_storage_queries_use_valid_provider_columns() -> None:
-    assert provider_storage.sources
-    for source in provider_storage.sources.values():
-        source.metadata_statement(True).compile(dialect=postgresql.dialect())
-        source.metadata_statement(False).compile(dialect=postgresql.dialect())
-        if source.files_statement is not None:
-            source.files_statement().compile(dialect=postgresql.dialect())
-        if source.audio_tags_statement is not None:
-            tags = source.audio_tags_statement([1, 2])
-            tags.compile(dialect=postgresql.dialect())
-            assert set(tags.selected_columns.keys()) == {
-                "id",
-                "artists",
-                "album",
-                "album_artists",
-                "date",
-                "track",
-                "disc",
-                "isrc",
-                "image_id",
-            }
-    metadata = DownloadBrowseAccess.metadata()
-    select(metadata).compile(dialect=postgresql.dialect())
-    assert {
-        source.key
-        for source in provider_storage.sources.values()
-        if source.files_statement is not None
-    } == {
-        "spotify.track",
-        "spotify_scrapper.track",
-        "youtube_music.track",
-        "youtube.video",
-        "rockit.song",
-        "rockit.video",
+def test_media_file_queries_read_core_tables() -> None:
+    files = MediaFiles.files()
+    assert set(files.c.keys()) == {"id", "path", "name"}
+    tags = MediaFiles.audio_tags([1, 2])
+    assert set(tags.selected_columns.keys()) == {
+        "id",
+        "artists",
+        "album",
+        "album_artists",
+        "date",
+        "track",
+        "disc",
+        "isrc",
+        "image_id",
     }
-
-
-def test_empty_provider_registry_has_valid_empty_queries() -> None:
-    storage = ProviderStorage()
-    for index in (storage.metadata(), storage.files()):
-        statement = str(
-            select(index).compile(
-                dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
-            )
-        )
-        assert "WHERE false" in statement
+    metadata = DownloadBrowseAccess.metadata(manageable_provider_ids=[3])
+    assert set(metadata.c.keys()) == {"id", "name", "image_id", "manageable"}
+    for statement in (select(files), tags, select(metadata)):
+        sql = str(statement.compile(dialect=postgresql.dialect()))
+        assert "core." in sql
 
 
 async def test_playlist_operations_route_to_the_owning_provider(
@@ -171,30 +151,39 @@ async def test_provider_controls_concurrency_without_a_known_name(
     semaphore.release()
 
 
-async def test_storage_mutations_are_batched_and_failures_stop_dispatch() -> None:
-    from core.access.providerStorage import MediaStorage
+async def test_cleared_files_are_reported_to_each_provider_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
 
-    storage = ProviderStorage()
-    metadata = Mock()
-    first = AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=["a"]))
-    failure = AsyncMock(return_value=Result(code=ResultCode.BAD_REQUEST, message="Cannot detach"))
-    skipped = AsyncMock()
-    storage.register(
-        MediaStorage(key="opaque key", metadata_statement=metadata, clear_files_async=first),
-        MediaStorage(key="read only", metadata_statement=metadata),
-        MediaStorage(key="failing", metadata_statement=metadata, clear_files_async=failure),
-        MediaStorage(key="later", metadata_statement=metadata, clear_files_async=skipped),
+    from core.framework.downloader.downloadBrowser import DownloadBrowser
+
+    first, failing, later = BaseMediaProvider(), BaseMediaProvider(), BaseMediaProvider()
+    first.set_info(1, "First")
+    failing.set_info(2, "Failing")
+    later.set_info(3, "Later")
+    first_clear = AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=True))
+    failing_clear = AsyncMock(
+        return_value=Result(code=ResultCode.BAD_REQUEST, message="Cannot detach")
     )
+    later_clear = AsyncMock()
+    monkeypatch.setattr(first, "clear_files_async", first_clear)
+    monkeypatch.setattr(failing, "clear_files_async", failing_clear)
+    monkeypatch.setattr(later, "clear_files_async", later_clear)
+    monkeypatch.setattr(providers, "_providers", [first, failing, later])
     session = AsyncMock(spec=AsyncSession)
-    empty = await storage.clear_files_async(session=session, media_ids=[])
-    assert empty.is_ok() and empty.result() == []
-    first.assert_not_awaited()
-    ids = list(range(500))
-    result = await storage.clear_files_async(session=session, media_ids=ids)
+    media = [
+        SimpleNamespace(id=10, provider_id=1),
+        SimpleNamespace(id=11, provider_id=1),
+        SimpleNamespace(id=20, provider_id=2),
+        SimpleNamespace(id=30, provider_id=3),
+    ]
+    clear = DownloadBrowser._clear_provider_files_async  # pyright: ignore[reportPrivateUsage]
+    result = await clear(session=session, media=media)  # type: ignore[arg-type]
     assert result.code() == ResultCode.BAD_REQUEST
-    first.assert_awaited_once_with(session, ids)
-    failure.assert_awaited_once_with(session, ids)
-    skipped.assert_not_awaited()
+    first_clear.assert_awaited_once_with(session=session, media_ids=[10, 11])
+    failing_clear.assert_awaited_once_with(session=session, media_ids=[20])
+    later_clear.assert_not_awaited()
     session.commit.assert_not_awaited()
 
 
@@ -224,67 +213,22 @@ async def test_downloader_health_is_checked_without_an_active_youtube_provider(
     check.assert_awaited_once_with(max_age_seconds=30.0)
 
 
-def test_collection_catalog_projections_and_empty_registry() -> None:
-    """Catalog contracts compile with real schemas and with no installed sources."""
-    from core.access.collectionCatalog import CollectionCatalog, collection_catalog
+def test_collection_catalog_projections_compile_on_core_tables() -> None:
+    """Collection browsing reads core tables, with one fixed set of columns each."""
+    from core.access.collectionCatalog import collection_catalog
 
-    assert collection_catalog.sources
     expected = {
         "metadata": {"id", "name", "image_id"},
         "edges": {"parent_id", "media_id", "position", "added_at"},
-        "details": {
-            "id",
-            "image_id",
-            "external_id",
-            "release_date",
-            "description",
-            "owner_id",
-            "owner",
-        },
-        "artists": {"parent_id", "artist_id", "name", "image_id", "provider"},
+        "details": {"id", "image_id", "release_date", "description", "owner_id", "owner"},
+        "artists": {"parent_id", "artist_id", "position", "name", "image_id", "provider"},
     }
-    for source in collection_catalog.sources.values():
-        for capability, columns in expected.items():
-            callback = getattr(source, capability)
-            if callback is not None:
-                statement = callback(123) if capability == "edges" else callback()
-                assert set(statement.selected_columns.keys()) == columns
-                statement.compile(dialect=postgresql.dialect())
-    for registry in (collection_catalog, CollectionCatalog()):
-        for capability in expected:
-            projection = getattr(registry, capability)
-            relation = projection(123) if capability == "edges" else projection()
-            assert set(relation.c.keys()) == expected[capability]
-            select(relation).compile(dialect=postgresql.dialect())
-
-
-def test_catalog_keys_and_table_names_are_opaque() -> None:
-    from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, literal
-
-    from core.access.collectionCatalog import CollectionCatalog, CollectionCatalogSource
-
-    table = Table(
-        "arbitrary_items", MetaData(), Column("identifier", Integer), Column("caption", String)
-    )
-    registry = CollectionCatalog()
-    registry.register(
-        CollectionCatalogSource(
-            key="unrelated-opaque-registration",
-            metadata=lambda: select(
-                table.c.identifier.label("id"),
-                table.c.caption.label("name"),
-                literal(None).label("image_id"),
-            ),
-        )
-    )
-    engine = create_engine("sqlite://")
-    with engine.begin() as connection:
-        table.metadata.create_all(connection)
-        connection.execute(table.insert(), {"identifier": 7, "caption": "Example"})
-        row = connection.execute(select(registry.metadata())).one()
-        assert tuple(row) == (7, "Example", None)
-        assert connection.execute(select(CollectionCatalog().metadata())).all() == []
-    engine.dispose()
+    for capability, columns in expected.items():
+        projection = getattr(collection_catalog, capability)
+        relation = projection(123) if capability == "edges" else projection()
+        assert set(relation.c.keys()) == columns
+        sql = str(select(relation).compile(dialect=postgresql.dialect()))
+        assert "core." in sql
 
 
 def test_collection_access_does_not_infer_provider_table_layouts() -> None:

@@ -13,7 +13,7 @@ from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.provider import ProviderRow
 from core.access.db.ormModels.user_library_media import UserLibraryMediaRow
-from core.access.providerStorage import provider_storage
+from core.access.mediaFiles import MediaFiles
 from core.enums.downloadStatusEnum import TERMINAL_DOWNLOAD_STATUS_KEYS
 from core.utils.safeAsyncCall import safe_async
 from result import Result, ResultCode
@@ -21,9 +21,13 @@ from result import Result, ResultCode
 
 class DownloadBrowseAccess:
     @staticmethod
-    def metadata(with_images: bool = True) -> Subquery:
-        """A local, narrow provider index; never fetch container children or remote APIs."""
-        return provider_storage.metadata(with_images=with_images)
+    def metadata(
+        with_images: bool = True, manageable_provider_ids: list[int] | None = None
+    ) -> Subquery:
+        """Names and artwork from core; never fetch container children or remote APIs."""
+        return MediaFiles.download_metadata(
+            with_images=with_images, manageable_provider_ids=manageable_provider_ids or []
+        )
 
     @staticmethod
     def status_predicate(status: str) -> ColumnElement[bool]:
@@ -128,9 +132,11 @@ class DownloadBrowseAccess:
         status: str,
         kind: str,
         query: str,
+        manageable_provider_ids: list[int],
     ) -> Result[list[dict[str, Any]]]:
-        """Fetch twelve group headers plus one sentinel; no item histories are loaded."""
-        meta = DownloadBrowseAccess.metadata()
+        """Fetch twelve group headers plus one sentinel; no item histories are loaded.
+        A group is manageable when every item's provider is in manageable_provider_ids."""
+        meta = DownloadBrowseAccess.metadata(manageable_provider_ids=manageable_provider_ids)
         counts = (
             select(
                 DownloadRow.download_group_id.label("group_id"),
@@ -174,7 +180,7 @@ class DownloadBrowseAccess:
                 counts.c.matching,
                 counts.c.manageable,
                 meta.c.name,
-                meta.c.external_id,
+                CoreMediaRow.provider_url,
                 CoreMediaRow.media_type_key,
                 CoreMediaRow.provider_id,
                 ImageRow.public_id.label("image_public_id"),
@@ -318,8 +324,8 @@ class DownloadBrowseAccess:
     @staticmethod
     @safe_async
     async def clear_files_async(session: AsyncSession, media_ids: list[int]) -> Result[list[str]]:
-        """Clear paths in provider batches, returning files for the framework to archive."""
-        return await provider_storage.clear_files_async(session=session, media_ids=media_ids)
+        """Clear core file references, returning files for the framework to archive."""
+        return await MediaFiles.clear_files_async(session=session, media_ids=media_ids)
 
     @staticmethod
     @safe_async

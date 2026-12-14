@@ -3,6 +3,7 @@
 import unicodedata
 from collections.abc import Iterator
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -16,6 +17,7 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    exists,
     literal,
     select,
     union_all,
@@ -23,13 +25,10 @@ from sqlalchemy import (
 from sqlalchemy.engine import Connection, CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Executable
-from sqlalchemy.sql.selectable import CompoundSelect
+from sqlalchemy.sql.selectable import CompoundSelect, Subquery
 
 import core.access.collectionAccess as collection_access
 import core.access.librarySearchAccess as library_access
-import default.access.collectionSource as default_source
-from core.access.adminSearchAccess import AdminSearchAccess
-from core.access.collectionCatalog import CollectionCatalog, CollectionCatalogSource
 from core.access.librarySearchAccess import LibrarySearchAccess
 from core.framework.user.librarySearch import LibrarySearch
 from result import Result, ResultCode
@@ -79,7 +78,7 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
         Column("name", String),
         Column("owner_id", Integer),
         Column("is_public", Boolean),
-        schema="default_schema",
+        schema="core",
     )
     membership = Table(
         "playlist_media",
@@ -89,40 +88,34 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
         Column("media_id", Integer),
         Column("position", Integer),
         Column("disabled", Boolean),
-        Column("date_added", DateTime),
-        schema="default_schema",
+        Column("added_at", DateTime),
+        schema="core",
     )
     contributors = Table(
         "playlist_contributor",
         metadata,
         Column("playlist_id", Integer),
         Column("user_id", Integer),
-        schema="default_schema",
+        schema="core",
     )
     disabled = Table(
-        "user_disabled_playlist_media",
+        "playlist_media_disabled",
         metadata,
         Column("playlist_media_id", Integer),
         Column("user_id", Integer),
-        schema="default_schema",
+        schema="core",
     )
     monkeypatch.setattr(collection_access, "shared_metadata", metadata)
     monkeypatch.setattr(library_access, "shared_metadata", metadata)
-    monkeypatch.setattr(default_source, "shared_metadata", metadata)
-    monkeypatch.setattr(
-        collection_access, "collection_sources", [default_source.DefaultCollectionSource()]
-    )
-    monkeypatch.setattr(
-        AdminSearchAccess,
-        "get_search_index_fragment",
-        lambda: (
-            """
+
+    def fixture_search_index() -> str:
+        return """
         SELECT id AS internal_id, name, artist AS subtitle, 4 AS media_type_key,
                '' AS public_id, '' AS provider_name, NULL AS image_id FROM fixture.song
     """
-        ),
-    )
-    catalog = CollectionCatalog()
+
+    monkeypatch.setattr(library_access, "search_index_query", fixture_search_index)
+    monkeypatch.setattr(collection_access, "search_index_query", fixture_search_index)
 
     def metadata_statement() -> CompoundSelect[Any]:
         return union_all(
@@ -143,24 +136,29 @@ def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Graph]:
             membership.c.playlist_id.label("parent_id"),
             membership.c.media_id,
             membership.c.position,
-            membership.c.date_added.label("added_at"),
+            membership.c.added_at.label("added_at"),
         ).where(membership.c.disabled.is_(False))
-        return union_all(
-            album_edges,
-            default_source.DefaultCollectionSource.filter_edges(
-                playlist_edges, membership, user_id
-            ),
+        playlist_edges = playlist_edges.where(
+            ~exists(
+                select(disabled.c.playlist_media_id).where(
+                    disabled.c.user_id == user_id,
+                    disabled.c.playlist_media_id == membership.c.id,
+                )
+            )
         )
+        return union_all(album_edges, playlist_edges)
 
-    catalog.register(
-        CollectionCatalogSource(
-            key="opaque-fixture", metadata=metadata_statement, edges=edge_statement
-        )
+    def catalog_edges(user_id: int) -> Subquery:
+        return edge_statement(user_id).subquery("collection_edges")
+
+    catalog = SimpleNamespace(
+        metadata=lambda: metadata_statement().subquery("collection_metadata"),
+        edges=catalog_edges,
     )
     monkeypatch.setattr(collection_access, "collection_catalog", catalog)
     engine = create_engine("sqlite://")
     with engine.connect() as connection:
-        for schema in ("core", "fixture", "default_schema"):
+        for schema in ("core", "fixture"):
             connection.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
         raw = connection.connection.driver_connection
         assert raw is not None
@@ -350,29 +348,26 @@ async def test_other_users_library_is_not_searched(graph: Graph) -> None:
     assert [record.public_id for record in found.result()[0]] == ["song-12"]
 
 
-async def test_access_failure_never_calls_a_provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    from core.framework import providers
+async def test_access_failure_never_hydrates(monkeypatch: pytest.MonkeyPatch) -> None:
+    from core.framework.media.coreMedia import CoreMedia
 
     monkeypatch.setattr(
         LibrarySearchAccess,
         "songs_async",
         AsyncMock(return_value=Result(code=ResultCode.GENERAL_ERROR, message="offline")),
     )
-    lookup = AsyncMock()
-    monkeypatch.setattr(providers, "find_media_provider", lookup)
+    hydrate = AsyncMock()
+    monkeypatch.setattr(CoreMedia, "get_songs_async", hydrate)
     found = await LibrarySearch.songs_async(
         session=AsyncMock(spec=AsyncSession), user_id=1, query="song"
     )
     assert found.is_not_ok()
-    lookup.assert_not_called()
+    hydrate.assert_not_awaited()
 
 
-async def test_hydration_is_batched_per_provider_and_preserves_page_order(
+async def test_hydration_is_one_core_batch_and_preserves_page_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from types import SimpleNamespace
-
-    from core.framework import providers
     from core.framework.models.collection import CollectionRecord
     from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
     from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
@@ -421,23 +416,16 @@ async def test_hydration_is_batched_per_provider_and_preserves_page_order(
         "songs_async",
         AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=(records, 10))),
     )
-    first = SimpleNamespace(
-        get_songs_async=AsyncMock(
-            return_value=Result(
-                code=ResultCode.OK, message="OK", result=[song("song-3"), song("song-1")]
-            )
+    from core.framework.media.coreMedia import CoreMedia
+
+    core_songs = AsyncMock(
+        return_value=Result(
+            code=ResultCode.OK,
+            message="OK",
+            result=[song("song-3"), song("song-1"), song("song-2")],
         )
     )
-    second = SimpleNamespace(
-        get_songs_async=AsyncMock(
-            return_value=Result(code=ResultCode.OK, message="OK", result=[song("song-2")])
-        )
-    )
-
-    def lookup(provider_id: int) -> SimpleNamespace:
-        return first if provider_id == 1 else second
-
-    monkeypatch.setattr(providers, "find_media_provider", lookup)
+    monkeypatch.setattr(CoreMedia, "get_songs_async", core_songs)
     from core.access.contentRatingAccess import ContentRatingAccess
 
     ratings = AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result={}))
@@ -453,5 +441,4 @@ async def test_hydration_is_batched_per_provider_and_preserves_page_order(
     page = found.result()
     assert [song.publicId for song in page.songs] == ["song-1", "song-2", "song-3"]
     assert page.total == 10 and page.hasMore and page.offset == 3
-    first.get_songs_async.assert_awaited_once_with(session=session, public_ids=["song-1", "song-3"])
-    second.get_songs_async.assert_awaited_once_with(session=session, public_ids=["song-2"])
+    core_songs.assert_awaited_once_with(session=session, public_ids=["song-1", "song-2", "song-3"])

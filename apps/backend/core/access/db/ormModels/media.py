@@ -23,6 +23,8 @@ class CoreMediaRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdat
     __table_args__ = ({"schema": "core", "extend_existing": True},)
 
     reviewed_genre: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    # Link to the media on its source, fixed when the provider creates it.
+    provider_url: Mapped[str] = mapped_column(String, nullable=False, server_default="")
 
     is_explicit: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     explicit_source: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -56,6 +58,7 @@ class CoreMediaRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdat
         media_type_key: int,
         public_id: str | None = None,
         reviewed_genre: str | None = None,
+        provider_url: str = "",
         is_explicit: bool | None = None,
         explicit_source: str | None = None,
         explicit_manual: bool = False,
@@ -67,6 +70,7 @@ class CoreMediaRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdat
         if public_id is not None:
             kwargs["public_id"] = public_id
         kwargs["reviewed_genre"] = reviewed_genre
+        kwargs["provider_url"] = provider_url
         kwargs["is_explicit"] = is_explicit
         kwargs["explicit_source"] = explicit_source
         kwargs["explicit_manual"] = explicit_manual

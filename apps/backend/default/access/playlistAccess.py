@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from logging import Logger
 
 from sqlalchemy import Result as DBResult
@@ -6,22 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.sql.dml import Delete
 
+from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
 from core.access.db.ormModels.media import CoreMediaRow
+from core.access.db.ormModels.playlist import CorePlaylistRow
+from core.access.db.ormModels.playlist_contributor import CorePlaylistContributorRow
+from core.access.db.ormModels.playlist_media import CorePlaylistMediaRow
+from core.access.db.ormModels.playlist_media_disabled import CorePlaylistMediaDisabledRow
+from core.access.db.ormModels.playlist_media_expanded import CorePlaylistMediaExpandedRow
 from core.access.db.ormModels.user_library_media import UserLibraryMediaRow
-from core.enums.mediaTypeEnum import MediaTypeEnum
-from core.utils.createId import create_id
 from core.utils.safeAsyncCall import safe_async
-from default.access.db.ormModels.playlist import PlaylistRow
-from default.access.db.ormModels.playlist_contributor import (
-    PlaylistContributorRow,
-)
-from default.access.db.ormModels.playlist_media import PlaylistMediaRow
-from default.access.db.ormModels.user_disabled_playlist_media import (
-    UserDisabledPlaylistMediaRow,
-)
-from default.access.db.ormModels.user_playlist_media_expanded import (
-    UserPlaylistMediaExpandedRow,
-)
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -39,27 +33,25 @@ class PlaylistAccess:
         image_id: int,
         description: str | None = None,
         is_public: bool = True,
-    ) -> Result[PlaylistRow]:
-        """Create a playlist referencing a prepared persistent image."""
-
-        core_media: CoreMediaRow = CoreMediaRow(
-            public_id=create_id(32),
+    ) -> Result[CorePlaylistRow]:
+        """Create a Rockit playlist. It exists only in core, because it has no outside
+        source to keep an original copy of."""
+        created = await CorePlaylistAccess.create_playlist_async(
+            session=session,
             provider_id=provider_id,
-            media_type_key=MediaTypeEnum.PLAYLIST.value,
-        )
-        session.add(instance=core_media)
-        await session.flush()
-        await session.refresh(instance=core_media)
-
-        playlist: PlaylistRow = PlaylistRow(
-            id=core_media.id,
+            provider_url="",
             name=name,
+            description=description,
             image_id=image_id,
             owner_id=owner_id,
-            description=description,
+            owner_name=None,
             is_public=is_public,
         )
-        session.add(instance=playlist)
+        if created.is_not_ok():
+            logger.error(f"Failed to create a playlist in core. {created.info()}")
+            await session.rollback()
+            return Result(code=created.code(), message=created.message())
+        playlist = created.result()
         await session.commit()
         await session.refresh(instance=playlist)
         return Result(code=ResultCode.OK, message="OK", result=playlist)
@@ -67,9 +59,11 @@ class PlaylistAccess:
     @staticmethod
     async def get_playlist_by_id_async(
         session: AsyncSession, playlist_id: int
-    ) -> Result[PlaylistRow]:
+    ) -> Result[CorePlaylistRow]:
         try:
-            result: PlaylistRow | None = await session.get(entity=PlaylistRow, ident=playlist_id)
+            result: CorePlaylistRow | None = await session.get(
+                entity=CorePlaylistRow, ident=playlist_id
+            )
             if not result:
                 logger.error(f"Playlist with {playlist_id} not found.")
                 return Result(
@@ -87,15 +81,15 @@ class PlaylistAccess:
     @staticmethod
     async def get_playlist_by_public_id_async(
         session: AsyncSession, public_id: str
-    ) -> Result[PlaylistRow]:
+    ) -> Result[CorePlaylistRow]:
         try:
-            stmt: Select[tuple[PlaylistRow]] = (
-                select(PlaylistRow)
-                .join(CoreMediaRow, PlaylistRow.id == CoreMediaRow.id)
+            stmt: Select[tuple[CorePlaylistRow]] = (
+                select(CorePlaylistRow)
+                .join(CoreMediaRow, CorePlaylistRow.id == CoreMediaRow.id)
                 .where(CoreMediaRow.public_id == public_id)
             )
-            result: DBResult[tuple[PlaylistRow]] = await session.execute(statement=stmt)
-            playlist: PlaylistRow | None = result.scalar_one_or_none()
+            result: DBResult[tuple[CorePlaylistRow]] = await session.execute(statement=stmt)
+            playlist: CorePlaylistRow | None = result.scalar_one_or_none()
             if not playlist:
                 return Result(code=ResultCode.NOT_FOUND, message="Playlist not found.")
             return Result(code=ResultCode.OK, message="OK", result=playlist)
@@ -110,16 +104,16 @@ class PlaylistAccess:
     @safe_async
     async def get_user_playlists_async(
         session: AsyncSession, user_id: int, owned_only: bool = False
-    ) -> Result[list[PlaylistRow]]:
+    ) -> Result[list[CorePlaylistRow]]:
         """List library playlists, optionally restricting owner-only interactions."""
         stmt = (
-            select(PlaylistRow)
-            .join(UserLibraryMediaRow, UserLibraryMediaRow.media_id == PlaylistRow.id)
+            select(CorePlaylistRow)
+            .join(UserLibraryMediaRow, UserLibraryMediaRow.media_id == CorePlaylistRow.id)
             .where(UserLibraryMediaRow.user_id == user_id)
             .order_by(UserLibraryMediaRow.date_added.desc(), UserLibraryMediaRow.id.desc())
         )
         if owned_only:
-            stmt = stmt.where(PlaylistRow.owner_id == user_id)
+            stmt = stmt.where(CorePlaylistRow.owner_id == user_id)
         rows = await session.execute(statement=stmt)
         return Result(code=ResultCode.OK, message="OK", result=list(rows.scalars().all()))
 
@@ -130,9 +124,11 @@ class PlaylistAccess:
         name: str | None = None,
         description: str | None = None,
         is_public: bool | None = None,
-    ) -> Result[PlaylistRow]:
+    ) -> Result[CorePlaylistRow]:
         try:
-            playlist: PlaylistRow | None = await session.get(entity=PlaylistRow, ident=playlist_id)
+            playlist: CorePlaylistRow | None = await session.get(
+                entity=CorePlaylistRow, ident=playlist_id
+            )
             if not playlist:
                 return Result(code=ResultCode.NOT_FOUND, message="Playlist not found.")
             if name is not None:
@@ -154,7 +150,9 @@ class PlaylistAccess:
     @staticmethod
     async def delete_playlist_async(session: AsyncSession, playlist_id: int) -> Result[bool]:
         try:
-            playlist: PlaylistRow | None = await session.get(entity=PlaylistRow, ident=playlist_id)
+            playlist: CorePlaylistRow | None = await session.get(
+                entity=CorePlaylistRow, ident=playlist_id
+            )
             if not playlist:
                 return Result(code=ResultCode.NOT_FOUND, message="Playlist not found.")
             await session.delete(instance=playlist)
@@ -172,24 +170,18 @@ class PlaylistAccess:
         session: AsyncSession,
         playlist_id: int,
         media_id: int,
-    ) -> Result[PlaylistMediaRow]:
+    ) -> Result[CorePlaylistMediaRow]:
         try:
-            stmt: Select[tuple[PlaylistMediaRow]] = (
-                select(PlaylistMediaRow)
-                .where(PlaylistMediaRow.playlist_id == playlist_id)
-                .order_by(PlaylistMediaRow.position.desc())
-                .limit(1)
-            )
-            result: DBResult[tuple[PlaylistMediaRow]] = await session.execute(statement=stmt)
-            last_media: PlaylistMediaRow | None = result.scalar_one_or_none()
-            next_position: int = (last_media.position + 1) if last_media else 0
-
-            playlist_media = PlaylistMediaRow(
+            added = await CorePlaylistAccess.append_playlist_media_async(
+                session=session,
                 playlist_id=playlist_id,
-                position=next_position,
-                media_id=media_id,
+                entries=[NewCorePlaylistEntry(media_id=media_id, added_at=datetime.now(UTC))],
             )
-            session.add(instance=playlist_media)
+            if added.is_not_ok():
+                logger.error(f"Failed to add media to a core playlist. {added.info()}")
+                await session.rollback()
+                return Result(code=added.code(), message=added.message())
+            playlist_media = added.result()[0]
             await session.commit()
             await session.refresh(instance=playlist_media)
             return Result(code=ResultCode.OK, message="OK", result=playlist_media)
@@ -205,20 +197,20 @@ class PlaylistAccess:
         session: AsyncSession, playlist_media_id: int
     ) -> Result[bool]:
         try:
-            playlist_media: PlaylistMediaRow | None = await session.get(
-                entity=PlaylistMediaRow, ident=playlist_media_id
+            playlist_media: CorePlaylistMediaRow | None = await session.get(
+                entity=CorePlaylistMediaRow, ident=playlist_media_id
             )
             if not playlist_media:
                 return Result(code=ResultCode.NOT_FOUND, message="Playlist media not found.")
 
-            stmt_expanded: Delete[tuple[UserPlaylistMediaExpandedRow]] = delete(
-                UserPlaylistMediaExpandedRow
-            ).where(UserPlaylistMediaExpandedRow.playlist_media_id == playlist_media_id)
+            stmt_expanded: Delete[tuple[CorePlaylistMediaExpandedRow]] = delete(
+                CorePlaylistMediaExpandedRow
+            ).where(CorePlaylistMediaExpandedRow.playlist_media_id == playlist_media_id)
             await session.execute(statement=stmt_expanded)
 
-            stmt_disabled: Delete[tuple[UserDisabledPlaylistMediaRow]] = delete(
-                UserDisabledPlaylistMediaRow
-            ).where(UserDisabledPlaylistMediaRow.playlist_media_id == playlist_media_id)
+            stmt_disabled: Delete[tuple[CorePlaylistMediaDisabledRow]] = delete(
+                CorePlaylistMediaDisabledRow
+            ).where(CorePlaylistMediaDisabledRow.playlist_media_id == playlist_media_id)
             await session.execute(statement=stmt_disabled)
 
             await session.delete(instance=playlist_media)
@@ -234,15 +226,15 @@ class PlaylistAccess:
     @staticmethod
     async def get_playlist_medias_async(
         session: AsyncSession, playlist_id: int
-    ) -> Result[list[PlaylistMediaRow]]:
+    ) -> Result[list[CorePlaylistMediaRow]]:
         try:
-            stmt: Select[tuple[PlaylistMediaRow]] = (
-                select(PlaylistMediaRow)
-                .where(PlaylistMediaRow.playlist_id == playlist_id)
-                .order_by(PlaylistMediaRow.position)
+            stmt: Select[tuple[CorePlaylistMediaRow]] = (
+                select(CorePlaylistMediaRow)
+                .where(CorePlaylistMediaRow.playlist_id == playlist_id)
+                .order_by(CorePlaylistMediaRow.position)
             )
-            result: DBResult[tuple[PlaylistMediaRow]] = await session.execute(statement=stmt)
-            medias: list[PlaylistMediaRow] = list(result.scalars().all())
+            result: DBResult[tuple[CorePlaylistMediaRow]] = await session.execute(statement=stmt)
+            medias: list[CorePlaylistMediaRow] = list(result.scalars().all())
             return Result(code=ResultCode.OK, message="OK", result=medias)
         except Exception as e:
             logger.error(f"Error in get_playlist_medias_async: {e}", exc_info=True)
@@ -254,14 +246,14 @@ class PlaylistAccess:
     @staticmethod
     async def get_playlist_media_by_media_id_async(
         session: AsyncSession, playlist_id: int, media_id: int
-    ) -> Result[PlaylistMediaRow]:
+    ) -> Result[CorePlaylistMediaRow]:
         try:
-            stmt: Select[tuple[PlaylistMediaRow]] = select(PlaylistMediaRow).where(
-                PlaylistMediaRow.playlist_id == playlist_id,
-                PlaylistMediaRow.media_id == media_id,
+            stmt: Select[tuple[CorePlaylistMediaRow]] = select(CorePlaylistMediaRow).where(
+                CorePlaylistMediaRow.playlist_id == playlist_id,
+                CorePlaylistMediaRow.media_id == media_id,
             )
-            result: DBResult[tuple[PlaylistMediaRow]] = await session.execute(statement=stmt)
-            playlist_media: PlaylistMediaRow | None = result.scalar_one_or_none()
+            result: DBResult[tuple[CorePlaylistMediaRow]] = await session.execute(statement=stmt)
+            playlist_media: CorePlaylistMediaRow | None = result.scalar_one_or_none()
             if not playlist_media:
                 return Result(
                     code=ResultCode.NOT_FOUND,
@@ -278,9 +270,9 @@ class PlaylistAccess:
     @staticmethod
     async def add_contributor_async(
         session: AsyncSession, playlist_id: int, user_id: int, role_key: int
-    ) -> Result[PlaylistContributorRow]:
+    ) -> Result[CorePlaylistContributorRow]:
         try:
-            contributor = PlaylistContributorRow(
+            contributor = CorePlaylistContributorRow(
                 playlist_id=playlist_id, user_id=user_id, role_key=role_key
             )
             session.add(instance=contributor)
@@ -299,12 +291,16 @@ class PlaylistAccess:
         session: AsyncSession, playlist_id: int, user_id: int
     ) -> Result[bool]:
         try:
-            stmt: Select[tuple[PlaylistContributorRow]] = select(PlaylistContributorRow).where(
-                PlaylistContributorRow.playlist_id == playlist_id,
-                PlaylistContributorRow.user_id == user_id,
+            stmt: Select[tuple[CorePlaylistContributorRow]] = select(
+                CorePlaylistContributorRow
+            ).where(
+                CorePlaylistContributorRow.playlist_id == playlist_id,
+                CorePlaylistContributorRow.user_id == user_id,
             )
-            result: DBResult[tuple[PlaylistContributorRow]] = await session.execute(statement=stmt)
-            contributor: PlaylistContributorRow | None = result.scalar_one_or_none()
+            result: DBResult[tuple[CorePlaylistContributorRow]] = await session.execute(
+                statement=stmt
+            )
+            contributor: CorePlaylistContributorRow | None = result.scalar_one_or_none()
             if not contributor:
                 return Result(code=ResultCode.NOT_FOUND, message="Contributor not found.")
             await session.delete(instance=contributor)
@@ -320,13 +316,15 @@ class PlaylistAccess:
     @staticmethod
     async def get_contributors_async(
         session: AsyncSession, playlist_id: int
-    ) -> Result[list[PlaylistContributorRow]]:
+    ) -> Result[list[CorePlaylistContributorRow]]:
         try:
-            stmt: Select[tuple[PlaylistContributorRow]] = select(PlaylistContributorRow).where(
-                PlaylistContributorRow.playlist_id == playlist_id
+            stmt: Select[tuple[CorePlaylistContributorRow]] = select(
+                CorePlaylistContributorRow
+            ).where(CorePlaylistContributorRow.playlist_id == playlist_id)
+            result: DBResult[tuple[CorePlaylistContributorRow]] = await session.execute(
+                statement=stmt
             )
-            result: DBResult[tuple[PlaylistContributorRow]] = await session.execute(statement=stmt)
-            contributors: list[PlaylistContributorRow] = list(result.scalars().all())
+            contributors: list[CorePlaylistContributorRow] = list(result.scalars().all())
             return Result(code=ResultCode.OK, message="OK", result=contributors)
         except Exception as e:
             logger.error(f"Error in get_contributors_async: {e}", exc_info=True)
@@ -340,12 +338,16 @@ class PlaylistAccess:
         session: AsyncSession, playlist_id: int, user_id: int
     ) -> Result[int]:
         try:
-            stmt: Select[tuple[PlaylistContributorRow]] = select(PlaylistContributorRow).where(
-                PlaylistContributorRow.playlist_id == playlist_id,
-                PlaylistContributorRow.user_id == user_id,
+            stmt: Select[tuple[CorePlaylistContributorRow]] = select(
+                CorePlaylistContributorRow
+            ).where(
+                CorePlaylistContributorRow.playlist_id == playlist_id,
+                CorePlaylistContributorRow.user_id == user_id,
             )
-            result: DBResult[tuple[PlaylistContributorRow]] = await session.execute(statement=stmt)
-            contributor: PlaylistContributorRow | None = result.scalar_one_or_none()
+            result: DBResult[tuple[CorePlaylistContributorRow]] = await session.execute(
+                statement=stmt
+            )
+            contributor: CorePlaylistContributorRow | None = result.scalar_one_or_none()
             if not contributor:
                 return Result(code=ResultCode.NOT_FOUND, message="User is not a contributor.")
             return Result(code=ResultCode.OK, message="OK", result=contributor.role_key)
@@ -359,10 +361,10 @@ class PlaylistAccess:
     @staticmethod
     async def disable_media_for_user_async(
         session: AsyncSession, user_id: int, playlist_media_id: int
-    ) -> Result[UserDisabledPlaylistMediaRow]:
+    ) -> Result[CorePlaylistMediaDisabledRow]:
         try:
-            disabled_media = UserDisabledPlaylistMediaRow(
-                user_id=user_id, playlist_media_id=playlist_media_id
+            disabled_media = CorePlaylistMediaDisabledRow(
+                playlist_media_id=playlist_media_id, user_id=user_id
             )
             session.add(instance=disabled_media)
             await session.commit()
@@ -380,16 +382,16 @@ class PlaylistAccess:
         session: AsyncSession, user_id: int, playlist_media_id: int
     ) -> Result[bool]:
         try:
-            stmt: Select[tuple[UserDisabledPlaylistMediaRow]] = select(
-                UserDisabledPlaylistMediaRow
+            stmt: Select[tuple[CorePlaylistMediaDisabledRow]] = select(
+                CorePlaylistMediaDisabledRow
             ).where(
-                UserDisabledPlaylistMediaRow.user_id == user_id,
-                UserDisabledPlaylistMediaRow.playlist_media_id == playlist_media_id,
+                CorePlaylistMediaDisabledRow.user_id == user_id,
+                CorePlaylistMediaDisabledRow.playlist_media_id == playlist_media_id,
             )
-            result: DBResult[tuple[UserDisabledPlaylistMediaRow]] = await session.execute(
+            result: DBResult[tuple[CorePlaylistMediaDisabledRow]] = await session.execute(
                 statement=stmt
             )
-            disabled_media: UserDisabledPlaylistMediaRow | None = result.scalar_one_or_none()
+            disabled_media: CorePlaylistMediaDisabledRow | None = result.scalar_one_or_none()
             if not disabled_media:
                 return Result(code=ResultCode.NOT_FOUND, message="Disabled media not found.")
             await session.delete(instance=disabled_media)
@@ -407,21 +409,21 @@ class PlaylistAccess:
         session: AsyncSession, user_id: int, playlist_id: int
     ) -> Result[dict[int, bool]]:
         try:
-            stmt: Select[tuple[UserPlaylistMediaExpandedRow]] = (
-                select(UserPlaylistMediaExpandedRow)
+            stmt: Select[tuple[CorePlaylistMediaExpandedRow]] = (
+                select(CorePlaylistMediaExpandedRow)
                 .join(
-                    PlaylistMediaRow,
-                    UserPlaylistMediaExpandedRow.playlist_media_id == PlaylistMediaRow.id,
+                    CorePlaylistMediaRow,
+                    CorePlaylistMediaExpandedRow.playlist_media_id == CorePlaylistMediaRow.id,
                 )
                 .where(
-                    UserPlaylistMediaExpandedRow.user_id == user_id,
-                    PlaylistMediaRow.playlist_id == playlist_id,
+                    CorePlaylistMediaExpandedRow.user_id == user_id,
+                    CorePlaylistMediaRow.playlist_id == playlist_id,
                 )
             )
-            result: DBResult[tuple[UserPlaylistMediaExpandedRow]] = await session.execute(
+            result: DBResult[tuple[CorePlaylistMediaExpandedRow]] = await session.execute(
                 statement=stmt
             )
-            rows: list[UserPlaylistMediaExpandedRow] = list(result.scalars().all())
+            rows: list[CorePlaylistMediaExpandedRow] = list(result.scalars().all())
             expanded_map: dict[int, bool] = {r.playlist_media_id: r.is_expanded for r in rows}
             return Result(code=ResultCode.OK, message="OK", result=expanded_map)
         except Exception as e:
@@ -440,24 +442,23 @@ class PlaylistAccess:
         is_expanded: bool,
     ) -> Result[bool]:
         try:
-            stmt: Select[tuple[UserPlaylistMediaExpandedRow]] = select(
-                UserPlaylistMediaExpandedRow
+            stmt: Select[tuple[CorePlaylistMediaExpandedRow]] = select(
+                CorePlaylistMediaExpandedRow
             ).where(
-                UserPlaylistMediaExpandedRow.user_id == user_id,
-                UserPlaylistMediaExpandedRow.playlist_media_id == playlist_media_id,
+                CorePlaylistMediaExpandedRow.user_id == user_id,
+                CorePlaylistMediaExpandedRow.playlist_media_id == playlist_media_id,
             )
-            result: DBResult[tuple[UserPlaylistMediaExpandedRow]] = await session.execute(
+            result: DBResult[tuple[CorePlaylistMediaExpandedRow]] = await session.execute(
                 statement=stmt
             )
-            existing: UserPlaylistMediaExpandedRow | None = result.scalar_one_or_none()
+            existing: CorePlaylistMediaExpandedRow | None = result.scalar_one_or_none()
 
             if existing:
                 existing.is_expanded = is_expanded
             else:
-                expanded_row = UserPlaylistMediaExpandedRow(
-                    user_id=user_id,
-                    playlist_id=playlist_id,
+                expanded_row = CorePlaylistMediaExpandedRow(
                     playlist_media_id=playlist_media_id,
+                    user_id=user_id,
                     is_expanded=is_expanded,
                 )
                 session.add(instance=expanded_row)
@@ -477,18 +478,21 @@ class PlaylistAccess:
         session: AsyncSession, user_id: int, playlist_id: int
     ) -> Result[list[int]]:
         try:
-            stmt: Select[tuple[UserDisabledPlaylistMediaRow]] = (
-                select(UserDisabledPlaylistMediaRow)
-                .join(PlaylistMediaRow)
+            stmt: Select[tuple[CorePlaylistMediaDisabledRow]] = (
+                select(CorePlaylistMediaDisabledRow)
+                .join(
+                    CorePlaylistMediaRow,
+                    CorePlaylistMediaRow.id == CorePlaylistMediaDisabledRow.playlist_media_id,
+                )
                 .where(
-                    UserDisabledPlaylistMediaRow.user_id == user_id,
-                    PlaylistMediaRow.playlist_id == playlist_id,
+                    CorePlaylistMediaDisabledRow.user_id == user_id,
+                    CorePlaylistMediaRow.playlist_id == playlist_id,
                 )
             )
-            result: DBResult[tuple[UserDisabledPlaylistMediaRow]] = await session.execute(
+            result: DBResult[tuple[CorePlaylistMediaDisabledRow]] = await session.execute(
                 statement=stmt
             )
-            disabled_medias: list[UserDisabledPlaylistMediaRow] = list(result.scalars().all())
+            disabled_medias: list[CorePlaylistMediaDisabledRow] = list(result.scalars().all())
             return Result(
                 code=ResultCode.OK,
                 message="OK",

@@ -28,6 +28,20 @@ def test_metadata_validation_does_not_silently_drop_fields() -> None:
         assert MetadataReview.changes(RequestTypeEnum.METADATA, payload).is_not_ok()
 
 
+def test_metadata_artists_accept_a_list_and_the_legacy_string() -> None:
+    listed = MetadataReview.changes(
+        RequestTypeEnum.METADATA,
+        '{"artist":[" Tyler, The Creator ","Frank Ocean","Frank Ocean",""]}',
+    )
+    assert listed.is_ok()
+    assert listed.result() == {"artist": ["Tyler, The Creator", "Frank Ocean"]}
+    legacy = MetadataReview.changes(RequestTypeEnum.ARTIST, "The Band, New Guest")
+    assert legacy.is_ok()
+    assert legacy.result() == {"artist": ["The Band", "New Guest"]}
+    for payload in ['{"artist":[]}', '{"artist":[" "]}', '{"artist":[1]}', '{"artist":{}}']:
+        assert MetadataReview.changes(RequestTypeEnum.METADATA, payload).is_not_ok()
+
+
 async def test_failed_metadata_application_never_marks_request_accepted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

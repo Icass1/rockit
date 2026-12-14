@@ -41,7 +41,7 @@ async def test_review_renames_recredits_and_reuses_existing_artists(
     applied = await CoreMetadataReviewAccess.apply_async(
         session=database,
         media_id=video.id,
-        changes={"title": "Live at the Arena", "artist": "The Band, New Guest"},
+        changes={"title": "Live at the Arena", "artist": ["The Band", "New Guest"]},
     )
     assert applied.is_ok(), applied.info()
     await database.refresh(video)

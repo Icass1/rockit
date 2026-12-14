@@ -1,9 +1,9 @@
-import type { InputHTMLAttributes, JSX } from "react";
+import type { ComponentPropsWithRef, JSX } from "react";
 
 export function Input({
     className = "",
     ...props
-}: Omit<InputHTMLAttributes<HTMLInputElement>, "type">): JSX.Element {
+}: Omit<ComponentPropsWithRef<"input">, "type">): JSX.Element {
     return (
         <input
             {...props}

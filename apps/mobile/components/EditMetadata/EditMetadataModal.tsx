@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
     CONTENT_RATING_OPTIONS,
     getContentRatingValue,
-    getMediaArtistsString,
+    getMediaArtists,
     getMediaSubtitle,
     isSongWithAlbum,
     type ContentRatingValue,
@@ -10,7 +10,13 @@ import {
     type Vocabulary,
 } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
-import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
+import {
+    IconButton,
+    useDesignTheme,
+    useThemedStyles,
+    type DesignTheme,
+} from "@rockit/ui";
+import { Plus, X } from "@rockit/ui/icons";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -45,12 +51,6 @@ function getFieldsForMedia(media: TMedia, vocabulary: Vocabulary): FieldDef[] {
                     multiline: false,
                 },
                 {
-                    key: "artist",
-                    label: vocabulary.ARTIST,
-                    value: getMediaArtistsString(media),
-                    multiline: false,
-                },
-                {
                     key: "album",
                     label: vocabulary.ALBUM,
                     value: isSongWithAlbum(media) ? media.album.name : "",
@@ -72,12 +72,6 @@ function getFieldsForMedia(media: TMedia, vocabulary: Vocabulary): FieldDef[] {
                     multiline: false,
                 },
                 {
-                    key: "artist",
-                    label: vocabulary.ARTIST,
-                    value: getMediaArtistsString(media),
-                    multiline: false,
-                },
-                {
                     key: "genre",
                     label: vocabulary.EDIT_METADATA_FIELD_GENRE,
                     value: "genre" in media ? (media.genre ?? "") : "",
@@ -90,12 +84,6 @@ function getFieldsForMedia(media: TMedia, vocabulary: Vocabulary): FieldDef[] {
                     key: "title",
                     label: vocabulary.NAME,
                     value: media.name,
-                    multiline: false,
-                },
-                {
-                    key: "artist",
-                    label: vocabulary.ARTIST,
-                    value: getMediaArtistsString(media),
                     multiline: false,
                 },
                 {
@@ -131,6 +119,25 @@ function getFieldsForMedia(media: TMedia, vocabulary: Vocabulary): FieldDef[] {
     }
 }
 
+function supportsArtists(media: TMedia): boolean {
+    return (
+        media.type === "song" ||
+        media.type === "video" ||
+        media.type === "album"
+    );
+}
+
+function normalizeArtists(artists: string[]): string[] {
+    return [...new Set(artists.map((artist) => artist.trim()).filter(Boolean))];
+}
+
+function getInitialArtists(media: TMedia): string[] {
+    if (!supportsArtists(media)) return [];
+    return normalizeArtists(
+        getMediaArtists(media).map((artist) => artist.name)
+    );
+}
+
 interface EditMetadataModalContentProps {
     media: TMedia;
     onClose: () => void;
@@ -147,6 +154,15 @@ export function EditMetadataModalContent({
     const [fields, setFields] = useState<FieldDef[]>(() =>
         getFieldsForMedia(media, vocabulary)
     );
+    const initialArtists = getInitialArtists(media);
+    const [artists, setArtists] = useState<string[]>(() =>
+        initialArtists.length > 0 ? initialArtists : [""]
+    );
+    const proposedArtists = normalizeArtists(artists);
+    const artistsChanged =
+        supportsArtists(media) &&
+        proposedArtists.length > 0 &&
+        proposedArtists.join("\n") !== initialArtists.join("\n");
     const [rating, setRating] = useState<ContentRatingValue | null>(null);
     const initialRating = getContentRatingValue(
         media.type === "song" ? media : {}
@@ -162,8 +178,22 @@ export function EditMetadataModalContent({
         );
     };
 
+    const updateArtist = (index: number, name: string): void => {
+        setArtists((prev) =>
+            prev.map((artist, i) => (i === index ? name : artist))
+        );
+    };
+
+    const removeArtist = (index: number): void => {
+        setArtists((prev) => {
+            const next = prev.filter((_, i) => i !== index);
+            return next.length > 0 ? next : [""];
+        });
+    };
+
     const hasChanges =
         rating !== null ||
+        artistsChanged ||
         fields.some(
             (field) =>
                 field.value.trim() &&
@@ -177,7 +207,8 @@ export function EditMetadataModalContent({
         setSubmitting(true);
         setError(null);
 
-        const changes: Record<string, string> = {};
+        const changes: Record<string, string | string[]> = {};
+        if (artistsChanged) changes.artist = proposedArtists;
         const initialFields = getFieldsForMedia(media, vocabulary);
         for (const f of fields) {
             if (
@@ -282,21 +313,78 @@ export function EditMetadataModalContent({
 
             {/* Fields */}
             {fields.map((field) => (
-                <View key={field.key} style={styles.fieldGroup}>
-                    <Text style={styles.fieldLabel}>{field.label}</Text>
-                    <TextInput
-                        style={[
-                            styles.input,
-                            field.multiline && styles.inputMultiline,
-                        ]}
-                        value={field.value}
-                        onChangeText={(v) => handleFieldChange(field.key, v)}
-                        placeholderTextColor={theme.legacy.gray600}
-                        multiline={field.multiline}
-                        numberOfLines={field.multiline ? 4 : 1}
-                        textAlignVertical={field.multiline ? "top" : "center"}
-                    />
-                </View>
+                <Fragment key={field.key}>
+                    <View style={styles.fieldGroup}>
+                        <Text style={styles.fieldLabel}>{field.label}</Text>
+                        <TextInput
+                            style={[
+                                styles.input,
+                                field.multiline && styles.inputMultiline,
+                            ]}
+                            value={field.value}
+                            onChangeText={(v) =>
+                                handleFieldChange(field.key, v)
+                            }
+                            placeholderTextColor={theme.legacy.gray600}
+                            multiline={field.multiline}
+                            numberOfLines={field.multiline ? 4 : 1}
+                            textAlignVertical={
+                                field.multiline ? "top" : "center"
+                            }
+                        />
+                    </View>
+                    {field.key === "title" && supportsArtists(media) && (
+                        <View style={styles.fieldGroup}>
+                            <Text style={styles.fieldLabel}>
+                                {vocabulary.EDIT_METADATA_FIELD_ARTIST}
+                            </Text>
+                            {artists.map((artist, index) => (
+                                <View key={index} style={styles.artistRow}>
+                                    <TextInput
+                                        style={[
+                                            styles.input,
+                                            styles.artistInput,
+                                        ]}
+                                        value={artist}
+                                        onChangeText={(v) =>
+                                            updateArtist(index, v)
+                                        }
+                                        accessibilityLabel={`${vocabulary.EDIT_METADATA_FIELD_ARTIST} ${index + 1}`}
+                                        placeholderTextColor={
+                                            theme.legacy.gray600
+                                        }
+                                        returnKeyType="next"
+                                    />
+                                    <IconButton
+                                        label={`${vocabulary.EDIT_METADATA_REMOVE_ARTIST} ${index + 1}`}
+                                        onPress={() => removeArtist(index)}
+                                        disabled={
+                                            artists.length === 1 &&
+                                            !artist.trim()
+                                        }
+                                    >
+                                        <X color={theme.colors.foreground} />
+                                    </IconButton>
+                                </View>
+                            ))}
+                            <Pressable
+                                accessibilityRole="button"
+                                style={styles.addArtistButton}
+                                onPress={() =>
+                                    setArtists((prev) => [...prev, ""])
+                                }
+                            >
+                                <Plus
+                                    color={theme.colors.foreground}
+                                    size={18}
+                                />
+                                <Text style={styles.secondaryButtonText}>
+                                    {vocabulary.EDIT_METADATA_ADD_ARTIST}
+                                </Text>
+                            </Pressable>
+                        </View>
+                    )}
+                </Fragment>
             ))}
 
             {media.type === "song" && (
@@ -540,6 +628,23 @@ const createStyles = (theme: DesignTheme) =>
             fontSize: theme.typography.body,
             borderWidth: 1,
             borderColor: theme.legacy.gray800,
+        },
+        artistRow: {
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.sm,
+            marginBottom: theme.spacing.sm,
+        },
+        artistInput: {
+            flex: 1,
+        },
+        addArtistButton: {
+            flexDirection: "row",
+            alignItems: "center",
+            alignSelf: "flex-start",
+            gap: theme.spacing.sm,
+            minHeight: 44,
+            paddingHorizontal: theme.spacing.sm,
         },
         inputMultiline: {
             minHeight: 80,

@@ -116,7 +116,7 @@ export default function NewPlaylistButton({
                 open={showModal}
                 onClose={closeModal}
                 titleId={`${nameId}-title`}
-                className="max-w-sm"
+                size="sm"
             >
                 <h2
                     id={`${nameId}-title`}

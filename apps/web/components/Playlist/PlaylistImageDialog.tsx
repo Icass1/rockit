@@ -40,12 +40,7 @@ export default function PlaylistImageDialog({
     };
 
     return (
-        <Dialog
-            open
-            onClose={onClose}
-            titleId={`${id}-title`}
-            className="max-w-sm"
-        >
+        <Dialog open onClose={onClose} titleId={`${id}-title`} size="sm">
             <div className="flex flex-col gap-4" aria-busy={saving}>
                 <h2 id={`${id}-title`} className="text-base font-semibold">
                     {vocabulary.PLAYLIST_IMAGE_CHANGE}

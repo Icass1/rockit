@@ -40,12 +40,7 @@ export default function RenamePlaylistDialog({
     };
 
     return (
-        <Dialog
-            open
-            onClose={onClose}
-            titleId={`${nameId}-title`}
-            className="max-w-sm"
-        >
+        <Dialog open onClose={onClose} titleId={`${nameId}-title`} size="sm">
             <h2 id={`${nameId}-title`} className="mb-4 text-base font-semibold">
                 {vocabulary.PLAYLIST_RENAME}
             </h2>

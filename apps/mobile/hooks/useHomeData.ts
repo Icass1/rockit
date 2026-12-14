@@ -1,5 +1,6 @@
 import {
     BaseSongWithAlbumResponse,
+    BaseVideoResponse,
     buildRecommendationQueue,
     HomeStatsResponseSchema,
     MediaResponse,
@@ -16,7 +17,7 @@ export interface HomeData {
     songsByTimePlayed: BaseSongWithAlbumResponse[];
     randomSongsLastMonth: BaseSongWithAlbumResponse[];
     hiddenGems: BaseSongWithAlbumResponse[];
-    communityTop: BaseSongWithAlbumResponse[];
+    communityTop: (BaseSongWithAlbumResponse | BaseVideoResponse)[];
     monthlyTop: BaseSongWithAlbumResponse[];
     recentlyClickedMedia: MediaResponse["media"][];
     isEmpty: boolean;

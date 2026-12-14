@@ -95,13 +95,13 @@ class Stats:
         """
 
         if user_id == 0:
-            popular = await RecommendationAccess.get_community_top_song_ids_async(
+            popular = await RecommendationAccess.get_community_top_media_ids_async(
                 session=session, exclude_media_ids=[], limit=30
             )
             if popular.is_not_ok():
                 logger.error(f"Public home lookup failed: {popular.info()}")
                 return Result(code=popular.code(), message=popular.message())
-            songs = await Media.resolve_songs_from_public_ids_async(
+            community_top = await Media.resolve_songs_and_videos_from_public_ids_async(
                 session=session, public_ids=popular.result()
             )
             return Result(
@@ -112,7 +112,7 @@ class Stats:
                     randomSongsLastMonth=[],
                     nostalgicMix=[],
                     hiddenGems=[],
-                    communityTop=songs,
+                    communityTop=community_top,
                     monthlyTop=[],
                     moodSongs=[],
                 ),
@@ -197,13 +197,17 @@ class Stats:
         )
         current_streak: int = a_streak.result() if a_streak.is_ok() else 0
 
-        # --- communityTop: top songs by play count across all users ---
+        # --- communityTop: top songs and videos by play count across all users
+        # in the last 24 hours ---
         a_community: Result[
             list[str]
-        ] = await RecommendationAccess.get_community_top_song_ids_async(
+        ] = await RecommendationAccess.get_community_top_media_ids_async(
             session=session, exclude_media_ids=[], limit=15
         )
         community_ids: list[str] = a_community.result() if a_community.is_ok() else []
+        community_top = await Media.resolve_songs_and_videos_from_public_ids_async(
+            session=session, public_ids=community_ids
+        )
 
         # --- moodSongs: random songs from the user's top genres, excluding
         # what they've played very recently (where genre data is available) ---
@@ -229,13 +233,7 @@ class Stats:
         # Resolve all unique song IDs in a single pass
         all_ids: list[str] = list(
             dict.fromkeys(
-                recent_ids
-                + random_ids
-                + monthly_ids
-                + nostalgic_ids
-                + hidden_ids
-                + community_ids
-                + mood_ids
+                recent_ids + random_ids + monthly_ids + nostalgic_ids + hidden_ids + mood_ids
             )
         )
         resolved_songs: list[
@@ -289,7 +287,7 @@ class Stats:
                 randomSongsLastMonth=lookup(random_ids),
                 nostalgicMix=lookup(nostalgic_ids),
                 hiddenGems=lookup(hidden_ids),
-                communityTop=lookup(community_ids),
+                communityTop=community_top,
                 monthlyTop=lookup(monthly_ids),
                 moodSongs=lookup(mood_ids),
                 currentStreak=current_streak,

@@ -22,7 +22,7 @@ export default function QuickSelectionsSong({
     const $vocabulary = useVocabulary();
 
     const handleClick = useCallback((): void => {
-        void rockIt.queueManager.playRecommendedSongAsync($song, songs);
+        void rockIt.queueManager.playRecommendedMediaAsync($song, songs);
     }, [$song, songs]);
 
     return (

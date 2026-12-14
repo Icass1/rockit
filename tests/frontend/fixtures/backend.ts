@@ -86,6 +86,7 @@ export async function createFixtureBackend(port = 0) {
         duration_ms: 30000,
         discNumber: 1,
         trackNumber: 1,
+        loudness: null,
         album,
     };
     const playlist = {

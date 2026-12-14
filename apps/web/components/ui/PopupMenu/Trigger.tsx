@@ -14,7 +14,9 @@ export default function PopupMenuTrigger({
     return (
         <div
             ref={triggerRef}
-            className={className}
+            className={
+                "ignore-click-player-ui" + (className ? ` ${className}` : "")
+            }
             onClick={() => {
                 const bounds = triggerRef.current?.getBoundingClientRect();
                 if (!bounds) return;

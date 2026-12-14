@@ -98,6 +98,10 @@ export {
     AudioBoundsResponseSchema,
     type AudioBoundsResponse,
 } from "./audioBoundsResponse";
+export {
+    AudioLoudnessResponseSchema,
+    type AudioLoudnessResponse,
+} from "./audioLoudnessResponse";
 export { AudioStreamInfoSchema, type AudioStreamInfo } from "./audioStreamInfo";
 export {
     BaseAlbumWithSongsResponseSchema,
@@ -494,6 +498,10 @@ export {
     type MediaListenedMessage,
 } from "./mediaListenedMessage";
 export {
+    MediaLoudnessInfoSchema,
+    type MediaLoudnessInfo,
+} from "./mediaLoudnessInfo";
+export {
     MediaRemovedFromPlaylistMessageSchema,
     type MediaRemovedFromPlaylistMessage,
 } from "./mediaRemovedFromPlaylistMessage";
@@ -861,6 +869,10 @@ export {
     UpdateListeningHeatmapRequestSchema,
     type UpdateListeningHeatmapRequest,
 } from "./updateListeningHeatmapRequest";
+export {
+    UpdateLoudnessNormalizationRequestSchema,
+    type UpdateLoudnessNormalizationRequest,
+} from "./updateLoudnessNormalizationRequest";
 export {
     UpdateNotificationSubscriptionsRequestSchema,
     type UpdateNotificationSubscriptionsRequest,

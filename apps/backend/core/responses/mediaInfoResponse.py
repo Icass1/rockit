@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from core.responses.mediaLoudnessInfo import MediaLoudnessInfo
+
 
 class AudioStreamInfo(BaseModel):
     codec: str | None = None
@@ -40,3 +42,5 @@ class MediaInfoResponse(BaseModel):
     bitrateBps: int | None = None
     audioStreams: list[AudioStreamInfo] = Field(default_factory=list[AudioStreamInfo])
     videoStreams: list[VideoStreamInfo] = Field(default_factory=list[VideoStreamInfo])
+    # Songs and videos with a stored file only; read fresh, never from the inspection cache.
+    loudness: MediaLoudnessInfo | None = None

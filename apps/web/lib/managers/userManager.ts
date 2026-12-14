@@ -33,6 +33,7 @@ export class UserManager extends BaseUserManager {
         profile: 0,
         download: 0,
         heatmap: 0,
+        loudness: 0,
         theme: 0,
         language: 0,
     };
@@ -306,6 +307,16 @@ export class UserManager extends BaseUserManager {
         );
     }
 
+    override async setLoudnessNormalizationAsync(
+        enabled: boolean
+    ): Promise<boolean> {
+        return this.savePreference(
+            "loudness",
+            () => this.services.http.updateLoudnessNormalization({ enabled }),
+            { normalizeLoudness: enabled }
+        );
+    }
+
     async setThemeAsync(theme: ThemePreference): Promise<boolean> {
         return this.savePreference(
             "theme",
@@ -315,7 +326,7 @@ export class UserManager extends BaseUserManager {
     }
 
     private async savePreference(
-        kind: "download" | "heatmap" | "theme",
+        kind: "download" | "heatmap" | "loudness" | "theme",
         request: () => Promise<{ isOk(): boolean }>,
         patch: UserSessionPatch
     ): Promise<boolean> {

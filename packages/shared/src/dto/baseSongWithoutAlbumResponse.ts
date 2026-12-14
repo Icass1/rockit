@@ -2,6 +2,7 @@
 // Do not modify this file manually.
 
 import { z } from "zod";
+import { AudioLoudnessResponseSchema } from "./audioLoudnessResponse";
 import { BaseArtistResponseSchema } from "./baseArtistResponse";
 
 export const BaseSongWithoutAlbumResponseSchema = z.object({
@@ -21,6 +22,10 @@ export const BaseSongWithoutAlbumResponseSchema = z.object({
     duration_ms: z.number(),
     discNumber: z.number(),
     trackNumber: z.number(),
+    loudness: z
+        .lazy(() => AudioLoudnessResponseSchema)
+        .nullable()
+        .default(null),
 });
 
 export type BaseSongWithoutAlbumResponse = z.infer<

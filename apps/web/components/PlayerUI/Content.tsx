@@ -53,39 +53,57 @@ export default function PlayerUIContent(): JSX.Element {
                   ? "/radio-placeholder.png"
                   : "");
 
-    // Close player when clicking outside
+    // Close player when clicking outside.
+    // - `composedPath()` is used instead of `e.target` + `contains()` because
+    //   many buttons swap their icon (play/pause, shuffle, repeat...) in their
+    //   own click handler, detaching the target before this listener runs. The
+    //   path is captured at dispatch time, so ancestors still match.
+    // - If a dialog or popup (menus, popovers, context menus) is open when the
+    //   pointer goes down, the click belongs to it (usually "click outside to
+    //   dismiss") and must only close that overlay, not the player too.
+    // - Menu triggers (aria-expanded / aria-haspopup) and toasts never close it.
     useEffect((): (() => void) => {
-        const handleDocumentClick = (e: MouseEvent): void => {
-            const target = e.target as Node;
-            if (
-                target instanceof Element &&
-                target.closest(".context-menu-option")
-            )
-                return;
-            const insidePlayer = divRef.current?.contains(target);
-            const insideFooter = document
-                .getElementById("app-footer")
-                ?.contains(target);
+        let overlayOpenOnPointerDown = false;
 
-            const ignoreClickElements = document.getElementsByClassName(
-                "ignore-click-player-ui"
-            );
+        const isOverlayOpen = (): boolean =>
+            Array.from(
+                document.querySelectorAll(".overlay-surface, dialog[open]")
+            ).some((el): boolean => el.getClientRects().length > 0);
 
-            const ignored = Array.from(ignoreClickElements).some((el) =>
-                el.contains(target)
-            );
-
-            const isIgnored = (target as HTMLElement).classList.contains(
-                "ignore-click-player-ui"
-            );
-
-            if (!insidePlayer && !insideFooter && !ignored && !isIgnored) {
-                rockIt.playerUIManager.hide();
-            }
+        const handlePointerDown = (): void => {
+            overlayOpenOnPointerDown = isOverlayOpen();
         };
+
+        const handleDocumentClick = (e: MouseEvent): void => {
+            const overlayWasOpen = overlayOpenOnPointerDown;
+            overlayOpenOnPointerDown = false;
+
+            if (!rockIt.playerUIManager.visibleAtom.get()) return;
+            if (overlayWasOpen) return;
+
+            const footer = document.getElementById("app-footer");
+
+            const ignored = e.composedPath().some((node): boolean => {
+                if (!(node instanceof Element)) return false;
+                if (node === divRef.current || node === footer) return true;
+                return node.matches(
+                    ".ignore-click-player-ui, .context-menu-option, .overlay-surface, dialog, [aria-expanded], [aria-haspopup], [data-sonner-toast]"
+                );
+            });
+
+            if (!ignored) rockIt.playerUIManager.hide();
+        };
+
+        document.addEventListener("pointerdown", handlePointerDown, true);
         document.addEventListener("click", handleDocumentClick);
-        return (): void =>
+        return (): void => {
+            document.removeEventListener(
+                "pointerdown",
+                handlePointerDown,
+                true
+            );
             document.removeEventListener("click", handleDocumentClick);
+        };
     }, []);
 
     // Scroll queue to current song when player opens

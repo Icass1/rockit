@@ -70,6 +70,7 @@ it("preserves playlist groups across repeated downloads and removes only the sel
         trackNumber: 1,
         explicit: null,
         explicitSource: null,
+        loudness: null,
     };
     await saveSongOffline(song.publicId, song.audioUrl, null);
     await saveOfflineSongMetadata(song, [

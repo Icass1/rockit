@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     YOUTUBE_MIN_REQUEST_INTERVAL_SECONDS: float = 3.0
     YOUTUBE_BLOCK_THRESHOLD: int = 5
     YOUTUBE_COOLDOWN_SECONDS: float = 900.0
+    # Measure stored songs' loudness in the background for playback normalization.
+    LOUDNESS_ANALYSIS_ENABLED: bool = True
 
     @field_validator("YTDLP_PROXIES", mode="before")
     @classmethod

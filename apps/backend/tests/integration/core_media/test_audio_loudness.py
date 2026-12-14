@@ -22,6 +22,7 @@ from core.access.audioLoudnessAccess import (
 )
 from core.access.coreMediaReadAccess import CoreMediaReadAccess
 from core.access.coreSongAccess import CoreSongAccess
+from core.access.coreVideoAccess import CoreVideoAccess
 from core.access.db.ormModels.audioLoudness import AudioLoudnessRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
@@ -261,7 +262,9 @@ async def test_scanner_measures_stored_files_and_schedules_retries(
 
 
 async def _dialog_status(session: AsyncSession, public_id: str) -> str | None:
-    result = await AudioLoudnessAccess.get_song_loudness_async(session=session, public_id=public_id)
+    result = await AudioLoudnessAccess.get_media_loudness_async(
+        session=session, public_id=public_id
+    )
     assert result.is_ok(), result.info()
     if not result.result():
         return None
@@ -299,3 +302,88 @@ async def test_media_information_reads_the_current_measurement(database: AsyncSe
         .values(etag="etag-1-redownloaded")
     )
     assert await _dialog_status(database, measured) == "pending None None"
+
+
+async def _video_with_file(session: AsyncSession, number: int) -> tuple[str, int]:
+    storage_id = 100 + number
+    await session.execute(
+        insert(shared_metadata.tables["core.storage_object"]),
+        dict(
+            id=storage_id,
+            public_id=f"video-{number}",
+            bucket="test",
+            key=f"videos/{number}.mp4",
+            size_bytes=5000 + number,
+            etag=f"video-etag-{number}",
+        ),
+    )
+    video = (
+        await CoreVideoAccess.create_video_async(
+            session=session,
+            provider_id=2,
+            provider_url="",
+            name=f"Video {number}",
+            duration_ms=1000,
+            image_id=None,
+            artist_ids=[],
+            storage_object_id=storage_id,
+        )
+    ).result()
+    media = await session.get(CoreMediaRow, video.id)
+    assert media is not None
+    return media.public_id, storage_id
+
+
+async def test_videos_are_measured_first_and_carry_their_loudness(
+    database: AsyncSession,
+) -> None:
+    _, older_song = await _song_with_file(database, 1)
+    older_video_id, older_video = await _video_with_file(database, 2)
+    _, newer_song = await _song_with_file(database, 3)
+    newer_video_id, newer_video = await _video_with_file(database, 4)
+    # A video without a stored file has nothing to measure.
+    await CoreVideoAccess.create_video_async(
+        session=database,
+        provider_id=2,
+        provider_url="",
+        name="Not downloaded",
+        duration_ms=1000,
+        image_id=None,
+        artist_ids=[],
+    )
+
+    claims = [await _claim(database) for _ in range(5)]
+    assert [claim.storage_object_id if claim else None for claim in claims] == [
+        newer_video,
+        older_video,
+        newer_song,
+        older_song,
+        None,
+    ]
+    video_claim = claims[0]
+    assert video_claim is not None and video_claim.key == "videos/4.mp4"
+    assert await _dialog_status(database, newer_video_id) == "pending None None"
+
+    recorded = await AudioLoudnessAccess.record_async(
+        session=database,
+        claim=video_claim,
+        status=STATUS_READY,
+        next_attempt_at=NOW,
+        integrated_lufs=-17.5,
+        true_peak_dbtp=-2.0,
+    )
+    assert recorded.is_ok(), recorded.info()
+    videos = await CoreMediaReadAccess.get_videos_async(
+        session=database, public_ids=[newer_video_id, older_video_id]
+    )
+    assert videos.is_ok(), videos.info()
+    loudness = {
+        record.media.public_id: (
+            None
+            if record.loudness is None
+            else (record.loudness.integrated_lufs, record.loudness.true_peak_dbtp)
+        )
+        for record in videos.result()
+    }
+    assert loudness == {newer_video_id: (-17.5, -2.0), older_video_id: None}
+    assert await _dialog_status(database, newer_video_id) == "ready -17.5 -2.0"

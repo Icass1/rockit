@@ -59,6 +59,8 @@ class CoreVideoRecord:
     video: CoreVideoRow
     storage_object: StorageObjectRow | None
     artists: list[CoreArtistRecord] = field(default_factory=lambda: list[CoreArtistRecord]())
+    # Present only when measured for the current file revision.
+    loudness: AudioLoudnessRow | None = None
 
 
 @dataclass
@@ -178,19 +180,29 @@ class CoreMediaReadAccess:
     async def get_videos_async(
         session: AsyncSession, public_ids: list[str]
     ) -> Result[list[CoreVideoRecord]]:
-        """Videos with their credits and file. Missing ids are left out."""
+        """Videos with their credits, file and loudness. Missing ids are left out."""
         rows = await session.execute(
-            select(CoreMediaRow, ProviderRow.name, CoreVideoRow, StorageObjectRow)
+            select(CoreMediaRow, ProviderRow.name, CoreVideoRow, StorageObjectRow, AudioLoudnessRow)
             .join(ProviderRow, ProviderRow.id == CoreMediaRow.provider_id)
             .join(CoreVideoRow, CoreVideoRow.id == CoreMediaRow.id)
             .outerjoin(StorageObjectRow, StorageObjectRow.id == CoreVideoRow.storage_object_id)
+            .outerjoin(
+                AudioLoudnessRow,
+                (AudioLoudnessRow.storage_object_id == StorageObjectRow.id)
+                & (AudioLoudnessRow.status == STATUS_READY)
+                & is_current(),
+            )
             .where(CoreMediaRow.public_id.in_(public_ids))
         )
         videos = {
             media.id: CoreVideoRecord(
-                media=media, provider_name=name, video=video, storage_object=storage
+                media=media,
+                provider_name=name,
+                video=video,
+                storage_object=storage,
+                loudness=loudness,
             )
-            for media, name, video, storage in rows.tuples()
+            for media, name, video, storage, loudness in rows.tuples()
         }
         links = list(
             (

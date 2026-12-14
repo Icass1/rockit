@@ -137,7 +137,7 @@ class CoreMedia:
         )
 
     @staticmethod
-    def _loudness(record: CoreSongRecord) -> AudioLoudnessResponse | None:
+    def _loudness(record: CoreSongRecord | CoreVideoRecord) -> AudioLoudnessResponse | None:
         loudness = record.loudness
         if loudness is None or loudness.integrated_lufs is None or loudness.true_peak_dbtp is None:
             return None
@@ -159,6 +159,7 @@ class CoreMedia:
             duration_ms=record.video.duration_ms,
             artists=[CoreMedia._artist(artist, images) for artist in record.artists],
             downloaded=record.storage_object is not None,
+            loudness=CoreMedia._loudness(record),
         )
 
     @staticmethod

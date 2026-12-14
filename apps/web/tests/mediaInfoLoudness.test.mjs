@@ -78,7 +78,7 @@ test("songs without a measurement say why", () => {
     }
 });
 
-test("media without loudness, such as videos or older servers, has no section", () => {
+test("media without loudness, such as radio or older servers, has no section", () => {
     assert.equal(loudnessSection(undefined), undefined);
     assert.equal(loudnessSection(null), undefined);
 });

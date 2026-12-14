@@ -42,5 +42,5 @@ class MediaInfoResponse(BaseModel):
     bitrateBps: int | None = None
     audioStreams: list[AudioStreamInfo] = Field(default_factory=list[AudioStreamInfo])
     videoStreams: list[VideoStreamInfo] = Field(default_factory=list[VideoStreamInfo])
-    # Songs with a stored file only; read fresh, never from the inspection cache.
+    # Songs and videos with a stored file only; read fresh, never from the inspection cache.
     loudness: MediaLoudnessInfo | None = None

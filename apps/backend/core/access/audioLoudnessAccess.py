@@ -8,7 +8,7 @@ measures the file again.
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -17,6 +17,7 @@ from core.access.db.ormModels.audioLoudness import AudioLoudnessRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.song import CoreSongRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
+from core.access.db.ormModels.video import CoreVideoRow
 from core.utils.safeAsyncCall import safe_async
 from result import Result, ResultCode
 
@@ -48,8 +49,8 @@ def is_current() -> ColumnElement[bool]:
 
 
 @dataclass
-class SongLoudness:
-    """The measurement of a song's current file; None while it has none."""
+class MediaLoudness:
+    """The measurement of a song's or video's current file; None while it has none."""
 
     measurement: AudioLoudnessRow | None
 
@@ -57,18 +58,23 @@ class SongLoudness:
 class AudioLoudnessAccess:
     @staticmethod
     @safe_async
-    async def get_song_loudness_async(
+    async def get_media_loudness_async(
         session: AsyncSession, public_id: str
-    ) -> Result[list[SongLoudness]]:
-        """The song's measurement, if current; empty when this is not a stored song."""
+    ) -> Result[list[MediaLoudness]]:
+        """The measurement, if current; empty unless this is a stored song or video."""
         row = (
             await session.execute(
                 # The file's id keeps the row when no measurement joins: a lone
                 # outer-joined entity yields no row at all.
                 select(StorageObjectRow.id, AudioLoudnessRow)
                 .select_from(CoreMediaRow)
-                .join(CoreSongRow, CoreSongRow.id == CoreMediaRow.id)
-                .join(StorageObjectRow, StorageObjectRow.id == CoreSongRow.storage_object_id)
+                .outerjoin(CoreSongRow, CoreSongRow.id == CoreMediaRow.id)
+                .outerjoin(CoreVideoRow, CoreVideoRow.id == CoreMediaRow.id)
+                .join(
+                    StorageObjectRow,
+                    StorageObjectRow.id
+                    == func.coalesce(CoreSongRow.storage_object_id, CoreVideoRow.storage_object_id),
+                )
                 .outerjoin(
                     AudioLoudnessRow,
                     (AudioLoudnessRow.storage_object_id == StorageObjectRow.id) & is_current(),
@@ -78,14 +84,16 @@ class AudioLoudnessAccess:
         ).one_or_none()
         if row is None:
             return Result(code=ResultCode.OK, message="OK", result=[])
-        return Result(code=ResultCode.OK, message="OK", result=[SongLoudness(measurement=row[1])])
+        return Result(code=ResultCode.OK, message="OK", result=[MediaLoudness(measurement=row[1])])
 
     @staticmethod
     @safe_async
     async def claim_next_async(
         session: AsyncSession, now: datetime, lease_until: datetime, max_attempts: int
     ) -> Result[list[LoudnessClaim]]:
-        """Claim one song file to measure, newest songs first; empty when all are done.
+        """Claim one file to measure: videos first, then songs, newest first within each.
+
+        Empty when all are done.
 
         A file qualifies when it has no current measurement, or its last attempt failed
         or was abandoned and its retry time has come. The storage-object row lock and
@@ -107,19 +115,24 @@ class AudioLoudnessAccess:
                     current.label("current"),
                     AudioLoudnessRow.attempts,
                 )
-                .join(CoreSongRow, CoreSongRow.storage_object_id == StorageObjectRow.id)
+                .outerjoin(CoreSongRow, CoreSongRow.storage_object_id == StorageObjectRow.id)
+                .outerjoin(CoreVideoRow, CoreVideoRow.storage_object_id == StorageObjectRow.id)
                 .outerjoin(
                     AudioLoudnessRow,
                     AudioLoudnessRow.storage_object_id == StorageObjectRow.id,
                 )
                 .where(
+                    or_(CoreSongRow.id.is_not(None), CoreVideoRow.id.is_not(None)),
                     or_(
                         AudioLoudnessRow.storage_object_id.is_(None),
                         ~current,
                         retryable,
-                    )
+                    ),
                 )
-                .order_by(CoreSongRow.id.desc())
+                .order_by(
+                    CoreVideoRow.id.is_(None),
+                    func.coalesce(CoreVideoRow.id, CoreSongRow.id).desc(),
+                )
                 .limit(1)
                 .with_for_update(of=StorageObjectRow, skip_locked=True)
             )

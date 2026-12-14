@@ -1,5 +1,5 @@
 import type { AudioLoudnessResponse } from "@/dto";
-import { isSong, type TPlayableMedia } from "@/models/types/media";
+import { isSong, isVideo, type TPlayableMedia } from "@/models/types/media";
 
 /** Integrated loudness every measured song is brought towards. */
 export const NORMALIZATION_TARGET_LUFS = -14;
@@ -34,7 +34,7 @@ export function loudnessGainDb(loudness: AudioLoudnessResponse): number {
  * Linear volume factor (0..1] a player multiplies its volume by.
  *
  * With normalization off this is 1. With it on, media without a measurement
- * (still being analyzed, videos, radio) plays as if it were already at the
+ * (still being analyzed, not downloaded, radio) plays as if it were already at the
  * target, so it is not louder than the normalized songs around it.
  */
 export function loudnessNormalizationFactor(
@@ -42,7 +42,8 @@ export function loudnessNormalizationFactor(
     enabled: boolean
 ): number {
     if (!enabled) return 1;
-    const loudness = media && isSong(media) ? media.loudness : null;
+    const loudness =
+        media && (isSong(media) || isVideo(media)) ? media.loudness : null;
     const gainDb = loudness ? loudnessGainDb(loudness) : 0;
     return Math.min(1, 10 ** ((gainDb - NORMALIZATION_HEADROOM_DB) / 20));
 }

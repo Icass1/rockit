@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from core.responses.audioLoudnessResponse import AudioLoudnessResponse
 from core.responses.baseArtistResponse import BaseArtistResponse
 
 
@@ -21,3 +22,5 @@ class BaseVideoResponse(BaseModel):
     duration_ms: int | None
     artists: list[BaseArtistResponse]
     downloaded: bool
+    # Measured loudness of the stored file; None until measured or when not stored.
+    loudness: AudioLoudnessResponse | None = None

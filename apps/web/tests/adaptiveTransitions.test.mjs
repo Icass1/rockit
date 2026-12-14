@@ -1513,6 +1513,28 @@ test("native playback scales each song's volume by its measured loudness", async
     e.player.pause();
 });
 
+test("videos are normalized by their own measured loudness", async () => {
+    const e = setup();
+    e.queue.currentMedia = {
+        type: "video",
+        publicId: "video",
+        videoUrl: "https://test/video",
+        duration_ms: 60000,
+        loudness: { integratedLufs: -10, truePeakDbtp: -0.5 },
+    };
+    e.queue.currentQueueMediaId = 7;
+    await e.player.setMedia();
+    e.player.volume = 0.5;
+    close(e.player.videoElement.volume, 0.5 * factorDb(-4 - 4));
+    assert.equal(e.player.volume, 0.5);
+
+    // A video not measured yet plays as if already at the target.
+    e.queue.currentMedia = { ...e.queue.currentMedia, loudness: null };
+    e.player.volume = 0.5;
+    close(e.player.videoElement.volume, 0.5 * factorDb(-4));
+    e.player.pause();
+});
+
 test("turning normalization off or on applies immediately", async () => {
     const e = setup();
     e.queue.queue[0].media.loudness = { integratedLufs: -8, truePeakDbtp: 0 };

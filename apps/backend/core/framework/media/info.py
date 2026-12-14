@@ -168,12 +168,12 @@ class MediaInfo:
             except Exception:
                 logger.warning("Could not inspect stored media specifications")
                 info = MediaInfoResponse(status="error", sizeBytes=file.size_bytes or None)
-        loudness = await AudioLoudnessAccess.get_song_loudness_async(
+        loudness = await AudioLoudnessAccess.get_media_loudness_async(
             session=session, public_id=public_id
         )
         if loudness.is_not_ok():
             # Optional detail: the file specifications are still worth showing.
-            logger.warning(f"Could not read song loudness. {loudness.info()}")
+            logger.warning(f"Could not read media loudness. {loudness.info()}")
         elif loudness.result():
             # Copy: the cached specifications are shared between requests.
             info = info.model_copy(

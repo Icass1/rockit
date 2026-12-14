@@ -1,5 +1,6 @@
 """Loudness measurement must report real EBU R128 values and reject unusable audio."""
 
+import asyncio
 import math
 import shutil
 import wave
@@ -67,6 +68,46 @@ async def test_silence_is_measured_but_not_normalizable(tmp_path: Path) -> None:
     assert result.is_ok(), result.info()
     assert result.result().integrated_lufs <= loudness.SILENCE_LUFS
     assert not result.result().measurable
+
+
+async def _ffmpeg(*args: str) -> None:
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        *args,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    assert await process.wait() == 0
+
+
+async def test_videos_measure_their_audio_and_videos_without_audio_are_silent(
+    tmp_path: Path,
+) -> None:
+    tone, with_audio, without_audio = (
+        tmp_path / "tone.wav",
+        tmp_path / "with-audio.mkv",
+        tmp_path / "without-audio.mkv",
+    )
+    _write_tone(tone, amplitude=0.5)
+    picture = ["-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "4", "-c:v", "mpeg4"]
+    await _ffmpeg(*picture, "-i", str(tone), "-c:a", "pcm_s16le", "-shortest", str(with_audio))
+    await _ffmpeg(*picture, str(without_audio))
+
+    measured = await loudness.measure_async(path=with_audio)
+    tone_only = await loudness.measure_async(path=tone)
+    assert measured.is_ok() and tone_only.is_ok(), measured.info()
+    assert measured.result().integrated_lufs == pytest.approx(
+        tone_only.result().integrated_lufs, abs=0.2
+    )
+
+    silent = await loudness.measure_async(path=without_audio)
+    # Recorded as having nothing to normalize, not as a failure to retry.
+    assert silent.is_ok(), silent.info()
+    assert not silent.result().measurable
 
 
 async def test_malformed_audio_fails_without_raising(tmp_path: Path) -> None:

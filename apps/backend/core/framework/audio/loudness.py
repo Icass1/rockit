@@ -38,6 +38,8 @@ IDLE_SECONDS = 60.0
 ERROR_SECONDS = 30.0
 # ebur128 reports gated silence as -70 LUFS and digital silence as a -inf peak.
 SILENCE_LUFS = -70.0
+# FFmpeg's error when the file has no audio stream to map, as in a silent video.
+NO_AUDIO_STREAM = "matches no streams"
 
 _SUMMARY = re.compile(
     r"Summary:.*?I:\s+(?P<lufs>-?[\d.]+|-?inf)\s+LUFS.*?Peak:\s+(?P<peak>-?[\d.]+|-?inf)\s+dBFS",
@@ -123,6 +125,13 @@ async def measure_async(path: Path) -> Result[LoudnessMeasurement]:
             process.kill()
             await process.wait()
 
+    if return_code != 0 and NO_AUDIO_STREAM in output.decode(errors="replace"):
+        # Nothing to normalize; recorded like silence instead of retried.
+        return Result(
+            code=ResultCode.OK,
+            message="No audio stream",
+            result=LoudnessMeasurement(integrated_lufs=-math.inf, true_peak_dbtp=-math.inf),
+        )
     if return_code != 0:
         logger.warning(f"FFmpeg could not decode the audio (exit code {return_code})")
         return Result(code=ResultCode.VALIDATION_ERROR, message="Audio could not be decoded")
@@ -134,7 +143,7 @@ async def measure_async(path: Path) -> Result[LoudnessMeasurement]:
 
 
 def describe_measurement(measurement: AudioLoudnessRow | None) -> MediaLoudnessInfo:
-    """How a song's current measurement reads in the media information dialog."""
+    """How a song's or video's measurement reads in the media information dialog."""
     if (
         measurement is not None
         and measurement.status == STATUS_READY

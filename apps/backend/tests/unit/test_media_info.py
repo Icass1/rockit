@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException, Response
 
-from core.access.audioLoudnessAccess import AudioLoudnessAccess, SongLoudness
+from core.access.audioLoudnessAccess import AudioLoudnessAccess, MediaLoudness
 from core.access.db.ormModels.audioLoudness import AudioLoudnessRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.mediaAccess import MediaAccess
@@ -29,7 +29,7 @@ def _no_song_loudness(monkeypatch: pytest.MonkeyPatch) -> None:
     """Specification tests run without a database; loudness has its own tests."""
     monkeypatch.setattr(
         AudioLoudnessAccess,
-        "get_song_loudness_async",
+        "get_media_loudness_async",
         AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=[])),
     )
 
@@ -297,10 +297,10 @@ async def test_song_loudness_is_added_without_changing_the_cache(
     )
     read = AsyncMock(
         return_value=Result(
-            code=ResultCode.OK, message="OK", result=[SongLoudness(measurement=measured)]
+            code=ResultCode.OK, message="OK", result=[MediaLoudness(measurement=measured)]
         )
     )
-    monkeypatch.setattr(AudioLoudnessAccess, "get_song_loudness_async", read)
+    monkeypatch.setattr(AudioLoudnessAccess, "get_media_loudness_async", read)
 
     song = (await info.MediaInfo.get_async(session=AsyncMock(), public_id="loud-song")).result()
     assert song.loudness is not None
@@ -308,7 +308,7 @@ async def test_song_loudness_is_added_without_changing_the_cache(
 
     # Videos share the file inspection but have no loudness, and a read failure only
     # drops the loudness row.
-    outcomes: list[Result[list[SongLoudness]]] = [
+    outcomes: list[Result[list[MediaLoudness]]] = [
         Result(code=ResultCode.OK, message="OK", result=[]),
         Result(code=ResultCode.GENERAL_ERROR, message="Database down"),
     ]

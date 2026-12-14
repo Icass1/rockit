@@ -157,6 +157,7 @@ async def test_empty_queue_does_not_replace_existing_queue(
 
 
 @pytest.mark.parametrize("bookmark_count", [0, 10])
+@pytest.mark.parametrize("mixed_modes", [False, True])
 @pytest.mark.parametrize("persist", [False, True])
 @pytest.mark.parametrize("queue_type", list(QueueTypeEnum))
 @pytest.mark.parametrize("start_public_id", [None, "track-1"])
@@ -165,6 +166,7 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     queue_type: QueueTypeEnum,
     start_public_id: str | None,
     bookmark_count: int,
+    mixed_modes: bool,
     persist: bool,
 ) -> None:
     """Shuffle the initial selection unless a particular track was requested."""
@@ -236,8 +238,12 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     if bookmark_count:
         timestamps += [0.05, -1, float("inf"), 1e308, 1, 2]
     bookmarks = AsyncMock(
-        return_value=Result[list[tuple[int, float]]].ok(
-            [(tracks[0].id, timestamp) for timestamp in timestamps]
+        return_value=Result[list[tuple[int, float, int]]].ok(
+            [
+                (tracks[0].id, timestamp, (i % 4) + 1 if mixed_modes else 1)
+                for i, timestamp in enumerate(timestamps)
+            ]
+            + ([(tracks[1].id, 0.3, 2), (tracks[1].id, 0.6, 3)] if mixed_modes else [])
         )
     )
     monkeypatch.setattr(
@@ -278,8 +284,8 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     response = result.result()
     if bookmark_count:
         assert response.queue[0].bookmarkName == "Section 0"
-        assert response.queue[1].bookmarkName == "Section 1"
-    first_count = bookmark_count or 1
+        assert response.queue[1].bookmarkName == ("Section 4" if mixed_modes else "Section 1")
+    first_count = (3 if mixed_modes else bookmark_count) if bookmark_count else 1
     count = first_count + 2
     expected_type = queue_type if persist else QueueTypeEnum.SORTED
     expected_start = (
@@ -299,10 +305,12 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     assert sorted(item.randomIndex for item in response.queue) == list(range(count))
     assert [item.sortedIndex for item in response.queue] == list(range(count))
     if bookmark_count:
-        assert [(item.startTimeMs, item.endTimeMs) for item in response.queue[:10]] == [
-            (50 + i * 90, 50 + (i + 1) * 90 if i < 9 else None) for i in range(10)
+        assert [(item.startTimeMs, item.endTimeMs) for item in response.queue[:first_count]] == [
+            (50 + i * 90, 50 + (i + 1) * 90 if i < 9 else None)
+            for i in range(10)
+            if not mixed_modes or i % 4 == 0
         ]
-        assert {item.media.publicId for item in response.queue[:10]} == {"track-0"}
+        assert {item.media.publicId for item in response.queue[:first_count]} == {"track-0"}
     else:
         assert all(item.startTimeMs is None and item.endTimeMs is None for item in response.queue)
     assert all(

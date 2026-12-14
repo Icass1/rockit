@@ -93,7 +93,7 @@ expo-env.d.ts
 /songs/
 /media/
 /images/
-/temp/
+temp/
 /builds/
 /apps/backend/utils/json.json
 

@@ -1,8 +1,10 @@
 import { JSX } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EMediaType, TMedia } from "@rockit/shared";
 import { getUserInServer } from "@/lib/getUserInServer";
 import { getPlaylist } from "@/lib/server/resources";
+import { buildSharedMediaMetadata } from "@/lib/services/mediaMetadata";
 import PlaylistRecommendations from "@/components/Playlist/PlaylistRecommendations";
 import RenderListClient from "@/components/RenderList/RenderListClient";
 
@@ -10,7 +12,7 @@ export async function generateMetadata({
     params,
 }: {
     params: Promise<{ publicId: string }>;
-}): Promise<{ title?: undefined } | { title: string }> {
+}): Promise<Metadata> {
     const { publicId } = await params;
 
     const playlist = await getPlaylist(publicId);
@@ -19,9 +21,10 @@ export async function generateMetadata({
         return {};
     }
 
-    return {
-        title: playlist.name,
-    };
+    return buildSharedMediaMetadata(
+        playlist,
+        `/playlist/${encodeURIComponent(publicId)}`
+    );
 }
 
 export default async function PlaylistPage({

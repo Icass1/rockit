@@ -510,10 +510,9 @@ class StatsV2Access:
                mi.media_name,
                mi.image_id,
                ld.total_ms,
-               (SELECT ai.artist_name
+               (SELECT string_agg(ai.artist_name, ', ' ORDER BY ai.artist_position)
                 FROM   artist_info ai
-                WHERE  ai.media_id = ld.media_id
-                LIMIT  1)           AS subtitle
+                WHERE  ai.media_id = ld.media_id) AS subtitle
         FROM   listen_durations ld
         JOIN   media_info  mi ON mi.media_id = ld.media_id
         ORDER BY ld.total_ms DESC
@@ -576,10 +575,9 @@ class StatsV2Access:
                mi.media_name,
                mi.image_id,
                ld.total_ms,
-               (SELECT ai.artist_name
+               (SELECT string_agg(ai.artist_name, ', ' ORDER BY ai.artist_position)
                 FROM   artist_info ai
-                WHERE  ai.media_id = ld.media_id
-                LIMIT  1)           AS subtitle
+                WHERE  ai.media_id = ld.media_id) AS subtitle
         FROM   listen_durations ld
         JOIN   media_info  mi ON mi.media_id = ld.media_id
         ORDER BY ld.total_ms DESC

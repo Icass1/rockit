@@ -4,6 +4,8 @@ import android.content.Intent
 import android.bluetooth.BluetoothManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -12,6 +14,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import java.util.concurrent.ConcurrentHashMap
 
 class RockItMediaModule(reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
@@ -166,6 +169,32 @@ class RockItMediaModule(reactContext: ReactApplicationContext) :
         } else {
             context.startService(intent)
         }
+    }
+
+    // React Native fires JS timers on display frames, which stop while the screen is off.
+    // The headless Bluetooth task routes its timers through this Handler instead.
+    private val timerHandler = Handler(Looper.getMainLooper())
+    private val backgroundTimers = ConcurrentHashMap<Int, Runnable>()
+
+    @ReactMethod
+    fun startBackgroundTimer(id: Double, delayMs: Double) {
+        val timerId = id.toInt()
+        val runnable = Runnable {
+            if (backgroundTimers.remove(timerId) != null) emitEvent("backgroundTimer", timerId)
+        }
+        backgroundTimers.put(timerId, runnable)?.let { timerHandler.removeCallbacks(it) }
+        timerHandler.postDelayed(runnable, delayMs.toLong().coerceAtLeast(0L))
+    }
+
+    @ReactMethod
+    fun clearBackgroundTimer(id: Double) {
+        backgroundTimers.remove(id.toInt())?.let { timerHandler.removeCallbacks(it) }
+    }
+
+    override fun invalidate() {
+        backgroundTimers.values.forEach { timerHandler.removeCallbacks(it) }
+        backgroundTimers.clear()
+        super.invalidate()
     }
 
     // Required by NativeEventEmitter on the JS side

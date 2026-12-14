@@ -1,7 +1,9 @@
 import { JSX } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BaseSongWithoutAlbumResponse, EMediaType } from "@rockit/shared";
 import { getAlbum } from "@/lib/server/resources";
+import { buildSharedMediaMetadata } from "@/lib/services/mediaMetadata";
 import SongSeededRecommendations from "@/components/Recommendations/SongSeededRecommendations";
 import RenderListClient from "@/components/RenderList/RenderListClient";
 
@@ -9,7 +11,7 @@ export async function generateMetadata({
     params,
 }: {
     params: Promise<{ publicId: string }>;
-}): Promise<{ title?: undefined } | { title: string }> {
+}): Promise<Metadata> {
     const { publicId } = await params;
 
     const album = await getAlbum(publicId);
@@ -18,9 +20,10 @@ export async function generateMetadata({
         return {};
     }
 
-    return {
-        title: album.name,
-    };
+    return buildSharedMediaMetadata(
+        album,
+        `/album/${encodeURIComponent(publicId)}`
+    );
 }
 
 export default async function AlbumPage({

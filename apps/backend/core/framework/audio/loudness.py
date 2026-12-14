@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from config import settings
 from core.access.audioLoudnessAccess import (
     STATUS_FAILED,
     STATUS_READY,
@@ -20,6 +21,8 @@ from core.access.audioLoudnessAccess import (
     LoudnessClaim,
 )
 from core.access.db import db_context
+from core.access.db.ormModels.audioLoudness import AudioLoudnessRow
+from core.responses.mediaLoudnessInfo import MediaLoudnessInfo
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -128,6 +131,32 @@ async def measure_async(path: Path) -> Result[LoudnessMeasurement]:
         logger.warning("FFmpeg printed no loudness summary")
         return Result(code=ResultCode.VALIDATION_ERROR, message="No loudness summary")
     return Result(code=ResultCode.OK, message="OK", result=measurement)
+
+
+def describe_measurement(measurement: AudioLoudnessRow | None) -> MediaLoudnessInfo:
+    """How a song's current measurement reads in the media information dialog."""
+    if (
+        measurement is not None
+        and measurement.status == STATUS_READY
+        and measurement.integrated_lufs is not None
+        and measurement.true_peak_dbtp is not None
+    ):
+        return MediaLoudnessInfo(
+            status="ready",
+            integratedLufs=measurement.integrated_lufs,
+            truePeakDbtp=measurement.true_peak_dbtp,
+        )
+    if measurement is not None and measurement.status == STATUS_UNAVAILABLE:
+        return MediaLoudnessInfo(status="silent")
+    if not settings.LOUDNESS_ANALYSIS_ENABLED:
+        return MediaLoudnessInfo(status="disabled")
+    if (
+        measurement is not None
+        and measurement.status == STATUS_FAILED
+        and measurement.attempts >= MAX_ATTEMPTS
+    ):
+        return MediaLoudnessInfo(status="failed")
+    return MediaLoudnessInfo(status="pending")
 
 
 class LoudnessScanner:

@@ -13,6 +13,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException, Response
 
+from core.access.audioLoudnessAccess import AudioLoudnessAccess, SongLoudness
+from core.access.db.ormModels.audioLoudness import AudioLoudnessRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.mediaAccess import MediaAccess
 from core.framework.media import info
@@ -20,6 +22,16 @@ from core.framework.storage import Storage
 from result import Result, ResultCode
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _no_song_loudness(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Specification tests run without a database; loudness has its own tests."""
+    monkeypatch.setattr(
+        AudioLoudnessAccess,
+        "get_song_loudness_async",
+        AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=[])),
+    )
 
 
 def test_audio_quality_and_cover_art() -> None:
@@ -256,3 +268,52 @@ async def test_real_stored_media_over_http(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+async def test_song_loudness_is_added_without_changing_the_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    file = StorageObjectRow(bucket="test", key="song.flac", public_id="object-uuid", etag="v1")
+    file.date_updated = datetime.now(tz=UTC)
+    monkeypatch.setattr(
+        MediaAccess,
+        "get_info_storage_async",
+        AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=[file])),
+    )
+    monkeypatch.setattr(
+        Storage, "get_inspection_url_async", AsyncMock(return_value="https://storage/file")
+    )
+    probe = AsyncMock(return_value={"streams": [{"codec_type": "audio", "codec_name": "flac"}]})
+    monkeypatch.setattr(info, "probe", probe)
+    measured = AudioLoudnessRow(
+        storage_object_id=1,
+        size_bytes=1000,
+        analysis_version="ebur128-v1",
+        next_attempt_at=datetime.now(tz=UTC),
+        status="ready",
+        attempts=1,
+        integrated_lufs=-11.0,
+        true_peak_dbtp=-0.2,
+    )
+    read = AsyncMock(
+        return_value=Result(
+            code=ResultCode.OK, message="OK", result=[SongLoudness(measurement=measured)]
+        )
+    )
+    monkeypatch.setattr(AudioLoudnessAccess, "get_song_loudness_async", read)
+
+    song = (await info.MediaInfo.get_async(session=AsyncMock(), public_id="loud-song")).result()
+    assert song.loudness is not None
+    assert (song.loudness.status, song.loudness.integratedLufs) == ("ready", -11.0)
+
+    # Videos share the file inspection but have no loudness, and a read failure only
+    # drops the loudness row.
+    outcomes: list[Result[list[SongLoudness]]] = [
+        Result(code=ResultCode.OK, message="OK", result=[]),
+        Result(code=ResultCode.GENERAL_ERROR, message="Database down"),
+    ]
+    for result in outcomes:
+        read.return_value = result
+        other = (await info.MediaInfo.get_async(session=AsyncMock(), public_id="video")).result()
+        assert other.status == "ready" and other.loudness is None
+    assert probe.await_count == 1

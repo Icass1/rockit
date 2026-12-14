@@ -9,7 +9,9 @@ from typing import Any
 from cachetools import TTLCache
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.audioLoudnessAccess import AudioLoudnessAccess
 from core.access.mediaAccess import MediaAccess
+from core.framework.audio.loudness import describe_measurement
 from core.framework.storage import Storage
 from core.responses.mediaInfoResponse import AudioStreamInfo, MediaInfoResponse, VideoStreamInfo
 from logger import getLogger
@@ -166,4 +168,15 @@ class MediaInfo:
             except Exception:
                 logger.warning("Could not inspect stored media specifications")
                 info = MediaInfoResponse(status="error", sizeBytes=file.size_bytes or None)
+        loudness = await AudioLoudnessAccess.get_song_loudness_async(
+            session=session, public_id=public_id
+        )
+        if loudness.is_not_ok():
+            # Optional detail: the file specifications are still worth showing.
+            logger.warning(f"Could not read song loudness. {loudness.info()}")
+        elif loudness.result():
+            # Copy: the cached specifications are shared between requests.
+            info = info.model_copy(
+                update={"loudness": describe_measurement(loudness.result()[0].measurement)}
+            )
         return Result(code=ResultCode.OK, message="OK", result=info)

@@ -258,3 +258,44 @@ async def test_scanner_measures_stored_files_and_schedules_retries(
     assert row is not None
     assert (row.status, row.attempts) == (STATUS_FAILED, 1)
     assert row.next_attempt_at >= started + loudness.RETRY_DELAYS[0]
+
+
+async def _dialog_status(session: AsyncSession, public_id: str) -> str | None:
+    result = await AudioLoudnessAccess.get_song_loudness_async(session=session, public_id=public_id)
+    assert result.is_ok(), result.info()
+    if not result.result():
+        return None
+    described = loudness.describe_measurement(result.result()[0].measurement)
+    return f"{described.status} {described.integratedLufs} {described.truePeakDbtp}"
+
+
+async def test_media_information_reads_the_current_measurement(database: AsyncSession) -> None:
+    measured, measured_storage = await _song_with_file(database, 1)
+    silent, _ = await _song_with_file(database, 2)
+    assert await _dialog_status(database, measured) == "pending None None"
+    assert await _dialog_status(database, "not-a-song") is None
+
+    claims = [await _claim(database), await _claim(database)]
+    assert all(claim is not None for claim in claims)
+    by_storage = {claim.storage_object_id: claim for claim in claims if claim is not None}
+    # Running measurements read as pending, not as values.
+    assert await _dialog_status(database, measured) == "pending None None"
+    for storage_id, claim in by_storage.items():
+        recorded = await AudioLoudnessAccess.record_async(
+            session=database,
+            claim=claim,
+            status=STATUS_READY if storage_id == measured_storage else STATUS_UNAVAILABLE,
+            next_attempt_at=NOW,
+            integrated_lufs=-9.5 if storage_id == measured_storage else None,
+            true_peak_dbtp=0.8 if storage_id == measured_storage else None,
+        )
+        assert recorded.is_ok(), recorded.info()
+    assert await _dialog_status(database, measured) == "ready -9.5 0.8"
+    assert await _dialog_status(database, silent) == "silent None None"
+
+    await database.execute(
+        update(StorageObjectRow)
+        .where(StorageObjectRow.id == measured_storage)
+        .values(etag="etag-1-redownloaded")
+    )
+    assert await _dialog_status(database, measured) == "pending None None"

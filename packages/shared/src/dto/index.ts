@@ -498,6 +498,10 @@ export {
     type MediaListenedMessage,
 } from "./mediaListenedMessage";
 export {
+    MediaLoudnessInfoSchema,
+    type MediaLoudnessInfo,
+} from "./mediaLoudnessInfo";
+export {
     MediaRemovedFromPlaylistMessageSchema,
     type MediaRemovedFromPlaylistMessage,
 } from "./mediaRemovedFromPlaylistMessage";

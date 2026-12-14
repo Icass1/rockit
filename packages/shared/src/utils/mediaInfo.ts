@@ -1,4 +1,5 @@
-import type { MediaInfoResponse } from "@/dto";
+import { loudnessGainDb } from "@/audio/loudnessNormalization";
+import type { MediaInfoResponse, MediaLoudnessInfo } from "@/dto";
 import type { MediaInfoSection } from "@/models/interfaces/mediaInfo";
 import type { TMediaWithSearch } from "@/models/types/media";
 import type { Vocabulary } from "@/models/types/vocabulary";
@@ -125,6 +126,13 @@ export function getMediaInfoSections(
             )
         );
     });
+    if (info.loudness)
+        sections.push(
+            section(
+                v.MEDIA_INFO_LOUDNESS,
+                loudnessRows(info.loudness, v, language)
+            )
+        );
     info.videoStreams.forEach((video, index) => {
         sections.push(
             section(
@@ -160,4 +168,51 @@ export function getMediaInfoSections(
         );
     });
     return sections;
+}
+
+function loudnessRows(
+    loudness: MediaLoudnessInfo,
+    v: Vocabulary,
+    language: string
+): [string, string][] {
+    const { status, integratedLufs, truePeakDbtp } = loudness;
+    if (
+        status !== "ready" ||
+        integratedLufs === null ||
+        truePeakDbtp === null
+    ) {
+        const reason = {
+            ready: v.MEDIA_INFO_LOUDNESS_PENDING,
+            pending: v.MEDIA_INFO_LOUDNESS_PENDING,
+            silent: v.MEDIA_INFO_LOUDNESS_SILENT,
+            failed: v.MEDIA_INFO_LOUDNESS_FAILED,
+            disabled: v.MEDIA_INFO_LOUDNESS_DISABLED,
+        }[status];
+        return [[v.MEDIA_INFO_INTEGRATED_LOUDNESS, reason]];
+    }
+    const decibels = (value: number, template: string, signed = false) =>
+        template.replace(
+            "{value}",
+            new Intl.NumberFormat(language, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+                signDisplay: signed ? "exceptZero" : "auto",
+            }).format(value)
+        );
+    return [
+        [
+            v.MEDIA_INFO_INTEGRATED_LOUDNESS,
+            decibels(integratedLufs, v.MEDIA_INFO_LUFS),
+        ],
+        [v.MEDIA_INFO_TRUE_PEAK, decibels(truePeakDbtp, v.MEDIA_INFO_DBTP)],
+        [
+            // The gain toward the target, the same one the players apply.
+            v.MEDIA_INFO_NORMALIZATION_GAIN,
+            decibels(
+                loudnessGainDb({ integratedLufs, truePeakDbtp }),
+                v.MEDIA_INFO_DB,
+                true
+            ),
+        ],
+    ];
 }

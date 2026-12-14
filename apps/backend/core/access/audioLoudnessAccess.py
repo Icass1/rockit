@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from core.access.db.ormModels.audioLoudness import AudioLoudnessRow
+from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.song import CoreSongRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.utils.safeAsyncCall import safe_async
@@ -46,7 +47,39 @@ def is_current() -> ColumnElement[bool]:
     )
 
 
+@dataclass
+class SongLoudness:
+    """The measurement of a song's current file; None while it has none."""
+
+    measurement: AudioLoudnessRow | None
+
+
 class AudioLoudnessAccess:
+    @staticmethod
+    @safe_async
+    async def get_song_loudness_async(
+        session: AsyncSession, public_id: str
+    ) -> Result[list[SongLoudness]]:
+        """The song's measurement, if current; empty when this is not a stored song."""
+        row = (
+            await session.execute(
+                # The file's id keeps the row when no measurement joins: a lone
+                # outer-joined entity yields no row at all.
+                select(StorageObjectRow.id, AudioLoudnessRow)
+                .select_from(CoreMediaRow)
+                .join(CoreSongRow, CoreSongRow.id == CoreMediaRow.id)
+                .join(StorageObjectRow, StorageObjectRow.id == CoreSongRow.storage_object_id)
+                .outerjoin(
+                    AudioLoudnessRow,
+                    (AudioLoudnessRow.storage_object_id == StorageObjectRow.id) & is_current(),
+                )
+                .where(CoreMediaRow.public_id == public_id)
+            )
+        ).one_or_none()
+        if row is None:
+            return Result(code=ResultCode.OK, message="OK", result=[])
+        return Result(code=ResultCode.OK, message="OK", result=[SongLoudness(measurement=row[1])])
+
     @staticmethod
     @safe_async
     async def claim_next_async(

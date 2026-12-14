@@ -4,10 +4,18 @@ import math
 import shutil
 import wave
 from array import array
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from core.access.audioLoudnessAccess import (
+    STATUS_FAILED,
+    STATUS_READY,
+    STATUS_RUNNING,
+    STATUS_UNAVAILABLE,
+)
+from core.access.db.ormModels.audioLoudness import AudioLoudnessRow
 from core.framework.audio import loudness
 
 pytestmark = [
@@ -89,3 +97,41 @@ def test_summary_parser_uses_the_final_summary() -> None:
     assert silent is not None
     assert silent.true_peak_dbtp == -math.inf
     assert not silent.measurable
+
+
+def _row(status: str, attempts: int = 1, lufs: float | None = None) -> AudioLoudnessRow:
+    return AudioLoudnessRow(
+        storage_object_id=1,
+        size_bytes=1000,
+        analysis_version="ebur128-v1",
+        next_attempt_at=datetime.now(tz=UTC),
+        status=status,
+        attempts=attempts,
+        integrated_lufs=lufs,
+        true_peak_dbtp=None if lufs is None else -0.4,
+    )
+
+
+@pytest.mark.parametrize(
+    ("measurement", "enabled", "expected"),
+    [
+        (_row(STATUS_READY, lufs=-8.2), True, ("ready", -8.2, -0.4)),
+        (_row(STATUS_READY, lufs=-8.2), False, ("ready", -8.2, -0.4)),
+        (_row(STATUS_UNAVAILABLE), True, ("silent", None, None)),
+        (None, True, ("pending", None, None)),
+        (_row(STATUS_RUNNING), True, ("pending", None, None)),
+        (_row(STATUS_FAILED, attempts=2), True, ("pending", None, None)),
+        (_row(STATUS_FAILED, attempts=loudness.MAX_ATTEMPTS), True, ("failed", None, None)),
+        (None, False, ("disabled", None, None)),
+        (_row(STATUS_FAILED, attempts=1), False, ("disabled", None, None)),
+    ],
+)
+def test_measurements_read_as_dialog_statuses(
+    monkeypatch: pytest.MonkeyPatch,
+    measurement: AudioLoudnessRow | None,
+    enabled: bool,
+    expected: tuple[str, float | None, float | None],
+) -> None:
+    monkeypatch.setattr(loudness.settings, "LOUDNESS_ANALYSIS_ENABLED", enabled)
+    described = loudness.describe_measurement(measurement)
+    assert (described.status, described.integratedLufs, described.truePeakDbtp) == expected

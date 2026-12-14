@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { AudioStreamInfoSchema } from "./audioStreamInfo";
+import { MediaLoudnessInfoSchema } from "./mediaLoudnessInfo";
 import { VideoStreamInfoSchema } from "./videoStreamInfo";
 
 export const MediaInfoResponseSchema = z.object({
@@ -19,6 +20,10 @@ export const MediaInfoResponseSchema = z.object({
     bitrateBps: z.number().nullable().default(null),
     audioStreams: z.array(z.lazy(() => AudioStreamInfoSchema)).default([]),
     videoStreams: z.array(z.lazy(() => VideoStreamInfoSchema)).default([]),
+    loudness: z
+        .lazy(() => MediaLoudnessInfoSchema)
+        .nullable()
+        .default(null),
 });
 
 export type MediaInfoResponse = z.infer<typeof MediaInfoResponseSchema>;

@@ -1,4 +1,5 @@
 import { bluetoothAutoplayManager } from "@/lib/managers/bluetoothAutoplayManager";
+import { backgroundTimers } from "@/lib/rockit/backgroundTimers";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { getSession } from "@/lib/session";
 import { mediaStorage } from "@/lib/storage/mediaStorage";
@@ -14,7 +15,12 @@ const PLAYBACK_START_TIMEOUT_MS = 10_000;
  * Headless task started by the Android media service when a Bluetooth device
  * connects. It starts the app without UI, so it also works while locked.
  */
-export async function runBluetoothAutoplay(): Promise<void> {
+export function runBluetoothAutoplay(): Promise<void> {
+    // The screen is usually off here, so ordinary JS timers would never fire.
+    return backgroundTimers.run(startPlayback);
+}
+
+async function startPlayback(): Promise<void> {
     try {
         await mediaStorage.init();
         await syncManager.init();

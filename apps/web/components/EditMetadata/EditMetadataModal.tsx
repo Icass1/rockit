@@ -297,12 +297,6 @@ export default function EditMetadataModal({
                         <p className="text-muted-foreground mt-1 text-sm">
                             {$vocabulary.MOBILE_METADATA_REVIEW}
                         </p>
-                        <button
-                            onClick={onClose}
-                            className="bg-primary-hover text-primary-foreground hover:bg-primary hover:text-primary-foreground mt-6 rounded-lg px-6 py-2 text-sm font-semibold transition"
-                        >
-                            {$vocabulary.CANCEL}
-                        </button>
                     </div>
                 ) : (
                     /* Form */

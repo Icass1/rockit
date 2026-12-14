@@ -1,10 +1,28 @@
 import { Suspense, type JSX } from "react";
+import type { Metadata } from "next";
 import { ServerHttp } from "@/lib/api/server";
 import { getUserInServer } from "@/lib/getUserInServer";
 import { requireResult } from "@/lib/server/resources";
 import { buildHomeData } from "@/lib/services/homeData";
+import { buildSharedMediaMetadata } from "@/lib/services/mediaMetadata";
 import HomeClient from "@/components/Home/HomeClient";
 import HomeDiscovery from "@/components/Home/HomeDiscovery";
+
+/** Shared `?media=` links preview the media instead of the site defaults. */
+export async function generateMetadata({
+    searchParams,
+}: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+    const { media: publicId } = await searchParams;
+    if (typeof publicId !== "string" || !publicId) return {};
+    const response = await ServerHttp.getMediaAsync(publicId);
+    if (!response.isOk()) return {};
+    return buildSharedMediaMetadata(
+        response.result.media,
+        `/?media=${encodeURIComponent(publicId)}`
+    );
+}
 
 export default async function HomePage(): Promise<JSX.Element> {
     const [session, statsResponse, recommendations] = await Promise.all([

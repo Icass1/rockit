@@ -39,6 +39,7 @@ beforeEach(() => {
         devices: [{ address: "car", name: "Car" }],
         permissionGranted: true,
         canOpenAutomatically: false,
+        canStartInBackground: true,
     };
     native = {
         getBluetoothSettings: jest.fn(async () => ({ ...settings })),
@@ -56,6 +57,7 @@ beforeEach(() => {
         consumeBluetoothAutoplay: jest.fn(async () => null),
         clearBluetoothAutoplay: jest.fn(),
         openBluetoothLaunchSettings: jest.fn(async () => {}),
+        openBluetoothBackgroundSettings: jest.fn(async () => {}),
     };
     manager = new BluetoothAutoplayManager(native);
 });
@@ -78,6 +80,42 @@ it("waits for the Bluetooth output, then resumes once after queue initialization
     expect(play).toHaveBeenCalledTimes(1);
     await jest.advanceTimersByTimeAsync(5000);
     expect(play).toHaveBeenCalledTimes(1);
+});
+
+it("resolves a headless run once autoplay plays", async () => {
+    const play = jest.fn();
+    manager.start(play);
+    await jest.advanceTimersByTimeAsync(500);
+    native.consumeBluetoothAutoplay
+        .mockResolvedValueOnce("waiting")
+        .mockResolvedValueOnce("play");
+    const run = manager.run();
+    await jest.advanceTimersByTimeAsync(1000);
+    await expect(run).resolves.toBe(true);
+    expect(play).toHaveBeenCalledTimes(1);
+});
+
+it("resolves a headless run without playing when nothing is pending", async () => {
+    const play = jest.fn();
+    manager.start(play);
+    const run = manager.run();
+    await jest.advanceTimersByTimeAsync(500);
+    await expect(run).resolves.toBe(false);
+    expect(play).not.toHaveBeenCalled();
+});
+
+it("resolves a headless run when the player never started", async () => {
+    await expect(manager.run()).resolves.toBe(false);
+    expect(native.consumeBluetoothAutoplay).not.toHaveBeenCalled();
+});
+
+it("resolves a pending headless run on logout", async () => {
+    native.consumeBluetoothAutoplay.mockResolvedValue("waiting");
+    manager.start(jest.fn());
+    const run = manager.run();
+    await jest.advanceTimersByTimeAsync(500);
+    manager.stop();
+    await expect(run).resolves.toBe(false);
 });
 
 it("does not start playback for an ignored, disconnected or expired native request", async () => {

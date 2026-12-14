@@ -15,6 +15,7 @@ export class BluetoothAutoplayManager {
     private timer?: ReturnType<typeof setTimeout>;
     private generation = 0;
     private play?: () => void;
+    private waiters: ((played: boolean) => void)[] = [];
 
     constructor(
         private native:
@@ -90,6 +91,14 @@ export class BluetoothAutoplayManager {
         });
     }
 
+    async openBackgroundSettings(): Promise<void> {
+        try {
+            await this.native?.openBluetoothBackgroundSettings();
+        } catch {
+            this.reportError();
+        }
+    }
+
     async openLaunchSettings(): Promise<void> {
         try {
             await this.native?.openBluetoothLaunchSettings();
@@ -123,8 +132,25 @@ export class BluetoothAutoplayManager {
     connectionChanged(): void {
         const generation = ++this.generation;
         clearTimeout(this.timer);
-        if (!this.play || !this.supported) return;
+        if (!this.play || !this.supported) {
+            this.settle(false);
+            return;
+        }
         this.timer = setTimeout(() => void this.consume(generation), 500);
+    }
+
+    /** Check for a pending connection and resolve once autoplay has played or given up. */
+    run(): Promise<boolean> {
+        return new Promise((resolve) => {
+            this.waiters.push(resolve);
+            this.connectionChanged();
+        });
+    }
+
+    private settle(played: boolean): void {
+        const waiters = this.waiters;
+        this.waiters = [];
+        waiters.forEach((resolve) => resolve(played));
     }
 
     private async consume(generation: number): Promise<void> {
@@ -132,15 +158,18 @@ export class BluetoothAutoplayManager {
         try {
             const result = await this.native!.consumeBluetoothAutoplay();
             if (generation !== this.generation) return;
-            if (result === "play") this.play?.();
-            else if (result === "waiting") {
+            if (result === "waiting") {
                 this.timer = setTimeout(
                     () => void this.consume(generation),
                     500
                 );
+                return;
             }
+            if (result === "play") this.play?.();
+            this.settle(result === "play");
         } catch {
             // Permission revocation or a missing output must never start audio.
+            if (generation === this.generation) this.settle(false);
         }
     }
 
@@ -149,6 +178,7 @@ export class BluetoothAutoplayManager {
         clearTimeout(this.timer);
         this.play = undefined;
         this.native?.clearBluetoothAutoplay?.();
+        this.settle(false);
     }
 }
 

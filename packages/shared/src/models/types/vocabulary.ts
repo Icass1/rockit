@@ -2498,4 +2498,6 @@ export interface Vocabulary {
     MEDIA_INFO_MIB: string;
     LYRICS_CONTINUOUS_HIGHLIGHT: string;
     MEDIA_INFO_PUBLIC_ID: string;
+    AUDIO_BLUETOOTH_BACKGROUND_PERMISSION: string;
+    AUDIO_BLUETOOTH_ALLOW_BACKGROUND: string;
 }

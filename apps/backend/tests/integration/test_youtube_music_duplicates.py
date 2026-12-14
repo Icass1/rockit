@@ -1,4 +1,4 @@
-"""Albums first known only by name must become the real album, never a second copy."""
+"""Albums and artists first known only by name must become the real one, never a copy."""
 
 from collections.abc import AsyncIterator
 
@@ -9,11 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.song import CoreSongRow
+from core.access.db.ormModels.song_artist import CoreSongArtistRow
 from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.db.ormModels.user_liked_media import UserLikedMediaRow
 from core.access.db.shared_metadata import shared_metadata
 from result import Result, ResultCode
+from youtubeMusic.access.db.associationTables.track_album_artists import track_artists
 from youtubeMusic.access.db.ormModels.album import AlbumRow
+from youtubeMusic.access.db.ormModels.artist import ArtistRow
 from youtubeMusic.access.db.ormModels.track import TrackRow
 from youtubeMusic.access.youtubeMusicAccess import YoutubeMusicAccess
 from youtubeMusic.framework.download.imageDownload import ImageDownload
@@ -21,6 +24,7 @@ from youtubeMusic.framework.youtubeMusic import YoutubeMusic
 from youtubeMusic.utils.youtubeMusicApi import (
     YoutubeMusicAlbum,
     YoutubeMusicApi,
+    YoutubeMusicArtist,
     YoutubeMusicTrack,
 )
 
@@ -65,12 +69,18 @@ async def session(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSession
         if table.schema == "youtube_music" or table.fullname in CORE_TABLES
     ]
     created = {table.fullname for table in tables}
-    references = YoutubeMusicAccess._album_reference_columns  # pyright: ignore[reportPrivateUsage]
+    references = YoutubeMusicAccess._reference_columns  # pyright: ignore[reportPrivateUsage]
 
-    def created_references() -> list[tuple[Table, Column[int]]]:
-        return [(table, column) for table, column in references() if table.fullname in created]
+    def created_references(
+        targets: frozenset[str], skipped: frozenset[str] = frozenset()
+    ) -> list[tuple[Table, Column[int]]]:
+        return [
+            (table, column)
+            for table, column in references(targets=targets, skipped=skipped)
+            if table.fullname in created
+        ]
 
-    monkeypatch.setattr(YoutubeMusicAccess, "_album_reference_columns", created_references)
+    monkeypatch.setattr(YoutubeMusicAccess, "_reference_columns", created_references)
     monkeypatch.setattr(YoutubeMusic, "provider_name", "youtubeMusic", raising=False)
 
     async def provider_id() -> Result[int]:
@@ -104,6 +114,18 @@ async def session(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSession
     monkeypatch.setattr(YoutubeMusicApi, "get_album_info_async", album_info)
     monkeypatch.setattr(YoutubeMusicApi, "get_album_tracks_async", album_tracks)
     monkeypatch.setattr(YoutubeMusicApi, "get_track_info_async", track_info)
+
+    async def artist_info(youtube_id: str) -> Result[YoutubeMusicArtist]:
+        artist = YoutubeMusicArtist(
+            youtube_id=youtube_id, name=ARTIST, thumbnail_url="https://example.com/a.webp"
+        )
+        return Result(code=ResultCode.OK, message="OK", result=artist)
+
+    async def top_songs(youtube_id: str) -> Result[list[YoutubeMusicTrack]]:
+        return Result(code=ResultCode.OK, message="OK", result=[])
+
+    monkeypatch.setattr(YoutubeMusicApi, "get_artist_info_async", artist_info)
+    monkeypatch.setattr(YoutubeMusicApi, "get_artist_top_songs_async", top_songs)
 
     try:
         async with engine.begin() as connection:
@@ -287,3 +309,89 @@ async def test_track_in_another_real_album_stays_there(session: AsyncSession) ->
     assert tracks["t1"].album_id == single.result().id
     album_count = await session.scalar(select(func.count()).select_from(AlbumRow))
     assert album_count == 2
+
+
+ARTIST_ID = "UC_artist"
+
+
+async def _artists(session: AsyncSession) -> list[ArtistRow]:
+    result = await session.execute(select(ArtistRow).order_by(ArtistRow.id))
+    return list(result.scalars().all())
+
+
+async def _real_artist(session: AsyncSession, youtube_id: str) -> ArtistRow:
+    created = await YoutubeMusicAccess.get_or_create_artist_with_image_id_async(
+        session=session,
+        raw=YoutubeMusicArtist(youtube_id=youtube_id, name=ARTIST, thumbnail_url=""),
+        provider_id=1,
+        image_id=1,
+    )
+    assert created.is_ok(), created.info()
+    return created.result()
+
+
+async def test_track_credits_share_one_artist_without_made_up_id(session: AsyncSession) -> None:
+    for youtube_id in ("t1", "t2"):
+        added = await YoutubeMusic.add_track_async(session=session, youtube_id=youtube_id)
+        assert added.is_ok(), added.info()
+
+    artists = await _artists(session=session)
+    assert [(artist.name, artist.youtube_id) for artist in artists] == [(ARTIST, None)]
+    core_media = await session.get(CoreMediaRow, artists[0].id)
+    assert core_media is not None and core_media.provider_url == ""
+
+
+async def test_adding_artist_gives_name_only_artist_its_id(session: AsyncSession) -> None:
+    added = await YoutubeMusic.add_track_async(session=session, youtube_id="t1")
+    assert added.is_ok(), added.info()
+    artist_public_id = added.result().artists[0].publicId
+
+    response = await YoutubeMusic.add_artist_async(session=session, youtube_id=ARTIST_ID)
+    assert response.is_ok(), response.info()
+
+    artists = await _artists(session=session)
+    assert [artist.youtube_id for artist in artists] == [ARTIST_ID]
+    assert response.result().publicId == artist_public_id
+    core_media = await session.get(CoreMediaRow, artists[0].id)
+    assert core_media is not None
+    assert core_media.provider_url == f"https://music.youtube.com/channel/{ARTIST_ID}"
+
+    # Tracks added later credit the real artist rather than a new name-only one.
+    later = await YoutubeMusic.add_track_async(session=session, youtube_id="t2")
+    assert later.is_ok(), later.info()
+    assert len(await _artists(session=session)) == 1
+
+
+async def test_merge_moves_credits_and_references_to_real_artist(session: AsyncSession) -> None:
+    # Data stored before this fix: the track credits a name-only artist and the
+    # real artist was added separately.
+    added = await YoutubeMusic.add_track_async(session=session, youtube_id="t1")
+    assert added.is_ok(), added.info()
+    unknown = (await _artists(session=session))[0]
+    unknown_id = unknown.id
+    real = await _real_artist(session=session, youtube_id=ARTIST_ID)
+    session.add(UserLikedMediaRow(user_id=7, media_id=unknown_id))
+    await session.flush()
+
+    merged = await YoutubeMusic.merge_duplicate_artists_async(session=session)
+    assert merged.is_ok() and merged.result() == 1, merged.info()
+
+    assert [artist.youtube_id for artist in await _artists(session=session)] == [ARTIST_ID]
+    assert await session.get(CoreMediaRow, unknown_id) is None
+    credits = await session.execute(select(track_artists.c.artist_id))
+    assert credits.scalars().all() == [real.id]
+    core_credits = await session.execute(select(CoreSongArtistRow.artist_id))
+    assert core_credits.scalars().all() == [real.id]
+    likes = await session.execute(select(UserLikedMediaRow.media_id))
+    assert likes.scalars().all() == [real.id]
+
+
+async def test_merge_skips_names_shared_by_several_real_artists(session: AsyncSession) -> None:
+    added = await YoutubeMusic.add_track_async(session=session, youtube_id="t1")
+    assert added.is_ok(), added.info()
+    await _real_artist(session=session, youtube_id="UC_one")
+    await _real_artist(session=session, youtube_id="UC_two")
+
+    merged = await YoutubeMusic.merge_duplicate_artists_async(session=session)
+    assert merged.is_ok() and merged.result() == 0, merged.info()
+    assert len(await _artists(session=session)) == 3

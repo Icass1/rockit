@@ -98,4 +98,18 @@ MIGRATIONS = (
             "UPDATE youtube_music.album SET youtube_id = NULL WHERE youtube_id LIKE 'album-%'",
         ),
     ),
+    Migration(
+        version=22,
+        name="youtube_music_unknown_artist_ids_to_null",
+        # Same as version 21, for artists known only by name: "artist-<name>".
+        statements=(
+            "ALTER TABLE youtube_music.artist ALTER COLUMN youtube_id DROP NOT NULL",
+            """
+            UPDATE core.media m SET provider_url = ''
+            FROM youtube_music.artist a
+            WHERE m.id = a.id AND a.youtube_id LIKE 'artist-%'
+            """,
+            "UPDATE youtube_music.artist SET youtube_id = NULL WHERE youtube_id LIKE 'artist-%'",
+        ),
+    ),
 )

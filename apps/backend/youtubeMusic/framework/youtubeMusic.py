@@ -283,7 +283,7 @@ class YoutubeMusic:
         artist_map: dict[str, ArtistRow] = {}
         for artist_name in track_api.artists:
             artist_api = YoutubeMusicArtist(
-                youtube_id=f"artist-{artist_name}",
+                youtube_id=None,
                 name=artist_name,
                 thumbnail_url=track_api.thumbnail_url,
             )
@@ -367,7 +367,7 @@ class YoutubeMusic:
         artist_map: dict[str, ArtistRow] = {}
         for artist_name in album_api.artists:
             artist_api = YoutubeMusicArtist(
-                youtube_id=f"artist-{artist_name}",
+                youtube_id=None,
                 name=artist_name,
                 thumbnail_url=album_api.thumbnail_url,
             )
@@ -556,6 +556,53 @@ class YoutubeMusic:
         )
 
     @staticmethod
+    async def _give_artist_its_youtube_id_async(
+        session: AsyncSession, artist_row: "ArtistRow", raw: "YoutubeMusicArtist"
+    ) -> Result["ArtistRow"]:
+        """Give an artist known only by name the id, portrait and name of the real one."""
+
+        a_result_img = await ImageDownload.download_and_create_internal_image_async(
+            session=session, url=raw.thumbnail_url
+        )
+        image_id: int = artist_row.image_id
+        if a_result_img.is_ok():
+            image_id = a_result_img.result().id
+        else:
+            logger.warning(f"Keeping the artist's current image. {a_result_img.info()}")
+
+        a_result_artist = await YoutubeMusicAccess.give_artist_its_youtube_id_async(
+            session=session, artist_row=artist_row, raw=raw, image_id=image_id
+        )
+        if a_result_artist.is_not_ok():
+            logger.error(f"Error setting the artist's YouTube Music id. {a_result_artist.info()}")
+        return a_result_artist
+
+    @staticmethod
+    async def merge_duplicate_artists_async(session: AsyncSession) -> Result[int]:
+        """Merge each artist known only by name into the one real artist with its name.
+
+        Returns how many artists were merged.
+        """
+
+        a_result_pairs = await YoutubeMusicAccess.get_artists_with_unknown_id_twin_async(
+            session=session
+        )
+        if a_result_pairs.is_not_ok():
+            logger.error(f"Error finding duplicate artists. {a_result_pairs.info()}")
+            return Result(code=a_result_pairs.code(), message=a_result_pairs.message())
+
+        merged = 0
+        for unknown, real in a_result_pairs.result():
+            a_result_merged = await YoutubeMusicAccess.merge_artist_into_async(
+                session=session, source=unknown, target=real
+            )
+            if a_result_merged.is_not_ok():
+                logger.error(f"Error merging artist {unknown.id}. {a_result_merged.info()}")
+                return Result(code=a_result_merged.code(), message=a_result_merged.message())
+            merged += 1
+        return Result(code=ResultCode.OK, message="OK", result=merged)
+
+    @staticmethod
     async def get_albums_to_merge_async(session: AsyncSession) -> Result[list[str]]:
         """Ids of albums that may have a name-only duplicate holding some of their tracks."""
 
@@ -614,9 +661,22 @@ class YoutubeMusic:
             return Result(code=a_result_provider_id.code(), message=a_result_provider_id.message())
         provider_id = a_result_provider_id.result()
 
-        a_result_artist = await YoutubeMusic.get_or_create_artist_async(
-            session=session, raw=artist_api, provider_id=provider_id
+        # Tracks added before the artist may credit an artist known only by this name.
+        # Give that artist its real id instead of creating a second one.
+        a_result_by_name = await YoutubeMusicAccess.get_artist_known_only_by_name_async(
+            session=session, name=artist_api.name
         )
+        if a_result_by_name.is_ok():
+            a_result_artist = await YoutubeMusic._give_artist_its_youtube_id_async(
+                session=session, artist_row=a_result_by_name.result(), raw=artist_api
+            )
+        elif a_result_by_name.code() == ResultCode.NOT_FOUND:
+            a_result_artist = await YoutubeMusic.get_or_create_artist_async(
+                session=session, raw=artist_api, provider_id=provider_id
+            )
+        else:
+            logger.error(f"Error looking up artist by name. {a_result_by_name.info()}")
+            return Result(code=a_result_by_name.code(), message=a_result_by_name.message())
         if a_result_artist.is_not_ok():
             return Result(code=a_result_artist.code(), message=a_result_artist.message())
         artist_row = a_result_artist.result()
@@ -699,7 +759,9 @@ class YoutubeMusic:
                             provider=YoutubeMusic.provider_name,
                             publicId=core_artist.public_id,
                             url=f"/artist/{core_artist.public_id}",
-                            providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                            providerUrl=YoutubeMusicAccess.artist_provider_url(
+                                youtube_id=artist.youtube_id
+                            ),
                             name=artist.name,
                             imageUrl=a_result_artist_image_url.result(),
                             dominantColor=artist.image.dominant_color,
@@ -795,40 +857,19 @@ class YoutubeMusic:
         public_id: str,
     ) -> Result[BaseArtistResponse]:
         try:
-            a_result_youtube_id = (
-                await YoutubeMusicAccess.get_artist_youtube_id_from_public_id_async(
-                    session=session, public_id=public_id
-                )
+            a_result_db_artist = await YoutubeMusicAccess.get_artist_by_public_id_async(
+                session=session, public_id=public_id
             )
-            if a_result_youtube_id.is_not_ok():
-                logger.error(f"Error getting youtube_id. {a_result_youtube_id.info()}")
-                return Result(
-                    code=a_result_youtube_id.code(),
-                    message=a_result_youtube_id.message(),
-                )
-
-            youtube_id = a_result_youtube_id.result()
-
-            # Check database FIRST before calling API
-            a_result_db_artist = await YoutubeMusicAccess.get_artist_by_youtube_id_async(
-                session=session, youtube_id=youtube_id
-            )
-            if a_result_db_artist.is_ok():
-                # Artist found in DB - build response from DB without calling API
-                db_artist = a_result_db_artist.result()
-                return await YoutubeMusic._build_artist_response(
-                    session=session, db_artist=db_artist, public_id=public_id
-                )
-
-            if a_result_db_artist.code() != ResultCode.NOT_FOUND:
+            if a_result_db_artist.is_not_ok():
                 logger.error(f"Error getting artist from DB. {a_result_db_artist.info()}")
                 return Result(
                     code=a_result_db_artist.code(),
                     message=a_result_db_artist.message(),
                 )
 
-            # Artist not in DB - use add_artist_async which fetches from API and saves to DB
-            return await YoutubeMusic.add_artist_async(session=session, youtube_id=youtube_id)
+            return await YoutubeMusic._build_artist_response(
+                session=session, db_artist=a_result_db_artist.result(), public_id=public_id
+            )
 
         except Exception as e:
             logger.error(f"Failed to get artist: {e}")
@@ -928,7 +969,9 @@ class YoutubeMusic:
                     BaseSearchResultsItem(
                         type="artist",
                         name=artist.name,
-                        providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                        providerUrl=YoutubeMusicAccess.artist_provider_url(
+                            youtube_id=artist.youtube_id
+                        ),
                         imageUrl=artist.thumbnail_url,
                         artists=[],
                         provider=YoutubeMusic.provider_name,
@@ -1063,7 +1106,7 @@ class YoutubeMusic:
         artist_map: dict[str, ArtistRow] = {}
         for artist_name in raw_track.artists:
             artist_api = YoutubeMusicArtist(
-                youtube_id=f"artist-{artist_name}",
+                youtube_id=None,
                 name=artist_name,
                 thumbnail_url=raw_track.thumbnail_url,
             )
@@ -1436,7 +1479,9 @@ class YoutubeMusic:
                         provider=YoutubeMusic.provider_name,
                         publicId=core_artist.public_id,
                         url=f"/artist/{core_artist.public_id}",
-                        providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                        providerUrl=YoutubeMusicAccess.artist_provider_url(
+                            youtube_id=artist.youtube_id
+                        ),
                         name=artist.name,
                         imageUrl=a_result_artist_image_url.result(),
                         dominantColor=artist.image.dominant_color,
@@ -1517,7 +1562,9 @@ class YoutubeMusic:
                         provider=YoutubeMusic.provider_name,
                         publicId=core_artist.public_id,
                         url=f"/artist/{core_artist.public_id}",
-                        providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                        providerUrl=YoutubeMusicAccess.artist_provider_url(
+                            youtube_id=artist.youtube_id
+                        ),
                         name=artist.name,
                         imageUrl=a_result_artist_image_url.result(),
                         dominantColor=artist.image.dominant_color,
@@ -1555,7 +1602,9 @@ class YoutubeMusic:
                                 provider=YoutubeMusic.provider_name,
                                 publicId=core_artist.public_id,
                                 url=f"/artist/{core_artist.public_id}",
-                                providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                                providerUrl=YoutubeMusicAccess.artist_provider_url(
+                                    youtube_id=artist.youtube_id
+                                ),
                                 name=artist.name,
                                 imageUrl=a_result_artist_image_url.result(),
                                 dominantColor=artist.image.dominant_color,
@@ -1673,7 +1722,9 @@ class YoutubeMusic:
                                 provider=YoutubeMusic.provider_name,
                                 publicId=core_artist.public_id,
                                 url=f"/artist/{core_artist.public_id}",
-                                providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                                providerUrl=YoutubeMusicAccess.artist_provider_url(
+                                    youtube_id=artist.youtube_id
+                                ),
                                 name=artist.name,
                                 imageUrl=a_result_artist_image_url.result(),
                                 dominantColor=artist.image.dominant_color,
@@ -1732,9 +1783,9 @@ class YoutubeMusic:
                     )
                 )
 
-        # Synthesized playlist artists borrow track artwork; it is not a portrait.
+        # Artists known only by name borrow track artwork; it is not a portrait.
         image_url: str = ""
-        if not db_artist.youtube_id.startswith("artist-"):
+        if db_artist.youtube_id is not None:
             a_result_artist_image_url: Result[str] = await Image.get_internal_image_url_async(
                 image=db_artist.image
             )
@@ -1749,7 +1800,7 @@ class YoutubeMusic:
             provider=YoutubeMusic.provider_name,
             publicId=public_id,
             url=f"/artist/{public_id}",
-            providerUrl=f"https://music.youtube.com/channel/{db_artist.youtube_id}",
+            providerUrl=YoutubeMusicAccess.artist_provider_url(youtube_id=db_artist.youtube_id),
             name=db_artist.name,
             imageUrl=image_url,
             dominantColor=dominant_color,

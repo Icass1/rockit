@@ -37,7 +37,7 @@ parser.add_argument("--rating-pages", type=int, default=1)
 parser.add_argument(
     "--dry-run",
     action="store_true",
-    help="Report what merge-youtube-music-albums would change without saving it",
+    help="Report what the merge-youtube-music-* commands would change without saving it",
 )
 parser.add_argument("command", nargs="?", help="Command to run")
 args, _ = parser.parse_known_args()
@@ -328,6 +328,24 @@ async def merge_youtube_music_albums_async(dry_run: bool) -> None:
     )
 
 
+async def merge_youtube_music_artists_async(dry_run: bool) -> None:
+    """Join YouTube Music artists stored twice: once known only by name."""
+    from core.access.db import db_context
+    from youtubeMusic.framework.youtubeMusic import YoutubeMusic
+
+    async with db_context.session_scope_async() as session:
+        a_result = await YoutubeMusic.merge_duplicate_artists_async(session=session)
+        if a_result.is_not_ok():
+            logger.error(f"Error merging artists. {a_result.info()}")
+            await session.rollback()
+            return
+        if dry_run:
+            await session.rollback()
+    logger.info(
+        f"{'Dry run: would have merged' if dry_run else 'Merged'} {a_result.result()} artists"
+    )
+
+
 async def main() -> None:
     if command_to_run == "generate-vocabulary":
         await import_vocabulary(persist=False)
@@ -528,6 +546,9 @@ async def main() -> None:
 
             elif command == "merge-youtube-music-albums":
                 await merge_youtube_music_albums_async(dry_run=args.dry_run)
+
+            elif command == "merge-youtube-music-artists":
+                await merge_youtube_music_artists_async(dry_run=args.dry_run)
 
             elif command == "import-lrc-lib":
                 from lrclib.framework.importLrcLib import (

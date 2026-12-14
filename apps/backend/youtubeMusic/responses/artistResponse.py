@@ -8,6 +8,6 @@ from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 
 
 class YoutubeMusicArtistResponse(BaseArtistResponse):
-    youtubeId: str
+    youtubeId: str | None
     topSongs: Sequence[BaseSongWithAlbumResponse] = []
     albums: Sequence[BaseAlbumWithoutSongsResponse] = []

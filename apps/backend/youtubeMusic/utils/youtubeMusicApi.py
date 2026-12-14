@@ -61,7 +61,8 @@ class YoutubeMusicAlbum:
 
 @dataclass
 class YoutubeMusicArtist:
-    youtube_id: str
+    # None when the artist is only known by name from a track's credits.
+    youtube_id: str | None
     name: str
     thumbnail_url: str
 

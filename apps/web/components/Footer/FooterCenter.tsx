@@ -26,7 +26,7 @@ import {
     useQueueManager,
 } from "@/components/providers/QueueProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
-import Slider from "@/components/ui/Slider/Slider";
+import Slider, { SLIDER_TRACK_HEIGHT } from "@/components/ui/Slider/Slider";
 
 const ICON_BTN =
     "cursor-pointer text-muted-foreground transition-all md:hover:scale-105 md:hover:text-foreground-strong";
@@ -90,6 +90,9 @@ export default function FooterCenter(): JSX.Element {
             : $repeatMode === ERepeatMode.ALL
               ? $vocabulary.REPEAT_ALL
               : $vocabulary.NO_REPEAT;
+
+    const currentTimeLabel = getTime($currentTime ?? 0, showMilliseconds);
+    const durationLabel = getTime(duration);
 
     const bookmarkAtCurrentTime = $bookmarks.find(
         (b): boolean => Math.abs(b.timestamp - ($currentTime ?? 0)) < 0.5
@@ -204,26 +207,43 @@ export default function FooterCenter(): JSX.Element {
                     {$loading ? $vocabulary.RADIO_LOADING : $vocabulary.LIVE}
                 </div>
             ) : (
-                <div className="relative flex h-7 w-full items-center space-x-2">
-                    <button
-                        type="button"
-                        aria-pressed={showMilliseconds}
-                        className="focus-visible:outline-primary min-w-6 cursor-pointer text-left text-xs font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
-                        onClick={(): void =>
-                            setShowMilliseconds((visible) => !visible)
-                        }
-                    >
-                        {getTime($currentTime ?? 0, showMilliseconds)}
-                    </button>
-                    <div className="relative flex-1">
+                <div className="grid h-7 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+                    {/* Both labels reserve the width of the wider one, so the
+                        bar stays exactly centered under the controls. */}
+                    <span className="grid justify-items-end text-xs font-semibold tabular-nums">
+                        <button
+                            type="button"
+                            aria-pressed={showMilliseconds}
+                            className="focus-visible:outline-primary col-start-1 row-start-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                            onClick={(): void =>
+                                setShowMilliseconds((visible) => !visible)
+                            }
+                        >
+                            {currentTimeLabel}
+                        </button>
+                        <span
+                            aria-hidden="true"
+                            className="invisible col-start-1 row-start-1"
+                        >
+                            {durationLabel}
+                        </span>
+                    </span>
+                    <div className="relative">
                         <div className="absolute inset-x-0 bottom-full pb-1">
                             <div className="relative">
                                 {showListeningHeatmap && (
-                                    <ListeningHeatmap
-                                        publicId={$currentMedia.publicId}
-                                        duration={duration}
-                                        currentTime={$currentTime ?? 0}
-                                    />
+                                    <div
+                                        style={{
+                                            marginInline:
+                                                SLIDER_TRACK_HEIGHT / 2,
+                                        }}
+                                    >
+                                        <ListeningHeatmap
+                                            publicId={$currentMedia.publicId}
+                                            duration={duration}
+                                            currentTime={$currentTime ?? 0}
+                                        />
+                                    </div>
                                 )}
                                 {$showBookmarkPopup && (
                                     <BookmarkPopup
@@ -237,7 +257,8 @@ export default function FooterCenter(): JSX.Element {
                         </div>
                         <Slider
                             id="default-slider"
-                            className="bg-accent accent-primary h-1 w-full rounded"
+                            className="bg-accent w-full"
+                            trackHeight={SLIDER_TRACK_HEIGHT}
                             value={$currentTime}
                             min={0}
                             max={duration || 1}
@@ -256,12 +277,21 @@ export default function FooterCenter(): JSX.Element {
                                     Number(e.currentTarget.value)
                                 )
                             }
-                        />
-                        {/* Bookmark markers */}
-                        <Bookmarks />
+                        >
+                            {/* Bookmark markers */}
+                            <Bookmarks />
+                        </Slider>
                     </div>
-                    <span className="min-w-6 text-xs font-semibold tabular-nums">
-                        {getTime(duration)}
+                    <span className="grid justify-items-start text-xs font-semibold tabular-nums">
+                        <span className="col-start-1 row-start-1">
+                            {durationLabel}
+                        </span>
+                        <span
+                            aria-hidden="true"
+                            className="invisible col-start-1 row-start-1"
+                        >
+                            {currentTimeLabel}
+                        </span>
                     </span>
                 </div>
             )}

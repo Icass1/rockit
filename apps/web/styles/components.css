@@ -101,49 +101,52 @@ img {
     transition: background-color 0.1s ease;
 }
 
-/* ── Slider de progreso ───────────────────────
-   Slider custom usado en FooterCenter y MobilePlayerUI.
-   El thumb es invisible por defecto y aparece al hacer hover
-   para dar sensación de "barra limpia" tipo Spotify.
+/* ── Slider (components/ui/Slider) ──────────
+   The native range input is invisible and only receives pointer and
+   keyboard input; the track, fill and thumb are drawn by the component.
+   The native thumb is exactly as wide as the track is tall, so browsers map
+   the pointer over the same span the component draws on: from the center of
+   the left end semicircle (0%) to the center of the right one (100%).
    ─────────────────────────────────────────── */
-#default-slider {
+.rockit-slider {
+    height: var(--slider-hit-height);
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+}
+
+.rockit-slider::-webkit-slider-runnable-track {
     height: 100%;
-    width: 100%;
-    appearance: none;
-    background-color: transparent;
-    border-radius: 9999px;
-}
-
-#default-slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    height: 10px;
-    width: 10px;
-    background-color: transparent;
-    border-radius: 100%;
-}
-
-#default-slider:hover::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    height: 13px;
-    width: 13px;
-    background-color: var(--theme-on-media);
-}
-
-#default-slider::-moz-range-thumb {
+    background: transparent;
     border: none;
-    appearance: none;
-    height: 10px;
-    width: 10px;
-    background-color: transparent;
-    border-radius: 100%;
 }
 
-#default-slider:hover::-moz-range-thumb {
-    border: none;
+.rockit-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
     appearance: none;
-    height: 13px;
-    width: 13px;
-    background-color: var(--theme-on-media);
+    width: var(--slider-track-height);
+    height: 100%;
+    border: none;
+    background: transparent;
+}
+
+.rockit-slider::-moz-range-track {
+    height: 100%;
+    background: transparent;
+    border: none;
+}
+
+.rockit-slider::-moz-range-progress {
+    background: transparent;
+}
+
+.rockit-slider::-moz-range-thumb {
+    appearance: none;
+    width: var(--slider-track-height);
+    height: 100%;
+    border: none;
+    border-radius: 0;
+    background: transparent;
 }
 
 /* ── Checkbox custom ──────────────────────────

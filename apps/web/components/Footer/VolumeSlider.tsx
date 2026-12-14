@@ -33,7 +33,7 @@ export default function VolumeSlider(): JSX.Element {
         <div className="flex h-full flex-row items-center gap-x-2">
             <VolumeIcon volume={volume} />
             <Slider
-                id="default-slider"
+                id="volume-slider"
                 className="bg-accent h-1 w-28"
                 value={Math.sqrt(volume)}
                 min={0}

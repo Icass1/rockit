@@ -26,7 +26,9 @@ export default function Bookmarks(): JSX.Element {
         usePlaybackStore(
             mediaPlayerManager.durationAtom,
             getMediaDuration($currentMedia) ?? 0
-        ) || 1;
+        ) ||
+        getMediaDuration($currentMedia) ||
+        1;
     const $bookmarks = usePlaybackStore(
         bookmarkManager.currentMediaBookmarksAtom,
         EMPTY_BOOKMARKS

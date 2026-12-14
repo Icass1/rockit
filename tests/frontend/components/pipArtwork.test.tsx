@@ -25,6 +25,7 @@ function song(id: string, album = id): BaseSongWithAlbumResponse {
         artists: [],
         audioUrl: null,
         downloaded: true,
+        loudness: null,
         imageUrl: `/cover-${album}.png`,
         dominantColor: "",
         duration_ms: 200000,

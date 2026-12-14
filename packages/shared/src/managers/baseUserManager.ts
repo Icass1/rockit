@@ -88,6 +88,29 @@ export class BaseUserManager {
         }
     }
 
+    /**
+     * Save whether playback is loudness-normalized. The player follows the
+     * session, so the change is heard as soon as it is saved.
+     */
+    async setLoudnessNormalizationAsync(enabled: boolean): Promise<boolean> {
+        const session = this._session.get();
+        if (!session) return false;
+        const revision = this._sessionRevision;
+        const result = await getRockIt().http.updateLoudnessNormalization({
+            enabled,
+        });
+        const current = this._session.get();
+        if (
+            !result.isOk() ||
+            revision !== this._sessionRevision ||
+            !current ||
+            current.username !== session.username
+        )
+            return false;
+        this._session.set({ ...current, normalizeLoudness: enabled });
+        return true;
+    }
+
     toggleRandomQueue(): void {
         const togglingToRandom =
             this._queueTypeAtom.get() === EQueueType.SORTED;

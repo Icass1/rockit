@@ -2,6 +2,7 @@
 // Do not modify this file manually.
 
 import { z } from "zod";
+import { AudioLoudnessResponseSchema } from "./audioLoudnessResponse";
 import { BaseAlbumWithoutSongsResponseSchema } from "./baseAlbumWithoutSongsResponse";
 import { BaseArtistResponseSchema } from "./baseArtistResponse";
 
@@ -22,6 +23,10 @@ export const SpotifyScrapperTrackResponseSchema = z.object({
     duration_ms: z.number(),
     discNumber: z.number(),
     trackNumber: z.number(),
+    loudness: z
+        .lazy(() => AudioLoudnessResponseSchema)
+        .nullable()
+        .default(null),
     album: z.lazy(() => BaseAlbumWithoutSongsResponseSchema),
     spotifyId: z.string(),
 });

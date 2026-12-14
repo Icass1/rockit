@@ -14,6 +14,7 @@ import DownloadAppButton from "@/components/Settings/DownloadAppButton";
 import { useSettingsUser } from "@/components/Settings/hooks/useSettingsUser";
 import ListeningHistorySetting from "@/components/Settings/ListeningHistorySetting";
 import LogOutButton from "@/components/Settings/LogOutButton";
+import LoudnessNormalizationSetting from "@/components/Settings/LoudnessNormalizationSetting";
 import NotificationSettings from "@/components/Settings/NotificationSettings";
 import ProfileImageInput from "@/components/Settings/ProfileImageInput";
 import ThemeSetting from "@/components/Settings/ThemeSetting";
@@ -187,6 +188,7 @@ function SettingsContent(): JSX.Element {
                     </SettingsSection>
 
                     <SettingsSection title={$vocabulary.SETTINGS_AUDIO}>
+                        <LoudnessNormalizationSetting />
                         <CrossFadeInput />
                     </SettingsSection>
 

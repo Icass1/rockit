@@ -15,6 +15,7 @@ export interface UserSessionServices {
         | "uploadProfileImage"
         | "updateDownloadSettings"
         | "updateListeningHeatmap"
+        | "updateLoudnessNormalization"
         | "updateLang"
         | "updateTheme"
     >;
@@ -41,10 +42,14 @@ export interface UserSessionServices {
 }
 
 export type UserPreferenceMutation =
-    "profile" | "download" | "heatmap" | "language" | "theme";
+    "profile" | "download" | "heatmap" | "loudness" | "language" | "theme";
 export type UserSessionPatch = Partial<
     Pick<
         SessionResponse,
-        "image" | "autoAddToLibrary" | "showListeningHeatmap" | "theme"
+        | "image"
+        | "autoAddToLibrary"
+        | "showListeningHeatmap"
+        | "normalizeLoudness"
+        | "theme"
     >
 >;

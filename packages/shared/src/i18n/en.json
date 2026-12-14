@@ -2312,6 +2312,8 @@
     "SETTINGS_AUDIO": "Audio",
     "SETTINGS_HISTORY_DESCRIPTION": "Display the listening heatmap and history popup above the progress bar.",
     "SETTINGS_HISTORY_SHOW": "Show listening history in the player",
+    "SETTINGS_LOUDNESS_NORMALIZATION": "Normalize volume",
+    "SETTINGS_LOUDNESS_NORMALIZATION_DESCRIPTION": "Play songs at a similar loudness. Loud songs are turned down; quiet songs are turned up only as far as they can be without distortion.",
     "SETTINGS_PLAYER": "Player",
     "SETTINGS_SHARE_SHEET_LOGS": "Share sheet logs",
     "SETTINGS_THEME": "Theme",

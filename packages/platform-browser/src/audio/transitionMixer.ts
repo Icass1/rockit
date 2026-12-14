@@ -67,6 +67,9 @@ export class TransitionMixer {
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
         source.connect(analyser);
+        // After the analyser, so transition detection measures the original track.
+        const normalization = ctx.createGain();
+        analyser.connect(normalization);
         const low = ctx.createGain(),
             high = ctx.createGain();
         low.gain.value = high.gain.value = audible ? 1 : 0;
@@ -82,14 +85,21 @@ export class TransitionMixer {
                 filter.frequency.value = 180;
                 filter.Q.value = 20 * Math.log10(1 / Math.sqrt(2));
             }
-            analyser.connect(first);
+            normalization.connect(first);
             first.connect(second);
             second.connect(gain);
             gain.connect(this._master);
             filters.push(first, second);
         }
         element.volume = 1;
-        this._decks.set(element, { source, analyser, low, high, filters });
+        this._decks.set(element, {
+            source,
+            analyser,
+            normalization,
+            low,
+            high,
+            filters,
+        });
         return true;
     }
 
@@ -101,6 +111,13 @@ export class TransitionMixer {
             gain.cancelScheduledValues(0);
             gain.setValueAtTime(audible ? 1 : 0, ctx.currentTime);
         }
+    }
+
+    /** Set the deck's loudness-normalization factor (0..1). */
+    normalize(element: HTMLAudioElement, factor: number): void {
+        const deck = this._decks.get(element);
+        if (!deck || !Number.isFinite(factor)) return;
+        deck.normalization.gain.value = Math.max(0, Math.min(1, factor));
     }
 
     volume(value: number): void {

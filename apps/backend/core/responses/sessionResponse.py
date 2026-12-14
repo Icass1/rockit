@@ -7,6 +7,7 @@ from core.models.themePreference import ThemePreference
 
 class SessionResponse(BaseModel):
     showListeningHeatmap: bool = True
+    normalizeLoudness: bool = True
     theme: ThemePreference = "dark"
     username: str
     image: str

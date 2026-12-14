@@ -50,7 +50,9 @@ function setup({
 } = {}) {
     let level = 0.3,
         serial = 0,
-        repeat = "OFF";
+        repeat = "OFF",
+        session = { normalizeLoudness: true };
+    const sessionListeners = new Set();
     const messages = [],
         handlers = new Map(),
         timers = new Map(),
@@ -244,6 +246,13 @@ function setup({
         userManager: {
             queueTypeAtom: { get: () => "SORTED" },
             repeatModeAtom: { get: () => repeat },
+            sessionAtom: {
+                get: () => session,
+                listen(fn) {
+                    sessionListeners.add(fn);
+                    return () => sessionListeners.delete(fn);
+                },
+            },
         },
         bookmarkManager: { currentMediaBookmarksAtom: { get: () => [] } },
         notificationManager: { notifyError() {} },
@@ -288,6 +297,11 @@ function setup({
         setRepeat: (v) => {
             repeat = v;
         },
+        setSession(value) {
+            session = value;
+            for (const fn of sessionListeners) fn(value);
+        },
+        sessionListenerCount: () => sessionListeners.size,
         async grant() {
             const data = messages.filter((m) => m.kind === "current").at(-1);
             assert.ok(data);
@@ -1461,4 +1475,90 @@ test("remote section playback resumes inside its bounds and never advances a pas
     assert.equal(e.queue.currentQueueMediaId, 1);
     assert.equal(e.messages.filter((m) => m.kind === "ended").length, 0);
     e.player.pause();
+});
+
+// Loudness normalization: -14 LUFS target, -1 dBTP boost ceiling, 4 dB headroom.
+const factorDb = (db) => 10 ** (db / 20);
+const close = (actual, expected) =>
+    assert.ok(
+        Math.abs(actual - expected) < 1e-9,
+        `expected ${expected}, got ${actual}`
+    );
+const deckGain = (env, element) =>
+    env.player._mixer._decks.get(element).normalization.gain.value;
+
+test("native playback scales each song's volume by its measured loudness", async () => {
+    const e = setup();
+    e.queue.queue[0].media.loudness = { integratedLufs: -8, truePeakDbtp: 0.5 };
+    e.queue.queue[1].media.loudness = {
+        integratedLufs: -20,
+        truePeakDbtp: -3,
+    };
+    await e.player.setMedia();
+    e.player.volume = 0.5;
+    const el = e.player.audioElement;
+    // A loud master is turned down 6 dB, plus the shared headroom.
+    close(el.volume, 0.5 * factorDb(-6 - 4));
+    assert.equal(e.player.volume, 0.5);
+
+    // A quiet concert may only rise until its peak reaches -1 dBTP (+2 dB).
+    e.queue.setQueueMediaId(2);
+    await e.player.setMedia();
+    close(e.player.audioElement.volume, 0.5 * factorDb(2 - 4));
+
+    // Unmeasured media plays as if already at the target.
+    e.queue.setQueueMediaId(3);
+    await e.player.setMedia();
+    close(e.player.audioElement.volume, 0.5 * factorDb(-4));
+    e.player.pause();
+});
+
+test("turning normalization off or on applies immediately", async () => {
+    const e = setup();
+    e.queue.queue[0].media.loudness = { integratedLufs: -8, truePeakDbtp: 0 };
+    await e.player.setMedia();
+    e.player.volume = 0.8;
+    close(e.player.audioElement.volume, 0.8 * factorDb(-10));
+
+    e.setSession({ normalizeLoudness: false });
+    close(e.player.audioElement.volume, 0.8);
+    e.setSession({ normalizeLoudness: true });
+    close(e.player.audioElement.volume, 0.8 * factorDb(-10));
+    // A session cached before the setting existed keeps normalization on.
+    e.setSession({});
+    close(e.player.audioElement.volume, 0.8 * factorDb(-10));
+    e.player.pause();
+});
+
+test("crossfade decks keep their own track's normalization", async () => {
+    const e = setup();
+    e.queue.queue[0].media.loudness = { integratedLufs: -8, truePeakDbtp: 0 };
+    e.queue.queue[1].media.loudness = {
+        integratedLufs: -18,
+        truePeakDbtp: -6,
+    };
+    await start(e);
+    e.player.volume = 0.5;
+    const first = e.player.audioElement;
+    // Routed decks play at full element volume; gain lives in the graph.
+    assert.equal(first.volume, 1);
+    close(deckGain(e, first), factorDb(-10));
+
+    await e.player.preloadNextTrack();
+    const next = e.player._preloadAudio;
+    close(deckGain(e, next), factorDb(4 - 4));
+
+    e.setSession({ normalizeLoudness: false });
+    assert.equal(deckGain(e, first), 1);
+    assert.equal(deckGain(e, next), 1);
+    e.player.pause();
+});
+
+test("the normalization listener is released with synchronization", () => {
+    const e = setup();
+    assert.equal(e.sessionListenerCount(), 1);
+    e.player.stopSynchronization();
+    assert.equal(e.sessionListenerCount(), 0);
+    e.player.init();
+    assert.equal(e.sessionListenerCount(), 1);
 });

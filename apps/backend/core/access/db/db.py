@@ -40,6 +40,7 @@ from core.access.db.ormModels.album_artist import CoreAlbumArtistRow as CoreAlbu
 from core.access.db.ormModels.appVersion import AppVersionRow as AppVersionRow
 from core.access.db.ormModels.artist import CoreArtistRow as CoreArtistRow
 from core.access.db.ormModels.artist_genre import CoreArtistGenreRow as CoreArtistGenreRow
+from core.access.db.ormModels.audioLoudness import AudioLoudnessRow as AudioLoudnessRow
 from core.access.db.ormModels.bookmark import BookmarkRow as BookmarkRow
 from core.access.db.ormModels.buildUploadSession import (
     BuildUploadSessionRow as BuildUploadSessionRow,

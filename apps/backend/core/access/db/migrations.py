@@ -108,6 +108,14 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "NOT NULL DEFAULT ''",
         ),
     ),
+    Migration(
+        version=20,
+        name="add_user_loudness_normalization_preference",
+        statements=(
+            'ALTER TABLE core."user" ADD COLUMN IF NOT EXISTS '
+            "normalize_loudness BOOLEAN NOT NULL DEFAULT TRUE",
+        ),
+    ),
 )
 
 

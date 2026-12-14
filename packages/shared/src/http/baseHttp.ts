@@ -1677,6 +1677,17 @@ export class BaseHttp {
         );
     }
 
+    static async updateLoudnessNormalization(
+        payload: dto.UpdateLoudnessNormalizationRequest
+    ) {
+        return this.apiPostAsync(
+            `/user/loudness-normalization`,
+            dto.UpdateLoudnessNormalizationRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
     static async getNavigationPinsAsync() {
         return this.apiGetAsync(
             `/user/navigation/pins`,

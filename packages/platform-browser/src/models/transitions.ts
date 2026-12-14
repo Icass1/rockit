@@ -7,6 +7,8 @@ export interface WebTransitionSettings {
 export interface TransitionDeck {
     source: MediaElementAudioSourceNode;
     analyser: AnalyserNode;
+    /** Loudness normalization of the track this deck plays. */
+    normalization: GainNode;
     low: GainNode;
     high: GainNode;
     filters: BiquadFilterNode[];

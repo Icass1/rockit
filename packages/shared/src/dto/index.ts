@@ -98,6 +98,10 @@ export {
     AudioBoundsResponseSchema,
     type AudioBoundsResponse,
 } from "./audioBoundsResponse";
+export {
+    AudioLoudnessResponseSchema,
+    type AudioLoudnessResponse,
+} from "./audioLoudnessResponse";
 export { AudioStreamInfoSchema, type AudioStreamInfo } from "./audioStreamInfo";
 export {
     BaseAlbumWithSongsResponseSchema,
@@ -861,6 +865,10 @@ export {
     UpdateListeningHeatmapRequestSchema,
     type UpdateListeningHeatmapRequest,
 } from "./updateListeningHeatmapRequest";
+export {
+    UpdateLoudnessNormalizationRequestSchema,
+    type UpdateLoudnessNormalizationRequest,
+} from "./updateLoudnessNormalizationRequest";
 export {
     UpdateNotificationSubscriptionsRequestSchema,
     type UpdateNotificationSubscriptionsRequest,

@@ -454,7 +454,11 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
                     const native = this._createAudio();
                     const playbackId = this._playbackId;
                     this._audio = native;
-                    native.volume = this._volumeAtom.get();
+                    native.volume =
+                        this._volumeAtom.get() *
+                        this.normalizationFactor(
+                            getRockIt().queueManager.currentMedia
+                        );
                     native.onloadedmetadata = (): void => {
                         if (
                             this._audio !== native ||
@@ -1092,16 +1096,40 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
     protected override setNativeVolume(kind: TMediaKind, vol: number): void {
         const el = this._el(kind);
         if (!el) return;
+        const factor = this.normalizationFactor(
+            getRockIt().queueManager.currentMedia
+        );
         if (kind === "audio" && this._audio && this._mixer.has(this._audio)) {
+            // Each deck carries its own factor, so a crossfade blends two
+            // normalized tracks; the master gain is the user's volume.
             el.volume = 1;
+            this._mixer.normalize(this._audio, factor);
             this._mixer.volume(vol);
-        } else el.volume = vol;
+        } else el.volume = vol * factor;
     }
 
-    protected override getNativeVolume(kind: TMediaKind): number {
-        return kind === "audio" && this._audio && this._mixer.has(this._audio)
-            ? this._volumeAtom.get()
-            : (this._el(kind)?.volume ?? 1);
+    protected override refreshLoudnessNormalization(): void {
+        super.refreshLoudnessNormalization();
+        this._normalizePreload();
+    }
+
+    /** A prepared next deck is audible as soon as a transition promotes it. */
+    private _normalizePreload(): void {
+        const preload = this._preloadAudio;
+        const next = getRockIt().queueManager.peekNextQueueItem();
+        if (
+            !preload ||
+            !next ||
+            !this._mixer.has(preload) ||
+            this._preloadedForQueueMediaId !== next.queueMediaId
+        )
+            return;
+        this._mixer.normalize(preload, this.normalizationFactor(next.media));
+    }
+
+    protected override getNativeVolume(_kind: TMediaKind): number {
+        // Elements play at volume × normalization; callers expect the user's value.
+        return this._volumeAtom.get();
     }
 
     protected override isNativePaused(kind: TMediaKind): boolean {
@@ -1174,6 +1202,7 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
         this._preloadAudio.load();
         this._preloadedUri = uri;
         this._preloadedForQueueMediaId = next.queueMediaId;
+        this._normalizePreload();
         if (isSong(next.media) && this._transitionSettings.get().enabled) {
             // Refresh source identity on each preparation, including after redownload.
             this._bounds.delete(next.media.publicId);

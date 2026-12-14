@@ -84,7 +84,7 @@ export default function Slider({
 
     return (
         <div
-            className={`group relative rounded-full ${className}`}
+            className={`group/slider relative rounded-full ${className}`}
             style={style}
         >
             {/* The fill ends in a semicircle centered on the value. */}
@@ -113,7 +113,7 @@ export default function Slider({
 
             <div
                 aria-hidden="true"
-                className="bg-on-media pointer-events-none absolute top-1/2 rounded-full opacity-0 transition-opacity group-hover:opacity-100 peer-focus-visible:opacity-100 peer-disabled:hidden"
+                className="bg-on-media pointer-events-none absolute top-1/2 rounded-full opacity-0 transition-opacity group-hover/slider:opacity-100 peer-focus-visible:opacity-100 peer-disabled:hidden"
                 style={{
                     left: center,
                     width: THUMB_SIZE,

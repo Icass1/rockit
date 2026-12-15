@@ -38,7 +38,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePlayerServices } from "@/lib/PlayerContext";
-import { useSheet } from "@/lib/SheetContext";
 import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 
@@ -56,7 +55,11 @@ function eventIcon(item: NotificationResponse) {
     return Bell;
 }
 
-export default function NotificationCenter() {
+export default function NotificationCenter({
+    onClose,
+}: {
+    onClose: () => void;
+}) {
     const theme = useDesignTheme();
     const styles = useThemedStyles(createStyles);
     const { bottom } = useSafeAreaInsets();
@@ -72,7 +75,6 @@ export default function NotificationCenter() {
     const [openingId, setOpeningId] = useState<string>();
     const list = useRef<BottomSheetFlatListMethods>(null);
     const active = useRef(false);
-    const sheet = useSheet();
     const router = useTypedRouter();
     const offset = manager.offset;
     const busy = pending || openingId !== undefined;
@@ -112,7 +114,7 @@ export default function NotificationCenter() {
         try {
             const url = await manager.destinationAsync(item);
             if (url && active.current) {
-                sheet.close();
+                onClose();
                 router.push(url);
             }
         } finally {
@@ -152,7 +154,7 @@ export default function NotificationCenter() {
                 </View>
                 <IconButton
                     label={vocabulary.NOTIFICATIONS_CLOSE}
-                    onPress={sheet.close}
+                    onPress={onClose}
                 >
                     <X size={20} color={theme.colors["muted-foreground"]} />
                 </IconButton>

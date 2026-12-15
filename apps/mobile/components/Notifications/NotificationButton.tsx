@@ -12,14 +12,14 @@ export default function NotificationButton() {
     const { vocabulary } = useVocabulary();
     const { notificationInbox } = usePlayerServices();
     const unread = useStore(notificationInbox.unreadCountAtom);
-    const { open } = useSheet();
+    const { open, close } = useSheet();
     return (
         <View>
             <IconButton
                 label={vocabulary.NOTIFICATIONS_TITLE}
                 onPress={() =>
                     open({
-                        content: <NotificationCenter />,
+                        content: <NotificationCenter onClose={close} />,
                         snapPoints: ["85%"],
                         scrollable: false,
                         debugLabel: "notifications",

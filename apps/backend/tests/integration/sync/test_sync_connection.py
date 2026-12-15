@@ -19,6 +19,7 @@ from core.framework.sync.syncConnection import (
     SyncConnection,
     is_supported_protocol,
 )
+from core.framework.sync.syncMetrics import sync_metrics
 from core.framework.sync.syncRegistry import SCHEMA_VERSION, SyncRegistry
 from core.framework.sync.userTableSource import UserTableSyncSource
 from core.requests.sync.syncClientMessages import (
@@ -332,3 +333,53 @@ async def test_a_registered_user_table_syncs_without_engine_changes(
         ]
     finally:
         await connection.close_async()
+
+
+async def test_connections_report_metrics(synced: AsyncSession) -> None:
+    sync_metrics.reset()
+    playlist_id, playlist = await _playlist(synced, name="Counted")
+    library = shared_metadata.tables["core.user_library_media"]
+    await synced.execute(insert(library), dict(user_id=OWNER_ID, media_id=playlist_id))
+    await synced.commit()
+    connection, client = await _connect(OWNER_ID)
+    try:
+        await connection.mutate_async(
+            request=SyncMutateRequest(
+                mutationId="k1", name="playlist.rename", args={"publicId": playlist, "name": "A"}
+            )
+        )
+        await connection.mutate_async(
+            request=SyncMutateRequest(
+                mutationId="k2", name="playlist.rename", args={"publicId": playlist, "name": ""}
+            )
+        )
+        await client.wait_for(
+            lambda m: m["type"] == "changes" and any(op["value"] for op in m["ops"])
+        )
+    finally:
+        await connection.close_async()
+    cursor = max(m["cursor"] for m in client.messages if m["type"] == "changes")
+    # A change while the client is away, sent to it as catch-up.
+    await synced.execute(
+        text(
+            "UPDATE core.playlist SET name = 'Offline' "
+            "WHERE id = (SELECT id FROM core.media WHERE public_id = :p)"
+        ),
+        {"p": playlist},
+    )
+    await synced.commit()
+    again, _ = await _connect(OWNER_ID, cursor=cursor)
+    await again.close_async()
+
+    metrics = await sync_metrics.snapshot_async(session=synced, open_connections=0)
+    assert metrics.is_ok(), metrics.info()
+    snapshot = metrics.result()
+    assert snapshot.bootstrapSeconds.count == 1
+    assert snapshot.bootstrapRows.last == 2
+    assert snapshot.catchUpOps.count == 1
+    assert snapshot.catchUpOps.last >= 1
+    [rename] = snapshot.mutations
+    assert rename.name == "playlist.rename"
+    assert rename.latencyMs.count == 2
+    assert rename.rejections == {"SYNC_PLAYLIST_NAME_REQUIRED": 1}
+    assert snapshot.logLength > 0

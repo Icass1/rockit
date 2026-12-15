@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.bookmarkAccess import BookmarkAccess
@@ -12,7 +14,10 @@ from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework.media.collection import Collection
 from core.framework.models.collection import CollectionEntry, CollectionRecord
+from core.framework.websocket.webSocketManager import ws_manager
+from core.requests.collectionQueueRequest import CollectionQueueRequest
 from core.responses.baseVideoResponse import BaseVideoResponse
+from featured.controllers import featuredController
 from result import Result, ResultCode
 
 pytestmark = pytest.mark.unit
@@ -337,3 +342,84 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
         (item.startTimeMs, item.endTimeMs) for item in response.queue
     ]
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("queue_type", "selected", "expected_start"),
+    [
+        (QueueTypeEnum.SORTED, None, 0),
+        (QueueTypeEnum.RANDOM, None, 2),
+        (QueueTypeEnum.RANDOM, "track-1", 1),
+    ],
+)
+async def test_featured_queue_respects_shuffle_and_the_selected_song(
+    monkeypatch: pytest.MonkeyPatch,
+    queue_type: QueueTypeEnum,
+    selected: str | None,
+    expected_start: int,
+) -> None:
+    medias = [
+        BaseVideoResponse(
+            provider="test",
+            publicId=f"track-{i}",
+            providerUrl="",
+            name=f"Track {i}",
+            imageUrl="",
+            dominantColor="",
+            duration_ms=1000,
+            artists=[],
+            downloaded=True,
+        )
+        for i in range(3)
+    ]
+    playlist = SimpleNamespace(medias=[SimpleNamespace(item=media) for media in medias])
+    session = AsyncMock(spec=AsyncSession)
+    monkeypatch.setattr(
+        featuredController.AuthMiddleware,
+        "get_current_user",
+        MagicMock(return_value=Result.ok(SimpleNamespace(id=1))),
+    )
+    monkeypatch.setattr(
+        featuredController.DBSessionMiddleware, "get_session", MagicMock(return_value=session)
+    )
+    monkeypatch.setattr(
+        featuredController.featured,
+        "get_recent_mix_playlist_async",
+        AsyncMock(return_value=Result.ok(playlist)),
+    )
+    monkeypatch.setattr(
+        featuredController.Media,
+        "get_medias_from_public_ids_async",
+        AsyncMock(
+            return_value=Result.ok(
+                [SimpleNamespace(public_id=media.publicId, id=i) for i, media in enumerate(medias)]
+            )
+        ),
+    )
+    save = AsyncMock(return_value=Result.ok(queue_type.value))
+    monkeypatch.setattr(CollectionAccess, "save_queue_async", save)
+    monkeypatch.setattr("core.framework.media.collection.shuffle", list.reverse)
+    send = AsyncMock()
+    monkeypatch.setattr(ws_manager, "send_to_user_async", send)
+
+    response = await featuredController.create_featured_queue(
+        request=MagicMock(spec=Request),
+        public_id="recent-mix",
+        payload=CollectionQueueRequest(startPublicId=selected),
+    )
+
+    assert response.total == len(medias)
+    assert response.queueType is queue_type
+    assert response.currentQueueMediaId == expected_start
+    assert [item.sortedIndex for item in response.queue] == [0, 1, 2]
+    expected_order = [2, 1, 0] if selected is None else [1, 2, 0]
+    assert [
+        item.queueMediaId for item in sorted(response.queue, key=lambda item: item.randomIndex)
+    ] == expected_order
+    assert save.await_args is not None
+    saved = save.await_args.kwargs
+    assert saved["start_by_queue_type"][queue_type.value] == expected_start
+    assert [item.random_index for item in saved["queue_items"]] == [
+        item.randomIndex for item in response.queue
+    ]
+    send.assert_awaited_once()

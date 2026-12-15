@@ -11,6 +11,7 @@ import { useLyricsSnapshot } from "@/hooks/useLyricsSnapshot";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { lyricSeekTime } from "@/lib/utils/lyricsTiming";
+import { HighlightedLyricWord } from "@/components/Lyrics/HighlightedLyricWord";
 import { LyricsMissing } from "@/components/Lyrics/LyricsMissing";
 import { WordSyncedLine } from "@/components/Lyrics/WordSyncedLine";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -168,15 +169,19 @@ function DynamicLyrics(): JSX.Element {
                         type="button"
                         role="switch"
                         aria-checked={continuous}
+                        aria-label={$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
+                        title={$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
                         onClick={() => setContinuous(!continuous)}
-                        className="group text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-h-11 items-center gap-2 rounded-md px-1 text-xs font-medium focus-visible:outline-2"
+                        className="group focus-visible:outline-ring grid size-11 place-items-center rounded-lg focus-visible:outline-2"
                     >
-                        {$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
                         <span
                             aria-hidden="true"
-                            className="border-muted-foreground/60 bg-backdrop/50 group-aria-checked:border-primary group-aria-checked:bg-primary relative h-4 w-7 shrink-0 rounded-full border motion-safe:transition-colors"
+                            className="border-border-strong bg-surface-raised group-aria-checked:border-primary group-aria-checked:bg-primary/20 grid size-[34px] place-items-center rounded-lg border text-xl leading-none font-bold"
                         >
-                            <span className="bg-foreground-strong absolute inset-s-0.5 top-0.5 size-2.5 rounded-full group-aria-checked:translate-x-3 motion-safe:transition-transform rtl:group-aria-checked:-translate-x-3" />
+                            <HighlightedLyricWord
+                                text="A"
+                                fill={continuous ? 0.5 : "past"}
+                            />
                         </span>
                     </button>
                 </div>

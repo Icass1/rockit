@@ -1,0 +1,154 @@
+import type { SyncCollectionRow } from "@/dto";
+import { MemorySyncStorage } from "@/lib/sync/memorySyncStorage";
+import {
+    ROCKIT_SYNC_SCHEMA_VERSION,
+    ROCKIT_SYNC_TABLES,
+    rockitSyncMutations,
+    SYNC_MUTATIONS,
+    SYNC_TABLES,
+} from "@/lib/sync/rockitSync";
+import { SyncClient } from "@/lib/sync/syncClient";
+import type { SyncSocket } from "@/lib/sync/syncTypes";
+
+/**
+ * Real ``SyncClient``s against a running ``/sync/v1``, driven by the backend's
+ * ``test_sync_two_clients.py``, which starts the server and passes:
+ *
+ *   twoClients.ts <scenario> <sync url> <viewer public id> <playlist> <song,song>
+ *
+ * Both clients belong to the same user, like a desktop and a phone. Exits
+ * non-zero, with the reason on stderr, when a check fails.
+ */
+
+type Scenario = "live";
+
+const WAIT_MS = 10_000;
+
+interface Setup {
+    url: string;
+    viewer: { publicId: string; username: string };
+    playlist: string;
+    songs: string[];
+}
+
+function createClient(setup: Setup, storage = new MemorySyncStorage()) {
+    return new SyncClient({
+        url: setup.url,
+        schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
+        storage,
+        tables: ROCKIT_SYNC_TABLES,
+        mutations: rockitSyncMutations(setup.viewer),
+        createSocket: (url) => new WebSocket(url) as unknown as SyncSocket,
+    });
+}
+
+/** Every client of the run, so a timeout can say what each one holds. */
+const clients = new Map<string, SyncClient>();
+
+function describeClients(): string {
+    return [...clients]
+        .map(([label, client]) =>
+            JSON.stringify({
+                client: label,
+                ...client.diagnostics(),
+                error: client.status.get().error,
+                rejection: client.rejections.get(),
+            })
+        )
+        .join("\n");
+}
+
+async function waitFor(label: string, done: () => boolean): Promise<void> {
+    const deadline = Date.now() + WAIT_MS;
+    while (!done()) {
+        if (Date.now() > deadline)
+            throw new Error(`Timed out: ${label}\n${describeClients()}`);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+}
+
+async function started(client: SyncClient, label: string): Promise<void> {
+    await client.start();
+    await waitFor(`${label} is live`, () => {
+        const status = client.status.get();
+        return status.phase === "live" && status.hasData;
+    });
+}
+
+const settled = (client: SyncClient) =>
+    client.status.get().pendingMutations === 0;
+
+function playlistName(client: SyncClient, playlist: string): string | null {
+    return (
+        client.store.get<SyncCollectionRow>(SYNC_TABLES.collections, playlist)
+            ?.summary.name ?? null
+    );
+}
+
+function entriesOf(client: SyncClient, playlist: string): string[] {
+    return (
+        client.store
+            .get<SyncCollectionRow>(SYNC_TABLES.collections, playlist)
+            ?.entries.map((entry) => entry.publicId) ?? []
+    );
+}
+
+/** A mutation on one client reaches the other. */
+async function live(setup: Setup, a: SyncClient, b: SyncClient) {
+    a.mutate(SYNC_MUTATIONS.playlistRename, {
+        publicId: setup.playlist,
+        name: "Renamed on A",
+    });
+    await waitFor(
+        "B sees A's rename",
+        () => playlistName(b, setup.playlist) === "Renamed on A"
+    );
+    b.mutate(SYNC_MUTATIONS.playlistAddMedia, {
+        playlistPublicId: setup.playlist,
+        mediaPublicId: setup.songs[0],
+        at: new Date().toISOString(),
+    });
+    await waitFor("A sees B's added song", () =>
+        entriesOf(a, setup.playlist).includes(setup.songs[0])
+    );
+}
+
+const SCENARIOS: Record<
+    Scenario,
+    (setup: Setup, a: SyncClient, b: SyncClient) => Promise<void>
+> = { live };
+
+async function main(): Promise<void> {
+    const [scenario, url, viewer, playlist, songs] = process.argv.slice(2);
+    if (!(scenario in SCENARIOS) || !url || !viewer || !playlist || !songs)
+        throw new Error(
+            "Usage: twoClients.ts <live> <url> <viewer> <playlist> <songs>"
+        );
+    const setup: Setup = {
+        url,
+        viewer: { publicId: viewer, username: viewer },
+        playlist,
+        songs: songs.split(","),
+    };
+    const a = createClient(setup);
+    const b = createClient(setup);
+    clients.set("A", a).set("B", b);
+    try {
+        await Promise.all([started(a, "A"), started(b, "B")]);
+        await SCENARIOS[scenario as Scenario](setup, a, b);
+        process.stdout.write(`two clients: ${scenario} passed\n`);
+    } finally {
+        a.stop();
+        b.stop();
+    }
+}
+
+main().then(
+    () => process.exit(0),
+    (error: unknown) => {
+        process.stderr.write(
+            `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`
+        );
+        process.exit(1);
+    }
+);

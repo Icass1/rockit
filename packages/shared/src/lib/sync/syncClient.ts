@@ -62,6 +62,7 @@ export class SyncClient {
         cursor: null,
         pendingMutations: 0,
         error: null,
+        storagePersisted: null,
     });
     private readonly rejectionAtom = atom<SyncRejection | null>(null);
     private readonly tables: Map<string, SyncTable>;
@@ -119,6 +120,7 @@ export class SyncClient {
     /** Load the local copy, then connect. Rendering can start once this resolves. */
     async start(): Promise<void> {
         this.stopped = false;
+        this.requestPersistence();
         const snapshot = await this.options.storage.load();
         const usable =
             snapshot.meta !== null &&
@@ -484,6 +486,19 @@ export class SyncClient {
     private send(message: Record<string, unknown>): void {
         if (this.socket?.readyState === SOCKET_OPEN)
             this.socket.send(JSON.stringify(message));
+    }
+
+    /** Ask once per start; the answer is only recorded, never awaited. */
+    private requestPersistence(): void {
+        const persist = this.options.storage.persist;
+        if (!persist) {
+            this.setStatus({ storagePersisted: true });
+            return;
+        }
+        void persist
+            .call(this.options.storage)
+            .then((storagePersisted) => this.setStatus({ storagePersisted }))
+            .catch(() => this.setStatus({ storagePersisted: false }));
     }
 
     /** Writes run one after another so the stored copy follows memory in order. */

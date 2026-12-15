@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncCollectionRowSchema } from "../../../packages/shared/src/dto";
 import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
 import {
@@ -470,5 +470,23 @@ describe("library search", () => {
             false
         );
         expect(collectionMatchesSearch(row, syncSearchTerms("   "))).toBe(true);
+    });
+});
+
+describe("storage persistence", () => {
+    it("records whether the platform keeps the data", async () => {
+        class PersistedStorage extends MemorySyncStorage {
+            persist = vi.fn(async () => false);
+        }
+        const storage = new PersistedStorage();
+        const { client } = await setup(storage);
+        await Promise.resolve();
+        expect(storage.persist).toHaveBeenCalledTimes(1);
+        expect(client.status.get().storagePersisted).toBe(false);
+    });
+
+    it("treats storage without a persist request as durable", async () => {
+        const { client } = await setup();
+        expect(client.status.get().storagePersisted).toBe(true);
     });
 });

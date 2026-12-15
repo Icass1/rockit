@@ -130,4 +130,28 @@ describe("IndexedDbSyncStorage", () => {
             (await IndexedDbSyncStorage.forUser("user-a").load()).rows
         ).toEqual([["media", "s1", "a"]]);
     });
+
+    it("asks the browser to persist the data", async () => {
+        const persist = vi.fn(async () => true);
+        const persisted = vi.fn(async () => false);
+        vi.stubGlobal("navigator", { storage: { persist, persisted } });
+        try {
+            expect(await new IndexedDbSyncStorage(nextName()).persist()).toBe(
+                true
+            );
+            expect(persist).toHaveBeenCalledTimes(1);
+            persisted.mockResolvedValue(true);
+            expect(await new IndexedDbSyncStorage(nextName()).persist()).toBe(
+                true
+            );
+            expect(persist).toHaveBeenCalledTimes(1);
+            persist.mockRejectedValue(new Error("denied"));
+            persisted.mockResolvedValue(false);
+            expect(await new IndexedDbSyncStorage(nextName()).persist()).toBe(
+                false
+            );
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
 });

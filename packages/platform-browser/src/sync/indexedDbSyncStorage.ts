@@ -118,6 +118,18 @@ export class IndexedDbSyncStorage implements SyncStorage {
         await Promise.all([...work, tx.done]);
     }
 
+    /** Ask the browser not to evict the data; iOS evicts it otherwise. */
+    async persist(): Promise<boolean> {
+        const storage = globalThis.navigator?.storage;
+        if (!storage?.persist) return false;
+        try {
+            if (await storage.persisted?.()) return true;
+            return await storage.persist();
+        } catch {
+            return false;
+        }
+    }
+
     async clear(): Promise<void> {
         const db = await this.open();
         const tx = db.transaction(["rows", "state", "pending"], "readwrite");

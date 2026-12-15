@@ -68,6 +68,11 @@ export interface SyncStorage {
     load(): Promise<SyncStorageSnapshot>;
     write(change: SyncStorageWrite): Promise<void>;
     clear(): Promise<void>;
+    /**
+     * Ask the platform to keep this data under storage pressure. Resolves to
+     * whether it will; adapters whose storage is always durable leave it out.
+     */
+    persist?(): Promise<boolean>;
 }
 
 /** The subset of the WebSocket API the engine uses. */
@@ -100,6 +105,8 @@ export interface SyncStatus {
     cursor: number | null;
     pendingMutations: number;
     error: string | null;
+    /** Whether the platform keeps the data under storage pressure; null until known. */
+    storagePersisted: boolean | null;
 }
 
 export interface SyncRejection {

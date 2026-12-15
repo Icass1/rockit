@@ -57,9 +57,11 @@ class MediaManager {
             }
             const current = this.likedMediaAtom.get();
             this.likedMediaAtom.set(
-                current.includes(publicId)
+                isLiked
                     ? current.filter((id) => id !== publicId)
-                    : [...current, publicId]
+                    : current.includes(publicId)
+                      ? current
+                      : [...current, publicId]
             );
         } catch {
             if (userManager.sessionAtom.get() === session)

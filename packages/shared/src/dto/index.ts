@@ -177,6 +177,10 @@ export {
     type CollectionQueueRequest,
 } from "./collectionQueueRequest";
 export {
+    CollectionSongIdsResponseSchema,
+    type CollectionSongIdsResponse,
+} from "./collectionSongIdsResponse";
+export {
     CompareStatsResponseSchema,
     type CompareStatsResponse,
 } from "./compareStatsResponse";

@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { CollectionHttp } from "../../../packages/shared/src/http/collectionHttp";
-import { getCollectionSongIds } from "../../../packages/shared/src/utils/collectionLikes";
+import {
+    getCollectionSongIds,
+    setCollectionSongsLiked,
+} from "../../../packages/shared/src/utils/collectionLikes";
 import { downloadCollectionOffline } from "../../../packages/shared/src/utils/downloadCollectionOffline";
 
 const artist = {
@@ -101,4 +104,37 @@ it("downloads featured contents and searches without database UUID requests", as
     );
     expect(page.isOk()).toBe(true);
     if (page.isOk()) expect(page.result.items).toEqual([]);
+});
+
+it("likes catalog songs without requesting their playback metadata", async () => {
+    const written: string[][] = [];
+    const removed: string[] = [];
+    class CatalogClient extends CollectionHttp {
+        protected static override async baseApiFetchAsync(
+            path: string,
+            options?: RequestInit
+        ): Promise<Response> {
+            if (path === "/media/collection/album/song-ids")
+                return Response.json({ songIds: ["downloaded", "pending"] });
+            if (path === "/user/liked-media")
+                return Response.json({ media: ["downloaded"] });
+            if (path === "/user/like/media" && options?.method === "POST") {
+                written.push(JSON.parse(String(options.body)).publicIds);
+                return Response.json({});
+            }
+            if (
+                path.startsWith("/user/like/media/") &&
+                options?.method === "DELETE"
+            ) {
+                removed.push(path.split("/").at(-1)!);
+                return Response.json({});
+            }
+            throw new Error(`Unexpected request: ${path}`);
+        }
+    }
+    const ids = await getCollectionSongIds(CatalogClient, "album");
+    await setCollectionSongsLiked(CatalogClient, ids, true, () => true);
+    await setCollectionSongsLiked(CatalogClient, ids, false, () => true);
+    expect(written).toEqual([["pending"]]);
+    expect(removed).toEqual(["downloaded"]);
 });

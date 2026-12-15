@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import {
     getMediaArtistsString,
+    getMediaSubtitle,
     getQueueItemDuration,
     isDownloadable,
     type QueueMediaItem,
@@ -19,6 +20,7 @@ import { Image } from "expo-image";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
 import { useMediaOffline } from "@/hooks/useMediaOffline";
+import { useContextMenu } from "@/lib/ContextMenuContext";
 import { syncManager } from "@/lib/syncManager";
 import { useVocabulary } from "@/lib/vocabulary";
 import QueueDragHandle from "@/components/Player/QueueDragHandle";
@@ -52,6 +54,7 @@ export default function QueueItem({
 }: QueueItemProps) {
     const media = item.media;
     const duration = getQueueItemDuration(item);
+    const { show, hide } = useContextMenu();
     const [translation] = useState(() => new Animated.Value(0));
     const { vocabulary } = useVocabulary();
     const theme = useDesignTheme();
@@ -62,6 +65,27 @@ export default function QueueItem({
     const isNotDownloaded = isOnline
         ? isDownloadable(media) && !media.downloaded
         : !isSavedOffline;
+
+    const openMenu = () => {
+        if (isDragging) return;
+        show({
+            songId: media.type === "song" ? media.publicId : undefined,
+            title: media.name,
+            subtitle: getMediaSubtitle(media),
+            imageUrl: media.imageUrl,
+            options: [
+                {
+                    label: vocabulary.REMOVE_FROM_QUEUE,
+                    icon: Trash2,
+                    destructive: true,
+                    onPress: () => {
+                        hide();
+                        onDelete(index);
+                    },
+                },
+            ],
+        });
+    };
 
     const renderRightActions = (
         _progress: Animated.AnimatedInterpolation<number>,
@@ -123,6 +147,8 @@ export default function QueueItem({
                         isDragging && styles.containerDragging,
                         isNotDownloaded && styles.containerNotDownloaded,
                     ]}
+                    onLongPress={openMenu}
+                    delayLongPress={250}
                     onPress={() => {
                         if (!isDragging) onPlay(media, index);
                     }}

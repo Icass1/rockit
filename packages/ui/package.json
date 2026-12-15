@@ -11,6 +11,7 @@
             "default": "./src/primitives/ExplicitBadge.tsx"
         },
         "./primitives/*": "./src/primitives/*.tsx",
+        "./headless/sync": "./src/headless/sync/index.ts",
         "./headless/*": "./src/headless/*.ts",
         "./runtime": {
             "browser": "./src/runtime.web.ts",

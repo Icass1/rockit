@@ -485,12 +485,12 @@ verification items are listed so that none is skipped.
 
 **Shared React bindings**
 
-- [ ] Create `packages/ui/src/headless/sync`
-- [ ] Move `SyncProvider` there, with injected storage, socket and lifecycle adapters
-- [ ] Rebuild `useSyncQuery` on `useSyncExternalStore`
-- [ ] Move `useViewer` and `useSyncClient` there
-- [ ] Switch the sync-lab to the shared bindings and delete its copies
-- [ ] Check the bindings under React Native (a test screen in the APK)
+- [x] Create `packages/ui/src/headless/sync`
+- [x] Move `SyncProvider` there, with injected storage, socket and lifecycle adapters
+- [x] Rebuild `useSyncQuery` on `useSyncExternalStore`
+- [x] Move `useViewer` and `useSyncClient` there
+- [x] Switch the sync-lab to the shared bindings and delete its copies
+- [ ] Check the bindings under React Native (a test screen in the APK) (Jest with the React Native preset passes; the APK screen is still to do)
 
 **Account lifecycle**
 

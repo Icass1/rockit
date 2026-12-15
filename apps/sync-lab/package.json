@@ -9,9 +9,9 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
-        "@nanostores/react": "^0.8.4",
         "@rockit/platform-browser": "workspace:*",
         "@rockit/shared": "workspace:*",
+        "@rockit/ui": "workspace:*",
         "idb": "^8.0.3",
         "nanostores": "^0.11.4",
         "next": "16.2.0",

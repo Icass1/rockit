@@ -27,9 +27,6 @@
       "@/components/*": [
         "./components/*"
       ],
-      "@/hooks/*": [
-        "./hooks/*"
-      ],
       "@/runtime/*": [
         "./runtime/*"
       ],
@@ -79,7 +76,6 @@
     "app/**/*.ts",
     "app/**/*.tsx",
     "components/**/*.tsx",
-    "hooks/**/*.ts",
     "runtime/**/*.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

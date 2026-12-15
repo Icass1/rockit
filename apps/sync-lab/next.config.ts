@@ -9,7 +9,11 @@ const nextConfig: NextConfig = {
     outputFileTracingRoot: workspaceRoot,
     // The dev server is opened from other machines on the LAN.
     allowedDevOrigins: ["ignaciodev"],
-    transpilePackages: ["@rockit/shared", "@rockit/platform-browser"],
+    transpilePackages: [
+        "@rockit/shared",
+        "@rockit/platform-browser",
+        "@rockit/ui",
+    ],
     // REST calls go through the lab's own origin, so the backend needs no CORS
     // entry for it; the sync WebSocket connects to the backend directly.
     async rewrites() {

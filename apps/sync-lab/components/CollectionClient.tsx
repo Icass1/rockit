@@ -3,9 +3,13 @@
 import { useEffect, useState, type FormEvent, type JSX } from "react";
 import Link from "next/link";
 import type { SyncCollectionRow, SyncMediaRow } from "@/dto";
-import { useStore } from "@nanostores/react";
+import {
+    useSyncClient,
+    useSyncQuery,
+    useSyncStatus,
+    useViewer,
+} from "@rockit/ui/headless/sync";
 import type { SyncPlaylistRemoveMediaMutationArgs } from "@/models/types/syncMutations";
-import { useSyncClient, useSyncQuery, useViewer } from "@/hooks/useSync";
 import {
     canEditSyncPlaylist,
     SYNC_MUTATIONS,
@@ -35,7 +39,7 @@ export function CollectionClient({
 }): JSX.Element {
     const client = useSyncClient();
     const viewer = useViewer();
-    const status = useStore(client.status);
+    const status = useSyncStatus();
     const { collection, entries } = useSyncQuery(
         (store) => {
             const collection = store.get<SyncCollectionRow>(

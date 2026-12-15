@@ -33,6 +33,7 @@ SMALL_LIBRARY = SyncFixtureShape(
     playlist_entries=10,
 )
 
+# Deployments store the full module path (``rockit.framework.provider...``).
 FIXTURE_PROVIDER_MODULE = "rockit"
 
 
@@ -47,7 +48,12 @@ class SyncFixture:
             logger.error(f"Could not read the providers. {providers.info()}")
             return Result[SyncFixtureCounts].from_result(providers)
         provider = next(
-            (row for row in providers.result() if row.module == FIXTURE_PROVIDER_MODULE), None
+            (
+                row
+                for row in providers.result()
+                if row.module.split(".")[0] == FIXTURE_PROVIDER_MODULE
+            ),
+            None,
         )
         if provider is None:
             logger.error("The RockIt provider is not registered; cannot seed the fixture.")

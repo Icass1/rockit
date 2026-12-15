@@ -13,6 +13,7 @@ from core.access.bookmarkAccess import BookmarkAccess
 from core.access.collectionAccess import CollectionAccess
 from core.access.db import migrations
 from core.access.userQueueAccess import UserQueueAccess
+from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework.models.queue import QueueItem
 
 pytestmark = pytest.mark.integration
@@ -113,3 +114,47 @@ async def test_bookmark_marker_lookup_is_scoped_to_viewer_and_requested_media(
         )
         assert result.is_ok(), result.info()
         assert sorted(result.result()) == [(7, 0, 1), (7, 10, 2)]
+
+
+async def test_switching_shuffle_preserves_sorted_order_and_rerolls_the_queue(
+    queue_database: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def keep_order(_: list[int]) -> None:
+        pass
+
+    monkeypatch.setattr("core.access.userQueueAccess.shuffle", keep_order)
+    async with AsyncSession(queue_database) as session:
+        await session.execute(
+            text(
+                "INSERT INTO core.user_queue "
+                "(user_id, media_id, queue_id, sorted_index, random_index) "
+                "VALUES (42, 8, 1, 1, 1), (42, 9, 2, 2, 2), (42, 10, 3, 3, 3)"
+            )
+        )
+        await session.execute(
+            text('UPDATE core."user" SET current_queue_id = 1, current_time_ms = 27000')
+        )
+        await session.commit()
+
+        for mode, expected in [
+            (QueueTypeEnum.RANDOM, [1, 0, 2, 3]),
+            (QueueTypeEnum.SORTED, [0, 1, 2, 3]),
+            (QueueTypeEnum.RANDOM, [1, 2, 0, 3]),
+            (QueueTypeEnum.RANDOM, [1, 2, 0, 3]),
+        ]:
+            result = await UserQueueAccess.change_queue_type_async(
+                session=session, user_id=42, queue_type=mode
+            )
+            assert result.is_ok(), result.info()
+            column = "random_index" if mode is QueueTypeEnum.RANDOM else "sorted_index"
+            ordered = await session.scalars(
+                text(f"SELECT queue_id FROM core.user_queue WHERE user_id = 42 ORDER BY {column}")
+            )
+            assert list(ordered) == expected
+            user_state = await session.execute(
+                text(
+                    "SELECT queue_type_key, current_queue_id, current_time_ms "
+                    'FROM core."user" WHERE id = 42'
+                )
+            )
+            assert user_state.one() == (mode.value, 1, 27000)

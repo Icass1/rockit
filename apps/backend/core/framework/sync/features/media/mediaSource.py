@@ -11,7 +11,13 @@ from typing import ClassVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.access.syncAccess import SyncAccess, SyncChangeRecord, SyncMediaRef
+from core.access.syncAccess import (
+    SyncAccess,
+    SyncChangeRecord,
+    SyncLibraryRecord,
+    SyncMediaRef,
+)
+from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.sync.features.media.mediaImpact import SyncImpactResolver
 from core.framework.sync.features.media.mediaRows import (
     COLLECTIONS_TABLE,
@@ -26,7 +32,6 @@ from core.framework.sync.syncSource import (
     SyncContext,
     SyncSnapshot,
     SyncSource,
-    ready_batch,
 )
 from core.responses.sync.syncServerMessages import SyncRowOp
 from logger import getLogger
@@ -34,7 +39,7 @@ from result import Result
 
 logger = getLogger(__name__)
 
-ROWS_CHUNK_SIZE = 200
+ROWS_CHUNK_SIZE = 500
 LIBRARY_CHUNK_SIZE = 1000
 
 
@@ -70,10 +75,24 @@ class MediaSyncSource(SyncSource):
         if graph.is_not_ok():
             logger.error(f"Could not read the synced graph. {graph.info()}")
             return Result[SyncSnapshot].from_result(graph)
-        # Collections first, so a client shows albums and playlists before their tracks.
-        refs = sorted(
-            (ref for ref in graph.result() if table_of(ref.media_type_key) is not None),
-            key=lambda ref: table_of(ref.media_type_key) != COLLECTIONS_TABLE,
+        refs = [ref for ref in graph.result() if table_of(ref.media_type_key) is not None]
+        albums = await SyncAccess.song_albums_async(
+            session=session,
+            song_ids=[ref.id for ref in refs if ref.media_type_key == MediaTypeEnum.SONG.value],
+        )
+        if albums.is_not_ok():
+            logger.error(f"Could not read the albums of synced songs. {albums.info()}")
+            return Result[SyncSnapshot].from_result(albums)
+        album_of = albums.result()
+        # Collections first, so a client shows albums and playlists before their
+        # tracks. Songs follow grouped by album: a batch then reads a few albums
+        # and their artists instead of one per song.
+        refs.sort(
+            key=lambda ref: (
+                table_of(ref.media_type_key) != COLLECTIONS_TABLE,
+                album_of.get(ref.id, 0),
+                ref.id,
+            )
         )
         entries = library.result()
         totals = {
@@ -83,13 +102,9 @@ class MediaSyncSource(SyncSource):
             ),
             MEDIA_TABLE: sum(1 for ref in refs if table_of(ref.media_type_key) == MEDIA_TABLE),
         }
+        # Batches build their rows when sent, so the plan holds no rows meanwhile.
         batches = [
-            ready_batch(
-                ops=[
-                    SyncRows.library_op(record=entry)
-                    for entry in entries[start : start + LIBRARY_CHUNK_SIZE]
-                ]
-            )
+            self._library_batch(entries=entries[start : start + LIBRARY_CHUNK_SIZE])
             for start in range(0, len(entries), LIBRARY_CHUNK_SIZE)
         ]
         batches.extend(
@@ -97,6 +112,13 @@ class MediaSyncSource(SyncSource):
             for start in range(0, len(refs), ROWS_CHUNK_SIZE)
         )
         return Result[SyncSnapshot].ok(SyncSnapshot(totals=totals, batches=batches))
+
+    @staticmethod
+    def _library_batch(entries: list[SyncLibraryRecord]) -> SyncBatch:
+        async def build(_session: AsyncSession) -> Result[list[SyncRowOp]]:
+            return Result[list[SyncRowOp]].ok([SyncRows.library_op(record=e) for e in entries])
+
+        return SyncBatch(count=len(entries), build=build)
 
     @staticmethod
     def _entity_batch(context: SyncContext, refs: list[SyncMediaRef]) -> SyncBatch:

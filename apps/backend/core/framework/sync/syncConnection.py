@@ -4,6 +4,7 @@ The connection only moves rows; what the rows are is up to the registered source
 """
 
 import asyncio
+from collections import deque
 from collections.abc import Awaitable, Callable, Sequence
 
 from pydantic import BaseModel
@@ -13,7 +14,7 @@ from core.access.db import db_context
 from core.access.syncAccess import SyncAccess, SyncChangeRecord
 from core.framework.sync.syncMutations import SyncMutations
 from core.framework.sync.syncRegistry import SCHEMA_VERSION, SyncRegistry
-from core.framework.sync.syncSource import SyncContext, SyncSnapshot, SyncSource
+from core.framework.sync.syncSource import SyncBatch, SyncContext, SyncSnapshot, SyncSource
 from core.requests.sync.syncClientMessages import (
     SyncFetchRequest,
     SyncHelloRequest,
@@ -44,6 +45,8 @@ PROTOCOL_VERSION = 1
 PROTOCOL_UNSUPPORTED = "SYNC_PROTOCOL_UNSUPPORTED"
 
 CHANGES_PAGE_SIZE = 2000
+# Bootstrap batches built ahead of the one being sent.
+BOOTSTRAP_PREFETCH = 2
 FETCH_LIMIT = 200
 MAX_SUBSCRIPTIONS = 200
 # Notifications drive delivery; this poll only covers a lost LISTEN connection.
@@ -52,6 +55,12 @@ FALLBACK_POLL_SECONDS = 30.0
 WAKE_DEBOUNCE_SECONDS = 0.05
 
 SendMessage = Callable[[BaseModel], Awaitable[None]]
+
+
+async def _build_batch(batch: SyncBatch) -> Result[list[SyncRowOp]]:
+    """Build one bootstrap batch in its own session."""
+    async with db_context.session_scope_async() as session:
+        return await batch.build(session)
 
 
 def is_supported_protocol(version: int) -> bool:
@@ -177,15 +186,30 @@ class SyncConnection:
                 totals.update(snapshot.totals)
             await self._send(SyncBootstrapBeginMessage(totals=totals))
             sent = 0
-            for source, snapshot in snapshots:
-                for batch in snapshot.batches:
-                    async with db_context.session_scope_async() as session:
-                        ops = await batch.build(session)
+            planned = [
+                (source, batch) for source, snapshot in snapshots for batch in snapshot.batches
+            ]
+            # Up to BOOTSTRAP_PREFETCH batches build ahead of the one being sent, each
+            # in its own session, so their queries overlap the work on the others.
+            building: deque[asyncio.Task[Result[list[SyncRowOp]]]] = deque()
+            try:
+                for index, (source, batch) in enumerate(planned):
+                    while len(building) <= BOOTSTRAP_PREFETCH and index + len(building) < len(
+                        planned
+                    ):
+                        building.append(
+                            asyncio.create_task(_build_batch(planned[index + len(building)][1]))
+                        )
+                    ops = await building.popleft()
                     if ops.is_not_ok():
                         logger.error(f"Could not build {source.name} bootstrap rows. {ops.info()}")
                         return ResultCode(code=ops.code(), message=ops.message())
                     sent += batch.count
                     await self._send(SyncBootstrapRowsMessage(ops=ops.result(), sent=sent))
+            finally:
+                for task in building:
+                    task.cancel()
+                await asyncio.gather(*building, return_exceptions=True)
             await self._send(SyncBootstrapEndMessage(cursor=start_cursor))
             self._cursor = self._sent_cursor = start_cursor
         return ResultCode(code=ResultCode.OK, message="OK")

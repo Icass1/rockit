@@ -61,7 +61,7 @@ async def _public_ids(session: AsyncSession, kind: str) -> list[str]:
     return list(rows.scalars())
 
 
-@pytest.mark.parametrize("scenario", ["live"])
+@pytest.mark.parametrize("scenario", ["live", "offline"])
 async def test_two_clients(
     synced: AsyncSession, monkeypatch: pytest.MonkeyPatch, scenario: str
 ) -> None:

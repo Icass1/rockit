@@ -1,4 +1,5 @@
-import type { SyncCollectionRow } from "@/dto";
+import { deepStrictEqual } from "node:assert/strict";
+import type { SyncCollectionRow, SyncLibraryRow } from "@/dto";
 import { MemorySyncStorage } from "@/lib/sync/memorySyncStorage";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
@@ -20,7 +21,7 @@ import type { SyncSocket } from "@/lib/sync/syncTypes";
  * non-zero, with the reason on stderr, when a check fails.
  */
 
-type Scenario = "live";
+type Scenario = "live" | "offline";
 
 const WAIT_MS = 10_000;
 
@@ -78,6 +79,28 @@ async function started(client: SyncClient, label: string): Promise<void> {
 const settled = (client: SyncClient) =>
     client.status.get().pendingMutations === 0;
 
+/** What a user sees of a row; fields only the server can know are left out. */
+function visible(client: SyncClient, table: string, key: string): unknown {
+    if (table === SYNC_TABLES.collections) {
+        const row = client.store.get<SyncCollectionRow>(table, key);
+        if (!row) return null;
+        const summary = row.summary;
+        return {
+            publicId: row.publicId,
+            type: summary.type,
+            name: summary.name,
+            owner: summary.type === "playlist" ? summary.owner.publicId : null,
+            contributors:
+                summary.type === "playlist"
+                    ? summary.contributors.map((c) => [c.userPublicId, c.role])
+                    : [],
+            entries: row.entries.map((entry) => [entry.publicId, entry.type]),
+        };
+    }
+    const row = client.store.get<SyncLibraryRow>(table, key);
+    return row ? { publicId: row.publicId, type: row.type } : null;
+}
+
 function playlistName(client: SyncClient, playlist: string): string | null {
     return (
         client.store.get<SyncCollectionRow>(SYNC_TABLES.collections, playlist)
@@ -113,16 +136,49 @@ async function live(setup: Setup, a: SyncClient, b: SyncClient) {
     );
 }
 
+/** Changes made while one client is away meet once it reconnects. */
+async function offline(setup: Setup, a: SyncClient, b: SyncClient) {
+    b.stop();
+    a.mutate(SYNC_MUTATIONS.playlistRename, {
+        publicId: setup.playlist,
+        name: "Renamed while B was away",
+    });
+    await waitFor("A's rename is confirmed", () => settled(a));
+    // B is offline: its change applies locally and waits in its outbox.
+    b.mutate(SYNC_MUTATIONS.playlistAddMedia, {
+        playlistPublicId: setup.playlist,
+        mediaPublicId: setup.songs[1],
+        at: new Date().toISOString(),
+    });
+    if (!entriesOf(b, setup.playlist).includes(setup.songs[1]))
+        throw new Error("B's offline change is not visible on B");
+    await started(b, "B again");
+    await waitFor(
+        "B catches up with A and sends its change",
+        () =>
+            settled(b) &&
+            playlistName(b, setup.playlist) === "Renamed while B was away" &&
+            entriesOf(b, setup.playlist).includes(setup.songs[1])
+    );
+    await waitFor("A sees B's offline change", () =>
+        entriesOf(a, setup.playlist).includes(setup.songs[1])
+    );
+    deepStrictEqual(
+        visible(a, SYNC_TABLES.collections, setup.playlist),
+        visible(b, SYNC_TABLES.collections, setup.playlist)
+    );
+}
+
 const SCENARIOS: Record<
     Scenario,
     (setup: Setup, a: SyncClient, b: SyncClient) => Promise<void>
-> = { live };
+> = { live, offline };
 
 async function main(): Promise<void> {
     const [scenario, url, viewer, playlist, songs] = process.argv.slice(2);
     if (!(scenario in SCENARIOS) || !url || !viewer || !playlist || !songs)
         throw new Error(
-            "Usage: twoClients.ts <live> <url> <viewer> <playlist> <songs>"
+            "Usage: twoClients.ts <live|offline> <url> <viewer> <playlist> <songs>"
         );
     const setup: Setup = {
         url,

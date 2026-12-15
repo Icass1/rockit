@@ -72,8 +72,23 @@ All rows use `LARGE_LIBRARY`: 106,600 rows (53,300 library, 3,300 collections,
 50,000 media). Times are the range over three runs.
 
 **Server** (local PostgreSQL 17, backend test, 2026-12-15): seeding takes 6.1 s.
-Building the bootstrap takes 23.9–25.0 s for 321 batches, about 75 ms per
-200-row batch.
+Building the bootstrap took 23.9–25.0 s for 321 batches, about 75 ms per
+200-row batch. Nearly all of it was Python, not SQL: PostgreSQL spent about
+3.5 s executing the queries. The rest went to loading each album and its artists
+again for every song batch (songs arrived in no particular order), expanding
+`IN (...)` lists of 200 bound parameters, and garbage collection rescanning the
+start-up heap and the bootstrap plan while hundreds of thousands of short-lived
+objects were made.
+
+The bootstrap now sends songs grouped by album, reads songs with one bound array
+(`= ANY(...)`), builds 500-row batches, keeps its plan in untracked named tuples
+and builds library rows only when a batch is sent. The connection builds up to
+two batches ahead of the one it sends, each in its own session, and the server
+freezes its start-up heap out of garbage collection (`gc.freeze()` in the
+lifespan). Building the bootstrap now takes 11.2–11.7 s for 161 batches, through
+a `SyncConnection` as well as from the source directly (the test freezes the heap
+the way the server does, with a one-line pytest plugin calling `gc.collect()`
+and `gc.freeze()` before the run; without it, 14 s).
 
 **Client** (2026-12-15, on the development server, not on a phone):
 
@@ -94,4 +109,4 @@ What the numbers say:
 - Memory stays under 100 MB in Chromium, so paging `media` rows is not
   indicated by desktop numbers.
 - The first-login wait is dominated by the server's bootstrap build (about
-  25 s), not by the client (under 1 s in memory, 7.5 s until durable).
+  11.5 s, down from 25 s), not by the client (under 1 s in memory).

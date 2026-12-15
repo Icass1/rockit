@@ -8,12 +8,10 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import delete, insert, text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
-from core.access.db import db_context
 from core.access.db.shared_metadata import shared_metadata
-from core.access.syncSchemaAccess import SyncSchemaAccess
 from core.framework.sync import syncConnection, syncRegistry
 from core.framework.sync.syncConnection import (
     PROTOCOL_UNSUPPORTED,
@@ -29,16 +27,11 @@ from core.requests.sync.syncClientMessages import (
     SyncSubscribeRequest,
 )
 from result import Result
+from tests.integration.sync.conftest import use_sync_engine
 
 OWNER_ID = 1
 OTHER_ID = 2
 WAIT_SECONDS = 5.0
-
-
-def _engine(session: AsyncSession) -> AsyncEngine:
-    bind = session.bind
-    assert isinstance(bind, AsyncEngine)
-    return bind
 
 
 class _Client:
@@ -67,28 +60,6 @@ class _Client:
                 await self._arrived.wait()
 
         await asyncio.wait_for(wait(), timeout=WAIT_SECONDS)
-
-
-async def _use_database(database: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the engine's own sessions at the disposable database and install the log."""
-    engine = _engine(database)
-    monkeypatch.setattr(db_context, "engine", engine, raising=False)
-    monkeypatch.setattr(
-        db_context,
-        "SessionLocal",
-        async_sessionmaker(bind=engine, expire_on_commit=False),
-        raising=False,
-    )
-    installed = await SyncSchemaAccess.install_async(
-        engine=engine, watched_tables=SyncRegistry.watched_tables()
-    )
-    assert installed.is_ok(), installed.info()
-
-
-@pytest.fixture
-async def synced(database: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> AsyncSession:
-    await _use_database(database=database, monkeypatch=monkeypatch)
-    return database
 
 
 async def _playlist(session: AsyncSession, name: str) -> tuple[int, str]:
@@ -337,7 +308,7 @@ async def test_a_registered_user_table_syncs_without_engine_changes(
     )
     await database.commit()
     monkeypatch.setattr(syncRegistry, "_sources", [*SyncRegistry.sources(), _PinSyncSource()])
-    await _use_database(database=database, monkeypatch=monkeypatch)
+    await use_sync_engine(database=database, monkeypatch=monkeypatch)
 
     connection, client = await _connect(OWNER_ID)
     try:

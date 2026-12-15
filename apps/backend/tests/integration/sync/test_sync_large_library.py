@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 from typing import cast
 
+import pytest
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.framework.sync.features.media.mediaRows import (
@@ -21,13 +23,20 @@ from core.framework.sync.features.media.mediaRows import (
     MEDIA_TABLE,
 )
 from core.framework.sync.features.media.mediaSource import MediaSyncSource
+from core.framework.sync.syncConnection import PROTOCOL_VERSION, SyncConnection
 from core.framework.sync.syncFixture import LARGE_LIBRARY, SMALL_LIBRARY, SyncFixture
+from core.framework.sync.syncRegistry import SCHEMA_VERSION
 from core.framework.sync.syncSource import SyncContext
+from core.requests.sync.syncClientMessages import SyncHelloRequest
+from core.responses.sync.syncServerMessages import SyncBootstrapRowsMessage
+from tests.integration.sync.conftest import use_sync_engine
 
 USER_ID = 1
 
 
-async def test_bootstrap_over_the_large_library_fixture(database: AsyncSession) -> None:
+async def test_bootstrap_over_the_large_library_fixture(
+    database: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     shape = LARGE_LIBRARY if os.environ.get("ROCKIT_SYNC_LARGE_LIBRARY") else SMALL_LIBRARY
     started = time.perf_counter()
     seeded = await SyncFixture.seed_async(session=database, user_id=USER_ID, shape=shape)
@@ -74,7 +83,28 @@ async def test_bootstrap_over_the_large_library_fixture(database: AsyncSession) 
 
     assert rows == snapshot.result().totals
     assert largest == shape.large_playlist_entries
+
+    # The same bootstrap through a connection: one session per batch, built ahead.
+    await use_sync_engine(database=database, monkeypatch=monkeypatch)
+    received: dict[str, int] = {}
+
+    async def receive(message: BaseModel) -> None:
+        if isinstance(message, SyncBootstrapRowsMessage):
+            for op in message.ops:
+                received[op.table] = received.get(op.table, 0) + 1
+
+    started = time.perf_counter()
+    connection = SyncConnection(user_id=USER_ID, send=receive)
+    connected = await connection.start_async(
+        hello=SyncHelloRequest(protocol=PROTOCOL_VERSION, schemaVersion=SCHEMA_VERSION, cursor=None)
+    )
+    sent_in = time.perf_counter() - started
+    await connection.close_async()
+    assert connected.is_ok(), connected.message()
+    assert received == rows
+
     print(
         f"\nsync fixture: seeded {sum(rows.values())} rows in {seeded_in:.2f}s, "
-        f"built the bootstrap in {built_in:.2f}s ({len(snapshot.result().batches)} batches)"
+        f"built the bootstrap in {built_in:.2f}s ({len(snapshot.result().batches)} batches), "
+        f"sent it through a connection in {sent_in:.2f}s"
     )

@@ -7,6 +7,7 @@ import type {
     SyncStorage,
     SyncStorageSnapshot,
     SyncStorageWrite,
+    SyncStoredRow,
 } from "@rockit/shared/lib/sync/syncTypes";
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
 
@@ -16,10 +17,24 @@ interface StoredPendingMutation {
     mutation: SyncPendingMutation;
 }
 
+/** A row changed since the base was written; ``deleted`` marks a removed one. */
+interface StoredRow {
+    table: string;
+    key: string;
+    value?: unknown;
+    deleted?: true;
+}
+
 interface SyncDB extends DBSchema {
+    /** The base: rows as JSON, ``CHUNK_ROWS`` per record. */
+    chunks: {
+        key: number;
+        value: string;
+    };
+    /** Rows written or deleted since the base, one record each. */
     rows: {
         key: [string, string];
-        value: { table: string; key: string; value: unknown };
+        value: StoredRow;
     };
     state: {
         key: "meta" | "pending";
@@ -37,10 +52,49 @@ interface SyncDB extends DBSchema {
 
 /**
  * Version 2 stores each pending mutation as its own record; version 3 adds the
- * remote-query cache.
+ * remote-query cache; version 4 adds the chunked base.
  */
-const DB_VERSION = 3;
-const ALL_STORES = ["rows", "state", "pending", "cache"] as const;
+const DB_VERSION = 4;
+const ALL_STORES = ["chunks", "rows", "state", "pending", "cache"] as const;
+const ROW_STORES = ["chunks", "rows", "state", "pending"] as const;
+
+/**
+ * Rows per base record. Reading a few hundred large strings and parsing them is
+ * several times faster than reading one record per row, which is what made the
+ * cold start of a large library slow.
+ */
+export const CHUNK_ROWS = 1000;
+/** Changed rows past which a load folds them into a new base. */
+export const COMPACT_AFTER_ROWS = 2000;
+
+const rowId = (table: string, key: string) => `${table}\u0000${key}`;
+
+/** Serialize rows as base chunks. */
+function toChunks(rows: readonly SyncStoredRow[]): string[] {
+    const chunks: string[] = [];
+    for (let start = 0; start < rows.length; start += CHUNK_ROWS)
+        chunks.push(JSON.stringify(rows.slice(start, start + CHUNK_ROWS)));
+    return chunks;
+}
+
+/** The base with the rows changed since laid over it. */
+function mergeRows(
+    chunks: readonly SyncStoredRow[][],
+    changed: readonly StoredRow[]
+): SyncStoredRow[] {
+    if (changed.length === 0) return chunks.flat();
+    const overridden = new Set(changed.map((row) => rowId(row.table, row.key)));
+    const rows: SyncStoredRow[] = [];
+    for (const chunk of chunks) {
+        for (const row of chunk) {
+            if (!overridden.has(rowId(row[0], row[1]))) rows.push(row);
+        }
+    }
+    for (const row of changed) {
+        if (!row.deleted) rows.push([row.table, row.key, row.value]);
+    }
+    return rows;
+}
 
 /**
  * Records outside IndexedDB that the database once held a synced copy. If the
@@ -70,8 +124,12 @@ const cursorMarker = {
 /**
  * Stores one user's synced data in its own IndexedDB database.
  *
- * Every write touches only the rows and pending mutations that changed. The
- * only full rewrite is ``replaceAll``, which a bootstrap asks for.
+ * Rows live in two layers. The base holds rows as JSON in chunks of
+ * ``CHUNK_ROWS``; only ``replaceAll`` (a bootstrap) and compaction write it.
+ * Every other write puts one record per changed row and one tombstone per
+ * deleted row, so it touches only what changed. A load reads the base and lets
+ * the changed rows override it; once they pass ``COMPACT_AFTER_ROWS`` it folds
+ * them into a new base.
  */
 export class IndexedDbSyncStorage implements SyncStorage {
     private db: Promise<IDBPDatabase<SyncDB>> | null = null;
@@ -79,6 +137,12 @@ export class IndexedDbSyncStorage implements SyncStorage {
     private stored: Map<string, { order: number; json: string }> | null = null;
     private nextOrder = 0;
     private markedCursor = false;
+    /** Bumped by ``replaceAll`` and ``clear``, so an older compaction is dropped. */
+    private generation = 0;
+    /** Rows written since the last load; a compaction keeps their records. */
+    private touchedSinceLoad = new Set<string>();
+    /** The running compaction, for tests and ``close``. */
+    compaction: Promise<void> = Promise.resolve();
 
     /** ``name`` should identify the user; prefer ``forUser``. */
     constructor(private readonly name: string) {}
@@ -108,6 +172,9 @@ export class IndexedDbSyncStorage implements SyncStorage {
                 }
                 if (oldVersion < 3)
                     db.createObjectStore("cache", { keyPath: "key" });
+                // Rows of older versions stay in ``rows``, where they read as
+                // changed rows; the first load folds them into the base.
+                if (oldVersion < 4) db.createObjectStore("chunks");
             },
         });
         this.db.catch(() => {
@@ -118,14 +185,43 @@ export class IndexedDbSyncStorage implements SyncStorage {
 
     async load(): Promise<SyncStorageSnapshot> {
         const db = await this.open();
-        const tx = db.transaction(["rows", "state", "pending"], "readonly");
-        const [rows, meta, pending] = await Promise.all([
+        const tx = db.transaction(ROW_STORES, "readonly");
+        const chunkStore = tx.objectStore("chunks");
+        const [chunks, changed, meta, pending] = await Promise.all([
+            // Every chunk is requested at once and parsed as it arrives, so the
+            // browser reads the next one while this one is parsed.
+            chunkStore
+                .getAllKeys()
+                .then((keys) =>
+                    Promise.all(
+                        keys.map((key) =>
+                            chunkStore
+                                .get(key)
+                                .then(
+                                    (json) =>
+                                        JSON.parse(
+                                            json ?? "[]"
+                                        ) as SyncStoredRow[]
+                                )
+                        )
+                    )
+                ),
             tx.objectStore("rows").getAll(),
             tx.objectStore("state").get("meta") as Promise<
                 SyncMeta | undefined
             >,
             tx.objectStore("pending").getAll(),
         ]);
+        this.touchedSinceLoad = new Set();
+        const rows = mergeRows(chunks, changed);
+        if (changed.length > COMPACT_AFTER_ROWS) {
+            // Serialized now, before the caller holds the rows and could change them.
+            const base = toChunks(rows);
+            const generation = this.generation;
+            this.compaction = this.compaction
+                .then(() => this.compact(base, changed, generation))
+                .catch(() => undefined);
+        }
         pending.sort((a, b) => a.order - b.order);
         this.remember(pending);
         const hasCursor = meta?.cursor !== null && meta?.cursor !== undefined;
@@ -134,24 +230,41 @@ export class IndexedDbSyncStorage implements SyncStorage {
         this.markedCursor = hasCursor;
         return {
             meta: meta ?? null,
-            rows: rows.map((row) => [row.table, row.key, row.value]),
+            rows,
             pending: pending.map((item) => item.mutation),
             ...(evicted ? { evicted } : {}),
         };
     }
 
     async write(change: SyncStorageWrite): Promise<void> {
+        if (change.replaceAll) {
+            this.generation += 1;
+            this.touchedSinceLoad.clear();
+        } else {
+            for (const [table, key] of change.puts)
+                this.touchedSinceLoad.add(rowId(table, key));
+            for (const [table, key] of change.deletes)
+                this.touchedSinceLoad.add(rowId(table, key));
+        }
+        // Serialized before the transaction opens: one left without requests
+        // while this runs would commit early.
+        const base = change.replaceAll ? toChunks(change.puts) : null;
         const db = await this.open();
         if (change.pending && !this.stored) await this.readStoredPending(db);
-        const tx = db.transaction(["rows", "state", "pending"], "readwrite");
+        const tx = db.transaction(ROW_STORES, "readwrite");
+        const chunks = tx.objectStore("chunks");
         const rows = tx.objectStore("rows");
         const state = tx.objectStore("state");
         const work: Promise<unknown>[] = [];
-        if (change.replaceAll) work.push(rows.clear());
-        for (const [table, key, value] of change.puts)
-            work.push(rows.put({ table, key, value }));
-        for (const [table, key] of change.deletes)
-            work.push(rows.delete([table, key]));
+        if (base) {
+            work.push(chunks.clear(), rows.clear());
+            base.forEach((json, index) => work.push(chunks.put(json, index)));
+        } else {
+            for (const [table, key, value] of change.puts)
+                work.push(rows.put({ table, key, value }));
+            for (const [table, key] of change.deletes)
+                work.push(rows.put({ table, key, deleted: true }));
+        }
         if (change.meta) work.push(state.put(change.meta, "meta"));
         if (change.pending)
             work.push(
@@ -193,6 +306,7 @@ export class IndexedDbSyncStorage implements SyncStorage {
 
     /** Close the connection, e.g. before the database is deleted. */
     async close(): Promise<void> {
+        await this.compaction;
         const db = this.db;
         this.db = null;
         if (db) (await db).close();
@@ -200,6 +314,8 @@ export class IndexedDbSyncStorage implements SyncStorage {
 
     /** Remove the data; a database that no longer opens is deleted instead. */
     async clear(): Promise<void> {
+        this.generation += 1;
+        this.touchedSinceLoad.clear();
         cursorMarker.set(this.name, false);
         this.markedCursor = false;
         this.remember([]);
@@ -215,6 +331,33 @@ export class IndexedDbSyncStorage implements SyncStorage {
             ...ALL_STORES.map((store) => tx.objectStore(store).clear()),
             tx.done,
         ]);
+    }
+
+    /**
+     * Write ``base`` (everything a load returned, as chunks) as the new base and
+     * drop the changed rows that load read, except those written again since:
+     * their records stay and keep overriding the base. A bootstrap or ``clear``
+     * in between makes the base stale, so the compaction is dropped.
+     */
+    private async compact(
+        base: readonly string[],
+        changed: readonly StoredRow[],
+        generation: number
+    ): Promise<void> {
+        const db = await this.open();
+        // Checked again right before the transaction is created: writes issued
+        // after it run after it, and writes issued before are in the touched set.
+        if (generation !== this.generation) return;
+        const tx = db.transaction(["chunks", "rows"], "readwrite");
+        const chunks = tx.objectStore("chunks");
+        const stored = tx.objectStore("rows");
+        const work: Promise<unknown>[] = [chunks.clear()];
+        base.forEach((json, index) => work.push(chunks.put(json, index)));
+        for (const row of changed) {
+            if (!this.touchedSinceLoad.has(rowId(row.table, row.key)))
+                work.push(stored.delete([row.table, row.key]));
+        }
+        await Promise.all([...work, tx.done]);
     }
 
     /** Put new or changed pending mutations and delete the ones that left the list. */

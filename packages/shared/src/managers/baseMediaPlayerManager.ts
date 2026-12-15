@@ -59,6 +59,11 @@ export abstract class BaseMediaPlayerManager {
     protected _isSeeking = false;
     protected _seekFrom = 0;
     protected _lastTime = 0;
+    // Playback cannot cross a bookmark at 0 because it starts there, and
+    // players may start past 0 (crossfade intro, trimmed silence) or receive
+    // the bookmarks late. While set, an autoskip bookmark at the start of the
+    // media is applied on the next time update.
+    protected _startBookmarkPending = false;
     protected _playbackId = "";
     protected _playbackMediaId = "";
     protected _playbackQueueId: number | null = null;
@@ -533,6 +538,7 @@ export abstract class BaseMediaPlayerManager {
         time = this._clampQueueTime(time);
         this._endedPlaybackId = undefined;
         this._lastTime = time;
+        this._startBookmarkPending = time <= 0;
         const kind: TMediaKind = this._effectiveKind(currentMedia);
         const timeFrom = this.getNativePosition(kind);
         this._publishPlaybackPosition("seek", timeFrom, time);
@@ -551,6 +557,7 @@ export abstract class BaseMediaPlayerManager {
         time = this._clampQueueTime(time);
         this._endedPlaybackId = undefined;
         this._lastTime = time;
+        this._startBookmarkPending = time <= 0;
         const kind: TMediaKind = this._effectiveKind(currentMedia);
         this._publishPlaybackPosition("seek", this._seekFrom, time);
         this.seekNative(kind, time);
@@ -693,6 +700,7 @@ export abstract class BaseMediaPlayerManager {
         );
         this._endedPlaybackId = undefined;
         this._lastTime = startAt;
+        this._startBookmarkPending = startAt <= 0;
         this._currentTimeAtom.set(startAt);
         if (
             this._syncOwner &&
@@ -858,8 +866,11 @@ export abstract class BaseMediaPlayerManager {
             }
             return;
         }
-        if (!getRockIt().queueManager.hasCurrentTimeBounds)
+        if (!getRockIt().queueManager.hasCurrentTimeBounds) {
+            if (this._startBookmarkPending)
+                this._checkStartBookmark(currentMedia.publicId, time);
             this._checkBookmarks(this._lastTime, time);
+        }
 
         this._lastTime = time;
 
@@ -881,6 +892,35 @@ export abstract class BaseMediaPlayerManager {
         }
     }
 
+    /** Applies an autoskip bookmark at the start of the media, once. */
+    protected _checkStartBookmark(
+        mediaPublicId: string,
+        currentTime: number
+    ): void {
+        const bookmarks = getRockIt()
+            .bookmarkManager.currentMediaBookmarksAtom.get()
+            .filter(
+                (bookmark): boolean => bookmark.mediaPublicId === mediaPublicId
+            )
+            .sort((a, b): number => a.timestamp - b.timestamp);
+        // Bookmarks may not have loaded yet: keep waiting for them.
+        if (bookmarks.length === 0) return;
+        this._startBookmarkPending = false;
+
+        const [first, next] = bookmarks;
+        if (first.mode !== "AUTOSKIP" || first.timestamp > 0) return;
+        // The listener already left the skipped section.
+        if (next && currentTime >= next.timestamp) return;
+
+        if (getRockIt().userManager.repeatModeAtom.get() === ERepeatMode.ALL) {
+            const triggered = this._triggeredBookmarkPublicIdsAtom.get();
+            if (triggered.includes(first.publicId)) return;
+            this._triggeredBookmarkPublicIdsAtom.push(first.publicId);
+        }
+        if (next) this.setCurrentTime(next.timestamp, true);
+        else getRockIt().queueManager.skipForward();
+    }
+
     protected _checkBookmarks(lastTime: number, currentTime: number): void {
         const repeatMode = getRockIt().userManager.repeatModeAtom.get();
 
@@ -896,16 +936,8 @@ export abstract class BaseMediaPlayerManager {
 
         for (let i = 0; i < sortedBookmarks.length; i++) {
             const bookmark = sortedBookmarks[i];
-            // Playback cannot cross a bookmark at 0 because it starts there,
-            // so an autoskip bookmark at the start fires from position 0.
-            // Other modes seek back to an earlier position, so firing them
-            // here would loop.
-            const autoskipsFromStart =
-                bookmark.mode === "AUTOSKIP" &&
-                bookmark.timestamp <= 0 &&
-                lastTime <= 0;
             if (!(
-                (lastTime < bookmark.timestamp || autoskipsFromStart) &&
+                lastTime < bookmark.timestamp &&
                 bookmark.timestamp <= currentTime &&
                 currentTime - bookmark.timestamp < 1
             )) {

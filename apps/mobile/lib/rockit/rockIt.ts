@@ -3,6 +3,7 @@ import { subscribeToResume } from "@/platform/resume";
 import {
     FriendManager,
     HttpResult,
+    LibraryPlaybackManager,
     ListenTogetherManager,
     MediaResponse,
     NavigationPinsManager,
@@ -72,6 +73,7 @@ class MediaManager {
 
 class RockIt {
     mediaManager = new MediaManager();
+    libraryPlaybackManager = new LibraryPlaybackManager();
     stationManager = new StationManager(() => this);
     notificationInbox = new NotificationInbox(() => ({
         ...this,

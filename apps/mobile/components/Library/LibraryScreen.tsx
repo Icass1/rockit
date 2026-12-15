@@ -35,6 +35,7 @@ import {
     LibrarySelectionProvider,
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
+import PlayLibraryButton from "@/components/Library/PlayLibraryButton";
 import FeaturedCollections from "@/components/Navigation/FeaturedCollections";
 import SearchBar from "@/components/Search/SearchBar";
 
@@ -203,17 +204,26 @@ function LibraryScreenContent({
                 extraData={selection.selected}
                 header={
                     <>
-                        <SearchBar
-                            value={searchQuery}
-                            onChangeText={onSearchChange}
-                            isSearching={
-                                activeType === ELibraryActiveType.Offline
-                                    ? offline.loading
-                                    : songSearch.loading
-                            }
-                            onClear={() => onSearchChange("")}
-                            placeholder={vocabulary.SEARCH_LIBRARY}
-                        />
+                        <View style={styles.searchRow}>
+                            <View style={styles.searchField}>
+                                <SearchBar
+                                    value={searchQuery}
+                                    onChangeText={onSearchChange}
+                                    isSearching={
+                                        activeType ===
+                                        ELibraryActiveType.Offline
+                                            ? offline.loading
+                                            : songSearch.loading
+                                    }
+                                    onClear={() => onSearchChange("")}
+                                    placeholder={vocabulary.SEARCH_LIBRARY}
+                                />
+                            </View>
+                            {!selection.active &&
+                                activeType !== ELibraryActiveType.Offline && (
+                                    <PlayLibraryButton />
+                                )}
+                        </View>
                         {loadError && (
                             <Text
                                 style={{
@@ -322,6 +332,8 @@ function LibraryScreenContent({
 
 const createStyles = (theme: DesignTheme) =>
     StyleSheet.create({
+        searchRow: { flexDirection: "row", alignItems: "center" },
+        searchField: { flex: 1, minWidth: 0 },
         controlsRow: {
             flexDirection: "row",
             justifyContent: "space-between",

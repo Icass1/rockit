@@ -1,3 +1,4 @@
+import { syncStorageName } from "@rockit/shared/lib/sync/syncStorageName";
 import type {
     SyncMeta,
     SyncPendingMutation,
@@ -30,7 +31,6 @@ interface SyncDB extends DBSchema {
 
 /** Version 2 stores each pending mutation as its own record. */
 const DB_VERSION = 2;
-const DB_PREFIX = "rockit-sync-";
 
 /**
  * Records outside IndexedDB that the database once held a synced copy. If the
@@ -57,12 +57,6 @@ const cursorMarker = {
     },
 };
 
-/** The database that holds one account's synced data on this browser. */
-export function syncDatabaseName(userPublicId: string): string {
-    if (!userPublicId) throw new Error("A sync database needs a user id");
-    return `${DB_PREFIX}${userPublicId}`;
-}
-
 /**
  * Stores one user's synced data in its own IndexedDB database.
  *
@@ -81,7 +75,7 @@ export class IndexedDbSyncStorage implements SyncStorage {
 
     /** Storage for one account, so accounts never share data. */
     static forUser(userPublicId: string): IndexedDbSyncStorage {
-        return new IndexedDbSyncStorage(syncDatabaseName(userPublicId));
+        return new IndexedDbSyncStorage(syncStorageName(userPublicId));
     }
 
     private open(): Promise<IDBPDatabase<SyncDB>> {

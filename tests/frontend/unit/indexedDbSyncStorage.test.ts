@@ -1,9 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-    IndexedDbSyncStorage,
-    syncDatabaseName,
-} from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
+import { IndexedDbSyncStorage } from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
+import { syncStorageName } from "../../../packages/shared/src/lib/sync/syncStorageName";
 import type { SyncPendingMutation } from "../../../packages/shared/src/lib/sync/syncTypes";
 import { describeSyncStorageContract } from "../fixtures/syncStorageContract";
 
@@ -120,8 +118,8 @@ describe("IndexedDbSyncStorage", () => {
     });
 
     it("keeps each account in its own database", async () => {
-        expect(syncDatabaseName("user-a")).not.toBe(syncDatabaseName("user-b"));
-        expect(() => syncDatabaseName("")).toThrow();
+        expect(syncStorageName("user-a")).not.toBe(syncStorageName("user-b"));
+        expect(() => syncStorageName("")).toThrow();
         const a = IndexedDbSyncStorage.forUser("user-a");
         const b = IndexedDbSyncStorage.forUser("user-b");
         await a.write({ puts: [["media", "s1", "a"]], deletes: [] });

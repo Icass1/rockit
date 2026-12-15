@@ -16,6 +16,10 @@
         "./models/*": {
             "types": "./src/models/*.ts",
             "default": "./src/models/*.ts"
+        },
+        "./lib/sync/*": {
+            "types": "./src/lib/sync/*.ts",
+            "default": "./src/lib/sync/*.ts"
         }
     },
     "scripts": {

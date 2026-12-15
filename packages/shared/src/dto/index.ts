@@ -846,6 +846,69 @@ export {
 } from "./streakBattleChallengeRequest";
 export { StreakResponseSchema, type StreakResponse } from "./streakResponse";
 export {
+    SyncBootstrapBeginMessageSchema,
+    type SyncBootstrapBeginMessage,
+} from "./syncBootstrapBeginMessage";
+export {
+    SyncBootstrapEndMessageSchema,
+    type SyncBootstrapEndMessage,
+} from "./syncBootstrapEndMessage";
+export {
+    SyncBootstrapRowsMessageSchema,
+    type SyncBootstrapRowsMessage,
+} from "./syncBootstrapRowsMessage";
+export {
+    SyncChangesMessageSchema,
+    type SyncChangesMessage,
+} from "./syncChangesMessage";
+export {
+    SyncCollectionEntrySchema,
+    type SyncCollectionEntry,
+} from "./syncCollectionEntry";
+export {
+    SyncCollectionRowSchema,
+    type SyncCollectionRow,
+} from "./syncCollectionRow";
+export {
+    SyncErrorMessageSchema,
+    type SyncErrorMessage,
+} from "./syncErrorMessage";
+export {
+    SyncFetchRequestSchema,
+    type SyncFetchRequest,
+} from "./syncFetchRequest";
+export {
+    SyncHelloRequestSchema,
+    type SyncHelloRequest,
+} from "./syncHelloRequest";
+export { SyncLibraryRowSchema, type SyncLibraryRow } from "./syncLibraryRow";
+export { SyncMediaRowSchema, type SyncMediaRow } from "./syncMediaRow";
+export {
+    SyncMutateRequestSchema,
+    type SyncMutateRequest,
+} from "./syncMutateRequest";
+export {
+    SyncMutationResultMessageSchema,
+    type SyncMutationResultMessage,
+} from "./syncMutationResultMessage";
+export {
+    SyncPlaylistRenameArgsSchema,
+    type SyncPlaylistRenameArgs,
+} from "./syncPlaylistRenameArgs";
+export { SyncRowOpSchema, type SyncRowOp } from "./syncRowOp";
+export {
+    SyncSubscribeRequestSchema,
+    type SyncSubscribeRequest,
+} from "./syncSubscribeRequest";
+export {
+    SyncUnsubscribeRequestSchema,
+    type SyncUnsubscribeRequest,
+} from "./syncUnsubscribeRequest";
+export {
+    SyncWelcomeMessageSchema,
+    type SyncWelcomeMessage,
+} from "./syncWelcomeMessage";
+export {
     UpdateBookmarkRequestSchema,
     type UpdateBookmarkRequest,
 } from "./updateBookmarkRequest";
@@ -1013,10 +1076,12 @@ export {
     ListeningBadgeScopeSchema,
     type ListeningBadgeScope,
 } from "./listeningBadgeScope";
+export { MediaTypeNameSchema, type MediaTypeName } from "./mediaTypeName";
 export {
     NotificationEventKeySchema,
     type NotificationEventKey,
 } from "./notificationEventKey";
 export { StrictBoolSchema, type StrictBool } from "./strictBool";
 export { StrictIntSchema, type StrictInt } from "./strictInt";
+export { SyncTableNameSchema, type SyncTableName } from "./syncTableName";
 export { ThemePreferenceSchema, type ThemePreference } from "./themePreference";

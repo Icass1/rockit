@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root {
+    color-scheme: dark;
+}
+
+body {
+    @apply bg-neutral-950 text-neutral-100 antialiased;
+}
+
+.skeleton {
+    @apply animate-pulse rounded bg-neutral-800;
+}

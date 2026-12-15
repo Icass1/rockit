@@ -263,6 +263,35 @@ class Collection:
         )
 
     @staticmethod
+    def queue_order(size: int, selected_index: int | None) -> tuple[dict[int, int], dict[int, int]]:
+        """Build shuffled positions and the starting occurrence for each queue mode."""
+        random_order = list(range(size))
+        shuffle(random_order)
+        if selected_index is not None:
+            random_order.remove(selected_index)
+            random_order.insert(0, selected_index)
+        random_indexes = {index: position for position, index in enumerate(random_order)}
+        start_by_queue_type = {
+            QueueTypeEnum.SORTED.value: selected_index if selected_index is not None else 0,
+            QueueTypeEnum.RANDOM.value: random_order[0],
+        }
+        return random_indexes, start_by_queue_type
+
+    @staticmethod
+    async def save_queue_async(
+        session: AsyncSession,
+        user_id: int,
+        queue_items: list[QueueItem],
+        start_by_queue_type: dict[int, int],
+    ) -> Result[int]:
+        return await CollectionAccess.save_queue_async(
+            session=session,
+            user_id=user_id,
+            queue_items=queue_items,
+            start_by_queue_type=start_by_queue_type,
+        )
+
+    @staticmethod
     async def queue_async(
         session: AsyncSession,
         public_id: str,
@@ -401,16 +430,9 @@ class Collection:
                 code=ResultCode.BAD_REQUEST,
                 message="Start media is not in the collection",
             )
-        random_order = list(range(len(ordered)))
-        shuffle(random_order)
-        if start_public_id:
-            random_order.remove(start)
-            random_order.insert(0, start)
-        random_indexes = {value: i for i, value in enumerate(random_order)}
-        start_by_queue_type = {
-            QueueTypeEnum.SORTED.value: start,
-            QueueTypeEnum.RANDOM.value: random_order[0],
-        }
+        random_indexes, start_by_queue_type = Collection.queue_order(
+            size=len(ordered), selected_index=start if start_public_id else None
+        )
         queue_items = [
             QueueItem(
                 media_id=media_id,
@@ -447,7 +469,7 @@ class Collection:
                     ],
                 ),
             )
-        saved = await CollectionAccess.save_queue_async(
+        saved = await Collection.save_queue_async(
             session=session,
             user_id=user_id,
             queue_items=queue_items,

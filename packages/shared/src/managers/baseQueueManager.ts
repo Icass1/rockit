@@ -511,6 +511,10 @@ export class BaseQueueManager {
         return undefined;
     }
 
+    refreshQueueOrder(): void {
+        void this._refreshQueueAsync(false);
+    }
+
     updateQueue(shuffleRandom?: boolean): void {
         if (!this._serverQueue) {
             this._queueTotalAtom.set(this.sortedQueue.length);
@@ -526,20 +530,25 @@ export class BaseQueueManager {
 
         if (queueType === EQueueType.RANDOM) {
             if (shuffleRandom && !this._serverQueue) {
-                const currentQueueMediaId = this._currentQueueMediaIdAtom.get();
-                const currentIndex = this.randomQueue.findIndex(
-                    (item): boolean => item.queueMediaId === currentQueueMediaId
+                const previous = this.randomQueue;
+                const current = previous.find(
+                    (item) => item.queueMediaId === this.currentQueueMediaId
                 );
-                if (currentIndex >= 0) {
-                    const [currentItem] = this.randomQueue.splice(
-                        currentIndex,
-                        1
-                    );
-                    this.randomQueue = shuffle(this.randomQueue);
-                    this.randomQueue.unshift(currentItem);
-                } else {
-                    this.randomQueue = shuffle(this.randomQueue);
+                const remaining = shuffle(
+                    previous.filter((item) => item !== current)
+                );
+                const firstUnplayed = current ? 1 : 0;
+                const order = current ? [current, ...remaining] : remaining;
+                if (
+                    remaining.length > 1 &&
+                    order.every((item, index) => item === previous[index])
+                ) {
+                    [order[firstUnplayed], order[firstUnplayed + 1]] = [
+                        order[firstUnplayed + 1],
+                        order[firstUnplayed],
+                    ];
                 }
+                this.randomQueue = order;
             }
             this._queueAtom.set([...this.randomQueue]);
         } else if (queueType === EQueueType.SORTED)
@@ -1523,6 +1532,10 @@ export class BaseQueueManager {
         )
             this.setQueueMediaId(snapshot.currentQueueMediaId);
         else this.clearCurrentMedia();
+    }
+
+    get usesServerQueue(): boolean {
+        return this._serverQueue;
     }
 
     /** Changes when the queue is replaced, allowing pending loads to stop. */

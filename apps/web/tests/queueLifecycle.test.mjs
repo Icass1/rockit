@@ -7,6 +7,7 @@ import { build } from "esbuild";
 const { outputFiles } = await build({
     stdin: {
         contents: `export {BaseQueueManager} from '../../packages/shared/src/managers/baseQueueManager';
+export {BaseUserManager} from '../../packages/shared/src/managers/baseUserManager';
 export {LibraryPlaybackManager} from '../../packages/shared/src/managers/libraryPlaybackManager';
 export {QueueManager as WebQueueManager} from './lib/managers/queueManager';
 export {setRockIt} from '../../packages/shared/src/rockit/rockitRef';
@@ -1370,3 +1371,59 @@ for (const [method, position] of [
         e.queue.stop();
     });
 }
+
+test("shuffle switches a server queue only after the new order is saved", async () => {
+    const e = setup({ seed: page({ ids: [0, 1, 2, 3], current: 1 }) });
+    const user = new e.context.fixture.BaseUserManager();
+    user.seedSession({
+        username: "test",
+        queueType: "SORTED",
+        repeatMode: "OFF",
+    });
+    e.runtime.userManager = user;
+    await user.init();
+
+    for (const [mode, order] of [
+        ["RANDOM", [1, 0, 2, 3]],
+        ["SORTED", [0, 1, 2, 3]],
+        ["RANDOM", [1, 3, 0, 2]],
+    ]) {
+        user.toggleRandomQueue();
+        const change = e.take("changeQueueType");
+        assert.equal(change.args[0].queueType, mode);
+        assert.equal(
+            e.requests.some(({ name }) => name === "getQueue"),
+            false
+        );
+        if (mode === "SORTED") {
+            for (const listener of e.handlers.get("queue_type"))
+                listener({ queueType: mode, refreshQueue: true });
+        }
+        change.resolve(ok({}));
+        await flush();
+
+        const refresh = e.take("getQueue");
+        assert.equal(refresh.args[2], mode);
+        assert.equal(
+            e.requests.some(({ name }) => name === "getQueue"),
+            false
+        );
+        const result = page({ ids: [0, 1, 2, 3], current: 1 });
+        result.queueType = mode;
+        if (mode === "RANDOM")
+            result.queue.forEach((item) => {
+                item.randomIndex = order.indexOf(item.queueMediaId);
+            });
+        refresh.resolve(ok(result));
+        await flush();
+
+        assert.equal(user.queueType, mode);
+        assert.deepEqual(
+            Array.from(e.queue.queue, (item) => item.queueMediaId),
+            order
+        );
+        assert.equal(e.queue.currentQueueMediaId, 1);
+    }
+    assert.equal(e.calls.snapshots, 0);
+    assert.equal(e.calls.loads, 0);
+});

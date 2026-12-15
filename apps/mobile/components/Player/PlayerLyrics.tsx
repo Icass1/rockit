@@ -3,12 +3,12 @@ import { type LyricsCorrectionContextResponse } from "@/dto";
 import { useLyricHighlightPreference } from "@/platform/useLyricHighlightPreference";
 import { getMediaArtists } from "@/shared/index";
 import { withAlpha } from "@rockit/theme";
-import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
+import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { useActiveLyricIndex } from "@rockit/ui/headless/useActiveLyricIndex";
 import { useLyricPlaybackClock } from "@rockit/ui/headless/useLyricPlaybackClock";
 import {
+    Pressable,
     StyleSheet,
-    Switch,
     Text,
     useWindowDimensions,
     View,
@@ -22,7 +22,6 @@ import PlayerLyricsScroll from "@/components/Player/PlayerLyricsScroll";
 
 export default function PlayerLyrics() {
     const styles = useThemedStyles(createStyles);
-    const theme = useDesignTheme();
     const { width, height, fontScale } = useWindowDimensions();
     const { currentMedia, seekTo, isPlayerVisible } = usePlayer();
     const { vocabulary } = useVocabulary();
@@ -81,26 +80,49 @@ export default function PlayerLyrics() {
                 <View style={styles.headerRow}>
                     <Text style={styles.headerTitle}>{vocabulary.LYRICS}</Text>
                     {hasTimedWords && (
-                        <View style={styles.highlightControl}>
-                            <Text
-                                style={styles.highlightLabel}
+                        <Pressable
+                            accessibilityRole="switch"
+                            accessibilityLabel={
+                                vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT
+                            }
+                            accessibilityState={{ checked: continuous }}
+                            aria-checked={continuous}
+                            hitSlop={6}
+                            onPress={() => setContinuous(!continuous)}
+                            style={({ pressed }) => [
+                                styles.highlightControl,
+                                continuous && styles.highlightControlActive,
+                                pressed && styles.highlightControlPressed,
+                            ]}
+                        >
+                            <View
+                                aria-hidden
                                 accessible={false}
+                                importantForAccessibility="no-hide-descendants"
+                                style={styles.highlightGlyph}
                             >
-                                {vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
-                            </Text>
-                            <Switch
-                                accessibilityLabel={
-                                    vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT
-                                }
-                                value={continuous}
-                                onValueChange={setContinuous}
-                                trackColor={{
-                                    false: theme.legacy.gray800,
-                                    true: theme.legacy.accent,
-                                }}
-                                thumbColor={theme.legacy.white}
-                            />
-                        </View>
+                                <Text
+                                    allowFontScaling={false}
+                                    style={[
+                                        styles.highlightLetter,
+                                        continuous &&
+                                            styles.highlightLetterUpcoming,
+                                    ]}
+                                >
+                                    A
+                                </Text>
+                                {continuous && (
+                                    <View style={styles.highlightFill}>
+                                        <Text
+                                            allowFontScaling={false}
+                                            style={styles.highlightLetter}
+                                        >
+                                            A
+                                        </Text>
+                                    </View>
+                                )}
+                            </View>
+                        </Pressable>
                     )}
                 </View>
                 {lyrics?.syncStatus === "pending" && (
@@ -180,19 +202,40 @@ const createStyles = (theme: DesignTheme) =>
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            flexWrap: "wrap",
             columnGap: theme.spacing.sm,
         },
         highlightControl: {
-            flexDirection: "row",
+            width: 34,
+            height: 34,
             alignItems: "center",
-            flexShrink: 1,
-            gap: theme.spacing.sm,
+            justifyContent: "center",
+            backgroundColor: theme.colors["surface-raised"],
+            borderColor: theme.colors["border-strong"],
+            borderWidth: StyleSheet.hairlineWidth,
+            borderRadius: theme.radius.md,
         },
-        highlightLabel: {
-            flexShrink: 1,
-            fontSize: theme.typography.label,
-            color: theme.legacy.gray400,
+        highlightControlActive: {
+            borderColor: theme.colors.primary,
+            backgroundColor: withAlpha(theme.colors.primary, 0.18),
+        },
+        highlightControlPressed: { opacity: 0.72 },
+        highlightGlyph: { width: 20, height: 24 },
+        highlightLetter: {
+            width: 20,
+            lineHeight: 24,
+            fontSize: 20,
+            fontWeight: "700",
+            textAlign: "center",
+            color: theme.colors["foreground-strong"],
+        },
+        highlightLetterUpcoming: { color: theme.colors["muted-foreground"] },
+        highlightFill: {
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: "50%",
+            overflow: "hidden",
         },
         headerSubtitle: {
             fontSize: 13,

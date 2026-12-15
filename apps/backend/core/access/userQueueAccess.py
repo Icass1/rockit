@@ -1,9 +1,9 @@
 from logging import Logger
-from random import randint
+from random import randint, shuffle
 from typing import Literal
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import Select, delete, func, update
+from sqlalchemy import Select, case, delete, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -22,6 +22,68 @@ logger: Logger = getLogger(__name__)
 
 
 class UserQueueAccess:
+    @staticmethod
+    @safe_async
+    async def change_queue_type_async(
+        session: AsyncSession, user_id: int, queue_type: QueueTypeEnum
+    ) -> Result[bool]:
+        """Switch queue order atomically, rerolling the random order on activation."""
+        user = (
+            await session.execute(
+                select(UserRow.queue_type_key, UserRow.current_queue_id)
+                .where(UserRow.id == user_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+        if user is None:
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+
+        if user.queue_type_key != queue_type.value:
+            if queue_type is QueueTypeEnum.RANDOM:
+                await UserQueueAccess._reshuffle_async(
+                    session=session, user_id=user_id, current_id=user.current_queue_id
+                )
+            await session.execute(
+                update(UserRow).where(UserRow.id == user_id).values(queue_type_key=queue_type.value)
+            )
+        await session.commit()
+        return Result[bool].ok(True)
+
+    @staticmethod
+    async def _reshuffle_async(session: AsyncSession, user_id: int, current_id: int | None) -> None:
+        rows = (
+            await session.execute(
+                select(UserQueueRow.queue_id, UserQueueRow.random_index)
+                .where(UserQueueRow.user_id == user_id)
+                .order_by(UserQueueRow.random_index)
+            )
+        ).all()
+        if len(rows) < 2:
+            return
+
+        previous = [row.queue_id for row in rows]
+        remaining = [queue_id for queue_id in previous if queue_id != current_id]
+        shuffle(remaining)
+        start = [current_id] if current_id is not None and current_id in previous else []
+        if start + remaining == previous and len(remaining) > 1:
+            remaining[0], remaining[1] = remaining[1], remaining[0]
+
+        # Move the old indexes out of the way before writing the new permutation.
+        offset = max(rows[-1].random_index + 1, len(rows))
+        await session.execute(
+            update(UserQueueRow)
+            .where(UserQueueRow.user_id == user_id)
+            .values(random_index=UserQueueRow.random_index + offset)
+        )
+        indexes = list(enumerate(start + remaining))
+        for offset in range(0, len(indexes), 500):
+            batch = {queue_id: index for index, queue_id in indexes[offset : offset + 500]}
+            await session.execute(
+                update(UserQueueRow)
+                .where(UserQueueRow.user_id == user_id, UserQueueRow.queue_id.in_(batch))
+                .values(random_index=case(batch, value=UserQueueRow.queue_id))
+            )
+
     @staticmethod
     @safe_async
     async def insert_queue_items_async(

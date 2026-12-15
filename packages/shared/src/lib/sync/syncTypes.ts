@@ -6,6 +6,9 @@ export interface SyncRowRef {
     key: string;
 }
 
+/** The values a row is filed under in one index; none files it nowhere. */
+export type SyncIndexValues = string | readonly string[] | null | undefined;
+
 /** A table the engine keeps on the device. */
 export interface SyncTableDefinition<T = unknown> {
     name: string;
@@ -13,6 +16,12 @@ export interface SyncTableDefinition<T = unknown> {
     schema: ZodType<T>;
     /** Rows this row points at; missing ones are fetched from the server. */
     references?: (row: T) => SyncRowRef[];
+    /**
+     * Secondary indexes, by name. Each maps a visible row to the values it is
+     * filed under, so selectors find rows by value instead of scanning the table.
+     * Read one as ``syncIndexName(table, name)``.
+     */
+    indexes?: Record<string, (row: T) => SyncIndexValues>;
 }
 
 /** Read and write access to the visible state, given to optimistic mutations. */
@@ -131,6 +140,12 @@ export interface SyncTable {
     name: string;
     schema: ZodType<unknown>;
     references?: (row: unknown) => SyncRowRef[];
+    indexes?: Record<string, (row: unknown) => SyncIndexValues>;
+}
+
+/** The full name of a table's index: ``<table>.<index>``. */
+export function syncIndexName(table: string, index: string): string {
+    return `${table}.${index}`;
 }
 
 /** A mutation definition with its argument type erased. */
@@ -143,10 +158,19 @@ export function defineSyncTable<T>(
     definition: SyncTableDefinition<T>
 ): SyncTable {
     const references = definition.references;
+    const indexes = definition.indexes
+        ? Object.fromEntries(
+              Object.entries(definition.indexes).map(([name, values]) => [
+                  name,
+                  (row: unknown) => values(row as T),
+              ])
+          )
+        : undefined;
     return {
         name: definition.name,
         schema: definition.schema,
         references: references ? (row) => references(row as T) : undefined,
+        indexes,
     };
 }
 

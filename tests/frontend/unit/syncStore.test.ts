@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { SyncStore } from "../../../packages/shared/src/lib/sync/syncStore";
 import {
     defineSyncMutation,
+    defineSyncTable,
+    syncIndexName,
     type SyncChangeSet,
     type SyncMutation,
 } from "../../../packages/shared/src/lib/sync/syncTypes";
@@ -122,5 +124,25 @@ describe("SyncStore change sets", () => {
         unsubscribe();
         store.applyConfirmed([{ table: "items", key: "b", value: 1 }]);
         expect(listener).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("index declarations", () => {
+    it("names indexes by table and keeps their row type", () => {
+        const table = defineSyncTable<{ type: string; tags: string[] }>({
+            name: "items",
+            // Validation is not under test here.
+            schema: undefined as never,
+            indexes: {
+                byType: (row) => row.type,
+                byTag: (row) => row.tags,
+            },
+        });
+        expect(syncIndexName("items", "byType")).toBe("items.byType");
+        expect(Object.keys(table.indexes ?? {})).toEqual(["byType", "byTag"]);
+        expect(table.indexes?.byTag({ type: "a", tags: ["x", "y"] })).toEqual([
+            "x",
+            "y",
+        ]);
     });
 });

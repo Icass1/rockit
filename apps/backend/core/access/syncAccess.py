@@ -98,6 +98,13 @@ class SyncAccess:
 
     @staticmethod
     @safe_async
+    async def log_length_async(session: AsyncSession) -> Result[int]:
+        """Return how many rows the change log holds."""
+        count = (await session.execute(text("SELECT count(*) FROM sync.change"))).scalar_one()
+        return Result[int].ok(int(count))
+
+    @staticmethod
+    @safe_async
     async def changes_since_async(
         session: AsyncSession, after_seq: int, limit: int
     ) -> Result[list[SyncChangeRecord]]:

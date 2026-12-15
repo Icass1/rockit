@@ -4,6 +4,7 @@ The connection only moves rows; what the rows are is up to the registered source
 """
 
 import asyncio
+import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Sequence
 
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db import db_context
 from core.access.syncAccess import SyncAccess, SyncChangeRecord
+from core.framework.sync.syncMetrics import sync_metrics
 from core.framework.sync.syncMutations import SyncMutations
 from core.framework.sync.syncRegistry import SCHEMA_VERSION, SyncRegistry
 from core.framework.sync.syncSource import SyncBatch, SyncContext, SyncSnapshot, SyncSource
@@ -82,6 +84,8 @@ class SyncConnection:
         self._ack_cursor: int = 0
         self._subscriptions: set[str] = set()
         self._live_task: asyncio.Task[None] | None = None
+        # Row ops sent in changes messages, for the catch-up metric.
+        self._ops_sent: int = 0
 
     def _context(self) -> SyncContext:
         return SyncContext(user_id=self.user_id, subscriptions=frozenset(self._subscriptions))
@@ -132,10 +136,13 @@ class SyncConnection:
                 return started
         else:
             self._cursor = self._sent_cursor = cursor
+        ops_before = self._ops_sent
         caught_up = await self._catch_up_async()
         if caught_up.is_not_ok():
             logger.error(f"Sync catch-up failed. {caught_up.info()}")
             return caught_up
+        if not bootstrap:
+            sync_metrics.record_catch_up(user_id=self.user_id, ops=self._ops_sent - ops_before)
         self._live_task = asyncio.create_task(self._follow_async(), name="Sync connection")
         return ResultCode(code=ResultCode.OK, message="OK")
 
@@ -185,6 +192,7 @@ class SyncConnection:
                 totals.update({table: 0 for table in source.tables})
                 totals.update(snapshot.totals)
             await self._send(SyncBootstrapBeginMessage(totals=totals))
+            started = time.perf_counter()
             sent = 0
             planned = [
                 (source, batch) for source, snapshot in snapshots for batch in snapshot.batches
@@ -212,6 +220,9 @@ class SyncConnection:
                 await asyncio.gather(*building, return_exceptions=True)
             await self._send(SyncBootstrapEndMessage(cursor=start_cursor))
             self._cursor = self._sent_cursor = start_cursor
+            sync_metrics.record_bootstrap(
+                user_id=self.user_id, seconds=time.perf_counter() - started, rows=sent
+            )
         return ResultCode(code=ResultCode.OK, message="OK")
 
     async def _catch_up_async(self) -> ResultCode:
@@ -239,6 +250,7 @@ class SyncConnection:
                 if ops.result() or self._sent_cursor < self._ack_cursor <= cursor:
                     await self._send(SyncChangesMessage(cursor=cursor, ops=ops.result()))
                     self._sent_cursor = cursor
+                    self._ops_sent += len(ops.result())
                 self._cursor = cursor
                 if len(page) < CHANGES_PAGE_SIZE:
                     await self._flush_ack_async()
@@ -306,6 +318,7 @@ class SyncConnection:
 
     async def mutate_async(self, request: SyncMutateRequest) -> None:
         """Run a mutation, then tell the client where its effect is in the log."""
+        started = time.perf_counter()
         async with db_context.session_scope_async() as session:
             result = await SyncMutations.run_async(
                 session=session,
@@ -318,6 +331,11 @@ class SyncConnection:
                 await session.rollback()
         if result.is_not_ok():
             logger.warning(f"Sync mutation {request.name} rejected. {result.info()}")
+            sync_metrics.record_mutation(
+                name=request.name,
+                milliseconds=(time.perf_counter() - started) * 1000,
+                error=result.message(),
+            )
             await self._send(
                 SyncMutationResultMessage(
                     mutationId=request.mutationId, ok=False, error=result.message()
@@ -332,6 +350,9 @@ class SyncConnection:
         else:
             cursor = bounds.result()[1]
         self._ack_cursor = max(self._ack_cursor, cursor)
+        sync_metrics.record_mutation(
+            name=request.name, milliseconds=(time.perf_counter() - started) * 1000, error=None
+        )
         await self._send(
             SyncMutationResultMessage(mutationId=request.mutationId, ok=True, cursor=cursor)
         )

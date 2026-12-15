@@ -105,6 +105,7 @@ export type SyncPhase =
     | "live"
     | "offline"
     | "unauthorized"
+    | "signed-out"
     | "error";
 
 export interface SyncStatus {

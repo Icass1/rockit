@@ -14,6 +14,7 @@ const PHASE_LABEL: Record<string, string> = {
     live: "Live",
     offline: "Offline: changes will sync later",
     unauthorized: "Signed out",
+    "signed-out": "Signed out",
     error: "Sync error",
     loading: "Loading",
 };

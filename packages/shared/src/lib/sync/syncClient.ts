@@ -84,6 +84,7 @@ export class SyncClient {
     private stagedTotal = 0;
     private readonly fetching = new Set<string>();
     private writeChain: Promise<void> = Promise.resolve();
+    private readonly resetHandlers = new Set<() => void | Promise<void>>();
 
     constructor(private readonly options: SyncClientOptions) {
         this.tables = new Map(
@@ -139,9 +140,12 @@ export class SyncClient {
 
     /** Load the local copy, then connect. Rendering can start once this resolves. */
     async start(): Promise<void> {
+        if (this.statusAtom.get().phase === "signed-out") return;
         this.stopped = false;
         this.requestPersistence();
         const snapshot = await this.loadStorage();
+        // Stopped or reset while loading: the snapshot may belong to a wiped account.
+        if (this.stopped) return;
         const usable =
             snapshot.meta !== null &&
             snapshot.meta.schemaVersion === this.options.schemaVersion;
@@ -196,11 +200,47 @@ export class SyncClient {
         return this.writeChain;
     }
 
-    /** Remove the local copy, e.g. on logout. */
+    /**
+     * Run ``handler`` when the account's data is wiped, so caches kept beside
+     * the client (remote queries, the outbox) are wiped with it. Returns a cleanup.
+     */
+    onReset(handler: () => void | Promise<void>): () => void {
+        this.resetHandlers.add(handler);
+        return () => this.resetHandlers.delete(handler);
+    }
+
+    /**
+     * Wipe this account from the device, on sign-out: stop syncing, empty the
+     * rows in memory, wait for queued writes, clear the storage namespace and
+     * run every ``onReset`` handler. The client cannot be started again.
+     */
     async reset(): Promise<void> {
         this.stop();
+        this.pending = [];
+        this.staged = null;
+        this.meta = {
+            cursor: null,
+            schemaVersion: this.options.schemaVersion,
+            subscriptions: [],
+        };
+        this.store.replaceConfirmed([]);
+        this.store.replay([]);
+        this.rejectionAtom.set(null);
+        this.setStatus({
+            phase: "signed-out",
+            hasData: false,
+            progress: 0,
+            cursor: null,
+            pendingMutations: 0,
+            error: null,
+        });
         await this.writeChain;
-        await this.options.storage.clear();
+        const handlers = [...this.resetHandlers];
+        this.resetHandlers.clear();
+        await Promise.all([
+            this.options.storage.clear(),
+            ...handlers.map(async (handler) => handler()),
+        ]);
     }
 
     /** Apply a mutation now and send it to the server. Returns its id. */

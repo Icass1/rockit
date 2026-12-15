@@ -9,6 +9,7 @@ import {
     type SyncRowOp,
 } from "@/dto";
 import { atom, onMount, type ReadableAtom } from "nanostores";
+import { structuralShare } from "@/lib/sync/structuralShare";
 import { SyncReadSet, SyncStore } from "@/lib/sync/syncStore";
 import type {
     SyncMeta,
@@ -115,10 +116,13 @@ export class SyncClient {
      */
     query<T>(read: (reader: SyncReader) => T): ReadableAtom<T> {
         let reads: SyncReadSet;
+        let last: T | undefined;
         const run = (): T => {
             const tracked = this.store.track(read);
             reads = tracked.reads;
-            return tracked.value;
+            // Unchanged results and rows keep their identity across runs.
+            last = structuralShare(last, tracked.value);
+            return last;
         };
         const result = atom<T>(run());
         onMount(result, () => {

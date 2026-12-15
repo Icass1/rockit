@@ -112,3 +112,57 @@ describe("SyncClient.query", () => {
         expect(runs).toBe(0);
     });
 });
+
+describe("structural sharing", () => {
+    it("keeps a row's identity when the server sends it again unchanged", () => {
+        const { store } = createClient();
+        store.applyConfirmed([{ table: "items", key: "a", value: { n: [1] } }]);
+        const row = store.get("items", "a");
+        const changes = store.applyConfirmed([
+            { table: "items", key: "a", value: { n: [1] } },
+        ]);
+        expect(store.get("items", "a")).toBe(row);
+        expect(changes.rows.size).toBe(0);
+    });
+
+    it("keeps unchanged parts of a row the server changed", () => {
+        const { store } = createClient();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { tags: ["x"], name: "A" } },
+        ]);
+        const before = store.get<{ tags: string[] }>("items", "a")!;
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { tags: ["x"], name: "B" } },
+        ]);
+        expect(store.get<{ tags: string[] }>("items", "a")!.tags).toBe(
+            before.tags
+        );
+    });
+
+    it("returns the same result object when a re-run computes equal data", () => {
+        const { client, store } = createClient();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { name: "A", n: 1 } },
+            { table: "items", key: "b", value: { name: "B", n: 1 } },
+        ]);
+        const query = client.query((reader) =>
+            reader.list<{ name: string; n: number }>("items").map((row) => ({
+                name: row.name,
+            }))
+        );
+        const { values } = observe(query);
+        const first = query.get();
+        // The table changes, so the query re-runs, but its result is equal.
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { name: "A", n: 2 } },
+        ]);
+        expect(values).toEqual([]);
+        expect(query.get()).toBe(first);
+
+        store.applyConfirmed([
+            { table: "items", key: "b", value: { name: "B2", n: 2 } },
+        ]);
+        expect(query.get()[0]).toBe(first[0]);
+        expect(query.get()[1]).not.toBe(first[1]);
+    });
+});

@@ -1,3 +1,4 @@
+import { structuralShare } from "@/lib/sync/structuralShare";
 import {
     syncIndexName,
     type SyncChangeSet,
@@ -225,7 +226,11 @@ export class SyncStore implements SyncReader {
         for (const op of ops) {
             const before = this.get(op.table, op.key);
             if (op.value === null) this.confirmed.get(op.table)?.delete(op.key);
-            else this.table(op.table).set(op.key, op.value);
+            else {
+                // A row equal to the one held keeps its identity, so nothing re-renders.
+                const table = this.table(op.table);
+                table.set(op.key, structuralShare(table.get(op.key), op.value));
+            }
             this.noteChange(
                 changes,
                 op.table,
@@ -270,7 +275,13 @@ export class SyncStore implements SyncReader {
             ]);
             for (const key of keys) {
                 const before = visible(this.confirmed, previous, table, key);
-                const after = visible(this.confirmed, next, table, key);
+                let after = visible(this.confirmed, next, table, key);
+                const replayed = next.get(table)?.get(key);
+                if (replayed !== undefined && replayed !== DELETED) {
+                    // Replays build new objects; keep the old one when equal.
+                    after = structuralShare(before, replayed);
+                    next.get(table)!.set(key, after);
+                }
                 this.noteChange(changes, table, key, before, after);
             }
         }

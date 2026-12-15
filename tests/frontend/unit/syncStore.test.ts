@@ -297,3 +297,21 @@ describe("index maintenance", () => {
         expect(() => store.index("items.nope", "x")).toThrow("items.nope");
     });
 });
+
+describe("replay identity", () => {
+    it("keeps a replayed row's identity when a later replay builds an equal one", () => {
+        const { store, batches } = createStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { name: "A" } },
+        ]);
+        const queue = [pending("m1", "rename", { key: "a", name: "A2" })];
+        store.replay(queue);
+        const renamed = store.get("items", "a");
+        store.applyConfirmed([
+            { table: "items", key: "b", value: { name: "B" } },
+        ]);
+        store.replay(queue);
+        expect(store.get("items", "a")).toBe(renamed);
+        expect(batches).toHaveLength(3);
+    });
+});

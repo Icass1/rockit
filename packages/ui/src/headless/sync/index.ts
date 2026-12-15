@@ -10,3 +10,10 @@ export {
     type SyncProviderProps,
 } from "./SyncProvider";
 export { useSyncQuery } from "./useSyncQuery";
+export {
+    useSyncAtom,
+    useSyncClient,
+    useSyncStatus,
+    useViewer,
+    type SyncReadableAtom,
+} from "./useSyncClient";

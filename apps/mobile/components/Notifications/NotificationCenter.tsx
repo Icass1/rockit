@@ -283,7 +283,7 @@ export default function NotificationCenter({
                     const open = !!item.destination;
                     const body = (
                         <>
-                            <View style={styles.tile}>
+                            <View style={styles.eventIcon}>
                                 {openingId === item.publicId ? (
                                     <ActivityIndicator
                                         size="small"
@@ -443,8 +443,6 @@ const createStyles = (theme: DesignTheme) =>
             paddingHorizontal: theme.spacing.lg,
             paddingTop: theme.spacing.xs,
             paddingBottom: theme.spacing.sm,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: theme.colors.border,
         },
         filters: { flexDirection: "row", gap: theme.spacing.xs },
         filter: {
@@ -477,36 +475,35 @@ const createStyles = (theme: DesignTheme) =>
         disabled: { opacity: 0.5 },
         pressed: { backgroundColor: theme.colors.hover },
         list: { flex: 1 },
-        listContent: { paddingHorizontal: theme.spacing.lg },
+        listContent: {
+            paddingHorizontal: theme.spacing.lg,
+            paddingTop: theme.spacing.xs,
+        },
         row: {
             flexDirection: "row",
             alignItems: "center",
             gap: theme.spacing.xs,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: theme.colors.border,
         },
         rowBody: {
             flex: 1,
             flexDirection: "row",
             alignItems: "center",
-            gap: theme.spacing.sm,
+            gap: theme.spacing.md,
             paddingVertical: theme.spacing.md,
             minHeight: 60,
             borderRadius: theme.radius.md,
         },
-        tile: {
-            width: 36,
+        eventIcon: {
+            width: 27,
             height: 36,
             alignSelf: "flex-start",
             justifyContent: "center",
             alignItems: "center",
-            borderRadius: theme.radius.md,
-            backgroundColor: theme.colors.hover,
         },
         dot: {
             position: "absolute",
-            top: 4,
-            right: 4,
+            top: 5,
+            right: 0,
             width: 5,
             height: 5,
             borderRadius: 3,

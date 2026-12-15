@@ -33,6 +33,8 @@ const RECONNECT_MAX_MS = 30_000;
 const FETCH_BATCH = 200;
 /** WebSocket close code the server uses for a missing or invalid session. */
 const UNAUTHORIZED_CLOSE_CODE = 4001;
+const REFUSED_CLOSE_CODE = 4400;
+const PROTOCOL_UNSUPPORTED = "SYNC_PROTOCOL_UNSUPPORTED";
 const SOCKET_OPEN = 1;
 
 export interface SyncClientOptions {
@@ -315,6 +317,14 @@ export class SyncClient {
             if (this.stopped) return;
             if (event.code === UNAUTHORIZED_CLOSE_CODE) {
                 this.setStatus({ phase: "unauthorized", error: event.reason });
+                return;
+            }
+            // Retrying cannot help an outdated client; it reconnects only when asked.
+            if (
+                event.code === REFUSED_CLOSE_CODE &&
+                event.reason === PROTOCOL_UNSUPPORTED
+            ) {
+                this.setStatus({ phase: "unsupported", error: event.reason });
                 return;
             }
             this.setStatus({ phase: "offline" });

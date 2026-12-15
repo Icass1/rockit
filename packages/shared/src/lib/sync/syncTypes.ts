@@ -105,6 +105,8 @@ export type SyncPhase =
     | "live"
     | "offline"
     | "unauthorized"
+    /** The server no longer speaks this client's protocol; the app must be updated. */
+    | "unsupported"
     | "signed-out"
     | "error";
 

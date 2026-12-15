@@ -234,8 +234,10 @@ library results shown immediately while provider results load.
 
 ## 6. Phase 1 — finish the engine
 
-Nothing in the apps changes in this phase. Every item is proven in the sync-lab
-and covered by tests before Phase 3 starts.
+Nothing in the apps changes in this phase. Every item is covered by tests before
+Phase 3 starts. The sync-lab proved the engine's first items and is no longer
+maintained: it is not updated for new engine features, and nothing below
+depends on it.
 
 ### 6.1 Storage
 
@@ -298,19 +300,32 @@ and covered by tests before Phase 3 starts.
 
 ### 6.6 New primitives
 
-- **`RemoteQuery`** as described in §4.4.
+- **`RemoteQuery`** as described in §4.4. `RemoteQueryClient` holds one
+  account's cache in memory, LRU-bounded and persisted through the account's
+  `SyncStorage` (`loadCache` / `writeCache`, kept apart from the rows, so a
+  bootstrap keeps it and `clear` wipes it). `SyncClient.onServerChanges`
+  invalidates queries by table; optimistic changes do not count.
+  `SyncProvider` builds one per account and `useRemoteQuery` reads it.
 - **Outbox**: persisted, batched, idempotent by event id, flushed on connect, at
-  an interval and on going to the background. It reuses the pending-mutation
-  path with an `apply` that only updates local derived rows (for example
-  `recent`).
-- **Rejections**: the `rejections` atom drives one shared toast per platform
-  with vocabulary keys (`SYNC_REJECTED_*`).
-- **Bootstrap screen**: one shared presenter in `packages/ui` that shows the
-  `status.progress` of the first login.
+  an interval (30 s) and on going to the background. An event is declared
+  with `defineSyncEvent` and recorded with `client.mutate`. It travels the
+  pending-mutation path: stored with the pending mutations, run once on the
+  server through the same `@sync_mutation` handlers and `sync.applied_mutation`
+  claim, and its optional `apply` updates only local derived rows (for example
+  `recent`) until the server's rows arrive. A refused event is dropped without
+  a rejection. `SyncProvider` flushes on its `subscribeToBackground` and
+  `subscribeToResume` adapters.
+- **Rejections**: the `rejections` atom drives `SyncRejectionToast`, one
+  react-native(-web) primitive for every platform. The server rejects with
+  `SYNC_<CODE>`; the toast shows `SYNC_REJECTED_<CODE>`, or `SYNC_REJECTED`
+  for codes without their own text.
+- **Bootstrap screen**: `SyncBootstrapScreen` in `packages/ui` shows the
+  `status.progress` of the first login, or the current step while there is no
+  progress to show (connecting, offline, app too old, error).
 
 ### 6.7 Diagnostics
 
-- A development panel (built from the sync-lab `StatusBar`): phase, cursor,
+- A development panel (modelled on the sync-lab `StatusBar`): phase, cursor,
   pending mutations, last round-trip time, rows per table.
 - Backend logs and counters: bootstrap duration, catch-up size, mutation
   latency, rejections by name, log length.
@@ -319,8 +334,8 @@ and covered by tests before Phase 3 starts.
 
 - Rebase convergence property test: random interleavings of local mutations,
   server changes, rejections and reconnects always end equal to server state.
-- Two-browser Playwright test in the sync-lab: a mutation on one context appears
-  on the other, including while one is offline and reconnects.
+- Two-client test: two `SyncClient`s against a running backend; a mutation on
+  one appears on the other, including while one is offline and reconnects.
 - Storage adapter contract tests run against memory, IndexedDB (fake-indexeddb)
   and SQLite.
 
@@ -378,8 +393,8 @@ A slice is one pull request (or a small stack) from a branch off
 | **S11 Catalog and search** | Artist page, lyrics, related songs, provider search, radio; prefetch on hover (desktop) and when a row is visible (mobile) | Remote-only data, made to feel instant |
 | **S12 Cleanup** | Lint rule everywhere; durable messages removed from `/ws`; unused REST routes removed; Next `(app)/page.tsx` server fetch removed; old `useFetch` hooks deleted | Ends the migration |
 
-The `apps/sync-lab` stays as the engine's test harness: the large-library
-fixture, the two-client test and protocol experiments live there.
+`apps/sync-lab` is no longer maintained. It still builds, but new engine
+features are tested in the engine's own test suites and in the apps.
 
 ## 9. Platform notes
 
@@ -501,7 +516,7 @@ verification items are listed so that none is skipped.
 **Account lifecycle**
 
 - [x] Stop the client and wipe its storage namespace on sign-out
-- [ ] Clear the `RemoteQuery` cache and the outbox on sign-out (the hook is `SyncClient.onReset`; both primitives register with it when they are built)
+- [x] Clear the `RemoteQuery` cache and the outbox on sign-out (the outbox lives in the pending mutations that `reset` empties; `RemoteQueryClient` registers with `SyncClient.onReset`)
 - [x] Sign out on a 4001 close on web (in the shared `SyncProvider`; the web app gets it when S0 mounts the provider)
 - [x] Sign out on a 4001 close on mobile (PWA and APK) (same provider, tested under the React Native Jest preset; on-device checks are part of the S0 verification)
 - [x] Start a fresh client on account switch; test that no row of the previous account is ever rendered
@@ -516,18 +531,18 @@ verification items are listed so that none is skipped.
 
 **New primitives**
 
-- [ ] `RemoteQuery`: keyed by account and query, Zod-validated
-- [ ] `RemoteQuery`: return the cached value synchronously, then revalidate
-- [ ] `RemoteQuery`: persist the cache through the same storage adapter
-- [ ] `RemoteQuery`: invalidate by named sync tables
-- [ ] `RemoteQuery`: cancel outdated requests
-- [ ] `useRemoteQuery` in `packages/ui/src/headless/sync`
-- [ ] Outbox: persisted events with ids, idempotent on the server
-- [ ] Outbox: flush on connect, at an interval and on going to the background
-- [ ] Outbox: allow a local `apply` that updates derived rows
-- [ ] Rejections: vocabulary keys `SYNC_REJECTED_*` in `Vocabulary.xlsx`
-- [ ] Rejections: one shared toast per platform driven by the `rejections` atom
-- [ ] Bootstrap screen presenter in `packages/ui` showing `status.progress`
+- [x] `RemoteQuery`: keyed by account and query, Zod-validated
+- [x] `RemoteQuery`: return the cached value synchronously, then revalidate
+- [x] `RemoteQuery`: persist the cache through the same storage adapter
+- [x] `RemoteQuery`: invalidate by named sync tables
+- [x] `RemoteQuery`: cancel outdated requests
+- [x] `useRemoteQuery` in `packages/ui/src/headless/sync`
+- [x] Outbox: persisted events with ids, idempotent on the server (the existing `sync.applied_mutation` claim; no backend change)
+- [x] Outbox: flush on connect, at an interval and on going to the background (the apps wire `subscribeToBackground` in S0)
+- [x] Outbox: allow a local `apply` that updates derived rows
+- [x] Rejections: vocabulary keys `SYNC_REJECTED_*` in `Vocabulary.xlsx`
+- [x] Rejections: one shared toast per platform driven by the `rejections` atom (`SyncRejectionToast`; S0 mounts it)
+- [x] Bootstrap screen presenter in `packages/ui` showing `status.progress` (`SyncBootstrapScreen`; S0 mounts it)
 
 **Diagnostics**
 
@@ -537,7 +552,7 @@ verification items are listed so that none is skipped.
 **Tests that gate Phase 3**
 
 - [ ] Rebase convergence property test (random mutations, server changes, rejections, reconnects)
-- [ ] Two-browser Playwright test in the sync-lab: a mutation reaches the other context
+- [ ] Two-client test against a running backend: a mutation reaches the other client
 - [ ] Same test with one context offline, then reconnecting
 - [ ] Test that compares each mutation's optimistic rows with the rows the log delivers
 
@@ -547,7 +562,7 @@ verification items are listed so that none is skipped.
 - [ ] Create `packages/shared/src/sync/domain/{tables,mutations,selectors,commands}`
 - [ ] Split `rockitSync.ts` into one file per table and one per feature
 - [ ] Move sync types to `models/` directories, as the repository rules require
-- [ ] Update imports in the sync-lab and tests; delete the old paths
+- [ ] Update imports in the tests (and the sync-lab only as far as it must still build); delete the old paths
 
 ### 12.4 S0 — shell
 
@@ -555,7 +570,8 @@ verification items are listed so that none is skipped.
 - [ ] Mount it in the mobile root layout (PWA and APK)
 - [ ] Wire the IndexedDB adapter for web and PWA
 - [ ] Wire the SQLite adapter for the APK
-- [ ] Wire `subscribeToResume` to `reconnectNow()` and an outbox flush
+- [ ] Pass the platform `subscribeToResume` adapter (the provider reconnects and flushes the outbox on it)
+- [ ] Pass a `subscribeToBackground` adapter on web, the PWA and the APK, so the outbox flushes before suspension
 - [ ] Wire the network adapter to pause reconnects while offline on the APK
 - [ ] Show the bootstrap screen on first login on web
 - [ ] Show the bootstrap screen on first login on mobile

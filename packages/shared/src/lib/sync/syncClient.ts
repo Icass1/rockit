@@ -176,6 +176,9 @@ export class SyncClient {
         if (this.statusAtom.get().phase === "signed-out") return;
         this.stopped = false;
         this.requestPersistence();
+        // A restart reads what this instance wrote, such as mutations made while
+        // it was stopped, so queued writes land first.
+        await this.writeChain;
         const snapshot = await this.loadStorage();
         // Stopped or reset while loading: the snapshot may belong to a wiped account.
         if (this.stopped) return;

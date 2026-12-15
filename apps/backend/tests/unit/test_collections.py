@@ -373,11 +373,12 @@ async def test_featured_queue_respects_shuffle_and_the_selected_song(
         for i in range(3)
     ]
     playlist = SimpleNamespace(medias=[SimpleNamespace(item=media) for media in medias])
+    media_rows = [SimpleNamespace(public_id=media.publicId, id=i) for i, media in enumerate(medias)]
     session = AsyncMock(spec=AsyncSession)
     monkeypatch.setattr(
         featuredController.AuthMiddleware,
         "get_current_user",
-        MagicMock(return_value=Result.ok(SimpleNamespace(id=1))),
+        MagicMock(return_value=Result[SimpleNamespace].ok(SimpleNamespace(id=1))),
     )
     monkeypatch.setattr(
         featuredController.DBSessionMiddleware, "get_session", MagicMock(return_value=session)
@@ -385,20 +386,20 @@ async def test_featured_queue_respects_shuffle_and_the_selected_song(
     monkeypatch.setattr(
         featuredController.featured,
         "get_recent_mix_playlist_async",
-        AsyncMock(return_value=Result.ok(playlist)),
+        AsyncMock(return_value=Result[SimpleNamespace].ok(playlist)),
     )
     monkeypatch.setattr(
         featuredController.Media,
         "get_medias_from_public_ids_async",
-        AsyncMock(
-            return_value=Result.ok(
-                [SimpleNamespace(public_id=media.publicId, id=i) for i, media in enumerate(medias)]
-            )
-        ),
+        AsyncMock(return_value=Result[list[SimpleNamespace]].ok(media_rows)),
     )
-    save = AsyncMock(return_value=Result.ok(queue_type.value))
+    save = AsyncMock(return_value=Result[int].ok(queue_type.value))
     monkeypatch.setattr(CollectionAccess, "save_queue_async", save)
-    monkeypatch.setattr("core.framework.media.collection.shuffle", list.reverse)
+
+    def reverse_order(order: list[int]) -> None:
+        order.reverse()
+
+    monkeypatch.setattr("core.framework.media.collection.shuffle", reverse_order)
     send = AsyncMock()
     monkeypatch.setattr(ws_manager, "send_to_user_async", send)
 
@@ -413,9 +414,8 @@ async def test_featured_queue_respects_shuffle_and_the_selected_song(
     assert response.currentQueueMediaId == expected_start
     assert [item.sortedIndex for item in response.queue] == [0, 1, 2]
     expected_order = [2, 1, 0] if selected is None else [1, 2, 0]
-    assert [
-        item.queueMediaId for item in sorted(response.queue, key=lambda item: item.randomIndex)
-    ] == expected_order
+    shuffled = sorted(response.queue, key=lambda item: item.randomIndex)
+    assert [item.queueMediaId for item in shuffled] == expected_order
     assert save.await_args is not None
     saved = save.await_args.kwargs
     assert saved["start_by_queue_type"][queue_type.value] == expected_start

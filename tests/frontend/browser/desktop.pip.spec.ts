@@ -15,10 +15,14 @@ test("the real PiP window keeps playback controls at its minimum size", async ({
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
-    await page.goto(desktop + "/playlist/playlist-1");
+    await page.goto(desktop + "/library");
     await expect(
         page.getByRole("button", { name: "Open miniplayer", exact: true })
     ).toBeVisible();
+    await page
+        .getByPlaceholder("Search in Library")
+        .filter({ visible: true })
+        .fill("Playlist exclusive");
     await page.getByText("Playlist exclusive", { exact: true }).first().click();
 
     const opened = context.waitForEvent("page");

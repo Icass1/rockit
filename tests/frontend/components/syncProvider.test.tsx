@@ -4,6 +4,7 @@ import {
     SyncClientContext,
     SyncProvider,
     SyncViewerContext,
+    useSyncSignOut,
     type SyncAdapters,
 } from "@rockit/ui/headless/sync";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -157,5 +158,60 @@ describe("SyncProvider", () => {
         unmount();
         expect(resume.size).toBe(0);
         expect(sockets.at(-1)?.readyState).toBe(3);
+    });
+
+    it("wipes the account and calls onUnauthorized on a 4001 close", async () => {
+        const { adapters, sockets, storages } = createAdapters();
+        const onUnauthorized = vi.fn();
+        render(
+            <SyncProvider
+                url="ws://test/sync/v1"
+                viewer={alice}
+                adapters={adapters}
+                onUnauthorized={onUnauthorized}
+            >
+                <Probe />
+            </SyncProvider>
+        );
+        await screen.findByText("client for alice");
+        const storage = storages.get("alice")!;
+        await storage.write({
+            puts: [["library", "pl1", { publicId: "pl1" }]],
+            deletes: [],
+        });
+        await act(async () => {
+            sockets[0].close(4001, "unauthorized");
+        });
+        await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
+        expect((await storage.load()).rows).toEqual([]);
+        expect(sockets).toHaveLength(1);
+    });
+
+    it("signs out through useSyncSignOut", async () => {
+        const { adapters, storages } = createAdapters();
+        let signOut: (() => Promise<void>) | null = null;
+        function SignOut() {
+            signOut = useSyncSignOut();
+            return null;
+        }
+        render(
+            <SyncProvider
+                url="ws://test/sync/v1"
+                viewer={alice}
+                adapters={adapters}
+            >
+                <SignOut />
+            </SyncProvider>
+        );
+        await vi.waitFor(() => expect(signOut).not.toBeNull());
+        const storage = storages.get("alice")!;
+        await storage.write({
+            puts: [["library", "pl1", { publicId: "pl1" }]],
+            deletes: [],
+        });
+        await act(async () => {
+            await signOut!();
+        });
+        expect((await storage.load()).rows).toEqual([]);
     });
 });

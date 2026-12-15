@@ -38,3 +38,13 @@ export function useSyncAtom<T>(store: SyncReadableAtom<T>): T {
 export function useSyncStatus(): SyncStatus {
     return useSyncAtom(useSyncClient().status);
 }
+
+/**
+ * Wipes the signed-in account from this device: stops the client, clears its
+ * storage namespace and every cache registered with ``onReset``. Call it on
+ * sign-out before ending the session with the server.
+ */
+export function useSyncSignOut(): () => Promise<void> {
+    const client = useSyncClient();
+    return useCallback(() => client.reset(), [client]);
+}

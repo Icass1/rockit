@@ -1,10 +1,14 @@
 """DDL for the sync engine's change log, kept in its own ``sync`` schema.
 
 Row triggers on the watched core tables append every change to ``sync.change`` and
-send one ``rockit_sync`` notification per transaction. Python later resolves each
-change to the users it affects, so new synced data needs no new trigger SQL.
+send one ``rockit_sync`` notification per transaction. The registered sync sources
+name the tables to watch and resolve each change to the users it affects, so new
+synced data needs no new trigger SQL.
 Drop everything with ``DROP SCHEMA sync CASCADE``.
 """
+
+import re
+from collections.abc import Sequence
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -15,21 +19,8 @@ from result import Result, ResultCode
 logger = getLogger(__name__)
 
 SYNC_NOTIFY_CHANNEL = "rockit_sync"
-
-# Core tables whose changes can alter a user's synced data.
-WATCHED_TABLES: tuple[str, ...] = (
-    "user_library_media",
-    "playlist",
-    "playlist_media",
-    "playlist_media_disabled",
-    "playlist_contributor",
-    "album",
-    "album_artist",
-    "song",
-    "song_artist",
-    "artist",
-    "media",
-)
+# Watched table names are written into DDL, so only plain identifiers are accepted.
+_TABLE_NAME = re.compile(r"[a-z_][a-z0-9_]*")
 
 _STATEMENTS: tuple[str, ...] = (
     "CREATE SCHEMA IF NOT EXISTS sync",
@@ -114,8 +105,12 @@ _STATEMENTS: tuple[str, ...] = (
     END;
     $$ LANGUAGE plpgsql
     """,
-    *(
-        f"""
+)
+
+
+def _trigger_statement(table: str) -> str:
+    """Install the change-log trigger on one core table, once."""
+    return f"""
         DO $$
         BEGIN
             IF NOT EXISTS (
@@ -130,18 +125,23 @@ _STATEMENTS: tuple[str, ...] = (
         END
         $$
         """
-        for table in WATCHED_TABLES
-    ),
-)
 
 
 class SyncSchemaAccess:
     @staticmethod
-    async def install_async(engine: AsyncEngine) -> ResultCode:
-        """Create the change log, its trigger function and the watched-table triggers."""
+    async def install_async(engine: AsyncEngine, watched_tables: Sequence[str]) -> ResultCode:
+        """Create the change log, its trigger function and a trigger per watched table.
+
+        Triggers are only added: a table no source watches any more keeps logging,
+        and its changes are ignored, until it is dropped with the ``sync`` schema.
+        """
+        invalid = [table for table in watched_tables if not _TABLE_NAME.fullmatch(table)]
+        if invalid:
+            logger.error(f"Refusing to watch tables with invalid names: {invalid}")
+            return ResultCode(code=ResultCode.BAD_REQUEST, message="SYNC_INVALID_WATCHED_TABLE")
         try:
             async with engine.begin() as conn:
-                for statement in _STATEMENTS:
+                for statement in (*_STATEMENTS, *map(_trigger_statement, watched_tables)):
                     await conn.execute(text(statement))
         except Exception as e:
             logger.error(f"Could not install the sync change log. ({e})")

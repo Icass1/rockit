@@ -22,7 +22,7 @@ import {
     type SyncWriteTransaction,
 } from "@/lib/sync/syncTypes";
 
-/** Must match ``SCHEMA_VERSION`` in the backend's sync connection. */
+/** Must match ``SCHEMA_VERSION`` in the backend's sync registry. */
 export const ROCKIT_SYNC_SCHEMA_VERSION = 1;
 
 export const SYNC_TABLES = {

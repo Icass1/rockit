@@ -5,11 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.corePlaylistAccess import CorePlaylistAccess
 from core.access.syncAccess import SyncAccess
 from core.framework.media.image import Image
-from core.framework.sync.syncMutations import (
+from core.framework.sync.features.media.playlistMutations import (
     PUBLIC_ID_PATTERN,
-    sync_mutation,
     validate_playlist_name,
 )
+from core.framework.sync.syncRegistry import sync_mutation
 from core.requests.sync.syncMutationArgs import SyncPlaylistCreateArgs
 from default.framework.default import Default
 from logger import getLogger

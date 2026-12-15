@@ -1091,5 +1091,4 @@ export {
 } from "./notificationEventKey";
 export { StrictBoolSchema, type StrictBool } from "./strictBool";
 export { StrictIntSchema, type StrictInt } from "./strictInt";
-export { SyncTableNameSchema, type SyncTableName } from "./syncTableName";
 export { ThemePreferenceSchema, type ThemePreference } from "./themePreference";

@@ -1,4 +1,7 @@
-"""One client's sync session: bootstrap or catch-up, then live changes and mutations."""
+"""One client's sync session: bootstrap or catch-up, then live changes and mutations.
+
+The connection only moves rows; what the rows are is up to the registered sources.
+"""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
@@ -7,16 +10,10 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db import db_context
-from core.access.syncAccess import SyncAccess, SyncChangeRecord, SyncMediaRef
-from core.framework.sync.syncImpact import SyncImpactResolver
+from core.access.syncAccess import SyncAccess, SyncChangeRecord
 from core.framework.sync.syncMutations import SyncMutations
-from core.framework.sync.syncRows import (
-    COLLECTIONS_TABLE,
-    LIBRARY_TABLE,
-    MEDIA_TABLE,
-    SyncRows,
-    table_of,
-)
+from core.framework.sync.syncRegistry import SCHEMA_VERSION, SyncRegistry
+from core.framework.sync.syncSource import SyncContext, SyncSnapshot, SyncSource
 from core.requests.sync.syncClientMessages import (
     SyncFetchRequest,
     SyncHelloRequest,
@@ -40,12 +37,9 @@ from result import Result, ResultCode
 logger = getLogger(__name__)
 
 PROTOCOL_VERSION = 1
-# Bump when a row shape changes: clients on another version re-bootstrap.
-SCHEMA_VERSION = 1
 
 CHANGES_PAGE_SIZE = 2000
-ROWS_CHUNK_SIZE = 200
-LIBRARY_CHUNK_SIZE = 1000
+FETCH_LIMIT = 200
 MAX_SUBSCRIPTIONS = 200
 # Notifications drive delivery; this poll only covers a lost LISTEN connection.
 FALLBACK_POLL_SECONDS = 30.0
@@ -68,6 +62,9 @@ class SyncConnection:
         self._ack_cursor: int = 0
         self._subscriptions: set[str] = set()
         self._live_task: asyncio.Task[None] | None = None
+
+    def _context(self) -> SyncContext:
+        return SyncContext(user_id=self.user_id, subscriptions=frozenset(self._subscriptions))
 
     async def _send(self, message: BaseModel) -> None:
         async with self._send_lock:
@@ -144,6 +141,8 @@ class SyncConnection:
 
     async def _bootstrap_async(self) -> ResultCode:
         async with self._work_lock:
+            context = self._context()
+            snapshots: list[tuple[SyncSource, SyncSnapshot]] = []
             async with db_context.session_scope_async() as session:
                 # Read the cursor first: anything committed later is replayed by catch-up.
                 bounds = await SyncAccess.log_bounds_async(session=session)
@@ -151,49 +150,29 @@ class SyncConnection:
                     logger.error(f"Could not read the sync log bounds. {bounds.info()}")
                     return ResultCode(code=bounds.code(), message=bounds.message())
                 start_cursor = bounds.result()[1]
-                library = await SyncAccess.library_async(session=session, user_id=self.user_id)
-                if library.is_not_ok():
-                    logger.error(f"Could not read the library. {library.info()}")
-                    return ResultCode(code=library.code(), message=library.message())
-                graph = await self._graph_async(
-                    session=session, root_ids=[entry.media.id for entry in library.result()]
-                )
-                if graph.is_not_ok():
-                    logger.error(f"Could not read the synced graph. {graph.info()}")
-                    return ResultCode(code=graph.code(), message=graph.message())
-            refs = sorted(
-                (ref for ref in graph.result() if table_of(ref.media_type_key) is not None),
-                key=lambda ref: table_of(ref.media_type_key) != COLLECTIONS_TABLE,
-            )
-            totals: dict[str, int] = {
-                LIBRARY_TABLE: len(library.result()),
-                COLLECTIONS_TABLE: sum(
-                    1 for ref in refs if table_of(ref.media_type_key) == COLLECTIONS_TABLE
-                ),
-                MEDIA_TABLE: sum(1 for ref in refs if table_of(ref.media_type_key) == MEDIA_TABLE),
-            }
+                for source in SyncRegistry.sources():
+                    snapshot = await source.snapshot_async(session=session, context=context)
+                    if snapshot.is_not_ok():
+                        logger.error(
+                            f"Could not plan the {source.name} bootstrap. {snapshot.info()}"
+                        )
+                        return ResultCode(code=snapshot.code(), message=snapshot.message())
+                    snapshots.append((source, snapshot.result()))
+            totals: dict[str, int] = {}
+            for source, snapshot in snapshots:
+                totals.update({table: 0 for table in source.tables})
+                totals.update(snapshot.totals)
             await self._send(SyncBootstrapBeginMessage(totals=totals))
             sent = 0
-            entries = library.result()
-            for start in range(0, len(entries), LIBRARY_CHUNK_SIZE):
-                chunk = entries[start : start + LIBRARY_CHUNK_SIZE]
-                sent += len(chunk)
-                await self._send(
-                    SyncBootstrapRowsMessage(
-                        ops=[SyncRows.library_op(record=entry) for entry in chunk], sent=sent
-                    )
-                )
-            for start in range(0, len(refs), ROWS_CHUNK_SIZE):
-                chunk = refs[start : start + ROWS_CHUNK_SIZE]
-                async with db_context.session_scope_async() as session:
-                    ops = await SyncRows.entity_ops_async(
-                        session=session, user_id=self.user_id, refs=chunk
-                    )
-                if ops.is_not_ok():
-                    logger.error(f"Could not build bootstrap rows. {ops.info()}")
-                    return ResultCode(code=ops.code(), message=ops.message())
-                sent += len(chunk)
-                await self._send(SyncBootstrapRowsMessage(ops=ops.result(), sent=sent))
+            for source, snapshot in snapshots:
+                for batch in snapshot.batches:
+                    async with db_context.session_scope_async() as session:
+                        ops = await batch.build(session)
+                    if ops.is_not_ok():
+                        logger.error(f"Could not build {source.name} bootstrap rows. {ops.info()}")
+                        return ResultCode(code=ops.code(), message=ops.message())
+                    sent += batch.count
+                    await self._send(SyncBootstrapRowsMessage(ops=ops.result(), sent=sent))
             await self._send(SyncBootstrapEndMessage(cursor=start_cursor))
             self._cursor = self._sent_cursor = start_cursor
         return ResultCode(code=ResultCode.OK, message="OK")
@@ -234,137 +213,45 @@ class SyncConnection:
             await self._send(SyncChangesMessage(cursor=self._cursor, ops=[]))
             self._sent_cursor = self._cursor
 
-    async def _graph_async(
-        self, session: AsyncSession, root_ids: list[int]
-    ) -> Result[list[SyncMediaRef]]:
-        """Everything this connection keeps: the library and subscriptions, deeply."""
-        roots = set(root_ids)
-        if self._subscriptions:
-            subscribed = await SyncAccess.media_refs_async(
-                session=session, public_ids=list(self._subscriptions)
-            )
-            if subscribed.is_not_ok():
-                logger.error(f"Could not resolve subscriptions. {subscribed.info()}")
-                return Result[list[SyncMediaRef]].from_result(subscribed)
-            roots.update(ref.id for ref in subscribed.result())
-        return await SyncAccess.graph_async(
-            session=session, user_id=self.user_id, root_ids=list(roots)
-        )
-
     async def _ops_for_changes_async(
         self, session: AsyncSession, changes: Sequence[SyncChangeRecord]
     ) -> Result[list[SyncRowOp]]:
-        impact_result = await SyncImpactResolver.resolve_async(
-            session=session, user_id=self.user_id, changes=changes
-        )
-        if impact_result.is_not_ok():
-            logger.error(f"Could not resolve change impact. {impact_result.info()}")
-            return Result[list[SyncRowOp]].from_result(impact_result)
-        impact = impact_result.result()
-        if impact.is_empty():
-            return Result[list[SyncRowOp]].ok([])
-        library = await SyncAccess.library_async(session=session, user_id=self.user_id)
-        if library.is_not_ok():
-            logger.error(f"Could not read the library. {library.info()}")
-            return Result[list[SyncRowOp]].from_result(library)
-        library_by_id = {entry.media.id: entry for entry in library.result()}
-        graph = await self._graph_async(session=session, root_ids=list(library_by_id))
-        if graph.is_not_ok():
-            logger.error(f"Could not read the synced graph. {graph.info()}")
-            return Result[list[SyncRowOp]].from_result(graph)
-        held = {ref.id: ref for ref in graph.result()}
-
+        """Hand each source the changes to the tables it watches."""
+        context = self._context()
         ops: list[SyncRowOp] = []
-        removed = [media_id for media_id in impact.library if media_id not in library_by_id]
-        removed_refs = await SyncAccess.media_refs_async(session=session, ids=removed)
-        if removed_refs.is_not_ok():
-            logger.error(f"Could not resolve removed library media. {removed_refs.info()}")
-            return Result[list[SyncRowOp]].from_result(removed_refs)
-        ops.extend(
-            SyncRowOp(table=LIBRARY_TABLE, key=ref.public_id, value=None)
-            for ref in removed_refs.result()
-        )
-        ops.extend(
-            SyncRows.library_op(record=library_by_id[media_id])
-            for media_id in impact.library
-            if media_id in library_by_id
-        )
-
-        to_build: dict[int, SyncMediaRef] = {
-            media_id: held[media_id]
-            for media_id in impact.entities | impact.library
-            if media_id in held
-        }
-        linked = [media_id for media_id in impact.linked if media_id in held]
-        if linked:
-            subtree = await SyncAccess.graph_async(
-                session=session, user_id=self.user_id, root_ids=linked
+        for source in SyncRegistry.sources():
+            watched = set(source.watched_tables)
+            relevant = [change for change in changes if change.table_name in watched]
+            if not relevant:
+                continue
+            source_ops = await source.changes_async(
+                session=session, context=context, changes=relevant
             )
-            if subtree.is_not_ok():
-                logger.error(f"Could not read linked media. {subtree.info()}")
-                return Result[list[SyncRowOp]].from_result(subtree)
-            to_build.update({ref.id: ref for ref in subtree.result()})
-        # A library item the user can no longer see (e.g. a playlist made private).
-        hidden = [
-            library_by_id[media_id].media
-            for media_id in impact.entities
-            if media_id in library_by_id and media_id not in held
-        ]
-        for ref in hidden:
-            table = table_of(ref.media_type_key)
-            if table is not None:
-                ops.append(SyncRowOp(table=table, key=ref.public_id, value=None))
-
-        refs = list(to_build.values())
-        for start in range(0, len(refs), ROWS_CHUNK_SIZE):
-            built = await SyncRows.entity_ops_async(
-                session=session, user_id=self.user_id, refs=refs[start : start + ROWS_CHUNK_SIZE]
-            )
-            if built.is_not_ok():
-                logger.error(f"Could not build changed rows. {built.info()}")
-                return Result[list[SyncRowOp]].from_result(built)
-            ops.extend(built.result())
+            if source_ops.is_not_ok():
+                logger.error(f"Could not resolve {source.name} changes. {source_ops.info()}")
+                return source_ops
+            ops.extend(source_ops.result())
         return Result[list[SyncRowOp]].ok(ops)
 
     async def _send_rows_async(self, public_ids: list[str], deep: bool) -> ResultCode:
         """Send rows outside the log, at the current cursor."""
         async with self._work_lock:
+            context = self._context()
+            ops: list[SyncRowOp] = []
             async with db_context.session_scope_async() as session:
-                found = await SyncAccess.media_refs_async(session=session, public_ids=public_ids)
-                if found.is_not_ok():
-                    logger.error(f"Could not resolve requested media. {found.info()}")
-                    return ResultCode(code=found.code(), message=found.message())
-                refs = found.result()
-                if deep:
-                    graph = await SyncAccess.graph_async(
-                        session=session, user_id=self.user_id, root_ids=[ref.id for ref in refs]
+                for source in SyncRegistry.sources():
+                    rows = await source.rows_for_ids_async(
+                        session=session, context=context, public_ids=public_ids, deep=deep
                     )
-                    if graph.is_not_ok():
-                        logger.error(f"Could not read requested media. {graph.info()}")
-                        return ResultCode(code=graph.code(), message=graph.message())
-                    refs = graph.result()
-                ops: list[SyncRowOp] = []
-                for start in range(0, len(refs), ROWS_CHUNK_SIZE):
-                    built = await SyncRows.entity_ops_async(
-                        session=session,
-                        user_id=self.user_id,
-                        refs=refs[start : start + ROWS_CHUNK_SIZE],
-                    )
-                    if built.is_not_ok():
-                        logger.error(f"Could not build requested rows. {built.info()}")
-                        return ResultCode(code=built.code(), message=built.message())
-                    ops.extend(built.result())
-            known = {ref.public_id for ref in found.result()}
-            ops.extend(
-                SyncRowOp(table=MEDIA_TABLE, key=public_id, value=None)
-                for public_id in public_ids
-                if public_id not in known
-            )
+                    if rows.is_not_ok():
+                        logger.error(f"Could not read requested {source.name} rows. {rows.info()}")
+                        return ResultCode(code=rows.code(), message=rows.message())
+                    ops.extend(rows.result())
             await self._send(SyncChangesMessage(cursor=self._sent_cursor, ops=ops))
         return ResultCode(code=ResultCode.OK, message="OK")
 
     async def subscribe_async(self, request: SyncSubscribeRequest) -> ResultCode:
-        """Keep media outside the library in sync and send them now."""
+        """Keep rows outside the user's own data (e.g. an album being viewed) in sync."""
         room = MAX_SUBSCRIPTIONS - len(self._subscriptions)
         added = [pid for pid in request.publicIds if pid not in self._subscriptions][:room]
         if not added:
@@ -378,9 +265,7 @@ class SyncConnection:
 
     async def fetch_async(self, request: SyncFetchRequest) -> ResultCode:
         """Send rows the client references but is missing."""
-        return await self._send_rows_async(
-            public_ids=request.publicIds[:ROWS_CHUNK_SIZE], deep=False
-        )
+        return await self._send_rows_async(public_ids=request.publicIds[:FETCH_LIMIT], deep=False)
 
     async def mutate_async(self, request: SyncMutateRequest) -> None:
         """Run a mutation, then tell the client where its effect is in the log."""

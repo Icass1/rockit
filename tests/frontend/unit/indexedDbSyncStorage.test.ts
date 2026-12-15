@@ -1,6 +1,9 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IndexedDbSyncStorage } from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
+import {
+    IndexedDbSyncStorage,
+    syncDatabaseName,
+} from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
 import type { SyncPendingMutation } from "../../../packages/shared/src/lib/sync/syncTypes";
 import { describeSyncStorageContract } from "../fixtures/syncStorageContract";
 
@@ -114,5 +117,17 @@ describe("IndexedDbSyncStorage", () => {
         expect(snapshot.pending).toEqual(legacy);
         expect(snapshot.meta?.cursor).toBe(7);
         expect(snapshot.rows).toEqual([["media", "s1", 1]]);
+    });
+
+    it("keeps each account in its own database", async () => {
+        expect(syncDatabaseName("user-a")).not.toBe(syncDatabaseName("user-b"));
+        expect(() => syncDatabaseName("")).toThrow();
+        const a = IndexedDbSyncStorage.forUser("user-a");
+        const b = IndexedDbSyncStorage.forUser("user-b");
+        await a.write({ puts: [["media", "s1", "a"]], deletes: [] });
+        expect((await b.load()).rows).toEqual([]);
+        expect(
+            (await IndexedDbSyncStorage.forUser("user-a").load()).rows
+        ).toEqual([["media", "s1", "a"]]);
     });
 });

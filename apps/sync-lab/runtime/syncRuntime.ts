@@ -51,8 +51,7 @@ export function getSyncClient(): SyncClient | null {
     client = new SyncClient({
         url: syncUrl(),
         schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
-        // One database per account, so accounts never see each other's data.
-        storage: new IndexedDbSyncStorage(`rockit-sync-${user}`),
+        storage: IndexedDbSyncStorage.forUser(user),
         tables: ROCKIT_SYNC_TABLES,
         mutations: rockitSyncMutations(viewer),
     });

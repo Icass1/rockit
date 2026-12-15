@@ -30,6 +30,13 @@ interface SyncDB extends DBSchema {
 
 /** Version 2 stores each pending mutation as its own record. */
 const DB_VERSION = 2;
+const DB_PREFIX = "rockit-sync-";
+
+/** The database that holds one account's synced data on this browser. */
+export function syncDatabaseName(userPublicId: string): string {
+    if (!userPublicId) throw new Error("A sync database needs a user id");
+    return `${DB_PREFIX}${userPublicId}`;
+}
 
 /**
  * Stores one user's synced data in its own IndexedDB database.
@@ -43,8 +50,13 @@ export class IndexedDbSyncStorage implements SyncStorage {
     private stored: Map<string, { order: number; json: string }> | null = null;
     private nextOrder = 0;
 
-    /** ``name`` should identify the user, so accounts never share data. */
+    /** ``name`` should identify the user; prefer ``forUser``. */
     constructor(private readonly name: string) {}
+
+    /** Storage for one account, so accounts never share data. */
+    static forUser(userPublicId: string): IndexedDbSyncStorage {
+        return new IndexedDbSyncStorage(syncDatabaseName(userPublicId));
+    }
 
     private open(): Promise<IDBPDatabase<SyncDB>> {
         this.db ??= openDB<SyncDB>(this.name, DB_VERSION, {

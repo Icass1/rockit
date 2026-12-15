@@ -7,6 +7,12 @@ import type {
 } from "@rockit/shared/lib/sync/syncTypes";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
+interface StoredPendingMutation {
+    /** Position in the pending list; mutations are only ever appended. */
+    order: number;
+    mutation: SyncPendingMutation;
+}
+
 interface SyncDB extends DBSchema {
     rows: {
         key: [string, string];
@@ -16,22 +22,48 @@ interface SyncDB extends DBSchema {
         key: "meta" | "pending";
         value: SyncMeta | SyncPendingMutation[];
     };
+    pending: {
+        key: string;
+        value: StoredPendingMutation;
+    };
 }
 
-const DB_VERSION = 1;
+/** Version 2 stores each pending mutation as its own record. */
+const DB_VERSION = 2;
 
-/** Stores one user's synced data in its own IndexedDB database. */
+/**
+ * Stores one user's synced data in its own IndexedDB database.
+ *
+ * Every write touches only the rows and pending mutations that changed. The
+ * only full rewrite is ``replaceAll``, which a bootstrap asks for.
+ */
 export class IndexedDbSyncStorage implements SyncStorage {
     private db: Promise<IDBPDatabase<SyncDB>> | null = null;
+    /** What the database holds for each pending mutation, to skip unchanged ones. */
+    private stored: Map<string, { order: number; json: string }> | null = null;
+    private nextOrder = 0;
 
     /** ``name`` should identify the user, so accounts never share data. */
     constructor(private readonly name: string) {}
 
     private open(): Promise<IDBPDatabase<SyncDB>> {
         this.db ??= openDB<SyncDB>(this.name, DB_VERSION, {
-            upgrade(db) {
-                db.createObjectStore("rows", { keyPath: ["table", "key"] });
-                db.createObjectStore("state");
+            async upgrade(db, oldVersion, _newVersion, transaction) {
+                if (oldVersion < 1) {
+                    db.createObjectStore("rows", {
+                        keyPath: ["table", "key"],
+                    });
+                    db.createObjectStore("state");
+                }
+                if (oldVersion < 2) {
+                    const pending = db.createObjectStore("pending");
+                    const state = transaction.objectStore("state");
+                    const legacy = (await state.get("pending")) as
+                        SyncPendingMutation[] | undefined;
+                    for (const [order, mutation] of (legacy ?? []).entries())
+                        await pending.put({ order, mutation }, mutation.id);
+                    await state.delete("pending");
+                }
             },
         });
         return this.db;
@@ -39,22 +71,25 @@ export class IndexedDbSyncStorage implements SyncStorage {
 
     async load(): Promise<SyncStorageSnapshot> {
         const db = await this.open();
-        const tx = db.transaction(["rows", "state"], "readonly");
+        const tx = db.transaction(["rows", "state", "pending"], "readonly");
         const [rows, meta, pending] = await Promise.all([
             tx.objectStore("rows").getAll(),
             tx.objectStore("state").get("meta"),
-            tx.objectStore("state").get("pending"),
+            tx.objectStore("pending").getAll(),
         ]);
+        pending.sort((a, b) => a.order - b.order);
+        this.remember(pending);
         return {
             meta: (meta as SyncMeta | undefined) ?? null,
             rows: rows.map((row) => [row.table, row.key, row.value]),
-            pending: (pending as SyncPendingMutation[] | undefined) ?? [],
+            pending: pending.map((item) => item.mutation),
         };
     }
 
     async write(change: SyncStorageWrite): Promise<void> {
         const db = await this.open();
-        const tx = db.transaction(["rows", "state"], "readwrite");
+        if (change.pending && !this.stored) await this.readStoredPending(db);
+        const tx = db.transaction(["rows", "state", "pending"], "readwrite");
         const rows = tx.objectStore("rows");
         const state = tx.objectStore("state");
         const work: Promise<unknown>[] = [];
@@ -64,17 +99,63 @@ export class IndexedDbSyncStorage implements SyncStorage {
         for (const [table, key] of change.deletes)
             work.push(rows.delete([table, key]));
         if (change.meta) work.push(state.put(change.meta, "meta"));
-        if (change.pending) work.push(state.put(change.pending, "pending"));
+        if (change.pending)
+            work.push(
+                ...this.writePending(tx.objectStore("pending"), change.pending)
+            );
         await Promise.all([...work, tx.done]);
     }
 
     async clear(): Promise<void> {
         const db = await this.open();
-        const tx = db.transaction(["rows", "state"], "readwrite");
+        const tx = db.transaction(["rows", "state", "pending"], "readwrite");
         await Promise.all([
             tx.objectStore("rows").clear(),
             tx.objectStore("state").clear(),
+            tx.objectStore("pending").clear(),
             tx.done,
         ]);
+        this.remember([]);
+    }
+
+    /** Put new or changed pending mutations and delete the ones that left the list. */
+    private writePending(
+        store: {
+            put(value: StoredPendingMutation, key: string): Promise<unknown>;
+            delete(key: string): Promise<unknown>;
+        },
+        pending: readonly SyncPendingMutation[]
+    ): Promise<unknown>[] {
+        const stored = this.stored ?? new Map();
+        const next = new Map<string, { order: number; json: string }>();
+        const work: Promise<unknown>[] = [];
+        for (const mutation of pending) {
+            const json = JSON.stringify(mutation);
+            const previous = stored.get(mutation.id);
+            const order = previous?.order ?? this.nextOrder++;
+            next.set(mutation.id, { order, json });
+            if (previous?.json !== json)
+                work.push(store.put({ order, mutation }, mutation.id));
+        }
+        for (const id of stored.keys()) {
+            if (!next.has(id)) work.push(store.delete(id));
+        }
+        this.stored = next;
+        return work;
+    }
+
+    private async readStoredPending(db: IDBPDatabase<SyncDB>): Promise<void> {
+        this.remember(await db.getAll("pending"));
+    }
+
+    private remember(pending: readonly StoredPendingMutation[]): void {
+        this.stored = new Map(
+            pending.map((item) => [
+                item.mutation.id,
+                { order: item.order, json: JSON.stringify(item.mutation) },
+            ])
+        );
+        this.nextOrder =
+            pending.reduce((max, item) => Math.max(max, item.order), -1) + 1;
     }
 }

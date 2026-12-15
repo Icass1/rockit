@@ -1,15 +1,118 @@
 import "fake-indexeddb/auto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IndexedDbSyncStorage } from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
+import type { SyncPendingMutation } from "../../../packages/shared/src/lib/sync/syncTypes";
 import { describeSyncStorageContract } from "../fixtures/syncStorageContract";
 
 let database = 0;
 let name = "";
 
+function nextName(): string {
+    database += 1;
+    name = `rockit-sync-test-${database}`;
+    return name;
+}
+
 describeSyncStorageContract("IndexedDB", {
-    create: () => {
-        database += 1;
-        name = `rockit-sync-contract-${database}`;
-        return new IndexedDbSyncStorage(name);
-    },
+    create: () => new IndexedDbSyncStorage(nextName()),
     reopen: () => new IndexedDbSyncStorage(name),
+});
+
+function mutation(id: string, ackCursor: number | null = null) {
+    return { id, name: "playlist.rename", args: { id }, ackCursor };
+}
+
+/** The layout before pending mutations moved to their own store. */
+function createVersionOneDatabase(
+    databaseName: string,
+    pending: SyncPendingMutation[]
+): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open(databaseName, 1);
+        request.onupgradeneeded = () => {
+            const db = request.result;
+            db.createObjectStore("rows", { keyPath: ["table", "key"] });
+            const state = db.createObjectStore("state");
+            state.put(pending, "pending");
+            state.put(
+                { cursor: 7, schemaVersion: 1, subscriptions: [] },
+                "meta"
+            );
+            request.transaction
+                ?.objectStore("rows")
+                .put({ table: "media", key: "s1", value: 1 });
+        };
+        request.onsuccess = () => {
+            request.result.close();
+            resolve();
+        };
+        request.onerror = () => reject(request.error);
+    });
+}
+
+describe("IndexedDbSyncStorage", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("writes only the pending mutations that changed", async () => {
+        const storage = new IndexedDbSyncStorage(nextName());
+        await storage.write({
+            puts: [],
+            deletes: [],
+            pending: [mutation("a"), mutation("b")],
+        });
+        const put = vi.spyOn(IDBObjectStore.prototype, "put");
+        const remove = vi.spyOn(IDBObjectStore.prototype, "delete");
+        await storage.write({
+            puts: [],
+            deletes: [],
+            pending: [mutation("b", 4), mutation("c")],
+        });
+        expect(put).toHaveBeenCalledTimes(2);
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect((await storage.load()).pending).toEqual([
+            mutation("b", 4),
+            mutation("c"),
+        ]);
+    });
+
+    it("writes only the rows a change touches", async () => {
+        const storage = new IndexedDbSyncStorage(nextName());
+        await storage.write({
+            replaceAll: true,
+            puts: Array.from({ length: 50 }, (_, i) => ["media", `s${i}`, i]),
+            deletes: [],
+        });
+        const put = vi.spyOn(IDBObjectStore.prototype, "put");
+        await storage.write({ puts: [["media", "s3", 30]], deletes: [] });
+        expect(put).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the pending order after a fresh instance appends", async () => {
+        const first = new IndexedDbSyncStorage(nextName());
+        await first.write({
+            puts: [],
+            deletes: [],
+            pending: [mutation("z"), mutation("a")],
+        });
+        const second = new IndexedDbSyncStorage(name);
+        await second.write({
+            puts: [],
+            deletes: [],
+            pending: [mutation("a"), mutation("m")],
+        });
+        expect((await second.load()).pending.map((m) => m.id)).toEqual([
+            "a",
+            "m",
+        ]);
+    });
+
+    it("moves pending mutations out of a version 1 database", async () => {
+        const legacy: SyncPendingMutation[] = [mutation("x"), mutation("y")];
+        await createVersionOneDatabase(nextName(), legacy);
+
+        const snapshot = await new IndexedDbSyncStorage(name).load();
+        expect(snapshot.pending).toEqual(legacy);
+        expect(snapshot.meta?.cursor).toBe(7);
+        expect(snapshot.rows).toEqual([["media", "s1", 1]]);
+    });
 });

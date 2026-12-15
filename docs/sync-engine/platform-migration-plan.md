@@ -51,7 +51,7 @@ mitigation (§4.4, §8 S11), but none can be guaranteed instant.
 
 ## 3. Where the engine is today
 
-On `feature/sync-engine`:
+On `refactor/sync-engine`:
 
 **Backend** (`apps/backend/core/framework/sync`, about 2,500 lines)
 
@@ -344,7 +344,7 @@ to exist before the slice that uses them.
 ### 8.1 Definition of done for every slice
 
 A slice is one pull request (or a small stack) from a branch off
-`feature/sync-engine`. It is done when:
+`refactor/sync-engine`. It is done when:
 
 1. The backend source and mutations exist, have integration tests and have
    generated DTOs.
@@ -399,11 +399,11 @@ work without a connection.
 
 ## 10. Branches and releases
 
-- Every slice branches from `feature/sync-engine` and opens a pull request into
-  it. Nothing is committed to `feature/sync-engine` directly.
-- Merge `develop` into `feature/sync-engine` every week, so the apps underneath
-  do not drift.
-- Land `feature/sync-engine` into `develop` after S1, then after each slice.
+- Every slice branches from `refactor/sync-engine` and opens a pull request into
+  it. Nothing is committed to `refactor/sync-engine` directly.
+- Before any work on the branch, merge `develop` into `refactor/sync-engine` if
+  it is behind, so the apps underneath do not drift.
+- Land `refactor/sync-engine` into `develop` after S1, then after each slice.
   Each slice is complete and leaves no old path behind, so no feature flags are
   needed.
 
@@ -429,7 +429,7 @@ Open decisions, to settle in the slice where they come up:
 
 Every item is small enough for one commit. A slice's items ship together in that
 slice's pull request, and the pull request ticks them here. Items already done on
-`feature/sync-engine` are ticked.
+`refactor/sync-engine` are ticked.
 
 Each slice in §12.4 to §12.16 also ends with the definition of done in §8.1. Its
 verification items are listed so that none is skipped.

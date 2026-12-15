@@ -5,7 +5,6 @@ in a change deletes the row. Clients validate a row with its table's schema.
 """
 
 from datetime import datetime
-from typing import Literal
 
 from core.baseModel import BaseModel
 from core.enums.mediaTypeEnum import MediaTypeName
@@ -16,8 +15,6 @@ from core.responses.basePlaylistWithoutMediasResponse import (
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
-
-SyncTableName = Literal["library", "collections", "media"]
 
 
 class SyncLibraryRow(BaseModel):

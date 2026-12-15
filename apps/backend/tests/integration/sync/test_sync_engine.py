@@ -12,8 +12,9 @@ from core.access.db.shared_metadata import shared_metadata
 from core.access.syncAccess import SyncAccess, SyncChangeRecord
 from core.access.syncSchemaAccess import SyncSchemaAccess
 from core.framework.media.image import Image
-from core.framework.sync.syncImpact import SyncImpactResolver
+from core.framework.sync.features.media.mediaImpact import SyncImpactResolver
 from core.framework.sync.syncMutations import SyncMutations
+from core.framework.sync.syncRegistry import SyncRegistry
 from result import Result
 
 OWNER_ID = 1
@@ -27,7 +28,9 @@ def _engine(session: AsyncSession) -> AsyncEngine:
 
 
 async def _install(session: AsyncSession) -> None:
-    installed = await SyncSchemaAccess.install_async(engine=_engine(session))
+    installed = await SyncSchemaAccess.install_async(
+        engine=_engine(session), watched_tables=SyncRegistry.watched_tables()
+    )
     assert installed.is_ok(), installed.info()
 
 

@@ -99,6 +99,22 @@ For a feature:
    `uv run --project apps/backend python -m apps.backend models`.
 6. Check affected web/mobile consumers after regeneration. Never edit generated DTOs.
 
+### Sync engine
+
+The local-first sync engine (`core/framework/sync/`) moves rows; features decide
+what the rows are. To put new data on clients:
+
+- Per-user rows from one core table: subclass `UserTableSyncSource`
+  (`userTableSource.py`), implement one batched `rows_async`, and call
+  `register_sync_source`. Anything else implements `SyncSource` (`syncSource.py`).
+- Put core features in a module under `core/framework/sync/features/`, which is
+  loaded automatically; provider packages register theirs on import.
+- Mutations are handlers decorated with `sync_mutation` that only write core
+  tables; the change-log triggers deliver the result. Never build rows in them.
+- Add the row model, regenerate DTOs, add a `defineSyncTable` (and any optimistic
+  `defineSyncMutation`) on the client, and bump `SCHEMA_VERSION` in
+  `syncRegistry.py` together with the client's version when a row shape changes.
+
 ## Commands and verification
 
 From the repository root:

@@ -6,6 +6,7 @@ from typing import Any
 from core.access.db import db_context
 from core.access.syncSchemaAccess import SYNC_NOTIFY_CHANNEL, SyncSchemaAccess
 from core.framework.sync.syncConnection import SyncConnection
+from core.framework.sync.syncRegistry import SyncRegistry
 from logger import getLogger
 
 logger = getLogger(__name__)
@@ -25,10 +26,13 @@ class SyncHub:
 
     async def start_async(self) -> None:
         """Install the change log and start listening for commits."""
-        installed = await SyncSchemaAccess.install_async(engine=db_context.engine)
+        installed = await SyncSchemaAccess.install_async(
+            engine=db_context.engine, watched_tables=SyncRegistry.watched_tables()
+        )
         if installed.is_not_ok():
             logger.error(f"Sync engine disabled: change log unavailable. {installed.message()}")
             return
+        SyncRegistry.mark_installed()
         self.ready = True
         self._tasks = [
             asyncio.create_task(self._listen_async(), name="Sync listener"),

@@ -30,9 +30,11 @@ export class Http extends BaseHttp {
             headers.set("Content-Type", "application/json");
         if (cookie) headers.set("Cookie", `session_id=${cookie}`);
         const accept = headers.get("Accept");
-        const transport = accept?.includes("application/zip") || accept === "application/vnd.android.package-archive"
-            ? expoFetch
-            : fetch;
+        const transport =
+            accept?.includes("application/zip") ||
+            accept === "application/vnd.android.package-archive"
+                ? expoFetch
+                : fetch;
         const response = await transport(`${BACKEND_URL}${path}`, {
             ...options,
             headers,
@@ -42,7 +44,10 @@ export class Http extends BaseHttp {
             await saveSessionCookie(response, generation);
         return response as Response;
     }
-    static async downloadAdminApkResponse(path: string, signal: AbortSignal): Promise<Response> {
+    static async downloadAdminApkResponse(
+        path: string,
+        signal: AbortSignal
+    ): Promise<Response> {
         const generation = sessionGeneration();
         const response = await this.baseApiFetchAsync(path, {
             method: "GET",

@@ -6,7 +6,11 @@ import { Image } from "expo-image";
 import { Text, TextInput, View } from "react-native";
 import { Http } from "@/lib/http";
 import { useVocabulary } from "@/lib/vocabulary";
-import { AdminFeedback, AdminSection, useAdminStyles } from "@/components/Admin/AdminControls";
+import {
+    AdminFeedback,
+    AdminSection,
+    useAdminStyles,
+} from "@/components/Admin/AdminControls";
 
 const types = {
     album: "ALBUM",
@@ -30,11 +34,15 @@ export default function AdminMediaSearch() {
         return () => clearTimeout(timer);
     }, [term]);
 
-    const resource = useAsyncResource(async () => {
-        const result = await Http.searchMedia(submitted, 20);
-        if (!result.isOk()) throw new Error(result.message);
-        return result.result.results;
-    }, submitted, !!submitted);
+    const resource = useAsyncResource(
+        async () => {
+            const result = await Http.searchMedia(submitted, 20);
+            if (!result.isOk()) throw new Error(result.message);
+            return result.result.results;
+        },
+        submitted,
+        !!submitted
+    );
 
     return (
         <AdminSection title={v.ADMIN_SEARCH_TITLE}>
@@ -50,25 +58,57 @@ export default function AdminMediaSearch() {
                 maxLength={200}
                 style={styles.input}
             />
-            {!term ? <AdminFeedback message={v.ADMIN_SEARCH_PROMPT} /> :
-                term !== submitted || resource.loading ? <AdminFeedback loading /> :
-                resource.error ? <AdminFeedback message={v.ERROR} retry={() => void resource.refresh()} /> :
-                !resource.data?.length ? <AdminFeedback message={v.ADMIN_SEARCH_NO_RESULTS} /> : (
-                    <View style={styles.list}>
-                        {resource.data.map((item) => (
-                            <View key={`${item.provider}:${item.type}:${item.internalId}`} style={[styles.card, styles.row]}>
-                                {item.imageUrl && <Image source={item.imageUrl} style={{ width: 42, height: 42, borderRadius: theme.radius.sm }} />}
-                                <View style={styles.grow}>
-                                    <Text style={styles.strong}>{item.name}</Text>
-                                    {item.subtitle && <Text style={styles.muted}>{item.subtitle}</Text>}
-                                    <Text style={styles.detail}>{v[types[item.type]]} · {item.provider}</Text>
-                                    {item.publicId && <Text selectable style={styles.detail}>{item.publicId}</Text>}
-                                </View>
-                                <Text style={styles.detail}>{item.score.toFixed(2)}</Text>
+            {!term ? (
+                <AdminFeedback message={v.ADMIN_SEARCH_PROMPT} />
+            ) : term !== submitted || resource.loading ? (
+                <AdminFeedback loading />
+            ) : resource.error ? (
+                <AdminFeedback
+                    message={v.ERROR}
+                    retry={() => void resource.refresh()}
+                />
+            ) : !resource.data?.length ? (
+                <AdminFeedback message={v.ADMIN_SEARCH_NO_RESULTS} />
+            ) : (
+                <View style={styles.list}>
+                    {resource.data.map((item) => (
+                        <View
+                            key={`${item.provider}:${item.type}:${item.internalId}`}
+                            style={[styles.card, styles.row]}
+                        >
+                            {item.imageUrl && (
+                                <Image
+                                    source={item.imageUrl}
+                                    style={{
+                                        width: 42,
+                                        height: 42,
+                                        borderRadius: theme.radius.sm,
+                                    }}
+                                />
+                            )}
+                            <View style={styles.grow}>
+                                <Text style={styles.strong}>{item.name}</Text>
+                                {item.subtitle && (
+                                    <Text style={styles.muted}>
+                                        {item.subtitle}
+                                    </Text>
+                                )}
+                                <Text style={styles.detail}>
+                                    {v[types[item.type]]} · {item.provider}
+                                </Text>
+                                {item.publicId && (
+                                    <Text selectable style={styles.detail}>
+                                        {item.publicId}
+                                    </Text>
+                                )}
                             </View>
-                        ))}
-                    </View>
-                )}
+                            <Text style={styles.detail}>
+                                {item.score.toFixed(2)}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
+            )}
         </AdminSection>
     );
 }

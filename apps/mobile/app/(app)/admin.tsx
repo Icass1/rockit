@@ -1,6 +1,6 @@
 import { Redirect } from "expo-router";
-import AdminScreen from "@/components/Admin/AdminScreen";
 import { useSettingsUser } from "@/hooks/useSettingsUser";
+import AdminScreen from "@/components/Admin/AdminScreen";
 
 export default function AdministrationRoute() {
     const { username, admin, isLoading } = useSettingsUser();

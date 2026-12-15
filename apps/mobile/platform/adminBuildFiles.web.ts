@@ -3,12 +3,19 @@ import { Http } from "@/lib/http";
 
 export const buildLinkLabel = "SHARING_COPY_LINK";
 
-export async function publishBuildLink(link: Promise<string>): Promise<"copied" | "shared"> {
+export async function publishBuildLink(
+    link: Promise<string>
+): Promise<"copied" | "shared"> {
     const clipboard = navigator.clipboard;
     if (clipboard?.write && typeof ClipboardItem !== "undefined") {
         // Safari requires starting the write within the tap, before the URL arrives.
-        const contents = link.then((url) => new Blob([url], { type: "text/plain" }));
-        await Promise.all([contents, clipboard.write([new ClipboardItem({ "text/plain": contents })])]);
+        const contents = link.then(
+            (url) => new Blob([url], { type: "text/plain" })
+        );
+        await Promise.all([
+            contents,
+            clipboard.write([new ClipboardItem({ "text/plain": contents })]),
+        ]);
     } else {
         const url = await link;
         await clipboard.writeText(url);
@@ -16,15 +23,24 @@ export async function publishBuildLink(link: Promise<string>): Promise<"copied" 
     return "copied";
 }
 
-export async function saveBuild(path: string, name: string, signal: AbortSignal): Promise<void> {
+export async function saveBuild(
+    path: string,
+    name: string,
+    signal: AbortSignal
+): Promise<void> {
     const result = await Http.downloadBinary(path, undefined, signal);
     if (signal.aborted) return;
-    if (!result.isOk() || result.result.contentType !== "application/vnd.android.package-archive")
+    if (
+        !result.isOk() ||
+        result.result.contentType !== "application/vnd.android.package-archive"
+    )
         throw new Error("APK unavailable");
     const url = URL.createObjectURL(result.result.blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = result.result.filename.endsWith(".apk") ? result.result.filename : name;
+    anchor.download = result.result.filename.endsWith(".apk")
+        ? result.result.filename
+        : name;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -53,7 +69,8 @@ export async function pickAdminApk(): Promise<AdminApk | undefined> {
         readBase64Chunk(start, end) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
+                reader.onload = () =>
+                    resolve(String(reader.result).split(",", 2)[1]);
                 reader.onerror = reject;
                 reader.readAsDataURL(file.slice(start, end));
             });

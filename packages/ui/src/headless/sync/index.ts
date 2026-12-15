@@ -1,0 +1,6 @@
+/**
+ * React bindings of the sync engine, shared by Next, React Native Web and
+ * React Native. Platform specifics (storage, socket, app lifecycle) come in
+ * through ``SyncProvider``'s adapters.
+ */
+export { SyncClientContext, SyncViewerContext } from "./syncContext";

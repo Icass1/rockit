@@ -30,11 +30,13 @@ export function PiPRoot({ pipWindow }: PiPRootProps): JSX.Element {
         media && "dominantColor" in media ? media.dominantColor : undefined
     );
     const theme = { "--pip-cover-color": coverColor } as CSSProperties;
+    const layout = getPiPLayout(size.width, size.height);
+    const mini = layout === "mini";
     const lyrics = usePiPLyrics(
         media?.type === "song" ? media.publicId : undefined,
-        showLyrics
+        showLyrics && !mini
     );
-    const lyricsVisible = showLyrics && media?.type === "song";
+    const lyricsVisible = showLyrics && !mini && media?.type === "song";
     useEffect((): (() => void) | undefined => {
         if (!pipWindow) return;
         const doc = pipWindow.document;
@@ -76,7 +78,6 @@ export function PiPRoot({ pipWindow }: PiPRootProps): JSX.Element {
         };
     }, [pipWindow]);
 
-    const layout = getPiPLayout(size.width, size.height);
     const glanceLyrics =
         lyricsVisible &&
         (layout === "cover-only" || (layout === "pill" && size.height < 180));
@@ -114,7 +115,7 @@ export function PiPRoot({ pipWindow }: PiPRootProps): JSX.Element {
             ) : (
                 <>
                     <div className="pip-stage">
-                        <PiPCover />
+                        <PiPCover thumbnail={mini} />
                         {lyricsVisible && !glanceLyrics && (
                             <PiPLyrics {...lyrics} />
                         )}
@@ -133,7 +134,7 @@ export function PiPRoot({ pipWindow }: PiPRootProps): JSX.Element {
                                 setShowLyrics((previous) => !previous)
                             }
                         />
-                        <PiPProgress />
+                        {!mini && <PiPProgress />}
                     </div>
                 </>
             )}

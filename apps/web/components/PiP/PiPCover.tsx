@@ -57,7 +57,11 @@ function PiPVideo({
     );
 }
 
-export function PiPCover(): JSX.Element {
+export function PiPCover({
+    thumbnail = false,
+}: {
+    thumbnail?: boolean;
+}): JSX.Element {
     const vocabulary = useVocabulary();
     const media = useStore(rockIt.queueManager.currentMediaAtom);
     const playing = useStore(rockIt.mediaPlayerManager.playingAtom);
@@ -76,6 +80,20 @@ export function PiPCover(): JSX.Element {
     useEffect((): void => {
         rockIt.playerUIManager.initializeArtworkMode();
     }, []);
+
+    if (thumbnail)
+        return (
+            <Image
+                className="pip-thumbnail"
+                src={cover}
+                alt=""
+                width={48}
+                height={48}
+                loading="eager"
+                draggable={false}
+                onError={(): void => setFailedImage(imageUrl)}
+            />
+        );
 
     return (
         <button

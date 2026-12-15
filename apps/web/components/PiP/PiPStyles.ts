@@ -80,6 +80,31 @@ html.rockit-pip-document, .rockit-pip-document body {
 .rockit-pip-document .pip-slider::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 10px; height: 10px; margin-top: -3px; border: 0; border-radius: 50%; background: var(--pip-accent); }
 .rockit-pip-document .pip-slider::-moz-range-track { height: 4px; background: transparent; }
 .rockit-pip-document .pip-slider::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--pip-accent); }
+.rockit-pip-document .pip-layout--mini {
+    --pip-thumbnail-size: min(46px, calc(100dvh - 12px));
+    grid-template-columns: var(--pip-thumbnail-size) minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr);
+    align-items: center;
+    gap: clamp(6px, 2.8vw, 12px);
+    padding: 5px 8px;
+    background: linear-gradient(110deg,
+        color-mix(in srgb, var(--pip-cover-color) 20%, var(--theme-surface)),
+        var(--theme-surface) 75%);
+}
+.rockit-pip-document .pip-layout--mini .pip-thumbnail {
+    width: var(--pip-thumbnail-size); height: var(--pip-thumbnail-size); border-radius: 6px; object-fit: cover;
+}
+.rockit-pip-document .pip-layout--mini .pip-panel {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: clamp(4px, 2vw, 10px);
+}
+.rockit-pip-document .pip-layout--mini .pip-info-song-name { font-size: 13px; line-height: 17px; }
+.rockit-pip-document .pip-layout--mini .pip-info-artist-name { font-size: 11px; line-height: 15px; }
+.rockit-pip-document .pip-layout--mini :is(.pip-previous,.pip-lyrics-toggle,.pip-options) { display: none; }
+.rockit-pip-document .pip-layout--mini .pip-controls-bar { gap: 2px; }
+.rockit-pip-document .pip-layout--mini .pip-controls-icon-btn { width: 30px; min-width: 30px; height: 30px; min-height: 30px; flex-basis: 30px; border-radius: 8px; }
+.rockit-pip-document .pip-layout--mini .pip-play-button { width: 34px; min-width: 34px; height: 34px; min-height: 34px; flex-basis: 34px; background: var(--theme-primary); color: var(--theme-primary-foreground); }
+.rockit-pip-document .pip-layout--mini .pip-play-button:hover { background: var(--theme-brand-mid); color: var(--theme-primary-foreground); }
+.rockit-pip-document .pip-layout--mini .pip-play-icon { width: 18px; height: 18px; }
 .rockit-pip-document .pip-layout--pill { grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); grid-template-rows: minmax(0,1fr); }
 .rockit-pip-document .pip-layout--pill .pip-panel { align-self: center; }
 .rockit-pip-document .pip-layout--narrow { padding: 8px; gap: 8px; }

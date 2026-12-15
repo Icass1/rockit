@@ -278,7 +278,11 @@ and covered by tests before Phase 3 starts.
 - One storage namespace per user public id.
 - Sign-out stops the client, wipes that namespace and clears `RemoteQuery` and
   the outbox.
-- A 4001 close from the server signs the user out on every platform.
+- A 4001 close from the server signs the user out on every platform. The
+  shared `SyncProvider` wipes the account and then calls its `onUnauthorized`
+  prop, where the app ends its session. An explicit sign-out calls
+  `useSyncSignOut()` before ending the session with the server.
+- Caches kept beside the client register a wipe with `SyncClient.onReset`.
 - Account switching starts a new client; nothing from the previous account is
   ever shown.
 
@@ -494,11 +498,11 @@ verification items are listed so that none is skipped.
 
 **Account lifecycle**
 
-- [ ] Stop the client and wipe its storage namespace on sign-out
-- [ ] Clear the `RemoteQuery` cache and the outbox on sign-out
-- [ ] Sign out on a 4001 close on web
-- [ ] Sign out on a 4001 close on mobile (PWA and APK)
-- [ ] Start a fresh client on account switch; test that no row of the previous account is ever rendered
+- [x] Stop the client and wipe its storage namespace on sign-out
+- [ ] Clear the `RemoteQuery` cache and the outbox on sign-out (the hook is `SyncClient.onReset`; both primitives register with it when they are built)
+- [x] Sign out on a 4001 close on web (in the shared `SyncProvider`; the web app gets it when S0 mounts the provider)
+- [x] Sign out on a 4001 close on mobile (PWA and APK) (same provider, tested under the React Native Jest preset; on-device checks are part of the S0 verification)
+- [x] Start a fresh client on account switch; test that no row of the previous account is ever rendered
 
 **Protocol and schema evolution**
 

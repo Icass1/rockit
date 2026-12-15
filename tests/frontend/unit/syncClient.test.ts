@@ -368,6 +368,27 @@ describe("SyncClient", () => {
         expect(next.sentOfType("mutate")).toHaveLength(1);
     });
 
+    it("keeps a mutation made while stopped when it starts again", async () => {
+        const { client, socket, sockets } = await setup();
+        bootstrap(socket);
+        client.stop();
+        client.mutate("playlist.rename", { publicId: "pl1", name: "Away" });
+        await client.start();
+        expect(nameOf(client)).toBe("Away");
+        expect(client.status.get().pendingMutations).toBe(1);
+        const next = sockets[sockets.length - 1];
+        next.open();
+        next.receive({
+            type: "welcome",
+            protocol: 1,
+            schemaVersion: 1,
+            mode: "catchup",
+        });
+        expect(next.sentOfType("mutate")).toMatchObject([
+            { name: "playlist.rename", args: { name: "Away" } },
+        ]);
+    });
+
     it("fetches rows that new rows reference but the device lacks", async () => {
         const { socket } = await setup();
         bootstrap(socket);
@@ -702,6 +723,8 @@ describe("crash recovery", () => {
         first.socket.receive(rename(13, "Also lost"));
         expect(nameOf(first.client)).toBe("Also lost");
         first.client.stop();
+        // Let the dead process's queued writes run (and hang) before the restart.
+        await new Promise((resolve) => setTimeout(resolve, 0));
 
         storage.alive = true;
         const second = await setup(storage);

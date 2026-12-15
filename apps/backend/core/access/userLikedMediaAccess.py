@@ -1,7 +1,8 @@
 from logging import Logger
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import Select, delete
+from sqlalchemy import Select, delete, literal
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -36,6 +37,24 @@ class UserLikedMediaAccess:
                 code=ResultCode.GENERAL_ERROR,
                 message=f"Failed to add like: {e}",
             )
+
+    @staticmethod
+    @safe_async
+    async def add_likes_by_public_ids_async(
+        session: AsyncSession, user_id: int, public_ids: list[str]
+    ) -> Result[list[UserLikedMediaRow]]:
+        matches = select(literal(user_id), CoreMediaRow.id).where(
+            CoreMediaRow.public_id.in_(public_ids)
+        )
+        statement = (
+            insert(UserLikedMediaRow)
+            .from_select(["user_id", "media_id"], matches)
+            .on_conflict_do_nothing(constraint="uq_user_liked_media")
+            .returning(UserLikedMediaRow)
+        )
+        rows = list((await session.scalars(statement)).all())
+        await session.commit()
+        return Result[list[UserLikedMediaRow]].ok(rows)
 
     @staticmethod
     async def remove_like_async(session: AsyncSession, user_id: int, media_id: int) -> Result[bool]:

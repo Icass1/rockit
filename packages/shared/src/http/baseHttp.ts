@@ -1065,6 +1065,13 @@ export class BaseHttp {
         );
     }
 
+    static async getCollectionSongIds(publicId: string) {
+        return this.apiGetAsync(
+            `/media/collection/${encodeURIComponent(publicId)}/song-ids`,
+            dto.CollectionSongIdsResponseSchema
+        );
+    }
+
     static getFrameURL(publicId: string, timestampMs: number) {
         const queryParams = new URLSearchParams();
         queryParams.append("timestamp_ms", `${timestampMs}`);

@@ -699,8 +699,12 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
 
             return {
                 collectionId:
-                    !isSearchResult(media) && isList(media)
-                        ? media.publicId
+                    media.type === "album" || media.type === "playlist"
+                        ? (media.publicId ?? undefined)
+                        : undefined,
+                songId:
+                    media.type === "song"
+                        ? (media.publicId ?? undefined)
                         : undefined,
                 imageUrl: media.imageUrl,
                 title: media.name,
@@ -883,13 +887,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                 sources?.find(
                     (source) => source.providerUrl === selectedSource.current
                 ) ?? media;
-            show({
-                ...buildMainMenu(active),
-                collectionId:
-                    !isSearchResult(media) && isList(media)
-                        ? media.publicId
-                        : undefined,
-            });
+            show(buildMainMenu(active));
         }
     }, [media, menuOnly, show, buildMainMenu, sources]);
 
@@ -918,13 +916,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                 sources?.find(
                     (source) => source.providerUrl === selectedSource.current
                 ) ?? media;
-            show({
-                ...buildMainMenu(active),
-                collectionId:
-                    !isSearchResult(media) && isList(media)
-                        ? media.publicId
-                        : undefined,
-            });
+            show(buildMainMenu(active));
         } else if (isPlayable(media)) {
             if (listPublicId)
                 void rockIt.queueManager.playCollection(

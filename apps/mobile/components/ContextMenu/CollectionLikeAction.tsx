@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
 import { useDesignTheme } from "@rockit/ui";
 import { useCollectionLikes } from "@rockit/ui/headless/useCollectionLikes";
-import { Heart } from "@rockit/ui/icons";
+import { Heart, HeartOff } from "@rockit/ui/icons";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -22,56 +22,71 @@ export default function CollectionLikeAction({
         session?.username ?? "",
         () => rockIt.userManager.sessionAtom.get() === session
     );
-    const label = resource.error
-        ? vocabulary.RETRY
-        : resource.data?.allLiked
-          ? vocabulary.COLLECTION_UNLIKE_ALL
-          : vocabulary.COLLECTION_LIKE_ALL;
-    return (
-        <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            disabled={
-                resource.loading ||
-                resource.busy ||
-                resource.data?.ids.length === 0
+    if (!session || resource.data?.ids.length === 0) return null;
+    const actions = [
+        ...(!resource.data?.allLiked ? [true] : []),
+        ...(resource.data?.anyLiked ? [false] : []),
+    ];
+
+    return actions.map((liked) => {
+        const label = resource.error
+            ? vocabulary.RETRY
+            : liked
+              ? vocabulary.COLLECTION_LIKE_ALL
+              : vocabulary.COLLECTION_UNLIKE_ALL;
+        const Icon = liked ? Heart : HeartOff;
+        const run = () => {
+            if (resource.error) {
+                void resource.refresh();
+                return;
             }
-            style={{
-                flexDirection: "row",
-                alignItems: "center",
-                padding: theme.spacing.xl,
-                gap: theme.spacing.lg,
-                opacity: resource.loading || resource.busy ? 0.5 : 1,
-            }}
-            onPress={() => {
-                if (resource.error) {
-                    void resource.refresh();
-                    return;
-                }
-                void resource
-                    .toggle()
-                    .catch(() => toasterManager.notifyError(vocabulary.ERROR))
-                    .finally(() => {
-                        if (rockIt.userManager.sessionAtom.get() === session)
-                            void rockIt.mediaManager.fetchLikedMedia();
-                    });
-            }}
-        >
-            {resource.loading || resource.busy ? (
-                <ActivityIndicator color={theme.colors.primary} />
-            ) : (
-                <Heart size={20} color={theme.colors.foreground} />
-            )}
-            <Text
-                selectable={false}
+            void resource
+                .setLiked(liked)
+                .catch(() => {
+                    if (rockIt.userManager.sessionAtom.get() === session)
+                        toasterManager.notifyError(
+                            liked
+                                ? vocabulary.ERROR_LIKING_MEDIA
+                                : vocabulary.ERROR_UNLIKING_MEDIA
+                        );
+                })
+                .finally(() => {
+                    if (rockIt.userManager.sessionAtom.get() === session)
+                        void rockIt.mediaManager.fetchLikedMedia();
+                });
+        };
+        return (
+            <Pressable
+                key={String(liked)}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                disabled={resource.loading || resource.busy}
                 style={{
-                    flex: 1,
-                    color: theme.colors.foreground,
-                    fontSize: theme.typography.label,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    paddingVertical: theme.spacing.lg,
+                    paddingHorizontal: theme.spacing.xl,
+                    gap: theme.spacing.lg,
+                    opacity: resource.loading || resource.busy ? 0.5 : 1,
                 }}
+                onPress={run}
             >
-                {label}
-            </Text>
-        </Pressable>
-    );
+                {resource.loading || resource.busy ? (
+                    <ActivityIndicator color={theme.colors.primary} />
+                ) : (
+                    <Icon size={20} color={theme.colors.foreground} />
+                )}
+                <Text
+                    selectable={false}
+                    style={{
+                        flex: 1,
+                        color: theme.colors.foreground,
+                        fontSize: theme.typography.label,
+                    }}
+                >
+                    {label}
+                </Text>
+            </Pressable>
+        );
+    });
 }

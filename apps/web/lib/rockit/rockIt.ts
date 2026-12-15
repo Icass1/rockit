@@ -1,4 +1,8 @@
-import { EventManager, setRockIt } from "@rockit/shared";
+import {
+    EventManager,
+    LibraryPlaybackManager,
+    setRockIt,
+} from "@rockit/shared";
 import { Http } from "@/lib/http";
 import { AlbumManager } from "@/lib/managers/albumManager";
 import { AuthManager } from "@/lib/managers/authManager";
@@ -6,7 +10,6 @@ import { BookmarkManager } from "@/lib/managers/bookmarkManager";
 import { DownloaderManager } from "@/lib/managers/downloaderManager";
 import { FriendManager } from "@/lib/managers/friendManager";
 import { LibraryManager } from "@/lib/managers/libraryManager";
-import { LibraryPlaybackManager } from "@/lib/managers/libraryPlaybackManager";
 import { ListenTogetherManager } from "@/lib/managers/listenTogetherManager";
 import { MediaManager } from "@/lib/managers/mediaManager";
 import { MediaPlayerManager } from "@/lib/managers/mediaPlayerManager";

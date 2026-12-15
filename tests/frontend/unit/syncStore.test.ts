@@ -146,3 +146,154 @@ describe("index declarations", () => {
         ]);
     });
 });
+
+describe("index maintenance", () => {
+    interface Item {
+        type: string;
+        tags?: string[];
+    }
+    const items = defineSyncTable<Item>({
+        name: "items",
+        schema: undefined as never,
+        indexes: {
+            byType: (row) => row.type,
+            byTag: (row) => row.tags,
+        },
+    });
+    const BY_TYPE = syncIndexName("items", "byType");
+    const BY_TAG = syncIndexName("items", "byTag");
+    const retype = defineSyncMutation<{ key: string; type: string }>({
+        name: "retype",
+        apply: (tx, args) => {
+            const row = tx.get<Item>("items", args.key);
+            if (row) tx.put("items", args.key, { ...row, type: args.type });
+        },
+    });
+
+    function indexedStore() {
+        const store = new SyncStore(
+            new Map([retype, remove].map((m) => [m.name, m])),
+            [items]
+        );
+        const batches: SyncChangeSet[] = [];
+        store.subscribe((changes) => batches.push(changes));
+        return { store, batches };
+    }
+
+    const touchedIndexes = (changes: SyncChangeSet) =>
+        Object.fromEntries(
+            [...changes.indexes].map(([index, values]) => [
+                index,
+                [...values].sort(),
+            ])
+        );
+
+    it("files confirmed rows and moves them when they change or go", () => {
+        const { store, batches } = indexedStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { type: "song" } },
+            { table: "items", key: "b", value: { type: "song" } },
+            { table: "items", key: "c", value: { type: "album" } },
+        ]);
+        expect(store.index(BY_TYPE, "song")).toEqual(["a", "b"]);
+        expect(store.index(BY_TYPE, "album")).toEqual(["c"]);
+
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { type: "album" } },
+        ]);
+        expect(store.index(BY_TYPE, "song")).toEqual(["b"]);
+        expect(store.index(BY_TYPE, "album")).toEqual(["c", "a"]);
+        expect(touchedIndexes(batches[1])).toEqual({
+            [BY_TYPE]: ["album", "song"],
+        });
+
+        store.applyConfirmed([{ table: "items", key: "b", value: null }]);
+        expect(store.index(BY_TYPE, "song")).toEqual([]);
+    });
+
+    it("reports no index change when a row changes but stays filed", () => {
+        const { store, batches } = indexedStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { type: "song" } },
+        ]);
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { type: "song", tags: [] } },
+        ]);
+        expect(batches[1].indexes.size).toBe(0);
+    });
+
+    it("files a row under each of several values", () => {
+        const { store } = indexedStore();
+        store.applyConfirmed([
+            {
+                table: "items",
+                key: "a",
+                value: { type: "song", tags: ["x", "y"] },
+            },
+        ]);
+        expect(store.index(BY_TAG, "x")).toEqual(["a"]);
+        expect(store.index(BY_TAG, "y")).toEqual(["a"]);
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { type: "song", tags: ["y"] } },
+        ]);
+        expect(store.index(BY_TAG, "x")).toEqual([]);
+        expect(store.index(BY_TAG, "y")).toEqual(["a"]);
+    });
+
+    it("follows pending mutations and undoes them when they leave", () => {
+        const { store } = indexedStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { type: "song" } },
+        ]);
+        store.replay([pending("m1", "retype", { key: "a", type: "video" })]);
+        expect(store.index(BY_TYPE, "song")).toEqual([]);
+        expect(store.index(BY_TYPE, "video")).toEqual(["a"]);
+
+        store.replay([
+            pending("m1", "retype", { key: "a", type: "video" }),
+            pending("m2", "remove", { key: "a" }),
+        ]);
+        expect(store.index(BY_TYPE, "video")).toEqual([]);
+
+        store.replay([]);
+        expect(store.index(BY_TYPE, "song")).toEqual(["a"]);
+        expect(store.index(BY_TYPE, "video")).toEqual([]);
+    });
+
+    it("rebuilds from confirmed rows and the overlay after a full replacement", () => {
+        const { store } = indexedStore();
+        store.applyConfirmed([
+            { table: "items", key: "old", value: { type: "song" } },
+        ]);
+        store.replaceConfirmed([
+            ["items", "a", { type: "song" }],
+            ["items", "b", { type: "song" }],
+        ]);
+        store.replay([pending("m1", "retype", { key: "b", type: "album" })]);
+        expect(store.index(BY_TYPE, "song")).toEqual(["a"]);
+        expect(store.index(BY_TYPE, "album")).toEqual(["b"]);
+    });
+
+    it("lets a query re-run only when its index value changes", () => {
+        const { store } = indexedStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { type: "song" } },
+        ]);
+        const { reads } = store.track((reader) =>
+            reader.index(BY_TYPE, "song")
+        );
+        const albums = store.applyConfirmed([
+            { table: "items", key: "z", value: { type: "album" } },
+        ]);
+        expect(reads.touchedBy(albums)).toBe(false);
+        const songs = store.applyConfirmed([
+            { table: "items", key: "b", value: { type: "song" } },
+        ]);
+        expect(reads.touchedBy(songs)).toBe(true);
+    });
+
+    it("refuses an index no table declares", () => {
+        const { store } = indexedStore();
+        expect(() => store.index("items.nope", "x")).toThrow("items.nope");
+    });
+});

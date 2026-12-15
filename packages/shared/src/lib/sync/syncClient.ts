@@ -88,7 +88,7 @@ export class SyncClient {
         this.mutations = new Map(
             options.mutations.map((mutation) => [mutation.name, mutation])
         );
-        this.store = new SyncStore(this.mutations);
+        this.store = new SyncStore(this.mutations, options.tables);
         this.createSocket =
             options.createSocket ??
             ((url) => new WebSocket(url) as unknown as SyncSocket);

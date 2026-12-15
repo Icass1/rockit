@@ -125,6 +125,8 @@ export interface SyncChangeSet {
     full: boolean;
     /** Table name to the keys whose visible value changed. */
     rows: ReadonlyMap<string, ReadonlySet<string>>;
+    /** Index name to the values whose set of keys changed. */
+    indexes: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** Synchronous reads of the visible rows, as queries and selectors see them. */
@@ -133,6 +135,11 @@ export interface SyncReader {
     has(table: string, key: string): boolean;
     /** Every visible row of a table. A query that lists a table re-runs on any change to it. */
     list<T>(table: string): readonly T[];
+    /**
+     * Keys of the visible rows filed under ``value`` in an index (named with
+     * ``syncIndexName``), in the order they were filed.
+     */
+    index(index: string, value: string): readonly string[];
 }
 
 /** A table definition with its row type erased, so tables of any type share a list. */

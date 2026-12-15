@@ -1,0 +1,506 @@
+import {
+    SyncBootstrapBeginMessageSchema,
+    SyncBootstrapEndMessageSchema,
+    SyncBootstrapRowsMessageSchema,
+    SyncChangesMessageSchema,
+    SyncErrorMessageSchema,
+    SyncMutationResultMessageSchema,
+    SyncWelcomeMessageSchema,
+    type SyncRowOp,
+} from "@/dto";
+import { atom, computed, type ReadableAtom } from "nanostores";
+import { SyncStore } from "@/lib/sync/syncStore";
+import type {
+    SyncMeta,
+    SyncMutation,
+    SyncPendingMutation,
+    SyncRejection,
+    SyncRowRef,
+    SyncSocket,
+    SyncStatus,
+    SyncStorage,
+    SyncStorageWrite,
+    SyncTable,
+} from "@/lib/sync/syncTypes";
+
+export const SYNC_PROTOCOL_VERSION = 1;
+
+const RECONNECT_MIN_MS = 500;
+const RECONNECT_MAX_MS = 30_000;
+const FETCH_BATCH = 200;
+/** WebSocket close code the server uses for a missing or invalid session. */
+const UNAUTHORIZED_CLOSE_CODE = 4001;
+const SOCKET_OPEN = 1;
+
+export interface SyncClientOptions {
+    /** ``ws(s)://host/sync/v1`` */
+    url: string;
+    /** Must match the server's schema version; on mismatch the client re-bootstraps. */
+    schemaVersion: number;
+    storage: SyncStorage;
+    tables: readonly SyncTable[];
+    mutations: readonly SyncMutation[];
+    createSocket?: (url: string) => SyncSocket;
+    createId?: () => string;
+}
+
+type IncomingOp = { table: string; key: string; value: unknown };
+
+/**
+ * Keeps a complete copy of one user's data on the device and in step with the server.
+ *
+ * Reads are synchronous and served from memory. Mutations apply at once and are
+ * sent to the server; an accepted mutation is replaced by the server's data when
+ * it arrives through the log, a rejected one is dropped, which undoes it.
+ */
+export class SyncClient {
+    readonly store: SyncStore;
+    private readonly statusAtom = atom<SyncStatus>({
+        phase: "loading",
+        hasData: false,
+        progress: 0,
+        cursor: null,
+        pendingMutations: 0,
+        error: null,
+    });
+    private readonly rejectionAtom = atom<SyncRejection | null>(null);
+    private readonly tables: Map<string, SyncTable>;
+    private readonly mutations: Map<string, SyncMutation>;
+    private readonly createSocket: (url: string) => SyncSocket;
+    private readonly createId: () => string;
+
+    private socket: SyncSocket | null = null;
+    private stopped = true;
+    private reconnectDelay = RECONNECT_MIN_MS;
+    private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    private meta: SyncMeta;
+    private pending: SyncPendingMutation[] = [];
+    private staged: Map<string, Map<string, unknown>> | null = null;
+    private stagedTotal = 0;
+    private readonly fetching = new Set<string>();
+    private writeChain: Promise<void> = Promise.resolve();
+
+    constructor(private readonly options: SyncClientOptions) {
+        this.tables = new Map(
+            options.tables.map((table) => [table.name, table])
+        );
+        this.mutations = new Map(
+            options.mutations.map((mutation) => [mutation.name, mutation])
+        );
+        this.store = new SyncStore(this.mutations);
+        this.createSocket =
+            options.createSocket ??
+            ((url) => new WebSocket(url) as unknown as SyncSocket);
+        this.createId = options.createId ?? defaultId;
+        this.meta = {
+            cursor: null,
+            schemaVersion: options.schemaVersion,
+            subscriptions: [],
+        };
+    }
+
+    get status(): ReadableAtom<SyncStatus> {
+        return this.statusAtom;
+    }
+
+    /** The latest mutation the server refused; its effect is already undone. */
+    get rejections(): ReadableAtom<SyncRejection | null> {
+        return this.rejectionAtom;
+    }
+
+    /** A store recomputed whenever any of the given tables changes. */
+    query<T>(tables: string[], read: (store: SyncStore) => T): ReadableAtom<T> {
+        return computed(
+            tables.map((table) => this.store.version(table)),
+            () => read(this.store)
+        );
+    }
+
+    /** Load the local copy, then connect. Rendering can start once this resolves. */
+    async start(): Promise<void> {
+        this.stopped = false;
+        const snapshot = await this.options.storage.load();
+        const usable =
+            snapshot.meta !== null &&
+            snapshot.meta.schemaVersion === this.options.schemaVersion;
+        if (usable && snapshot.meta) {
+            this.meta = snapshot.meta;
+            this.store.replaceConfirmed(snapshot.rows);
+        }
+        this.pending = snapshot.pending;
+        this.store.replay(this.pending);
+        this.setStatus({
+            phase: "connecting",
+            hasData: usable && snapshot.meta?.cursor !== null,
+            cursor: this.meta.cursor,
+        });
+        if (this.stopped) return;
+        this.connect();
+    }
+
+    stop(): void {
+        this.stopped = true;
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.socket?.close(1000, "stopped");
+        this.socket = null;
+    }
+
+    /** Reconnect now, e.g. when the device comes back online. */
+    reconnectNow(): void {
+        if (this.stopped || this.socket) return;
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.reconnectDelay = RECONNECT_MIN_MS;
+        this.connect();
+    }
+
+    /** Resolve once every change received so far is in durable storage. */
+    flush(): Promise<void> {
+        return this.writeChain;
+    }
+
+    /** Remove the local copy, e.g. on logout. */
+    async reset(): Promise<void> {
+        this.stop();
+        await this.writeChain;
+        await this.options.storage.clear();
+    }
+
+    /** Apply a mutation now and send it to the server. Returns its id. */
+    mutate<A>(name: string, args: A): string {
+        if (!this.mutations.has(name))
+            throw new Error(`Unknown sync mutation ${name}`);
+        const mutation: SyncPendingMutation = {
+            id: this.createId(),
+            name,
+            args,
+            ackCursor: null,
+        };
+        this.pending = [...this.pending, mutation];
+        this.store.replay(this.pending);
+        this.persist({ puts: [], deletes: [], pending: this.pending });
+        this.setStatus({ pendingMutations: this.pending.length });
+        this.sendMutation(mutation);
+        return mutation.id;
+    }
+
+    /** Keep media outside the library (e.g. an album being viewed) in sync. */
+    subscribe(publicIds: string[]): void {
+        const added = publicIds.filter(
+            (id) => !this.meta.subscriptions.includes(id)
+        );
+        if (!added.length) return;
+        this.meta = {
+            ...this.meta,
+            subscriptions: [...this.meta.subscriptions, ...added],
+        };
+        this.persist({ puts: [], deletes: [], meta: this.meta });
+        this.send({ type: "subscribe", publicIds: added });
+    }
+
+    unsubscribe(publicIds: string[]): void {
+        this.meta = {
+            ...this.meta,
+            subscriptions: this.meta.subscriptions.filter(
+                (id) => !publicIds.includes(id)
+            ),
+        };
+        this.persist({ puts: [], deletes: [], meta: this.meta });
+        this.send({ type: "unsubscribe", publicIds });
+    }
+
+    private connect(): void {
+        if (this.stopped) return;
+        const socket = this.createSocket(this.options.url);
+        this.socket = socket;
+        socket.onopen = () => {
+            this.reconnectDelay = RECONNECT_MIN_MS;
+            socket.send(
+                JSON.stringify({
+                    type: "hello",
+                    protocol: SYNC_PROTOCOL_VERSION,
+                    schemaVersion: this.options.schemaVersion,
+                    cursor: this.meta.cursor,
+                    subscriptions: this.meta.subscriptions,
+                })
+            );
+        };
+        socket.onmessage = (event) => {
+            if (socket !== this.socket || typeof event.data !== "string")
+                return;
+            this.handleMessage(event.data);
+        };
+        socket.onclose = (event) => {
+            if (socket !== this.socket) return;
+            this.socket = null;
+            this.staged = null;
+            this.fetching.clear();
+            if (this.stopped) return;
+            if (event.code === UNAUTHORIZED_CLOSE_CODE) {
+                this.setStatus({ phase: "unauthorized", error: event.reason });
+                return;
+            }
+            this.setStatus({ phase: "offline" });
+            this.reconnectTimer = setTimeout(() => {
+                this.reconnectTimer = null;
+                this.connect();
+            }, this.reconnectDelay);
+            this.reconnectDelay = Math.min(
+                this.reconnectDelay * 2,
+                RECONNECT_MAX_MS
+            );
+        };
+        socket.onerror = () => undefined;
+    }
+
+    private handleMessage(raw: string): void {
+        let data: { type?: unknown };
+        try {
+            data = JSON.parse(raw) as { type?: unknown };
+        } catch {
+            return;
+        }
+        switch (data.type) {
+            case "welcome": {
+                const welcome = SyncWelcomeMessageSchema.parse(data);
+                this.setStatus({
+                    phase:
+                        welcome.mode === "bootstrap"
+                            ? "bootstrapping"
+                            : "catching-up",
+                    progress: 0,
+                });
+                if (welcome.mode === "catchup") {
+                    this.setStatus({ phase: "live" });
+                    this.resendPending();
+                    // Subscriptions made while offline are in hello, but the server
+                    // only follows them from now on: fetch rows not on the device.
+                    this.fetchKeys(
+                        this.meta.subscriptions.filter(
+                            (key) => !this.holds(key)
+                        )
+                    );
+                }
+                break;
+            }
+            case "bootstrap_begin": {
+                const begin = SyncBootstrapBeginMessageSchema.parse(data);
+                this.staged = new Map();
+                this.stagedTotal = Object.values(begin.totals).reduce(
+                    (sum, count) => sum + count,
+                    0
+                );
+                break;
+            }
+            case "bootstrap_rows": {
+                const rows = SyncBootstrapRowsMessageSchema.parse(data);
+                const staged = this.staged;
+                if (!staged) break;
+                for (const op of this.validated(rows.ops)) {
+                    if (op.value === null) continue;
+                    let table = staged.get(op.table);
+                    if (!table) staged.set(op.table, (table = new Map()));
+                    table.set(op.key, op.value);
+                }
+                this.setStatus({
+                    progress: this.stagedTotal
+                        ? Math.min(1, rows.sent / this.stagedTotal)
+                        : 1,
+                });
+                break;
+            }
+            case "bootstrap_end": {
+                const end = SyncBootstrapEndMessageSchema.parse(data);
+                const staged = this.staged;
+                this.staged = null;
+                if (!staged) break;
+                const rows: Array<[string, string, unknown]> = [];
+                for (const [table, values] of staged) {
+                    for (const [key, value] of values)
+                        rows.push([table, key, value]);
+                }
+                this.store.replaceConfirmed(rows);
+                this.meta = { ...this.meta, cursor: end.cursor };
+                this.settlePending();
+                this.persist({
+                    replaceAll: true,
+                    puts: rows,
+                    deletes: [],
+                    meta: this.meta,
+                    pending: this.pending,
+                });
+                this.setStatus({
+                    phase: "live",
+                    hasData: true,
+                    progress: 1,
+                    cursor: end.cursor,
+                });
+                this.resendPending();
+                this.fetchMissing(rows.map(([table, key]) => ({ table, key })));
+                break;
+            }
+            case "changes": {
+                const changes = SyncChangesMessageSchema.parse(data);
+                const ops = this.validated(changes.ops);
+                this.store.applyConfirmed(ops);
+                for (const op of ops) this.fetching.delete(op.key);
+                const cursor = Math.max(this.meta.cursor ?? 0, changes.cursor);
+                this.meta = { ...this.meta, cursor };
+                this.settlePending();
+                this.persist({
+                    puts: ops
+                        .filter((op) => op.value !== null)
+                        .map((op) => [op.table, op.key, op.value]),
+                    deletes: ops
+                        .filter((op) => op.value === null)
+                        .map((op) => [op.table, op.key]),
+                    meta: this.meta,
+                    pending: this.pending,
+                });
+                this.setStatus({ cursor });
+                this.fetchMissing(
+                    ops
+                        .filter((op) => op.value !== null)
+                        .map((op) => ({ table: op.table, key: op.key }))
+                );
+                break;
+            }
+            case "mutation_result": {
+                const result = SyncMutationResultMessageSchema.parse(data);
+                const mutation = this.pending.find(
+                    (item) => item.id === result.mutationId
+                );
+                if (!mutation) break;
+                if (result.ok) {
+                    mutation.ackCursor = result.cursor ?? this.meta.cursor ?? 0;
+                } else {
+                    this.pending = this.pending.filter(
+                        (item) => item !== mutation
+                    );
+                    this.rejectionAtom.set({
+                        mutationId: mutation.id,
+                        name: mutation.name,
+                        error: result.error ?? "SYNC_MUTATION_REJECTED",
+                    });
+                }
+                this.settlePending();
+                this.persist({ puts: [], deletes: [], pending: this.pending });
+                break;
+            }
+            case "error": {
+                const error = SyncErrorMessageSchema.parse(data);
+                this.setStatus({ phase: "error", error: error.code });
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /** Drop pending mutations the server answered and whose effect has arrived. */
+    private settlePending(): void {
+        const cursor = this.meta.cursor ?? -1;
+        this.pending = this.pending.filter(
+            (item) => item.ackCursor === null || item.ackCursor > cursor
+        );
+        this.store.replay(this.pending);
+        this.setStatus({ pendingMutations: this.pending.length });
+    }
+
+    private validated(ops: SyncRowOp[]): IncomingOp[] {
+        const valid: IncomingOp[] = [];
+        for (const op of ops) {
+            const table = this.tables.get(op.table);
+            if (!table) continue;
+            if (op.value === null) {
+                valid.push({ table: op.table, key: op.key, value: null });
+                continue;
+            }
+            const parsed = table.schema.safeParse(op.value);
+            if (parsed.success)
+                valid.push({
+                    table: op.table,
+                    key: op.key,
+                    value: parsed.data,
+                });
+            else this.setStatus({ error: `SYNC_INVALID_ROW:${op.table}` });
+        }
+        return valid;
+    }
+
+    /** Ask for rows that the given rows reference but the device does not hold. */
+    private fetchMissing(refs: SyncRowRef[]): void {
+        const missing = new Set<string>();
+        for (const ref of refs) {
+            const table = this.tables.get(ref.table);
+            const row = this.store.get(ref.table, ref.key);
+            if (!table?.references || row === undefined) continue;
+            for (const target of table.references(row)) {
+                if (
+                    !this.store.has(target.table, target.key) &&
+                    !this.fetching.has(target.key)
+                )
+                    missing.add(target.key);
+            }
+        }
+        this.fetchKeys([...missing]);
+    }
+
+    private fetchKeys(keys: string[]): void {
+        const wanted = keys.filter((key) => !this.fetching.has(key));
+        for (let start = 0; start < wanted.length; start += FETCH_BATCH) {
+            const batch = wanted.slice(start, start + FETCH_BATCH);
+            if (this.socket?.readyState !== SOCKET_OPEN) return;
+            batch.forEach((key) => this.fetching.add(key));
+            this.send({ type: "fetch", publicIds: batch });
+        }
+    }
+
+    /** Whether any table holds a row under this key. */
+    private holds(key: string): boolean {
+        for (const table of this.tables.keys()) {
+            if (this.store.has(table, key)) return true;
+        }
+        return false;
+    }
+
+    private resendPending(): void {
+        for (const mutation of this.pending) {
+            if (mutation.ackCursor === null) this.sendMutation(mutation);
+        }
+    }
+
+    private sendMutation(mutation: SyncPendingMutation): void {
+        if (this.statusAtom.get().phase !== "live") return;
+        this.send({
+            type: "mutate",
+            mutationId: mutation.id,
+            name: mutation.name,
+            args: mutation.args,
+        });
+    }
+
+    private send(message: Record<string, unknown>): void {
+        if (this.socket?.readyState === SOCKET_OPEN)
+            this.socket.send(JSON.stringify(message));
+    }
+
+    /** Writes run one after another so the stored copy follows memory in order. */
+    private persist(change: SyncStorageWrite): void {
+        this.writeChain = this.writeChain
+            .then(() => this.options.storage.write(change))
+            .catch(() =>
+                this.setStatus({ error: "SYNC_STORAGE_WRITE_FAILED" })
+            );
+    }
+
+    private setStatus(patch: Partial<SyncStatus>): void {
+        this.statusAtom.set({ ...this.statusAtom.get(), ...patch });
+    }
+}
+
+function defaultId(): string {
+    const random = () => Math.random().toString(36).slice(2, 10);
+    return `${Date.now().toString(36)}-${random()}${random()}`;
+}

@@ -34,6 +34,11 @@ parser.add_argument(
 parser.add_argument("--refresh-rating-sources", action="store_true")
 parser.add_argument("--rating-after", default="")
 parser.add_argument("--rating-pages", type=int, default=1)
+parser.add_argument(
+    "--dry-run",
+    action="store_true",
+    help="Report what the merge-youtube-music-* commands would change without saving it",
+)
 parser.add_argument("command", nargs="?", help="Command to run")
 args, _ = parser.parse_known_args()
 command_to_run = args.command if args.command else ""
@@ -278,6 +283,69 @@ async def migrate_media_listened_to_intervals_async(user_id: int) -> None:
         )
 
 
+async def merge_youtube_music_albums_async(dry_run: bool) -> None:
+    """Join YouTube Music albums that were stored twice: once known only by name."""
+    from core.access.db import db_context
+    from youtubeMusic.framework.models.albumMergeSummary import AlbumMergeSummary
+    from youtubeMusic.framework.youtubeMusic import YoutubeMusic
+
+    async with db_context.session_scope_async() as session:
+        a_result_ids = await YoutubeMusic.get_albums_to_merge_async(session=session)
+    if a_result_ids.is_not_ok():
+        logger.error(f"Error listing albums to merge. {a_result_ids.info()}")
+        return
+    youtube_ids = a_result_ids.result()
+    logger.info(f"{len(youtube_ids)} albums share a title with an album that has no id")
+
+    total = AlbumMergeSummary()
+    for youtube_id in tqdm(youtube_ids, desc="Merging albums", unit="album"):
+        total.albums_checked += 1
+        # One transaction per album, so one failure does not undo the others.
+        async with db_context.session_scope_async() as session:
+            a_result = await YoutubeMusic.merge_duplicate_album_async(
+                session=session, youtube_id=youtube_id
+            )
+            if a_result.is_not_ok():
+                logger.error(f"Error merging album {youtube_id}. {a_result.info()}")
+                total.albums_failed += 1
+                await session.rollback()
+                continue
+            summary = a_result.result()
+            if summary.tracks_moved or summary.albums_removed:
+                logger.info(
+                    f"Album {youtube_id}: moved {summary.tracks_moved} tracks, "
+                    f"removed {summary.albums_removed} duplicate albums"
+                )
+            total.tracks_moved += summary.tracks_moved
+            total.albums_removed += summary.albums_removed
+            if dry_run:
+                await session.rollback()
+
+    logger.info(
+        f"{'Dry run: would have' if dry_run else 'Done:'} checked {total.albums_checked} albums, "
+        f"moved {total.tracks_moved} tracks, removed {total.albums_removed} duplicate albums, "
+        f"{total.albums_failed} failed"
+    )
+
+
+async def merge_youtube_music_artists_async(dry_run: bool) -> None:
+    """Join YouTube Music artists stored twice: once known only by name."""
+    from core.access.db import db_context
+    from youtubeMusic.framework.youtubeMusic import YoutubeMusic
+
+    async with db_context.session_scope_async() as session:
+        a_result = await YoutubeMusic.merge_duplicate_artists_async(session=session)
+        if a_result.is_not_ok():
+            logger.error(f"Error merging artists. {a_result.info()}")
+            await session.rollback()
+            return
+        if dry_run:
+            await session.rollback()
+    logger.info(
+        f"{'Dry run: would have merged' if dry_run else 'Merged'} {a_result.result()} artists"
+    )
+
+
 async def main() -> None:
     if command_to_run == "generate-vocabulary":
         await import_vocabulary(persist=False)
@@ -475,6 +543,12 @@ async def main() -> None:
                     playlist_id=playlist_id,
                     target_user_id=user_id,
                 )
+
+            elif command == "merge-youtube-music-albums":
+                await merge_youtube_music_albums_async(dry_run=args.dry_run)
+
+            elif command == "merge-youtube-music-artists":
+                await merge_youtube_music_artists_async(dry_run=args.dry_run)
 
             elif command == "import-lrc-lib":
                 from lrclib.framework.importLrcLib import (

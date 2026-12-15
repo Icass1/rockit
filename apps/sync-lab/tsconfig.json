@@ -1,0 +1,90 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "noImplicitReturns": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/components/*": [
+        "./components/*"
+      ],
+      "@/hooks/*": [
+        "./hooks/*"
+      ],
+      "@/runtime/*": [
+        "./runtime/*"
+      ],
+      "@/auth/*": [
+        "../../packages/shared/src/auth/*"
+      ],
+      "@/audio/*": [
+        "../../packages/shared/src/audio/*"
+      ],
+      "@/dto": [
+        "../../packages/shared/src/dto/index.ts"
+      ],
+      "@/environment": [
+        "../../packages/shared/src/environment"
+      ],
+      "@/http/*": [
+        "../../packages/shared/src/http/*"
+      ],
+      "@/lib/*": [
+        "../../packages/shared/src/lib/*"
+      ],
+      "@/managers/*": [
+        "../../packages/shared/src/managers/*"
+      ],
+      "@/models/*": [
+        "../../packages/shared/src/models/*"
+      ],
+      "@/rockit/*": [
+        "../../packages/shared/src/rockit/*"
+      ],
+      "@/types/*": [
+        "../../packages/shared/src/types/*"
+      ],
+      "@/utils/*": [
+        "../../packages/shared/src/utils/*"
+      ],
+      "@rockit/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@rockit/shared/*": [
+        "../../packages/shared/src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "components/**/*.tsx",
+    "hooks/**/*.ts",
+    "runtime/**/*.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

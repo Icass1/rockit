@@ -20,6 +20,7 @@ export interface ContextMenuOption {
 
 export interface ContextMenuConfig {
     collectionId?: string;
+    songId?: string;
     featuredKind?: string;
     imageUrl?: string;
     title: string;

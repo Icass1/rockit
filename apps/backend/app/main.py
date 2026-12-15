@@ -43,6 +43,10 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
     await db_context.wait_for_session_local_async()
 
+    from core.framework.sync.syncHub import sync_hub
+
+    await sync_hub.start_async()
+
     # Provider health failures do not prevent the API from starting.
     for provider in providers.get_providers():
         health = await provider.check_health_async()
@@ -67,6 +71,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         from core.framework.audio.silence import shutdown_bounds
 
         await shutdown_bounds()
+        await sync_hub.stop_async()
         for task in (download_task, loudness_task):
             if task is None:
                 continue

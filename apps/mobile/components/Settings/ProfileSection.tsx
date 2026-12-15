@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { PLACEHOLDER } from "@/constants/assets";
-import { SITE_URL } from "@/environment";
 import { pickProfilePhoto } from "@/platform/pickProfilePhoto";
 import { withAlpha } from "@rockit/theme";
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
@@ -9,7 +8,6 @@ import { Image } from "expo-image";
 import { Link } from "expo-router";
 import {
     ActivityIndicator,
-    Platform,
     Pressable,
     StyleSheet,
     Text,
@@ -22,12 +20,6 @@ import { toasterManager } from "@/lib/toasterManager";
 import { useVocabulary } from "@/lib/vocabulary";
 import LogoutButton from "@/components/Settings/LogoutButton";
 import StatsButton from "@/components/Settings/StatsButton";
-
-const adminHref = new URL("/admin", SITE_URL).href as `${string}:${string}`;
-const adminLinkAttrs = {
-    target: "_blank",
-    rel: "noopener noreferrer",
-} as const;
 
 export default function ProfileSection() {
     const { vocabulary } = useVocabulary();
@@ -131,12 +123,8 @@ export default function ProfileSection() {
                     <LogoutButton />
                 </View>
                 {admin && (
-                    <Link href={adminHref} asChild>
+                    <Link href="/(app)/admin" asChild>
                         <Pressable
-                            {...Platform.select({
-                                web: { hrefAttrs: adminLinkAttrs },
-                                default: {},
-                            })}
                             accessibilityRole="link"
                             style={styles.adminButton}
                         >

@@ -52,7 +52,7 @@ function StandaloneTabBar({ onTabPress }: { onTabPress?: () => void }) {
             ? "library"
             : route === "radio"
               ? "search"
-              : route === "stats" || route === "storage"
+              : route === "stats" || route === "storage" || route === "admin"
                 ? "settings"
                 : route;
 
@@ -299,6 +299,7 @@ function AppLayoutInner({
                         options={{ title: vocabulary.FRIENDS }}
                     />
                     <Tabs.Screen name="storage" options={{ href: null }} />
+                    <Tabs.Screen name="admin" options={{ href: null }} />
                     <Tabs.Screen
                         name="settings"
                         options={{

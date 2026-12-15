@@ -24,7 +24,7 @@ export const YoutubeMusicAlbumResponseSchema = z.object({
     total: z.number().default(0),
     hasMore: z.boolean().default(false),
     playableCount: z.number().default(0),
-    youtubeId: z.string(),
+    youtubeId: z.string().nullable(),
     year: z.number().nullable().default(null),
 });
 

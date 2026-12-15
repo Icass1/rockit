@@ -25,6 +25,7 @@ export function useCollectionLikes(
             generation.current++;
         };
     }, [publicId, scope, enabled]);
+    const mutation = useRef(false);
     const [busy, setBusy] = useState(false);
     const resource = useAsyncResource(
         async () => {
@@ -37,28 +38,31 @@ export function useCollectionLikes(
             return {
                 ids,
                 allLiked: ids.length > 0 && ids.every((id) => liked.has(id)),
+                anyLiked: ids.some((id) => liked.has(id)),
             };
         },
         `${scope}:${publicId}`,
         enabled
     );
-    const toggle = async () => {
-        if (!resource.data || busy || !isCurrent()) return;
+    const setLiked = async (liked: boolean) => {
+        if (!resource.data || mutation.current || !isCurrent()) return;
         const stamp = generation.current;
+        mutation.current = true;
         setBusy(true);
         try {
             await setCollectionSongsLiked(
                 http,
                 resource.data.ids,
-                !resource.data.allLiked,
+                liked,
                 isCurrent
             );
         } finally {
-            if (mounted.current) setBusy(false);
             if (generation.current === stamp && isCurrent()) {
                 await resource.refresh();
             }
+            mutation.current = false;
+            if (mounted.current) setBusy(false);
         }
     };
-    return { ...resource, busy, toggle };
+    return { ...resource, busy, setLiked };
 }

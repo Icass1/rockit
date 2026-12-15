@@ -82,4 +82,34 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=21,
+        name="youtube_music_unknown_album_ids_to_null",
+        # Albums known only by name from a track used to get a made-up id, "album-<title>".
+        # Adding the real album then created a second row. Store NULL instead, so the
+        # album can be found and given its real id later.
+        statements=(
+            "ALTER TABLE youtube_music.album ALTER COLUMN youtube_id DROP NOT NULL",
+            """
+            UPDATE core.media m SET provider_url = ''
+            FROM youtube_music.album a
+            WHERE m.id = a.id AND a.youtube_id LIKE 'album-%'
+            """,
+            "UPDATE youtube_music.album SET youtube_id = NULL WHERE youtube_id LIKE 'album-%'",
+        ),
+    ),
+    Migration(
+        version=22,
+        name="youtube_music_unknown_artist_ids_to_null",
+        # Same as version 21, for artists known only by name: "artist-<name>".
+        statements=(
+            "ALTER TABLE youtube_music.artist ALTER COLUMN youtube_id DROP NOT NULL",
+            """
+            UPDATE core.media m SET provider_url = ''
+            FROM youtube_music.artist a
+            WHERE m.id = a.id AND a.youtube_id LIKE 'artist-%'
+            """,
+            "UPDATE youtube_music.artist SET youtube_id = NULL WHERE youtube_id LIKE 'artist-%'",
+        ),
+    ),
 )

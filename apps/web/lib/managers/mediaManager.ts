@@ -36,8 +36,7 @@ export class MediaManager {
     async toggleLikeMedia(publicId: string): Promise<void> {
         const session = rockIt.userManager.sessionAtom.get();
         if (!session) return;
-        const current = this._likedMediaAtom.get();
-        const isLiked = current.includes(publicId);
+        const isLiked = this._likedMediaAtom.get().includes(publicId);
 
         const res = isLiked
             ? await Http.unlikeMedia(publicId)
@@ -45,10 +44,13 @@ export class MediaManager {
 
         if (session !== rockIt.userManager.sessionAtom.get()) return;
         if (res.isOk()) {
+            const current = this._likedMediaAtom.get();
             this._likedMediaAtom.set(
                 isLiked
                     ? current.filter((id): boolean => id !== publicId)
-                    : [...current, publicId]
+                    : current.includes(publicId)
+                      ? current
+                      : [...current, publicId]
             );
         } else {
             if (isLiked)

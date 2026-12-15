@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import {
     getMediaArtistsString,
+    getMediaSubtitle,
     getQueueItemDuration,
     isDownloadable,
     type QueueMediaItem,
@@ -14,11 +15,12 @@ import {
     useThemedStyles,
     type DesignTheme,
 } from "@rockit/ui";
-import { Bookmark, Menu, Trash2 } from "@rockit/ui/icons";
+import { Bookmark, Menu, MoreHorizontal, Trash2 } from "@rockit/ui/icons";
 import { Image } from "expo-image";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
 import { useMediaOffline } from "@/hooks/useMediaOffline";
+import type { ContextMenuConfig } from "@/lib/ContextMenuContext";
 import { syncManager } from "@/lib/syncManager";
 import { useVocabulary } from "@/lib/vocabulary";
 import QueueDragHandle from "@/components/Player/QueueDragHandle";
@@ -36,6 +38,8 @@ interface QueueItemProps {
     onDragMove?: (dy: number, y: number) => void;
     onDragEnd?: (dy: number | null) => void;
     onDelete: (index: number) => void;
+    showMenu: (config: ContextMenuConfig) => void;
+    hideMenu: () => void;
     onPlay: (media: TQueueMedia, index: number) => void;
 }
 
@@ -48,6 +52,8 @@ export default function QueueItem({
     onDragMove,
     onDragEnd,
     onDelete,
+    showMenu,
+    hideMenu,
     onPlay,
 }: QueueItemProps) {
     const media = item.media;
@@ -62,6 +68,27 @@ export default function QueueItem({
     const isNotDownloaded = isOnline
         ? isDownloadable(media) && !media.downloaded
         : !isSavedOffline;
+
+    const openMenu = () => {
+        if (isDragging) return;
+        showMenu({
+            songId: media.type === "song" ? media.publicId : undefined,
+            title: media.name,
+            subtitle: getMediaSubtitle(media),
+            imageUrl: media.imageUrl,
+            options: [
+                {
+                    label: vocabulary.REMOVE_FROM_QUEUE,
+                    icon: Trash2,
+                    destructive: true,
+                    onPress: () => {
+                        hideMenu();
+                        onDelete(index);
+                    },
+                },
+            ],
+        });
+    };
 
     const renderRightActions = (
         _progress: Animated.AnimatedInterpolation<number>,
@@ -110,91 +137,112 @@ export default function QueueItem({
                 friction={2}
                 overshootRight={false}
             >
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={item.bookmarkName || media.name}
-                    accessibilityState={{
-                        selected: isActive,
-                        busy: isDragging,
-                    }}
+                <View
                     style={[
                         styles.container,
                         isActive && styles.containerActive,
                         isDragging && styles.containerDragging,
                         isNotDownloaded && styles.containerNotDownloaded,
                     ]}
-                    onPress={() => {
-                        if (!isDragging) onPlay(media, index);
-                    }}
                 >
-                    <Image
-                        source={{ uri: media.imageUrl }}
-                        style={[
-                            styles.image,
-                            isActive && styles.imageActive,
-                            isNotDownloaded && styles.imageNotDownloaded,
-                        ]}
-                        contentFit="cover"
-                        transition={200}
-                    />
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={item.bookmarkName || media.name}
+                        accessibilityState={{
+                            selected: isActive,
+                            busy: isDragging,
+                        }}
+                        style={styles.media}
+                        onLongPress={openMenu}
+                        delayLongPress={250}
+                        onPress={() => {
+                            if (!isDragging) onPlay(media, index);
+                        }}
+                    >
+                        <Image
+                            source={{ uri: media.imageUrl }}
+                            style={[
+                                styles.image,
+                                isActive && styles.imageActive,
+                                isNotDownloaded && styles.imageNotDownloaded,
+                            ]}
+                            contentFit="cover"
+                            transition={200}
+                        />
 
-                    <View style={styles.info}>
-                        <View style={styles.titleRow}>
-                            {item.bookmarkName !== null &&
-                                item.bookmarkName !== undefined && (
-                                    <Bookmark
-                                        size={14}
-                                        color={theme.colors.primary}
-                                    />
-                                )}
-                            <Text
-                                style={[
-                                    styles.title,
-                                    isActive && { color: theme.legacy.accent },
-                                    isNotDownloaded &&
-                                        styles.titleNotDownloaded,
-                                ]}
-                                numberOfLines={1}
+                        <View style={styles.info}>
+                            <View style={styles.titleRow}>
+                                {item.bookmarkName !== null &&
+                                    item.bookmarkName !== undefined && (
+                                        <Bookmark
+                                            size={14}
+                                            color={theme.colors.primary}
+                                        />
+                                    )}
+                                <Text
+                                    style={[
+                                        styles.title,
+                                        isActive && {
+                                            color: theme.legacy.accent,
+                                        },
+                                        isNotDownloaded &&
+                                            styles.titleNotDownloaded,
+                                    ]}
+                                    numberOfLines={1}
+                                >
+                                    {item.bookmarkName || media.name}
+                                </Text>
+                            </View>
+                            <View
+                                style={{
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    gap: theme.spacing.xs,
+                                }}
                             >
-                                {item.bookmarkName || media.name}
-                            </Text>
+                                <ExplicitBadge
+                                    explicit={
+                                        media.type === "song"
+                                            ? media.explicit
+                                            : null
+                                    }
+                                    label={vocabulary.CONTENT_RATING_EXPLICIT}
+                                />
+                                <Text
+                                    style={[
+                                        styles.artist,
+                                        isNotDownloaded &&
+                                            styles.artistNotDownloaded,
+                                    ]}
+                                    numberOfLines={1}
+                                >
+                                    {getMediaArtistsString(media)}
+                                </Text>
+                            </View>
                         </View>
-                        <View
-                            style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: theme.spacing.xs,
-                            }}
-                        >
-                            <ExplicitBadge
-                                explicit={
-                                    media.type === "song"
-                                        ? media.explicit
-                                        : null
-                                }
-                                label={vocabulary.CONTENT_RATING_EXPLICIT}
-                            />
-                            <Text
-                                style={[
-                                    styles.artist,
-                                    isNotDownloaded &&
-                                        styles.artistNotDownloaded,
-                                ]}
-                                numberOfLines={1}
-                            >
-                                {getMediaArtistsString(media)}
-                            </Text>
-                        </View>
-                    </View>
 
-                    {duration != null && (
-                        <Text style={styles.artist}>
-                            {Math.floor(duration / 60)}:
-                            {Math.floor(duration % 60)
-                                .toString()
-                                .padStart(2, "0")}
-                        </Text>
-                    )}
+                        {duration != null && (
+                            <Text style={styles.artist}>
+                                {Math.floor(duration / 60)}:
+                                {Math.floor(duration % 60)
+                                    .toString()
+                                    .padStart(2, "0")}
+                            </Text>
+                        )}
+                    </Pressable>
+
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={vocabulary.MORE_OPTIONS}
+                        hitSlop={8}
+                        onPress={openMenu}
+                        style={styles.more}
+                    >
+                        <MoreHorizontal
+                            size={18}
+                            color={theme.colors["muted-foreground"]}
+                        />
+                    </Pressable>
 
                     {/* Drag handle — only active when drag prop is provided */}
                     {drag && (
@@ -219,7 +267,7 @@ export default function QueueItem({
                             />
                         </QueueDragHandle>
                     )}
-                </Pressable>
+                </View>
             </Swipeable>
         </Animated.View>
     );
@@ -227,6 +275,18 @@ export default function QueueItem({
 
 const createStyles = (theme: DesignTheme) =>
     StyleSheet.create({
+        media: {
+            flex: 1,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.md,
+        },
+        more: {
+            minWidth: 32,
+            minHeight: 44,
+            alignItems: "center",
+            justifyContent: "center",
+        },
         container: {
             flexDirection: "row",
             alignItems: "center",

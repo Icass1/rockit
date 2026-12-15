@@ -1,0 +1,769 @@
+# Sync engine platform migration plan
+
+This plan moves every Rockit client — the Next desktop app, the Expo mobile app
+as an iOS Home Screen PWA (React Native Web) and as the Android APK — onto the
+local-first sync engine proven in `apps/sync-lab`. It covers the backend, the
+shared packages and both applications.
+
+The goal is that daily use never waits for the network. A progress bar on the
+first login is the only acceptable wait.
+
+[§12](#12-task-checklist) lists every task as a checklist. Tick items in the pull
+request that completes them.
+
+## 1. Decision: new data layer, existing apps, one slice at a time
+
+We do not rewrite the applications and we do not patch the current data flow.
+We build the new data layer completely, then move the existing applications
+onto it one feature ("slice") at a time. Each slice deletes the old path for that
+feature in the same pull request.
+
+| Option | Why not |
+| --- | --- |
+| Rewrite the apps from the sync-lab | The sync-lab is about 1,000 lines of UI. The apps are about 460 (web) and 260 (mobile) source files, plus `packages/ui`, `packages/theme` and `packages/platform-browser`. Most of their value is platform work that took many iterations to get right: iOS PWA playback and safe areas, Android Bluetooth autoplay, Media Session, crossfade, loudness normalization, offline media, PiP. A rewrite would rebuild all of that while `develop` keeps shipping features it would also have to copy. |
+| Refactor the current managers in place | The current flow is the problem. Web managers own atoms that are refreshed by about 154 `Http` calls, 21 WebSocket message types and `eventManager` listeners. Mobile skips managers and fetches inside about 40 hooks and components. Patching this leaves two sources of truth side by side. |
+
+The approach is safe because of how the engine is built: Postgres triggers write
+every change to watched `core` tables into the change log. A feature that still
+writes through REST therefore still updates every synced client. Migrated and
+not-yet-migrated features never disagree about the data, so there is never a
+period with two truths.
+
+## 2. What "instant" means
+
+These budgets are the acceptance criteria for every slice. They are measured on
+a mid-range Android phone (APK), an iPhone PWA and desktop Chrome, using the
+large-library fixture (§6.2).
+
+| Interaction | Budget |
+| --- | --- |
+| Navigate to any screen whose data is synced | Content in the first frame after navigation; no skeleton, no spinner |
+| Any user mutation (rename, like, add to playlist, reorder, settings) | Visible in the same frame as the input |
+| Same mutation on the user's other connected devices | Under 500 ms on a normal connection |
+| Cold start with local data | Last-known data on screen within 300 ms of the JS bundle running |
+| Offline | Every synced screen works; mutations queue and replay on reconnect |
+| Remote-only data (provider search, recommendations, stats) | Cached result first, refreshed in the background; a first-ever request may wait on the network, and this is the only exception |
+
+The network is still involved in three places, and the plan does not hide that:
+provider search, the first time a catalog item outside the user's data is opened,
+and the start of audio that is neither downloaded nor prefetched. Each has a
+mitigation (§4.4, §8 S11), but none can be guaranteed instant.
+
+## 3. Where the engine is today
+
+On `feature/sync-engine`:
+
+**Backend** (`apps/backend/core/framework/sync`, about 2,500 lines)
+
+- `SyncSource` plug-in interface: a snapshot (batched bootstrap with totals for
+  the progress bar), `changes_async` (turns change-log rows into row operations
+  for one user) and `rows_for_ids_async` (fetch and subscribe).
+- `register_sync_source` and `@sync_mutation` registry. Features register
+  themselves, so the engine knows nothing about media.
+- One source so far, `MediaSyncSource`, with client tables `library`,
+  `collections` and `media`, plus the playlist mutations create, rename, add
+  media and remove media.
+- Change log: `sync.change` written by triggers, commit sequence, `NOTIFY
+  rockit_sync`, `sync.applied_mutation` for idempotency, 30-day pruning. A client
+  whose cursor is older than the log re-bootstraps.
+- `/sync/v1` WebSocket, separate from the playback socket `/ws`.
+- Integration tests for the connection and the engine.
+
+**Client** (`packages/shared/src/lib/sync`, `packages/platform-browser/src/sync`)
+
+- `SyncClient`: hello/welcome, bootstrap staging, catch-up, live changes,
+  optimistic mutations rebased on confirmed state, rejections, reconnect with
+  backoff, subscribe/unsubscribe, fetching missing references.
+- `SyncStore`: confirmed rows plus pending mutations replayed on top; one
+  version atom per table.
+- `memorySyncStorage` and an IndexedDB adapter.
+- `syncSearch.ts`: local library search.
+- Unit tests with a fake socket.
+
+**Gaps that block a real app** (all addressed in Phase 1):
+
+1. No native storage adapter for the APK.
+2. `SyncStorage.load()` reads every row into memory, and the IndexedDB adapter
+   uses `getAll()`. This is fine for the lab, but unproven for large libraries.
+3. Change notification is per table. Any change to `media` re-runs every query
+   that reads `media`, so a like can re-render every visible list.
+4. `useSyncQuery` lives in the sync-lab, not in a shared package usable by both
+   apps.
+5. No account lifecycle: per-user storage namespaces, wipe on sign-out, account
+   switching, reaction to the 4001 unauthorized close.
+6. No primitive for remote-only data, write-only events (listens) or ephemeral
+   state.
+7. No shared bootstrap screen, rejection UX or diagnostics.
+
+## 4. Target architecture
+
+```mermaid
+flowchart TB
+    subgraph Apps
+        Web["apps/web (Next)"]
+        Mobile["apps/mobile (Expo: PWA + APK)"]
+    end
+    subgraph UI["packages/ui · headless"]
+        Hooks["useLibrary · usePlaylist · useLiked · useSettings · useQueue …"]
+    end
+    subgraph Shared["packages/shared"]
+        Domain["sync/domain: tables · mutations · selectors · commands"]
+        Engine["sync/engine: SyncClient · SyncStore · RemoteQuery · Outbox"]
+    end
+    subgraph Platform
+        IDB["platform-browser: IndexedDB storage"]
+        SQL["apps/mobile/platform: SQLite storage (native)"]
+    end
+    subgraph Backend
+        SyncWS["/sync/v1 · durable state"]
+        LiveWS["/ws · live only: playback, presence, progress"]
+        REST["REST · auth, binary, provider queries, admin"]
+        Sources["Sync sources + @sync_mutation handlers"]
+        Log[("core tables → triggers → sync.change")]
+    end
+    Web --> Hooks
+    Mobile --> Hooks
+    Hooks --> Domain --> Engine
+    Engine --> IDB
+    Engine --> SQL
+    Engine <--> SyncWS
+    Engine --> REST
+    Web <--> LiveWS
+    Mobile <--> LiveWS
+    SyncWS --> Sources --> Log
+    REST --> Log
+```
+
+### 4.1 Rules for data flow
+
+These become part of `AGENTS.md` when slice S0 lands, and a lint rule enforces
+the first one.
+
+1. **UI never calls the network.** Components and screen hooks read from domain
+   selectors (synced data), `RemoteQuery` (remote-only data) or live atoms
+   (ephemeral data). `Http` is imported only by `packages/shared/src/lib/sync`,
+   the domain command layer and platform adapters.
+2. **Every write to user-owned state is a named mutation** defined once in the
+   domain package. It has an optimistic `apply` on the client and a
+   `@sync_mutation` handler on the server, and the two share the generated args
+   DTO.
+3. **Server mutation handlers only write `core` tables.** They never build or
+   push rows; the change log delivers the result. A handler that returns non-OK
+   rejects the mutation, and the client drops it and shows the rejection.
+4. **One owner per piece of state.** Synced rows live only in `SyncStore`. Managers
+   do not mirror them into atoms. A manager that only mirrored server state is
+   deleted; one that coordinates a platform service (the player, Media Session,
+   offline media) stays and reads from selectors.
+5. **Ephemeral state is never written to the change log.** Playback position,
+   presence, download percentage and listen-together state travel on `/ws`.
+6. **Binary and credential operations stay on REST** (audio, images, uploads, zip
+   export, password, login). Rows they create reach clients through the log.
+7. **Every row and message is Zod-validated** at the boundary, using DTOs
+   generated from the backend's Pydantic models.
+
+### 4.2 Classes of data
+
+| Class | Storage | Read path | Write path | Examples |
+| --- | --- | --- | --- | --- |
+| Synced user state | `SyncStore`, persisted | Selectors, synchronous | Optimistic mutation | Library, playlists, likes, settings, pins, bookmarks, queue contents, downloads, notifications, friends |
+| Cached catalog | `SyncStore`, kept while referenced | Selectors after `subscribe` | Server only (or a metadata mutation) | Songs, albums, artists, videos, stations reached from user data or opened on demand |
+| Live | In-memory atoms | `/ws` message → atom | `/ws` message | Playback ownership and position, presence, download percentage, listen together |
+| Remote query | `RemoteQuery` cache, persisted per account | Cached value, then refreshed in the background | None (read only) | Provider search, recommendations, stats, featured mixes, artist pages, lyrics, radio browsing |
+| Write-only events | Outbox, persisted | — | Batched outbox flush | Listens, listen intervals, skips, seeks, clicks |
+
+### 4.3 Package layout
+
+```
+packages/shared/src/sync/
+├── engine/              # SyncClient, SyncStore, RemoteQuery, Outbox, protocol (moved from lib/sync)
+├── domain/
+│   ├── tables/          # one file per client table: schema + references + indexes
+│   ├── mutations/       # one file per feature: optimistic apply for each mutation
+│   ├── selectors/       # pure reads over SyncStore: getPlaylist, getLibraryItems, …
+│   └── commands/        # the API UI calls: playlists.rename(id, name) → client.mutate(...)
+└── index.ts
+packages/ui/src/headless/sync/   # SyncProvider, useSyncQuery, useRemoteQuery, feature hooks
+packages/platform-browser/src/sync/  # IndexedDB storage, browser socket and lifecycle adapters
+apps/mobile/platform/sync.native.ts  # SQLite storage, AppState resume, network adapter
+```
+
+Types and enums follow the existing rule: they live in `models/` directories.
+
+### 4.4 Remote queries
+
+`RemoteQuery` is the only way to read data that cannot be synced. It is keyed by
+account and query, persisted next to the sync data, validated with Zod, and
+returns the cached value synchronously before revalidating. A query can name sync
+tables that invalidate it; for example, the "recent mix" featured playlist is
+invalidated when the outbox flushes listens. This replaces every `useFetch`, the
+fetch-on-mount hooks in mobile and the refresh-on-event logic in web managers.
+
+Provider search adds debouncing, cancelling of outdated requests, and local
+library results shown immediately while provider results load.
+
+## 5. Mapping every feature
+
+"Replaces" lists what the slice deletes.
+
+| Domain | Class | Client table(s) / primitive | Mutations / operations | Replaces |
+| --- | --- | --- | --- | --- |
+| Library | Synced | `library` (exists) | `library.add`, `library.remove` | `library_media_added/removed` WS, `libraryManager`, mobile `useLibraryData` |
+| Playlists | Synced | `collections`, `media` (exist) | create, rename, delete, addMedia, removeMedia, reorder, setDisabled, addContributor, removeContributor, setImage (image uploaded via REST, then the mutation points to it) | `playlist_created/renamed/deleted`, `media_added/removed_to_playlist` WS, `playlistManager`, `albumManager` |
+| Albums, songs, artists, videos | Cached catalog | `collections`, `media`, new `artists` | — | `/media/album`, `/media/song`, `/media/{id}` fetches in managers and mobile `useMedia` |
+| Liked media | Synced | `likes` | `like.add`, `like.remove` | `/user/liked-media`, `/user/like/*`, `mediaManager` like state |
+| User settings | Synced | `settings` (one row) | lang, theme, crossfade, volume, repeat mode, random queue, loudness normalization, download settings, heatmap visibility | `/user/*` setters, `userManager` / `baseUserManager` mirrored atoms |
+| Profile, password, avatar | REST | `settings` / `profile` row reflects the result | — | Kept; mobile and web read the profile from sync |
+| Navigation pins | Synced | `pins` | pin, unpin, reorder | `navigation_pins_changed` WS, `navigationPinsManager` fetches |
+| Bookmarks | Synced | `bookmarks` | add, update, remove | `/bookmark/*`, both `bookmarkManager` fetch paths |
+| Library song search | Local | selector over `library` + `collections` + `media` | — | `/user/library/songs/search`, `usePagedSearch` for the library |
+| Queue contents | Synced | `queue` (items + queue type) | set, insert, move, remove, setType | `current_queue`, `queue_type` WS; queue loading in `baseQueueManager` |
+| Playback | Live | `/ws` (protocol in `docs/backend/playback-synchronization.md`, unchanged) | — | Nothing; the playback socket keeps its ownership model |
+| Downloads | Synced + live | `downloads`, `download_groups` + `/ws` progress | start, retry, cancel, delete, markSeen | `/downloader/downloads` polling, mobile `useDownloads`, `downloaderManager` list state |
+| Notifications | Synced | `notifications` | markRead, markAllRead | `notifications_changed`, `notification_state` WS, inbox fetches |
+| Friends, requests, blocks, shares | Synced | `friends`, `friend_requests`, `shares` | request, accept, reject, remove, block, unblock, share, markShareSeen, deleteShare | `social_changed` WS, `friendManager` / `sharingManager` fetches |
+| Presence, online users | Live | `/ws` | — | Kept |
+| Friend activity, stats, levels, leaderboard, vibe | Remote query | `RemoteQuery` | — | `friend_activity` WS becomes an invalidation signal |
+| Listen together | Live | `/ws` | invite/join/leave stay REST commands | Kept |
+| Listening events | Write-only | Outbox → `listen.record` batch | — | `media_listened` WS as a data carrier; listen POSTs |
+| Recently played | Synced | `recent` (last N items) | Written by the server from listens | Home "recently played" fetch |
+| Home, stats, featured mixes, year recap, heatmap, streak, recommendations | Remote query | `RemoteQuery`, invalidated by the outbox | — | `/stats/*`, `/featured/*`, `/recommendation/*` fetches in pages, managers and mobile hooks |
+| Artist page, related songs, lyrics, audio bounds | Remote query (bounds move into the `media` row) | `RemoteQuery` | Lyrics correction and metadata edits as mutations on catalog rows | Direct fetches in `ArtistScreen`, `PlayerLyrics`, `PlayerRelated` |
+| Provider search, URL match, radio browsing | Remote query | `RemoteQuery` | `url.add` stays REST (it starts server work) | `searchManager` fetches, mobile `useSearch` |
+| Vocabulary | Static | Versioned bundle cached per language | — | Fetch-on-start in `vocabularyManager` |
+| Auth, admin, builds, version, uploads, zip export, images, audio | REST | — | — | Out of scope; unchanged |
+
+## 6. Phase 1 — finish the engine
+
+Nothing in the apps changes in this phase. Every item is proven in the sync-lab
+and covered by tests before Phase 3 starts.
+
+### 6.1 Storage
+
+- **APK:** a SQLite adapter (`expo-sqlite`) with the same `SyncStorage`
+  interface: one rows table keyed by `(table, key)`, a state table, and
+  incremental writes in one transaction per batch.
+- **Browser:** harden the IndexedDB adapter. Write incrementally (never rewrite
+  everything), keep one database per account, request
+  `navigator.storage.persist()`, and detect eviction on iOS by finding storage
+  empty while a cursor is expected. Eviction re-bootstraps instead of failing.
+- Keep the storage write chain ordered after the in-memory apply, so a crash
+  loses at most the unflushed tail, which catch-up then replays.
+
+### 6.2 Scale and render granularity
+
+- Add a fixture of 50,000 songs, 3,000 albums and 300 playlists (some with 5,000
+  entries) to the backend tests and the sync-lab.
+- Measure bootstrap time, memory use, cold-start load time and query time on
+  the three target platforms. Set budgets from the measurements.
+- Replace per-table versions with **row-level change sets**: each applied batch
+  publishes the `(table, key)` pairs it touched. A query declares which rows or
+  indexes it reads, and re-runs only when one of them changes.
+- Add **secondary indexes** declared on table definitions (entries by
+  collection, library by type, media by album). Selectors read indexes and never
+  scan a table.
+- If the in-memory model exceeds its budget at the fixture size, page `media`
+  rows from storage on demand and keep only indexes plus visible rows in memory.
+  Decide this from the measurements, not up front.
+
+### 6.3 Shared React bindings
+
+- Move `SyncProvider`, `useSyncQuery` (rebuilt on `useSyncExternalStore`) and
+  `useViewer` into `packages/ui/src/headless/sync`, so Next, React Native Web and
+  React Native share one implementation.
+- Selectors return structurally shared results, so an unchanged row keeps its
+  identity and memoized rows do not re-render.
+
+### 6.4 Account lifecycle
+
+- One storage namespace per user public id.
+- Sign-out stops the client, wipes that namespace and clears `RemoteQuery` and
+  the outbox.
+- A 4001 close from the server signs the user out on every platform.
+- Account switching starts a new client; nothing from the previous account is
+  ever shown.
+
+### 6.5 Protocol and schema evolution
+
+- Keep `SCHEMA_VERSION` global. A mismatch re-bootstraps, which is correct but
+  costs a progress bar, so changes to row shapes are batched into releases.
+- The server accepts the previous protocol version for one release, so the APK
+  (which updates later than the web) keeps working during a deploy.
+- Document the deploy order: backend, then web and PWA, then the APK.
+
+### 6.6 New primitives
+
+- **`RemoteQuery`** as described in §4.4.
+- **Outbox**: persisted, batched, idempotent by event id, flushed on connect, at
+  an interval and on going to the background. It reuses the pending-mutation
+  path with an `apply` that only updates local derived rows (for example
+  `recent`).
+- **Rejections**: the `rejections` atom drives one shared toast per platform
+  with vocabulary keys (`SYNC_REJECTED_*`).
+- **Bootstrap screen**: one shared presenter in `packages/ui` that shows the
+  `status.progress` of the first login.
+
+### 6.7 Diagnostics
+
+- A development panel (built from the sync-lab `StatusBar`): phase, cursor,
+  pending mutations, last round-trip time, rows per table.
+- Backend logs and counters: bootstrap duration, catch-up size, mutation
+  latency, rejections by name, log length.
+
+### 6.8 Tests that gate Phase 3
+
+- Rebase convergence property test: random interleavings of local mutations,
+  server changes, rejections and reconnects always end equal to server state.
+- Two-browser Playwright test in the sync-lab: a mutation on one context appears
+  on the other, including while one is offline and reconnects.
+- Storage adapter contract tests run against memory, IndexedDB (fake-indexeddb)
+  and SQLite.
+
+## 7. Phase 2 — domain layer
+
+- Move `rockitSync.ts` into `sync/domain`, one file per table and per feature.
+- Define every table and mutation from §5, with server handlers and generated
+  DTOs, before wiring any UI. Each handler gets an integration test that checks
+  the rows the log produces.
+- Each new source registers in `core/framework/sync/features/<feature>/`, or in
+  its provider package. Sources stay small: one feature, explicit
+  `watched_tables`.
+- Cross-user rows (friends, shares, playlist contributors) must answer "which
+  users does this change concern" in `changes_async` without a query per user.
+  Design and test this with the friends source, the first source where one
+  change concerns several users.
+
+Phase 2 can run alongside the first slices: a table and its mutations only need
+to exist before the slice that uses them.
+
+## 8. Phase 3 — move the apps, one slice at a time
+
+### 8.1 Definition of done for every slice
+
+A slice is one pull request (or a small stack) from a branch off
+`feature/sync-engine`. It is done when:
+
+1. The backend source and mutations exist, have integration tests and have
+   generated DTOs.
+2. The domain tables, mutations, selectors and commands exist, with unit tests.
+3. Headless hooks in `packages/ui` serve both apps.
+4. Web, the PWA and the APK use them. The APK is checked on a device, not only in
+   the browser.
+5. **The old path is gone:** the manager code, `Http` methods, WebSocket message
+   types, mobile fetch hooks and any REST route no other client uses.
+6. The two-client test covers the slice's mutations, including offline.
+7. The §2 budgets are met for the slice's screens on all three platforms.
+8. The docs for the feature are updated.
+
+### 8.2 Order
+
+| Slice | Contents | Why here |
+| --- | --- | --- |
+| **S0 Shell** | `SyncProvider` in both apps, storage adapters, account lifecycle, bootstrap screen, diagnostics panel, lint rule (enforced in migrated folders) | Everything else plugs into it; no feature changes yet |
+| **S1 Library and playlists** | Library page, sidebar playlists, playlist page, album page, add to playlist, drag and drop, the remaining playlist mutations | Already proven in the lab; the largest share of daily use |
+| **S2 Likes** | Like buttons everywhere, the liked playlist | Small; touches many screens, which tests row-level rendering |
+| **S3 Settings** | Settings screen, player preferences | Removes the mirrored atoms in `userManager` |
+| **S4 Pins and bookmarks** | Navigation pins, bookmarks | Small, self-contained |
+| **S5 Local library search** | Library search screens | Deletes a REST route and the server-side search path |
+| **S6 Queue** | Queue contents and type through sync; playback stays on `/ws` | Needs S1; must be coordinated with the playback protocol |
+| **S7 Downloads** | Download list, actions, live progress | First slice combining synced rows and live state |
+| **S8 Notifications** | Inbox, read state | Small |
+| **S9 Social** | Friends, requests, blocks, shares, presence | First cross-user source |
+| **S10 Listens and derived views** | Outbox, `recent`, home, stats, featured mixes, recap, heatmap, streak, recommendations | Introduces `RemoteQuery` invalidation |
+| **S11 Catalog and search** | Artist page, lyrics, related songs, provider search, radio; prefetch on hover (desktop) and when a row is visible (mobile) | Remote-only data, made to feel instant |
+| **S12 Cleanup** | Lint rule everywhere; durable messages removed from `/ws`; unused REST routes removed; Next `(app)/page.tsx` server fetch removed; old `useFetch` hooks deleted | Ends the migration |
+
+The `apps/sync-lab` stays as the engine's test harness: the large-library
+fixture, the two-client test and protocol experiments live there.
+
+## 9. Platform notes
+
+**Next desktop.** Pages render the app shell on the server and never fetch user
+data. To keep hydration consistent, the server renders the same empty frame the
+client shows while storage loads (one IndexedDB read, measured in Phase 1). The
+storage read starts before React hydrates, so the frame is replaced before most
+users can see it.
+
+**iOS PWA (React Native Web).** IndexedDB can be evicted by iOS. Request
+persistent storage, detect eviction and re-bootstrap. The service worker keeps
+caching only the public shell. Sync data lives in IndexedDB and is never cached
+through the service worker.
+
+**Android APK.** SQLite storage. `subscribeToResume` calls `reconnectNow()` and
+flushes the outbox. The network adapter pauses reconnect attempts while offline.
+Bluetooth autoplay and the native player read the queue from selectors, so they
+work without a connection.
+
+## 10. Branches and releases
+
+- Every slice branches from `feature/sync-engine` and opens a pull request into
+  it. Nothing is committed to `feature/sync-engine` directly.
+- Merge `develop` into `feature/sync-engine` every week, so the apps underneath
+  do not drift.
+- Land `feature/sync-engine` into `develop` after S1, then after each slice.
+  Each slice is complete and leaves no old path behind, so no feature flags are
+  needed.
+
+## 11. Risks and open decisions
+
+| Risk | Mitigation |
+| --- | --- |
+| Memory and bootstrap time for large libraries | Measured in §6.2 before any app work; paging is the fallback |
+| iOS evicts IndexedDB | Persistent storage request; eviction detection; re-bootstrap |
+| Queue edits are frequent and bloat the change log | Measure log growth in S6; coalesce queue edits into one row per queue if needed |
+| A catalog change (an album rename) fans out to many users | `changes_async` resolves affected users with one indexed query; measure in S1 |
+| The APK lags behind backend deploys | One release of protocol backward compatibility (§6.5) |
+| Optimistic apply differs from the server handler | Integration tests compare the client's optimistic rows with the rows the log delivers, for every mutation |
+
+Open decisions, to settle in the slice where they come up:
+
+1. Whether the queue syncs as rows or as one document (S6).
+2. Whether `recent` is written by triggers or by the outbox handler (S10).
+3. Whether the playback socket eventually moves onto `/sync/v1` as a live lane.
+   It stays separate for now, as approved.
+
+## 12. Task checklist
+
+Every item is small enough for one commit. A slice's items ship together in that
+slice's pull request, and the pull request ticks them here. Items already done on
+`feature/sync-engine` are ticked.
+
+Each slice in §12.4 to §12.16 also ends with the definition of done in §8.1. Its
+verification items are listed so that none is skipped.
+
+### 12.1 Groundwork already done
+
+- [x] Change log: `sync.change`, commit sequence, triggers, `NOTIFY rockit_sync`
+- [x] `sync.applied_mutation` idempotency table
+- [x] Change log pruning (30 days) and re-bootstrap for cursors older than the log
+- [x] `/sync/v1` WebSocket controller, hello/welcome, bootstrap, catch-up, live changes
+- [x] `SyncSource` interface and `register_sync_source` / `@sync_mutation` registry
+- [x] `MediaSyncSource` with the `library`, `collections` and `media` tables
+- [x] Mutations `playlist.create`, `playlist.rename`, `playlist.addMedia`, `playlist.removeMedia`
+- [x] `SyncClient` with optimistic mutations rebased on confirmed state
+- [x] `SyncStore`, memory storage and IndexedDB storage
+- [x] Local library search (`syncSearch.ts`)
+- [x] Backend integration tests for the connection and the engine
+- [x] Client unit tests with a fake socket
+- [x] `apps/sync-lab`: login, library, playlist, album, search, add to playlist
+
+### 12.2 Phase 1 — engine
+
+**Storage**
+
+- [ ] Write a storage adapter contract test suite that any `SyncStorage` must pass
+- [ ] Run the contract suite against `memorySyncStorage`
+- [ ] Run the contract suite against the IndexedDB adapter (fake-indexeddb)
+- [ ] Change the IndexedDB adapter to write only touched rows, never the whole set
+- [ ] Name the IndexedDB database per user public id
+- [ ] Call `navigator.storage.persist()` on start and record the result in diagnostics
+- [ ] Detect eviction (storage empty while a cursor was expected) and re-bootstrap
+- [ ] Add `expo-sqlite` to `apps/mobile`
+- [ ] Write the SQLite `SyncStorage` adapter in `apps/mobile/platform/sync.native.ts`
+- [ ] Use one transaction per write batch in the SQLite adapter
+- [ ] Run the contract suite against the SQLite adapter
+- [ ] Prove that storage writes stay ordered after the in-memory apply (crash test: kill mid-batch, restart, catch up)
+
+**Scale and render granularity**
+
+- [ ] Build the large-library fixture: 50,000 songs, 3,000 albums, 300 playlists, some with 5,000 entries
+- [ ] Load the fixture in backend tests and in the sync-lab
+- [ ] Measure bootstrap time on desktop Chrome, the iPhone PWA and the APK
+- [ ] Measure memory use after bootstrap on the three platforms
+- [ ] Measure cold-start load time from storage on the three platforms
+- [ ] Record the budgets derived from the measurements in §2
+- [ ] Publish touched `(table, key)` pairs from every applied batch instead of per-table versions
+- [ ] Let a query declare the rows and indexes it reads, and re-run only when one is touched
+- [ ] Add secondary index declarations to table definitions
+- [ ] Maintain indexes in `SyncStore` on confirm, rebase and delete
+- [ ] Index collection entries by collection
+- [ ] Index library rows by media type
+- [ ] Index media by album
+- [ ] Return structurally shared results from selectors so unchanged rows keep their identity
+- [ ] Re-measure; if memory exceeds its budget, implement paging of `media` rows from storage
+
+**Shared React bindings**
+
+- [ ] Create `packages/ui/src/headless/sync`
+- [ ] Move `SyncProvider` there, with injected storage, socket and lifecycle adapters
+- [ ] Rebuild `useSyncQuery` on `useSyncExternalStore`
+- [ ] Move `useViewer` and `useSyncClient` there
+- [ ] Switch the sync-lab to the shared bindings and delete its copies
+- [ ] Check the bindings under React Native (a test screen in the APK)
+
+**Account lifecycle**
+
+- [ ] Stop the client and wipe its storage namespace on sign-out
+- [ ] Clear the `RemoteQuery` cache and the outbox on sign-out
+- [ ] Sign out on a 4001 close on web
+- [ ] Sign out on a 4001 close on mobile (PWA and APK)
+- [ ] Start a fresh client on account switch; test that no row of the previous account is ever rendered
+
+**Protocol and schema evolution**
+
+- [ ] Accept the previous protocol version for one release on the server
+- [ ] Test a client on protocol N-1 against a server on N
+- [ ] Document the deploy order (backend → web and PWA → APK) in `docs/frontend/deployment.md`
+- [ ] Document how to bump `SCHEMA_VERSION` and its client constant together
+
+**New primitives**
+
+- [ ] `RemoteQuery`: keyed by account and query, Zod-validated
+- [ ] `RemoteQuery`: return the cached value synchronously, then revalidate
+- [ ] `RemoteQuery`: persist the cache through the same storage adapter
+- [ ] `RemoteQuery`: invalidate by named sync tables
+- [ ] `RemoteQuery`: cancel outdated requests
+- [ ] `useRemoteQuery` in `packages/ui/src/headless/sync`
+- [ ] Outbox: persisted events with ids, idempotent on the server
+- [ ] Outbox: flush on connect, at an interval and on going to the background
+- [ ] Outbox: allow a local `apply` that updates derived rows
+- [ ] Rejections: vocabulary keys `SYNC_REJECTED_*` in `Vocabulary.xlsx`
+- [ ] Rejections: one shared toast per platform driven by the `rejections` atom
+- [ ] Bootstrap screen presenter in `packages/ui` showing `status.progress`
+
+**Diagnostics**
+
+- [ ] Shared development panel (phase, cursor, pending mutations, round-trip time, rows per table)
+- [ ] Backend metrics: bootstrap duration, catch-up size, mutation latency, rejections by name, log length
+
+**Tests that gate Phase 3**
+
+- [ ] Rebase convergence property test (random mutations, server changes, rejections, reconnects)
+- [ ] Two-browser Playwright test in the sync-lab: a mutation reaches the other context
+- [ ] Same test with one context offline, then reconnecting
+- [ ] Test that compares each mutation's optimistic rows with the rows the log delivers
+
+### 12.3 Phase 2 — domain layer foundation
+
+- [ ] Create `packages/shared/src/sync/engine` and move `lib/sync` into it
+- [ ] Create `packages/shared/src/sync/domain/{tables,mutations,selectors,commands}`
+- [ ] Split `rockitSync.ts` into one file per table and one per feature
+- [ ] Move sync types to `models/` directories, as the repository rules require
+- [ ] Update imports in the sync-lab and tests; delete the old paths
+
+### 12.4 S0 — shell
+
+- [ ] Mount the shared `SyncProvider` in the web app layout
+- [ ] Mount it in the mobile root layout (PWA and APK)
+- [ ] Wire the IndexedDB adapter for web and PWA
+- [ ] Wire the SQLite adapter for the APK
+- [ ] Wire `subscribeToResume` to `reconnectNow()` and an outbox flush
+- [ ] Wire the network adapter to pause reconnects while offline on the APK
+- [ ] Show the bootstrap screen on first login on web
+- [ ] Show the bootstrap screen on first login on mobile
+- [ ] Mount the rejection toast on web and mobile
+- [ ] Mount the development panel behind a dev setting on web and mobile
+- [ ] Add the ESLint rule banning `Http` imports in UI code, enforced in migrated folders
+- [ ] Add the data-flow rules (§4.1) to `AGENTS.md`, `apps/web/AGENTS.md` and `apps/mobile/AGENTS.md`
+- [ ] Verify: login → bootstrap → data present on all three platforms; sign-out wipes it
+
+### 12.5 S1 — library and playlists
+
+**Backend**
+
+- [ ] `playlist.delete` mutation and handler test
+- [ ] `playlist.reorder` mutation and handler test
+- [ ] `playlist.setDisabled` mutation and handler test
+- [ ] `playlist.addContributor` mutation and handler test
+- [ ] `playlist.removeContributor` mutation and handler test
+- [ ] `playlist.setImage` mutation (image already uploaded through REST) and handler test
+- [ ] `library.add` mutation and handler test
+- [ ] `library.remove` mutation and handler test
+- [ ] Measure the fan-out of a catalog change (album rename) and keep it to one indexed query
+- [ ] Generate DTOs for the new mutation args
+
+**Domain**
+
+- [ ] Optimistic `apply` for each new mutation
+- [ ] Commands `playlists.*` and `library.*`
+- [ ] Selectors: library items by type, playlist with entries, album with tracks, user playlists for the sidebar
+
+**Web**
+
+- [ ] Library page reads selectors
+- [ ] Sidebar playlists read selectors
+- [ ] Playlist page reads selectors and subscribes to non-owned playlists
+- [ ] Album page reads selectors and subscribes to the album
+- [ ] Add-to-playlist menu uses commands
+- [ ] Library drag and drop uses `playlist.addMedia` and `playlist.reorder`
+- [ ] Playlist rename, delete, image, contributors and disabled entries use commands
+- [ ] Remove the server fetch from `(app)/page.tsx` for library data
+
+**Mobile**
+
+- [ ] Library screen reads selectors (replaces `useLibraryData`)
+- [ ] Playlist screen reads selectors
+- [ ] Album screen reads selectors
+- [ ] `CollectionMenuTrigger` and add-to-playlist use commands
+- [ ] Playlist editing uses commands
+
+**Delete**
+
+- [ ] `libraryManager`, `playlistManager`, `albumManager` (web)
+- [ ] `useLibraryData` (mobile)
+- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders)
+- [ ] Their `eventManager` events if nothing else uses them
+- [ ] `Http` methods for playlist and library reads and writes no client uses
+- [ ] REST routes in `playlistController` that no client uses (keep image upload)
+
+**Verify**
+
+- [ ] Two-client test: create, rename, add, remove, reorder, delete, library add/remove
+- [ ] Offline edits replay on reconnect
+- [ ] §2 budgets on library, playlist and album screens on all three platforms
+- [ ] Update `docs/frontend/library-drag-drop.md`
+
+### 12.6 S2 — likes
+
+- [ ] Backend `likes` source watching `user_liked_media`
+- [ ] Mutations `like.add` and `like.remove` with handler tests
+- [ ] Domain table, mutations, selectors (`isLiked`, liked list) and commands
+- [ ] Web like buttons use commands and selectors
+- [ ] Web liked playlist page reads selectors
+- [ ] Mobile like buttons use commands and selectors
+- [ ] Mobile liked playlist screen reads selectors
+- [ ] Delete like state in `mediaManager`, the liked-media fetches and their `Http` methods
+- [ ] Delete `/user/liked-media`, `/user/like/*` routes if unused
+- [ ] Verify: liking one song re-renders only that row (React profiler)
+- [ ] Verify: two-client test and §2 budgets
+
+### 12.7 S3 — settings
+
+- [ ] Backend `settings` source with one row per user from the `user` table
+- [ ] One mutation per setting: lang, theme, crossfade, volume, repeat mode, random queue, loudness normalization, download settings, heatmap visibility
+- [ ] Handler test per mutation
+- [ ] Profile fields (name, avatar) in the row; avatar and password stay REST
+- [ ] Domain table, mutations, selectors and commands
+- [ ] `baseUserManager`, web `userManager` and mobile `userManager` read selectors and stop mirroring atoms
+- [ ] Web settings screen uses commands
+- [ ] Mobile settings sections (`LanguageSection`, `ThemeSection`, `CrossfadeSettings`, `ProfileSection`, `AccountSection`) use commands
+- [ ] Player reads volume, crossfade, repeat, random and normalization from selectors on all platforms
+- [ ] Delete the `/user/*` setter routes and `Http` methods no client uses
+- [ ] Verify: a setting changed on desktop applies on the phone while it plays
+- [ ] Verify: two-client test and §2 budgets
+
+### 12.8 S4 — pins and bookmarks
+
+- [ ] Backend `pins` source and mutations pin, unpin, reorder, with tests
+- [ ] Backend `bookmarks` source and mutations add, update, remove, with tests
+- [ ] Domain tables, mutations, selectors and commands for both
+- [ ] Web navigation pins and bookmarks use selectors and commands
+- [ ] Mobile bookmarks use selectors and commands
+- [ ] Delete `navigation_pins_changed` WS message
+- [ ] Delete the fetch paths in `navigationPinsManager` and both `bookmarkManager`s
+- [ ] Delete `/bookmark/*` and navigation pin routes no client uses
+- [ ] Verify: two-client test and §2 budgets
+
+### 12.9 S5 — local library search
+
+- [ ] Extend `syncSearch.ts` with sorting and paging that match the current screens
+- [ ] Test search over the large-library fixture within budget
+- [ ] Web `useLibrarySongSearch` reads local search
+- [ ] Mobile `useLibrarySongSearch` reads local search
+- [ ] Delete `usePagedSearch` if no other caller uses it
+- [ ] Delete `/user/library/songs/search` and its backend search path
+- [ ] Update `docs/frontend/library-song-search.md`
+- [ ] Verify: results on every keystroke within one frame, offline included
+
+### 12.10 S6 — queue
+
+- [ ] Decide rows vs one document for the queue (open decision 1), and record it here
+- [ ] Backend `queue` source watching `user_queue`
+- [ ] Mutations set, insert, move, remove, setType, with tests
+- [ ] Measure change-log growth under heavy queue editing; coalesce if needed
+- [ ] Domain table, mutations, selectors and commands
+- [ ] `baseQueueManager` reads the queue from selectors and writes through commands
+- [ ] Web queue panel uses selectors and commands
+- [ ] Mobile queue uses selectors and commands
+- [ ] Native player and Bluetooth autoplay read the queue from selectors
+- [ ] Confirm the playback protocol (`docs/backend/playback-synchronization.md`) still validates queue items
+- [ ] Delete `current_queue` and `queue_type` WS messages
+- [ ] Verify: queue edits on one device appear on the other; playback ownership unchanged
+- [ ] Verify: Bluetooth autoplay works offline on the APK
+
+### 12.11 S7 — downloads
+
+- [ ] Backend `downloads` source watching `download`, `download_group`
+- [ ] Mutations start, retry, cancel, delete, markSeen, with tests
+- [ ] Keep progress percentage on `/ws`; stop writing per-percent updates to watched tables
+- [ ] Domain tables, mutations, selectors and commands
+- [ ] Live progress atom merged with rows in a selector
+- [ ] Web downloader page and `downloaderManager` use selectors and commands
+- [ ] Mobile downloader screen uses selectors and commands (replaces `useDownloads`)
+- [ ] Delete `/downloader/downloads` polling and download action routes no client uses
+- [ ] Verify: a download started on desktop shows progress on the phone
+- [ ] Verify: two-client test and §2 budgets
+
+### 12.12 S8 — notifications
+
+- [ ] Backend `notifications` source watching `notification`
+- [ ] Mutations markRead and markAllRead, with tests
+- [ ] Domain table, mutations, selectors (unread count, inbox) and commands
+- [ ] `notificationInbox` and web `notificationManager` read selectors
+- [ ] Mobile notification button and inbox read selectors
+- [ ] Delete `notifications_changed` and `notification_state` WS messages
+- [ ] Delete notification list and read routes no client uses
+- [ ] Verify: reading on one device clears the badge on the other
+
+### 12.13 S9 — social
+
+- [ ] Design cross-user change resolution for friends, requests and shares; test it
+- [ ] Backend `friends`, `friend_requests`, `shares` sources
+- [ ] Mutations request, accept, reject, remove, block, unblock, share, markShareSeen, deleteShare, with tests
+- [ ] Domain tables, mutations, selectors and commands
+- [ ] `friendManager` and `sharingManager` read selectors and write commands
+- [ ] Web friends page uses selectors
+- [ ] Mobile friends screen and `ShareMediaComposer` use selectors and commands
+- [ ] Friend search becomes a `RemoteQuery`
+- [ ] Presence and online users stay on `/ws`
+- [ ] `friend_activity` becomes a `RemoteQuery` invalidation signal
+- [ ] Delete `social_changed` WS message and friend routes no client uses
+- [ ] Verify: a request sent from user A appears for user B instantly; accepting updates both
+
+### 12.14 S10 — listens and derived views
+
+- [ ] `listen.record` batch endpoint (outbox flush) with idempotency test
+- [ ] Decide how `recent` is written (open decision 2), and record it here
+- [ ] Backend `recent` source (last N items)
+- [ ] Client outbox records listens, intervals, skips, seeks and clicks
+- [ ] Remove the direct listen writes from the players on all platforms
+- [ ] Home screen data as `RemoteQuery` (web and mobile `useHomeData`, `ForYouRow`)
+- [ ] Stats as `RemoteQuery` (web stats pages, mobile `StatsClient`, `InsightsPanel`)
+- [ ] Featured mixes as `RemoteQuery` (liked, most listened, recent mix, last month, year recap, latest downloads)
+- [ ] Recommendations as `RemoteQuery` (`RecommendationsList`)
+- [ ] Heatmap, streak, levels as `RemoteQuery` (`listeningHeatmapManager`)
+- [ ] Invalidate those queries when the outbox flushes
+- [ ] Delete `media_listened` WS message as a data carrier
+- [ ] Delete the direct fetches these replace
+- [ ] Verify: listens recorded offline reach the server on reconnect, exactly once
+
+### 12.15 S11 — catalog and search
+
+- [ ] Backend `artists` table on the media source
+- [ ] Move audio bounds and loudness into the `media` row
+- [ ] Artist page as `RemoteQuery` plus subscribed catalog rows (web and `ArtistScreen`)
+- [ ] Lyrics as `RemoteQuery` (`PlayerLyrics`)
+- [ ] Related songs as `RemoteQuery` (`PlayerRelated`)
+- [ ] Lyrics correction and metadata edits as mutations on catalog rows (`EditMetadataModal`, `LyricsCorrectionPanel`)
+- [ ] Provider search as `RemoteQuery` with local results first (`searchManager`, mobile `useSearch`)
+- [ ] URL match as `RemoteQuery`; `url.add` stays REST
+- [ ] Radio browsing as `RemoteQuery` (`stationManager`, `RadioScreen`)
+- [ ] Vocabulary as a versioned bundle cached per language (`vocabularyManager` on both apps)
+- [ ] Prefetch on hover on desktop
+- [ ] Prefetch when a row becomes visible on mobile
+- [ ] Prefetch the next queue item's audio
+- [ ] Verify: opening an artist or album seen before is instant offline
+
+### 12.16 S12 — cleanup
+
+- [ ] Enforce the `Http` lint rule in every UI folder
+- [ ] Remove every durable-state message from `/ws`; only playback, presence, progress and listen together remain
+- [ ] Delete `useFetch` in web and mobile
+- [ ] Delete manager code left only mirroring server state
+- [ ] Delete `Http` methods with no caller
+- [ ] Delete REST routes with no caller
+- [ ] Delete unused generated DTOs and their backend response models
+- [ ] Remove `eventManager` events with no listener
+- [ ] Confirm no `page.tsx` fetches user data on the server
+- [ ] Decide whether the playback socket moves onto `/sync/v1` (open decision 3), and record it here
+- [ ] Update `docs/frontend/architecture.md` with the final data flow
+- [ ] Move this plan to `docs/archive/` with its completion date

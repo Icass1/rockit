@@ -7,7 +7,6 @@ from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework.media.collection import Collection
 from core.framework.media.media import Media
 from core.framework.models.queue import QueueItem as FrameworkQueueItem
-from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.collectionQueueRequest import CollectionQueueRequest

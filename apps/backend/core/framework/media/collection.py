@@ -263,9 +263,7 @@ class Collection:
         )
 
     @staticmethod
-    def queue_order(
-        size: int, selected_index: int | None
-    ) -> tuple[dict[int, int], dict[int, int]]:
+    def queue_order(size: int, selected_index: int | None) -> tuple[dict[int, int], dict[int, int]]:
         """Build shuffled positions and the starting occurrence for each queue mode."""
         random_order = list(range(size))
         shuffle(random_order)

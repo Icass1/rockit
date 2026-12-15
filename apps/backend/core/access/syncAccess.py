@@ -1,0 +1,340 @@
+"""Queries of the sync engine: the change log, a user's synced graph, and mutations."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import exists, or_, select, text, union, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import ColumnElement
+
+from core.access.collectionAccess import CollectionAccess
+from core.access.db.shared_metadata import shared_metadata
+from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
+from core.utils.safeAsyncCall import safe_async
+from logger import getLogger
+from result import Result, ResultCode
+
+logger = getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SyncChangeRecord:
+    seq: int
+    table_name: str
+    op: str
+    row_data: dict[str, Any]
+    old_data: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class SyncMediaRef:
+    id: int
+    public_id: str
+    media_type_key: int
+
+
+@dataclass(frozen=True)
+class SyncLibraryRecord:
+    media: SyncMediaRef
+    added_at: datetime
+
+
+@dataclass(frozen=True)
+class SyncEdgeRecord:
+    parent_id: int
+    child: SyncMediaRef
+    position: int
+    added_at: datetime
+
+
+@dataclass(frozen=True)
+class SyncPlaylistAccessRecord:
+    playlist_id: int
+    can_edit: bool
+
+
+class SyncAccess:
+    @staticmethod
+    @safe_async
+    async def log_bounds_async(session: AsyncSession) -> Result[tuple[int, int]]:
+        """Return the lowest and highest sequence numbers still in the change log."""
+        row = (
+            await session.execute(
+                text(
+                    "SELECT COALESCE(MIN(seq), 0), COALESCE(MAX(seq), 0) FROM sync.change "
+                    "WHERE seq IS NOT NULL"
+                )
+            )
+        ).one()
+        return Result[tuple[int, int]].ok((int(row[0]), int(row[1])))
+
+    @staticmethod
+    @safe_async
+    async def changes_since_async(
+        session: AsyncSession, after_seq: int, limit: int
+    ) -> Result[list[SyncChangeRecord]]:
+        """Read changes after a cursor, oldest first."""
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT seq, table_name, op, row_data, old_data FROM sync.change "
+                    "WHERE seq > :after ORDER BY seq LIMIT :limit"
+                ),
+                {"after": after_seq, "limit": limit},
+            )
+        ).all()
+        return Result[list[SyncChangeRecord]].ok(
+            [
+                SyncChangeRecord(
+                    seq=int(row[0]),
+                    table_name=str(row[1]),
+                    op=str(row[2]),
+                    row_data=dict(row[3]),
+                    old_data=dict(row[4]) if row[4] is not None else None,
+                )
+                for row in rows
+            ]
+        )
+
+    @staticmethod
+    @safe_async
+    async def library_async(session: AsyncSession, user_id: int) -> Result[list[SyncLibraryRecord]]:
+        """Return every library entry of a user with the media's public identity."""
+        library = shared_metadata.tables["core.user_library_media"]
+        media = shared_metadata.tables["core.media"]
+        rows = (
+            await session.execute(
+                select(
+                    media.c.id,
+                    media.c.public_id,
+                    media.c.media_type_key,
+                    library.c.date_added,
+                )
+                .join(media, media.c.id == library.c.media_id)
+                .where(library.c.user_id == user_id)
+            )
+        ).all()
+        return Result[list[SyncLibraryRecord]].ok(
+            [
+                SyncLibraryRecord(
+                    media=SyncMediaRef(id=row[0], public_id=row[1], media_type_key=row[2]),
+                    added_at=row[3],
+                )
+                for row in rows
+            ]
+        )
+
+    @staticmethod
+    @safe_async
+    async def library_entries_async(
+        session: AsyncSession, user_id: int, media_ids: list[int]
+    ) -> Result[dict[int, datetime]]:
+        """Return which of the given media are in the user's library, with their date."""
+        if not media_ids:
+            return Result[dict[int, datetime]].ok({})
+        library = shared_metadata.tables["core.user_library_media"]
+        rows = (
+            await session.execute(
+                select(library.c.media_id, library.c.date_added).where(
+                    library.c.user_id == user_id, library.c.media_id.in_(media_ids)
+                )
+            )
+        ).all()
+        return Result[dict[int, datetime]].ok({row[0]: row[1] for row in rows})
+
+    @staticmethod
+    @safe_async
+    async def graph_async(
+        session: AsyncSession, user_id: int, root_ids: list[int]
+    ) -> Result[list[SyncMediaRef]]:
+        """Return the roots and every media reachable from them that the user may see."""
+        if not root_ids:
+            return Result[list[SyncMediaRef]].ok([])
+        _, edges, visible = CollectionAccess.search_sources(user_id=user_id)
+        media = shared_metadata.tables["core.media"]
+        reachable = (
+            select(media.c.id)
+            .where(media.c.id.in_(root_ids), visible)
+            .cte("sync_reachable", recursive=True)
+        )
+        # UNION (not UNION ALL) keeps each media once, which also stops cycles.
+        reachable = reachable.union(
+            select(media.c.id)
+            .select_from(edges)
+            .join(reachable, reachable.c.id == edges.c.parent_id)
+            .join(media, media.c.id == edges.c.media_id)
+            .where(visible)
+        )
+        rows = (
+            await session.execute(
+                select(media.c.id, media.c.public_id, media.c.media_type_key).join(
+                    reachable, reachable.c.id == media.c.id
+                )
+            )
+        ).all()
+        return Result[list[SyncMediaRef]].ok(
+            [SyncMediaRef(id=row[0], public_id=row[1], media_type_key=row[2]) for row in rows]
+        )
+
+    @staticmethod
+    @safe_async
+    async def edges_async(
+        session: AsyncSession, user_id: int, parent_ids: list[int]
+    ) -> Result[list[SyncEdgeRecord]]:
+        """Return the visible direct children of several collections, in order."""
+        if not parent_ids:
+            return Result[list[SyncEdgeRecord]].ok([])
+        _, edges, visible = CollectionAccess.search_sources(user_id=user_id)
+        media = shared_metadata.tables["core.media"]
+        rows = (
+            await session.execute(
+                select(
+                    edges.c.parent_id,
+                    media.c.id,
+                    media.c.public_id,
+                    media.c.media_type_key,
+                    edges.c.position,
+                    edges.c.added_at,
+                )
+                .select_from(edges)
+                .join(media, media.c.id == edges.c.media_id)
+                .where(edges.c.parent_id.in_(parent_ids), visible)
+                .order_by(edges.c.parent_id, edges.c.position, media.c.id)
+            )
+        ).all()
+        return Result[list[SyncEdgeRecord]].ok(
+            [
+                SyncEdgeRecord(
+                    parent_id=row[0],
+                    child=SyncMediaRef(id=row[1], public_id=row[2], media_type_key=row[3]),
+                    position=row[4],
+                    added_at=row[5],
+                )
+                for row in rows
+            ]
+        )
+
+    @staticmethod
+    @safe_async
+    async def media_refs_async(
+        session: AsyncSession, ids: list[int] | None = None, public_ids: list[str] | None = None
+    ) -> Result[list[SyncMediaRef]]:
+        """Resolve media by internal or public identifiers in one query."""
+        media = shared_metadata.tables["core.media"]
+        conditions: list[ColumnElement[bool]] = []
+        if ids:
+            conditions.append(media.c.id.in_(ids))
+        if public_ids:
+            conditions.append(media.c.public_id.in_(public_ids))
+        if not conditions:
+            return Result[list[SyncMediaRef]].ok([])
+        rows = (
+            await session.execute(
+                select(media.c.id, media.c.public_id, media.c.media_type_key).where(
+                    or_(*conditions)
+                )
+            )
+        ).all()
+        return Result[list[SyncMediaRef]].ok(
+            [SyncMediaRef(id=row[0], public_id=row[1], media_type_key=row[2]) for row in rows]
+        )
+
+    @staticmethod
+    @safe_async
+    async def credited_media_async(
+        session: AsyncSession, artist_ids: list[int]
+    ) -> Result[list[int]]:
+        """Return the albums and songs that credit any of the given artists."""
+        if not artist_ids:
+            return Result[list[int]].ok([])
+        album_artist = shared_metadata.tables["core.album_artist"]
+        song_artist = shared_metadata.tables["core.song_artist"]
+        rows = (
+            await session.execute(
+                union(
+                    select(album_artist.c.album_id).where(album_artist.c.artist_id.in_(artist_ids)),
+                    select(song_artist.c.song_id).where(song_artist.c.artist_id.in_(artist_ids)),
+                )
+            )
+        ).all()
+        return Result[list[int]].ok([row[0] for row in rows])
+
+    @staticmethod
+    @safe_async
+    async def playlist_access_async(
+        session: AsyncSession, public_id: str, user_id: int
+    ) -> Result[SyncPlaylistAccessRecord]:
+        """Return a playlist's id and whether the user may edit it."""
+        media = shared_metadata.tables["core.media"]
+        playlist = shared_metadata.tables["core.playlist"]
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        editor = exists(
+            select(contributors.c.playlist_id).where(
+                contributors.c.playlist_id == playlist.c.id,
+                contributors.c.user_id == user_id,
+                contributors.c.role_key.in_(
+                    (
+                        PlaylistContributorRoleEnum.OWNER.value,
+                        PlaylistContributorRoleEnum.EDITOR.value,
+                    )
+                ),
+            )
+        )
+        row = (
+            await session.execute(
+                select(playlist.c.id, or_(playlist.c.owner_id == user_id, editor))
+                .join(media, media.c.id == playlist.c.id)
+                .where(media.c.public_id == public_id)
+            )
+        ).first()
+        if row is None:
+            return Result(code=ResultCode.NOT_FOUND, message="Playlist not found")
+        return Result[SyncPlaylistAccessRecord].ok(
+            SyncPlaylistAccessRecord(playlist_id=row[0], can_edit=bool(row[1]))
+        )
+
+    @staticmethod
+    @safe_async
+    async def rename_playlist_async(
+        session: AsyncSession, playlist_id: int, name: str
+    ) -> Result[bool]:
+        """Rename a playlist; the change-log trigger records the edit."""
+        playlist = shared_metadata.tables["core.playlist"]
+        await session.execute(
+            update(playlist).where(playlist.c.id == playlist_id).values(name=name)
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def playlists_of_entries_async(
+        session: AsyncSession, entry_ids: list[int]
+    ) -> Result[list[int]]:
+        """Return the playlists that hold the given playlist entries."""
+        if not entry_ids:
+            return Result[list[int]].ok([])
+        members = shared_metadata.tables["core.playlist_media"]
+        rows = (
+            await session.execute(
+                select(members.c.playlist_id).where(members.c.id.in_(entry_ids)).distinct()
+            )
+        ).all()
+        return Result[list[int]].ok([row[0] for row in rows])
+
+    @staticmethod
+    @safe_async
+    async def claim_mutation_async(
+        session: AsyncSession, mutation_id: str, user_id: int
+    ) -> Result[bool]:
+        """Record a mutation id in the current transaction; False if it already ran."""
+        row = (
+            await session.execute(
+                text(
+                    "INSERT INTO sync.applied_mutation (mutation_id, user_id) "
+                    "VALUES (:mutation_id, :user_id) ON CONFLICT DO NOTHING RETURNING mutation_id"
+                ),
+                {"mutation_id": mutation_id, "user_id": user_id},
+            )
+        ).first()
+        return Result[bool].ok(row is not None)

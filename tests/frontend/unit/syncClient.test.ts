@@ -1,0 +1,346 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
+import {
+    ROCKIT_SYNC_MUTATIONS,
+    ROCKIT_SYNC_SCHEMA_VERSION,
+    ROCKIT_SYNC_TABLES,
+} from "../../../packages/shared/src/lib/sync/rockitSync";
+import { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
+import type { SyncSocket } from "../../../packages/shared/src/lib/sync/syncTypes";
+
+class FakeSocket implements SyncSocket {
+    readyState = 0;
+    sent: Array<Record<string, unknown>> = [];
+    onopen: ((event: unknown) => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onclose: ((event: { code: number; reason: string }) => void) | null = null;
+    onerror: ((event: unknown) => void) | null = null;
+
+    send(data: string): void {
+        this.sent.push(JSON.parse(data) as Record<string, unknown>);
+    }
+    close(code = 1000, reason = ""): void {
+        this.readyState = 3;
+        this.onclose?.({ code, reason });
+    }
+    open(): void {
+        this.readyState = 1;
+        this.onopen?.({});
+    }
+    receive(message: Record<string, unknown>): void {
+        this.onmessage?.({ data: JSON.stringify(message) });
+    }
+    sentOfType(type: string): Array<Record<string, unknown>> {
+        return this.sent.filter((message) => message.type === type);
+    }
+}
+
+const ADDED = "2026-01-01T00:00:00Z";
+
+function playlistRow(name: string, entries: string[] = []) {
+    return {
+        publicId: "pl1",
+        summary: {
+            type: "playlist",
+            description: null,
+            provider: "Rockit",
+            publicId: "pl1",
+            url: "/playlist/pl1",
+            providerUrl: "",
+            name,
+            contributors: [],
+            imageUrl: "",
+            owner: {
+                type: "artist",
+                provider: "Core",
+                publicId: "u1",
+                url: "",
+                providerUrl: "",
+                name: "me",
+                imageUrl: "",
+                dominantColor: "",
+            },
+            playableCount: entries.length,
+        },
+        entries: entries.map((publicId) => ({
+            publicId,
+            type: "song",
+            addedAt: ADDED,
+        })),
+    };
+}
+
+function op(table: string, key: string, value: unknown) {
+    return { table, key, value };
+}
+
+let ids = 0;
+async function setup(storage = new MemorySyncStorage()) {
+    const sockets: FakeSocket[] = [];
+    const client = new SyncClient({
+        url: "ws://test/sync/v1",
+        schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
+        storage,
+        tables: ROCKIT_SYNC_TABLES,
+        mutations: ROCKIT_SYNC_MUTATIONS,
+        createSocket: () => {
+            const socket = new FakeSocket();
+            sockets.push(socket);
+            return socket;
+        },
+        createId: () => `m${++ids}`,
+    });
+    await client.start();
+    const socket = sockets[sockets.length - 1];
+    socket.open();
+    return { client, socket, sockets, storage };
+}
+
+function bootstrap(socket: FakeSocket, cursor = 10) {
+    socket.receive({
+        type: "welcome",
+        protocol: 1,
+        schemaVersion: 1,
+        mode: "bootstrap",
+    });
+    socket.receive({
+        type: "bootstrap_begin",
+        totals: { library: 1, collections: 1, media: 0 },
+    });
+    socket.receive({
+        type: "bootstrap_rows",
+        sent: 1,
+        ops: [
+            op("library", "pl1", {
+                publicId: "pl1",
+                type: "playlist",
+                addedAt: ADDED,
+            }),
+        ],
+    });
+    socket.receive({
+        type: "bootstrap_rows",
+        sent: 2,
+        ops: [op("collections", "pl1", playlistRow("Old"))],
+    });
+    socket.receive({ type: "bootstrap_end", cursor });
+}
+
+type Row = ReturnType<typeof playlistRow>;
+const nameOf = (client: SyncClient) =>
+    client.store.get<Row>("collections", "pl1")?.summary.name;
+
+describe("SyncClient", () => {
+    beforeEach(() => {
+        ids = 0;
+    });
+
+    it("bootstraps into a staging area and reports progress", async () => {
+        const { client, socket } = await setup();
+        expect(socket.sentOfType("hello")[0]).toMatchObject({
+            cursor: null,
+            protocol: 1,
+        });
+        socket.receive({
+            type: "welcome",
+            protocol: 1,
+            schemaVersion: 1,
+            mode: "bootstrap",
+        });
+        socket.receive({
+            type: "bootstrap_begin",
+            totals: { library: 1, collections: 1 },
+        });
+        socket.receive({
+            type: "bootstrap_rows",
+            sent: 1,
+            ops: [op("collections", "pl1", playlistRow("Old"))],
+        });
+        expect(client.status.get().progress).toBe(0.5);
+        expect(nameOf(client)).toBeUndefined();
+        socket.receive({ type: "bootstrap_end", cursor: 10 });
+        expect(nameOf(client)).toBe("Old");
+        expect(client.status.get()).toMatchObject({
+            phase: "live",
+            hasData: true,
+            cursor: 10,
+        });
+    });
+
+    it("renders from storage before the network and resumes from its cursor", async () => {
+        const first = await setup();
+        bootstrap(first.socket, 42);
+        first.client.stop();
+        await first.client.flush();
+
+        const { client, socket } = await setup(first.storage);
+        expect(nameOf(client)).toBe("Old");
+        expect(client.status.get().hasData).toBe(true);
+        expect(socket.sentOfType("hello")[0]).toMatchObject({ cursor: 42 });
+    });
+
+    it("applies a mutation at once and undoes it when the server rejects it", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket);
+        const id = client.mutate("playlist.rename", {
+            publicId: "pl1",
+            name: "New",
+        });
+        expect(nameOf(client)).toBe("New");
+        expect(socket.sentOfType("mutate")[0]).toMatchObject({
+            mutationId: id,
+            name: "playlist.rename",
+        });
+        socket.receive({
+            type: "mutation_result",
+            mutationId: id,
+            ok: false,
+            error: "SYNC_PLAYLIST_FORBIDDEN",
+        });
+        expect(nameOf(client)).toBe("Old");
+        expect(client.rejections.get()).toMatchObject({
+            mutationId: id,
+            error: "SYNC_PLAYLIST_FORBIDDEN",
+        });
+        expect(client.status.get().pendingMutations).toBe(0);
+    });
+
+    it("keeps an accepted mutation on top of older server data until its change arrives", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket, 10);
+        const id = client.mutate("playlist.rename", {
+            publicId: "pl1",
+            name: "New",
+        });
+        socket.receive({
+            type: "mutation_result",
+            mutationId: id,
+            ok: true,
+            cursor: 12,
+        });
+        // An unrelated, older change re-sends the playlist with its old name.
+        socket.receive({
+            type: "changes",
+            cursor: 11,
+            ops: [op("collections", "pl1", playlistRow("Old", ["s1"]))],
+        });
+        expect(nameOf(client)).toBe("New");
+        expect(client.status.get().pendingMutations).toBe(1);
+        socket.receive({
+            type: "changes",
+            cursor: 12,
+            ops: [op("collections", "pl1", playlistRow("New", ["s1"]))],
+        });
+        expect(nameOf(client)).toBe("New");
+        expect(client.status.get().pendingMutations).toBe(0);
+    });
+
+    it("lets another client's later edit win once the mutation is settled", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket, 10);
+        const id = client.mutate("playlist.rename", {
+            publicId: "pl1",
+            name: "Mine",
+        });
+        socket.receive({
+            type: "changes",
+            cursor: 11,
+            ops: [op("collections", "pl1", playlistRow("Mine"))],
+        });
+        socket.receive({
+            type: "mutation_result",
+            mutationId: id,
+            ok: true,
+            cursor: 11,
+        });
+        socket.receive({
+            type: "changes",
+            cursor: 13,
+            ops: [op("collections", "pl1", playlistRow("Phone"))],
+        });
+        expect(nameOf(client)).toBe("Phone");
+    });
+
+    it("queues mutations while offline and sends them after reconnecting", async () => {
+        const { client, socket, sockets } = await setup();
+        bootstrap(socket);
+        socket.close(1006, "network");
+        expect(client.status.get().phase).toBe("offline");
+        client.mutate("playlist.rename", { publicId: "pl1", name: "Offline" });
+        expect(nameOf(client)).toBe("Offline");
+        client.reconnectNow();
+        const next = sockets[sockets.length - 1];
+        expect(next).not.toBe(socket);
+        next.open();
+        expect(next.sentOfType("hello")[0]).toMatchObject({ cursor: 10 });
+        next.receive({
+            type: "welcome",
+            protocol: 1,
+            schemaVersion: 1,
+            mode: "catchup",
+        });
+        expect(next.sentOfType("mutate")).toHaveLength(1);
+    });
+
+    it("fetches rows that new rows reference but the device lacks", async () => {
+        const { socket } = await setup();
+        bootstrap(socket);
+        socket.receive({
+            type: "changes",
+            cursor: 11,
+            ops: [op("collections", "pl1", playlistRow("Old", ["s1", "s2"]))],
+        });
+        expect(socket.sentOfType("fetch")).toEqual([
+            { type: "fetch", publicIds: ["s1", "s2"] },
+        ]);
+    });
+
+    it("reports a rejected session and reconnects only when asked", async () => {
+        const { client, socket, sockets } = await setup();
+        socket.close(4001, "Invalid session");
+        expect(client.status.get().phase).toBe("unauthorized");
+        client.reconnectNow();
+        expect(sockets).toHaveLength(2);
+    });
+});
+
+describe("SyncClient subscriptions", () => {
+    it("fetches a subscription made before the socket opened", async () => {
+        const storage = new MemorySyncStorage();
+        const first = await setup(storage);
+        bootstrap(first.socket);
+        first.client.stop();
+        await first.client.flush();
+
+        const sockets: FakeSocket[] = [];
+        const client = new SyncClient({
+            url: "ws://test/sync/v1",
+            schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
+            storage,
+            tables: ROCKIT_SYNC_TABLES,
+            mutations: ROCKIT_SYNC_MUTATIONS,
+            createSocket: () => {
+                const socket = new FakeSocket();
+                sockets.push(socket);
+                return socket;
+            },
+        });
+        await client.start();
+        client.subscribe(["album9"]);
+        const socket = sockets[0];
+        expect(socket.sent).toHaveLength(0);
+        socket.open();
+        expect(socket.sentOfType("hello")[0]).toMatchObject({
+            subscriptions: ["album9"],
+        });
+        socket.receive({
+            type: "welcome",
+            protocol: 1,
+            schemaVersion: 1,
+            mode: "catchup",
+        });
+        expect(socket.sentOfType("fetch")).toEqual([
+            { type: "fetch", publicIds: ["album9"] },
+        ]);
+    });
+});

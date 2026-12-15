@@ -3,6 +3,7 @@ package com.rockit.mobile
 import android.app.Application
 import android.content.Context
 import android.os.PowerManager
+import android.util.Log
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactInstanceEventListener
 import com.facebook.react.bridge.Arguments
@@ -18,6 +19,7 @@ import com.facebook.react.jstasks.HeadlessJsTaskEventListener
  * foreground service; this only boots React (if needed) and tracks the task.
  */
 object BluetoothAutoplayTask {
+    private const val TAG = "RockItBluetoothAutoplay"
     private const val TASK_KEY = "RockItBluetoothAutoplay"
     // The native pending connection expires after 60s; leave room for login and queue restore.
     private const val TIMEOUT_MS = 90_000L
@@ -30,18 +32,26 @@ object BluetoothAutoplayTask {
                 setReferenceCounted(false)
                 acquire(TIMEOUT_MS + 5_000L)
             }
+        var finished = false
         val finish = {
-            if (wakeLock.isHeld) wakeLock.release()
-            onFinish()
+            if (!finished) {
+                finished = true
+                if (wakeLock.isHeld) wakeLock.release()
+                onFinish()
+            }
         }
         UiThreadUtil.runOnUiThread {
             try {
                 val host = (application as ReactApplication).reactHost
                     ?: throw IllegalStateException("ReactHost unavailable")
+                // An Activity launched by "open on connect" creates the context before its
+                // JavaScript instance is ready; a task started then is silently dropped.
                 val current = host.currentReactContext
-                if (current != null) {
+                if (current != null && current.hasActiveReactInstance()) {
                     run(current, finish)
                 } else {
+                    // Listeners run on the UI thread once the instance is active, so this
+                    // cannot miss an initialization that completes after the check above.
                     host.addReactInstanceEventListener(object : ReactInstanceEventListener {
                         override fun onReactContextInitialized(context: ReactContext) {
                             host.removeReactInstanceEventListener(this)
@@ -50,7 +60,8 @@ object BluetoothAutoplayTask {
                     })
                     host.start()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Bluetooth autoplay task could not start", e)
                 finish()
             }
         }
@@ -72,7 +83,14 @@ object BluetoothAutoplayTask {
             taskId = tasks.startTask(
                 HeadlessJsTaskConfig(TASK_KEY, Arguments.createMap(), TIMEOUT_MS, true)
             )
-        } catch (_: Exception) {
+            // React Native drops a task it cannot start without throwing; never wait for it.
+            if (!tasks.isTaskRunning(taskId)) {
+                tasks.removeTaskEventListener(listener)
+                Log.w(TAG, "Bluetooth autoplay task was not started")
+                finish()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Bluetooth autoplay task failed", e)
             finish()
         }
     }

@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     IndexedDbSyncStorage,
     syncDatabaseName,
@@ -153,5 +153,55 @@ describe("IndexedDbSyncStorage", () => {
         } finally {
             vi.unstubAllGlobals();
         }
+    });
+
+    describe("eviction", () => {
+        const META = { cursor: 9, schemaVersion: 1, subscriptions: [] };
+
+        beforeEach(() => {
+            const values = new Map<string, string>();
+            vi.stubGlobal("localStorage", {
+                getItem: (key: string) => values.get(key) ?? null,
+                setItem: (key: string, value: string) => values.set(key, value),
+                removeItem: (key: string) => values.delete(key),
+            });
+        });
+        afterEach(() => vi.unstubAllGlobals());
+
+        function deleteDatabase(databaseName: string): Promise<void> {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.deleteDatabase(databaseName);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        it("reports a database that vanished while holding a cursor", async () => {
+            const storage = new IndexedDbSyncStorage(nextName());
+            await storage.write({
+                puts: [["media", "s1", 1]],
+                deletes: [],
+                meta: META,
+            });
+            await storage.close();
+            await deleteDatabase(name);
+
+            const after = new IndexedDbSyncStorage(name);
+            expect(await after.load()).toEqual({
+                meta: null,
+                rows: [],
+                pending: [],
+                evicted: true,
+            });
+            expect((await after.load()).evicted).toBeUndefined();
+        });
+
+        it("does not report a first start or a sign-out as an eviction", async () => {
+            const storage = new IndexedDbSyncStorage(nextName());
+            expect((await storage.load()).evicted).toBeUndefined();
+            await storage.write({ puts: [], deletes: [], meta: META });
+            await storage.clear();
+            expect((await storage.load()).evicted).toBeUndefined();
+        });
     });
 });

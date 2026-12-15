@@ -19,6 +19,7 @@ import type {
     SyncSocket,
     SyncStatus,
     SyncStorage,
+    SyncStorageSnapshot,
     SyncStorageWrite,
     SyncTable,
 } from "@/lib/sync/syncTypes";
@@ -63,6 +64,7 @@ export class SyncClient {
         pendingMutations: 0,
         error: null,
         storagePersisted: null,
+        storageEvicted: false,
     });
     private readonly rejectionAtom = atom<SyncRejection | null>(null);
     private readonly tables: Map<string, SyncTable>;
@@ -121,7 +123,7 @@ export class SyncClient {
     async start(): Promise<void> {
         this.stopped = false;
         this.requestPersistence();
-        const snapshot = await this.options.storage.load();
+        const snapshot = await this.loadStorage();
         const usable =
             snapshot.meta !== null &&
             snapshot.meta.schemaVersion === this.options.schemaVersion;
@@ -135,9 +137,23 @@ export class SyncClient {
             phase: "connecting",
             hasData: usable && snapshot.meta?.cursor !== null,
             cursor: this.meta.cursor,
+            storageEvicted: snapshot.evicted === true,
         });
         if (this.stopped) return;
         this.connect();
+    }
+
+    /**
+     * Read the local copy. Storage the platform evicted, or that can no longer
+     * be read, starts empty so the client re-bootstraps instead of failing.
+     */
+    private async loadStorage(): Promise<SyncStorageSnapshot> {
+        try {
+            return await this.options.storage.load();
+        } catch {
+            await this.options.storage.clear().catch(() => undefined);
+            return { meta: null, rows: [], pending: [], evicted: true };
+        }
     }
 
     stop(): void {

@@ -5,7 +5,7 @@ import type {
     SyncStorageSnapshot,
     SyncStorageWrite,
 } from "@rockit/shared/lib/sync/syncTypes";
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 interface StoredPendingMutation {
     /** Position in the pending list; mutations are only ever appended. */
@@ -32,6 +32,31 @@ interface SyncDB extends DBSchema {
 const DB_VERSION = 2;
 const DB_PREFIX = "rockit-sync-";
 
+/**
+ * Records outside IndexedDB that the database once held a synced copy. If the
+ * browser evicts the database but keeps this marker, the next load can tell an
+ * eviction from a first start.
+ */
+const cursorMarker = {
+    key: (name: string) => `${name}:has-cursor`,
+    get(name: string): boolean {
+        try {
+            return globalThis.localStorage?.getItem(this.key(name)) === "1";
+        } catch {
+            return false;
+        }
+    },
+    set(name: string, present: boolean): void {
+        try {
+            if (present) globalThis.localStorage?.setItem(this.key(name), "1");
+            else globalThis.localStorage?.removeItem(this.key(name));
+        } catch {
+            // Without localStorage an eviction looks like a first start, which
+            // still re-bootstraps correctly.
+        }
+    },
+};
+
 /** The database that holds one account's synced data on this browser. */
 export function syncDatabaseName(userPublicId: string): string {
     if (!userPublicId) throw new Error("A sync database needs a user id");
@@ -49,6 +74,7 @@ export class IndexedDbSyncStorage implements SyncStorage {
     /** What the database holds for each pending mutation, to skip unchanged ones. */
     private stored: Map<string, { order: number; json: string }> | null = null;
     private nextOrder = 0;
+    private markedCursor = false;
 
     /** ``name`` should identify the user; prefer ``forUser``. */
     constructor(private readonly name: string) {}
@@ -78,6 +104,9 @@ export class IndexedDbSyncStorage implements SyncStorage {
                 }
             },
         });
+        this.db.catch(() => {
+            this.db = null;
+        });
         return this.db;
     }
 
@@ -86,15 +115,22 @@ export class IndexedDbSyncStorage implements SyncStorage {
         const tx = db.transaction(["rows", "state", "pending"], "readonly");
         const [rows, meta, pending] = await Promise.all([
             tx.objectStore("rows").getAll(),
-            tx.objectStore("state").get("meta"),
+            tx.objectStore("state").get("meta") as Promise<
+                SyncMeta | undefined
+            >,
             tx.objectStore("pending").getAll(),
         ]);
         pending.sort((a, b) => a.order - b.order);
         this.remember(pending);
+        const hasCursor = meta?.cursor !== null && meta?.cursor !== undefined;
+        const evicted = !hasCursor && cursorMarker.get(this.name);
+        if (evicted) cursorMarker.set(this.name, false);
+        this.markedCursor = hasCursor;
         return {
-            meta: (meta as SyncMeta | undefined) ?? null,
+            meta: meta ?? null,
             rows: rows.map((row) => [row.table, row.key, row.value]),
             pending: pending.map((item) => item.mutation),
+            ...(evicted ? { evicted } : {}),
         };
     }
 
@@ -116,6 +152,10 @@ export class IndexedDbSyncStorage implements SyncStorage {
                 ...this.writePending(tx.objectStore("pending"), change.pending)
             );
         await Promise.all([...work, tx.done]);
+        if (change.meta?.cursor != null && !this.markedCursor) {
+            cursorMarker.set(this.name, true);
+            this.markedCursor = true;
+        }
     }
 
     /** Ask the browser not to evict the data; iOS evicts it otherwise. */
@@ -130,8 +170,25 @@ export class IndexedDbSyncStorage implements SyncStorage {
         }
     }
 
+    /** Close the connection, e.g. before the database is deleted. */
+    async close(): Promise<void> {
+        const db = this.db;
+        this.db = null;
+        if (db) (await db).close();
+    }
+
+    /** Remove the data; a database that no longer opens is deleted instead. */
     async clear(): Promise<void> {
-        const db = await this.open();
+        cursorMarker.set(this.name, false);
+        this.markedCursor = false;
+        this.remember([]);
+        let db: IDBPDatabase<SyncDB>;
+        try {
+            db = await this.open();
+        } catch {
+            await deleteDB(this.name);
+            return;
+        }
         const tx = db.transaction(["rows", "state", "pending"], "readwrite");
         await Promise.all([
             tx.objectStore("rows").clear(),
@@ -139,7 +196,6 @@ export class IndexedDbSyncStorage implements SyncStorage {
             tx.objectStore("pending").clear(),
             tx.done,
         ]);
-        this.remember([]);
     }
 
     /** Put new or changed pending mutations and delete the ones that left the list. */

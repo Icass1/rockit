@@ -490,3 +490,41 @@ describe("storage persistence", () => {
         expect(client.status.get().storagePersisted).toBe(true);
     });
 });
+
+describe("lost storage", () => {
+    it("re-bootstraps when storage reports an eviction", async () => {
+        class EvictedStorage extends MemorySyncStorage {
+            async load() {
+                return { ...(await super.load()), evicted: true };
+            }
+        }
+        const { client, socket } = await setup(new EvictedStorage());
+        expect(client.status.get()).toMatchObject({
+            storageEvicted: true,
+            hasData: false,
+        });
+        expect(socket.sentOfType("hello")[0]).toMatchObject({ cursor: null });
+    });
+
+    it("starts empty instead of failing when storage cannot be read", async () => {
+        class BrokenStorage extends MemorySyncStorage {
+            cleared = 0;
+            async load(): Promise<never> {
+                throw new Error("Connection to Indexed Database server lost");
+            }
+            async clear() {
+                this.cleared += 1;
+                await super.clear();
+            }
+        }
+        const storage = new BrokenStorage();
+        const { client, socket } = await setup(storage);
+        expect(storage.cleared).toBe(1);
+        expect(client.status.get()).toMatchObject({
+            phase: "connecting",
+            storageEvicted: true,
+            hasData: false,
+        });
+        expect(socket.sentOfType("hello")[0]).toMatchObject({ cursor: null });
+    });
+});

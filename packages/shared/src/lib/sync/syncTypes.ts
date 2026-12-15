@@ -52,6 +52,8 @@ export interface SyncStorageSnapshot {
     meta: SyncMeta | null;
     rows: SyncStoredRow[];
     pending: SyncPendingMutation[];
+    /** The platform removed a copy this device held; the client re-bootstraps. */
+    evicted?: boolean;
 }
 
 export interface SyncStorageWrite {
@@ -107,6 +109,8 @@ export interface SyncStatus {
     error: string | null;
     /** Whether the platform keeps the data under storage pressure; null until known. */
     storagePersisted: boolean | null;
+    /** The device's copy was lost (evicted or unreadable) and is being downloaded again. */
+    storageEvicted: boolean;
 }
 
 export interface SyncRejection {

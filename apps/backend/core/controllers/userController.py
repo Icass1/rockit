@@ -34,6 +34,7 @@ from core.requests.updateLoudnessNormalizationRequest import (
 from core.requests.updatePasswordRequest import UpdatePasswordRequest
 from core.requests.updateThemeRequest import UpdateThemeRequest
 from core.requests.updateVolumeRequest import UpdateVolumeRequest
+from core.requests.wsMessages import QueueTypeRequest
 from core.responses.baseAlbumWithoutSongsResponse import (
     BaseAlbumWithoutSongsResponse,
 )
@@ -53,6 +54,7 @@ from core.responses.notificationResponses import (
 )
 from core.responses.okResponse import OkResponse
 from core.responses.queueResponse import QueueResponse
+from core.responses.queueTypeMessage import QueueTypeMessage
 from core.responses.sessionResponse import SessionResponse
 from core.responses.userSettingsResponse import UserSettingsResponse
 from core.types.libraryMediaTypes import LibraryResponseItem
@@ -271,6 +273,33 @@ async def get_queue(
         )
 
     return a_result_queue.result()
+
+
+@router.post("/queue/type", response_model=OkResponse)
+async def change_queue_type(request: Request, payload: QueueTypeRequest) -> OkResponse:
+    current_user = AuthMiddleware.get_current_user(request=request)
+    if current_user.is_not_ok():
+        logger.error(f"Cannot identify queue owner: {current_user.info()}")
+        raise HTTPException(status_code=current_user.get_http_code(), detail=current_user.message())
+    user_id = current_user.result().id
+    result = await User.change_queue_type_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user_id,
+        queue_type=payload.queueType,
+    )
+    if result.is_not_ok():
+        logger.error(f"Queue type update failed: {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+
+    from core.framework.websocket.webSocketManager import ws_manager
+
+    state = ws_manager.user_playback_states.get(user_id)
+    if state is not None:
+        state.queue_type = payload.queueType.name
+    await ws_manager.send_to_user_async(
+        user_id=user_id, message=QueueTypeMessage(queueType=payload.queueType, refreshQueue=True)
+    )
+    return OkResponse()
 
 
 @router.post(path="/queue/items", response_model=OkResponse)

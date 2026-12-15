@@ -43,8 +43,12 @@ class QueueTypeRequest(BaseModel):
     queueType: QueueTypeEnum
 
     @field_validator("queueType", mode="before")
-    def convert_string_to_enum(cls, v: str) -> QueueTypeEnum:
-        return QueueTypeEnum[v]
+    def convert_string_to_enum(cls, v: object) -> QueueTypeEnum:
+        if isinstance(v, QueueTypeEnum):
+            return v
+        if isinstance(v, str) and v in QueueTypeEnum.__members__:
+            return QueueTypeEnum[v]
+        raise ValueError("Invalid queue type")
 
 
 class MediaClickedMessageRequest(BaseModel):

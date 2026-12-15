@@ -11,7 +11,10 @@ import {
     collectionMatchesSearch,
     syncSearchTerms,
 } from "../../../packages/shared/src/lib/sync/syncSearch";
-import type { SyncSocket } from "../../../packages/shared/src/lib/sync/syncTypes";
+import type {
+    SyncSocket,
+    SyncStorageWrite,
+} from "../../../packages/shared/src/lib/sync/syncTypes";
 
 class FakeSocket implements SyncSocket {
     readyState = 0;
@@ -526,5 +529,89 @@ describe("lost storage", () => {
             hasData: false,
         });
         expect(socket.sentOfType("hello")[0]).toMatchObject({ cursor: null });
+    });
+});
+
+describe("crash recovery", () => {
+    beforeEach(() => {
+        ids = 0;
+    });
+
+    /**
+     * Storage the process dies in front of: once ``alive`` is false, writes
+     * never finish and never reach the underlying storage, as after a kill.
+     */
+    class KillableStorage extends MemorySyncStorage {
+        alive = true;
+        cursors: (number | null)[] = [];
+
+        async write(change: SyncStorageWrite): Promise<void> {
+            if (!this.alive) return new Promise<void>(() => undefined);
+            await super.write(change);
+            if (change.meta) this.cursors.push(change.meta.cursor);
+        }
+    }
+
+    function rename(cursor: number, name: string) {
+        return {
+            type: "changes",
+            cursor,
+            ops: [op("collections", "pl1", playlistRow(name, ["s1"]))],
+        };
+    }
+
+    const library = (client: SyncClient) => ({
+        name: nameOf(client),
+        entries: client.store
+            .get<Row>("collections", "pl1")
+            ?.entries.map((entry) => entry.publicId),
+        rows: client.store.list("library").length,
+    });
+
+    it("stores changes in the order it applied them", async () => {
+        const storage = new KillableStorage();
+        const { client, socket } = await setup(storage);
+        bootstrap(socket, 10);
+        for (let cursor = 11; cursor <= 15; cursor++)
+            socket.receive(rename(cursor, `Name ${cursor}`));
+        await client.flush();
+        expect(storage.cursors).toEqual([10, 11, 12, 13, 14, 15]);
+    });
+
+    it("resumes from the last stored cursor after a kill mid-batch and catches up", async () => {
+        const storage = new KillableStorage();
+        const first = await setup(storage);
+        bootstrap(first.socket, 10);
+        first.socket.receive(rename(11, "Stored"));
+        await first.client.flush();
+
+        // The process dies: memory moves on, storage keeps only what was flushed.
+        storage.alive = false;
+        first.socket.receive(rename(12, "Lost"));
+        first.socket.receive(rename(13, "Also lost"));
+        expect(nameOf(first.client)).toBe("Also lost");
+        first.client.stop();
+
+        storage.alive = true;
+        const second = await setup(storage);
+        expect(nameOf(second.client)).toBe("Stored");
+        expect(second.socket.sentOfType("hello")[0]).toMatchObject({
+            cursor: 11,
+        });
+
+        // The server replays everything after the stored cursor.
+        second.socket.receive({
+            type: "welcome",
+            protocol: 1,
+            schemaVersion: 1,
+            mode: "catchup",
+        });
+        second.socket.receive(rename(12, "Lost"));
+        second.socket.receive(rename(13, "Also lost"));
+        await second.client.flush();
+
+        expect(library(second.client)).toEqual(library(first.client));
+        expect(second.client.status.get().cursor).toBe(13);
+        expect((await storage.load()).meta?.cursor).toBe(13);
     });
 });

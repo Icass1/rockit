@@ -1,5 +1,6 @@
 "use client";
 
+import type { JSX } from "react";
 import { useStore } from "@nanostores/react";
 import type { Vocabulary } from "@rockit/shared";
 import { Heart, HeartOff } from "lucide-react";
@@ -12,7 +13,7 @@ export default function SongLikeAction({
 }: {
     publicId: string;
     vocabulary: Vocabulary;
-}) {
+}): JSX.Element {
     const liked = useStore(rockIt.mediaManager.likedMediaAtom).includes(
         publicId
     );

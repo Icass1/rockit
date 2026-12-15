@@ -1,5 +1,6 @@
 "use client";
 
+import type { JSX } from "react";
 import { useStore } from "@nanostores/react";
 import { useCollectionLikes } from "@rockit/ui/headless/useCollectionLikes";
 import { Heart, HeartOff } from "lucide-react";
@@ -11,7 +12,7 @@ import { useContextMenu } from "@/components/ui/ContextMenu/context";
 export default function CollectionLikeAction({
     media,
     vocabulary,
-}: ActionComponentProps) {
+}: ActionComponentProps): JSX.Element[] | null {
     const { _contextMenuOpen } = useContextMenu();
     const session = useStore(rockIt.userManager.sessionAtom);
     const resource = useCollectionLikes(
@@ -34,7 +35,7 @@ export default function CollectionLikeAction({
               ? vocabulary.COLLECTION_LIKE_ALL
               : vocabulary.COLLECTION_UNLIKE_ALL;
         const Icon = liked ? Heart : HeartOff;
-        const run = () => {
+        const run = (): void => {
             if (resource.error) {
                 void resource.refresh();
                 return;

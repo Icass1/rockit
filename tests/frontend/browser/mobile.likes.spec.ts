@@ -87,14 +87,15 @@ test("likes individual songs and applies album likes across download states", as
         .last()
         .click();
     await page.getByText("Queue", { exact: true }).last().click();
-    await openMenu(
-        page,
-        page
-            .getByRole("button", { name: "Playlist exclusive", exact: true })
-            .last(),
-        "Remove from queue"
-    );
+    await expect(page.getByText("1 Songs", { exact: true })).toBeVisible();
+    await page
+        .getByRole("button", { name: /more options/i })
+        .last()
+        .tap();
     await expect(
-        page.getByRole("button", { name: "Like", exact: true })
+        page.getByRole("button", { name: "Remove from queue", exact: true })
+    ).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Like", exact: true }).last()
     ).toBeVisible();
 });

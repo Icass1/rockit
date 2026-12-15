@@ -1,8 +1,15 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IndexedDbSyncStorage } from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
+import {
+    CHUNK_ROWS,
+    COMPACT_AFTER_ROWS,
+    IndexedDbSyncStorage,
+} from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
 import { syncStorageName } from "../../../packages/shared/src/lib/sync/syncStorageName";
-import type { SyncPendingMutation } from "../../../packages/shared/src/lib/sync/syncTypes";
+import type {
+    SyncPendingMutation,
+    SyncStoredRow,
+} from "../../../packages/shared/src/lib/sync/syncTypes";
 import { describeSyncStorageContract } from "../fixtures/syncStorageContract";
 
 let database = 0;
@@ -160,6 +167,148 @@ describe("IndexedDbSyncStorage", () => {
         } finally {
             vi.unstubAllGlobals();
         }
+    });
+
+    describe("chunked base", () => {
+        function media(count: number, from = 0): SyncStoredRow[] {
+            return Array.from({ length: count }, (_, i) => [
+                "media",
+                `s${from + i}`,
+                { n: from + i },
+            ]);
+        }
+
+        function sorted(rows: SyncStoredRow[]): SyncStoredRow[] {
+            return [...rows].sort((a, b) => rowKey(a).localeCompare(rowKey(b)));
+        }
+
+        function rowKey(row: SyncStoredRow): string {
+            return `${row[0]}/${row[1].padStart(8, "0")}`;
+        }
+
+        function count(store: "chunks" | "rows"): Promise<number> {
+            return new Promise((resolve, reject) => {
+                const open = indexedDB.open(name);
+                open.onsuccess = () => {
+                    const request = open.result
+                        .transaction(store)
+                        .objectStore(store)
+                        .count();
+                    request.onsuccess = () => {
+                        open.result.close();
+                        resolve(request.result);
+                    };
+                    request.onerror = () => reject(request.error);
+                };
+                open.onerror = () => reject(open.error);
+            });
+        }
+
+        it("writes a bootstrap as chunks of rows", async () => {
+            const storage = new IndexedDbSyncStorage(nextName());
+            const rows = media(CHUNK_ROWS * 2 + 1);
+            await storage.write({ replaceAll: true, puts: rows, deletes: [] });
+            await storage.close();
+            expect(await count("chunks")).toBe(3);
+            expect(await count("rows")).toBe(0);
+            expect((await new IndexedDbSyncStorage(name).load()).rows).toEqual(
+                rows
+            );
+        });
+
+        it("lays later puts and deletes over the base", async () => {
+            const storage = new IndexedDbSyncStorage(nextName());
+            await storage.write({
+                replaceAll: true,
+                puts: media(3),
+                deletes: [],
+            });
+            await storage.write({
+                puts: [["media", "s1", { n: 10 }], ...media(1, 5)],
+                deletes: [["media", "s0"]],
+            });
+            const rows = (await new IndexedDbSyncStorage(name).load()).rows;
+            expect(sorted(rows)).toEqual([
+                ["media", "s1", { n: 10 }],
+                ["media", "s2", { n: 2 }],
+                ["media", "s5", { n: 5 }],
+            ]);
+        });
+
+        it("folds many changed rows into the base on load", async () => {
+            const storage = new IndexedDbSyncStorage(nextName());
+            await storage.write({
+                replaceAll: true,
+                puts: media(10),
+                deletes: [],
+            });
+            const changed = media(COMPACT_AFTER_ROWS + 1, 10);
+            await storage.write({
+                puts: changed,
+                deletes: [["media", "s0"]],
+            });
+            const loaded = await storage.load();
+            await storage.compaction;
+            await storage.close();
+            expect(await count("rows")).toBe(0);
+            const reloaded = await new IndexedDbSyncStorage(name).load();
+            expect(sorted(reloaded.rows)).toEqual(sorted(loaded.rows));
+            expect(reloaded.rows).toHaveLength(9 + COMPACT_AFTER_ROWS + 1);
+        });
+
+        it("keeps rows written while a compaction waits", async () => {
+            const storage = new IndexedDbSyncStorage(nextName());
+            await storage.write({
+                puts: media(COMPACT_AFTER_ROWS + 1),
+                deletes: [],
+            });
+            await storage.load();
+            await storage.write({
+                puts: [["media", "s1", { n: "new" }]],
+                deletes: [["media", "s2"]],
+            });
+            await storage.compaction;
+            const rows = (await new IndexedDbSyncStorage(name).load()).rows;
+            const byKey = new Map(rows.map(([, key, value]) => [key, value]));
+            expect(byKey.get("s1")).toEqual({ n: "new" });
+            expect(byKey.has("s2")).toBe(false);
+            expect(rows).toHaveLength(COMPACT_AFTER_ROWS);
+        });
+
+        it("drops a compaction a bootstrap overtook", async () => {
+            const storage = new IndexedDbSyncStorage(nextName());
+            await storage.write({
+                puts: media(COMPACT_AFTER_ROWS + 1),
+                deletes: [],
+            });
+            await storage.load();
+            await storage.write({
+                replaceAll: true,
+                puts: [["media", "fresh", 1]],
+                deletes: [],
+            });
+            await storage.compaction;
+            expect((await new IndexedDbSyncStorage(name).load()).rows).toEqual([
+                ["media", "fresh", 1],
+            ]);
+        });
+
+        it("moves rows an older version kept one per record into the base", async () => {
+            await createVersionOneDatabase(nextName(), []);
+            const legacy = new IndexedDbSyncStorage(name);
+            // The legacy row plus enough changed rows to compact.
+            await legacy.write({
+                puts: media(COMPACT_AFTER_ROWS + 1, 100),
+                deletes: [],
+            });
+            const loaded = await legacy.load();
+            await legacy.compaction;
+            await legacy.close();
+            expect(await count("rows")).toBe(0);
+            expect(
+                sorted((await new IndexedDbSyncStorage(name).load()).rows)
+            ).toEqual(sorted(loaded.rows));
+        });
     });
 
     describe("eviction", () => {

@@ -74,3 +74,67 @@ progression, screen lock, interruption/resume and system media controls. WebKit
 browser automation and native component tests supplement these device checks;
 they do not replace them. Review the migration progress document and CI artifacts
 for the evidence actually available at each revision.
+
+## Sync engine releases
+
+Every client keeps a local copy of the user's data and talks to the backend over
+the `/sync/v1` WebSocket. Two version numbers guard that connection. They change
+for different reasons and cost different amounts.
+
+### Deploy order
+
+Deploy in this order whenever a release changes the sync protocol or a row shape:
+
+1. **Backend.** It speaks the new protocol and still accepts the previous one.
+2. **Desktop web and the mobile PWA.** Browsers load the new bundle on their next
+   visit, so they move to the new protocol within minutes.
+3. **Android APK.** Users install it when they choose, so it is the last client to
+   move. The backend keeps serving it on the previous protocol meanwhile.
+
+The backend accepts the current and the previous protocol version, and nothing
+older. Ship one release with the new protocol before removing the code paths of
+the old one, so an APK one release behind keeps syncing. An APK two protocol
+versions behind is refused with close code `4400` and reason
+`SYNC_PROTOCOL_UNSUPPORTED`. Its sync status becomes `unsupported` and it stops
+reconnecting until it is updated, so it does not retry in a loop.
+
+Rolling back the backend across a protocol bump breaks clients that already
+updated. Roll back the web and PWA bundles with it, or ship the fix forward.
+
+### Protocol version
+
+`PROTOCOL_VERSION` in `apps/backend/core/framework/sync/syncConnection.py` and
+`SYNC_PROTOCOL_VERSION` in `packages/shared/src/lib/sync/syncClient.ts` describe the
+message format: message types, their fields, and the meaning of close codes.
+Increase both by one, in the same pull request, when a message changes in a way an
+older peer cannot read. Fields that an older peer can ignore do not need a bump.
+
+The server answers `welcome` with the client's own version and records it as
+`SyncConnection.protocol`. Where a message differs between the two supported
+versions, branch on that value. Delete those branches in the release after next.
+
+### Schema version
+
+`SCHEMA_VERSION` in `apps/backend/core/framework/sync/syncRegistry.py` and
+`ROCKIT_SYNC_SCHEMA_VERSION` in `packages/shared/src/lib/sync/rockitSync.ts`
+describe the shape of the synced rows. Bump both together, in the same pull
+request, when a row a client stores changes shape: a field is added, removed,
+renamed or changes type, or a table is added or removed.
+
+1. Change the backend row model and regenerate the DTOs from the repository root:
+   `uv run --project apps/backend python -m apps.backend models`.
+2. Update the client table definitions in `rockitSync.ts`.
+3. Increase `SCHEMA_VERSION` and `ROCKIT_SYNC_SCHEMA_VERSION` to the same new value.
+
+A client whose stored schema differs from the server's discards its copy and
+downloads everything again, showing the bootstrap progress bar. This is always
+correct but costs every user a full download, so collect row-shape changes into
+one release instead of bumping once per change.
+
+A schema bump follows the same deploy order. An older client keeps working, with
+two limits. First, it validates the new rows with the schemas it was built with,
+so a change those schemas cannot read also needs a protocol bump. Second, it
+still sends its old schema version on every `hello`, so the server re-bootstraps
+it on every connection until it is updated, not only once. Keep schema bumps rare
+for that reason; an APK that lags a release pays the full download on each
+reconnect.

@@ -85,7 +85,7 @@ export default function AdminScreen() {
                         <Pressable
                             key={id}
                             accessibilityRole="tab"
-                            accessibilityState={{ selected }}
+                            aria-selected={selected}
                             onPress={() => router.router.setParams({ tab: id })}
                             style={({ pressed }) => [
                                 styles.tab,

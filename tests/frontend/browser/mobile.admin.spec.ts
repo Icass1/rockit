@@ -87,6 +87,10 @@ test("administration stays inside the mobile shell and handles a requests deep l
         await page.evaluate(() => document.documentElement.scrollWidth)
     ).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
 
+    await page.getByRole("tab", { name: "Requests" }).click();
+    await expect(page).toHaveURL(mobile + "/admin?tab=requests");
+    await expect(page.getByText(pending.proposedValue)).toBeVisible();
+
     await page.goto(mobile + "/admin?tab=requests");
     await expect(page.getByRole("tab", { name: "Requests" })).toHaveAttribute(
         "aria-selected",

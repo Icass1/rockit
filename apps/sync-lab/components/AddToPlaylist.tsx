@@ -2,11 +2,15 @@
 
 import { useId, useRef, type JSX } from "react";
 import type { SyncCollectionRow, SyncLibraryRow } from "@/dto";
+import {
+    useSyncClient,
+    useSyncQuery,
+    useViewer,
+} from "@rockit/ui/headless/sync";
 import type {
     SyncPlaylistAddMediaMutationArgs,
     SyncPlaylistRemoveMediaMutationArgs,
 } from "@/models/types/syncMutations";
-import { useSyncClient, useSyncQuery, useViewer } from "@/hooks/useSync";
 import {
     canEditSyncPlaylist,
     SYNC_INDEXES,

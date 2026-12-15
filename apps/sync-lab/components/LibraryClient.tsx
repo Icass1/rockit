@@ -4,8 +4,8 @@ import { useDeferredValue, useState, type FormEvent, type JSX } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { SyncCollectionRow, SyncLibraryRow, SyncMediaRow } from "@/dto";
+import { useSyncClient, useSyncQuery } from "@rockit/ui/headless/sync";
 import type { SyncPlaylistCreateMutationArgs } from "@/models/types/syncMutations";
-import { useSyncClient, useSyncQuery } from "@/hooks/useSync";
 import {
     createSyncPublicId,
     SYNC_MUTATIONS,

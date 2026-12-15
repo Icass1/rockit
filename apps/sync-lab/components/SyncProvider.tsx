@@ -3,11 +3,18 @@
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { currentViewer, getSyncClient, signOut } from "@/runtime/syncRuntime";
-import { useStore } from "@nanostores/react";
+import {
+    browserSyncAdapters,
+    currentViewer,
+    signOut,
+    syncUrl,
+} from "@/runtime/syncRuntime";
+import {
+    SyncProvider as SharedSyncProvider,
+    useSyncClient,
+    useSyncStatus,
+} from "@rockit/ui/headless/sync";
 import type { RockitSyncViewer } from "@/models/types/syncMutations";
-import { SyncClientContext, SyncViewerContext } from "@/hooks/useSync";
-import type { SyncClient } from "@/lib/sync/syncClient";
 import { StatusBar } from "@/components/StatusBar";
 
 /** Starts the signed-in user's sync client and gates the app on its first copy. */
@@ -17,43 +24,36 @@ export function SyncProvider({
     children: ReactNode;
 }): JSX.Element {
     const router = useRouter();
-    // Created after mount: the server and the first client render show the shell.
-    const [session, setSession] = useState<{
-        client: SyncClient;
-        viewer: RockitSyncViewer;
-    } | null>(null);
+    // Read after mount: the server and the first client render show the shell.
+    const [viewer, setViewer] = useState<RockitSyncViewer | null>(null);
 
     useEffect(() => {
-        const client = getSyncClient();
-        const viewer = currentViewer();
-        if (!client || !viewer) router.push("/login");
-        else setSession({ client, viewer });
+        const signedIn = currentViewer();
+        if (!signedIn) router.push("/login");
+        else setViewer(signedIn);
     }, [router]);
 
-    if (!session) return <Shell />;
     return (
-        <SyncClientContext.Provider value={session.client}>
-            <SyncViewerContext.Provider value={session.viewer}>
-                <Gate client={session.client}>{children}</Gate>
-            </SyncViewerContext.Provider>
-        </SyncClientContext.Provider>
+        <SharedSyncProvider
+            url={syncUrl()}
+            viewer={viewer}
+            adapters={browserSyncAdapters}
+            fallback={<Shell />}
+        >
+            <Gate>{children}</Gate>
+        </SharedSyncProvider>
     );
 }
 
-function Gate({
-    client,
-    children,
-}: {
-    client: SyncClient;
-    children: ReactNode;
-}): JSX.Element {
+function Gate({ children }: { children: ReactNode }): JSX.Element {
     const router = useRouter();
-    const status = useStore(client.status);
+    const client = useSyncClient();
+    const status = useSyncStatus();
 
     useEffect(() => {
         if (status.phase !== "unauthorized") return;
-        void signOut().then(() => router.push("/login"));
-    }, [status.phase, router]);
+        void signOut(client).then(() => router.push("/login"));
+    }, [status.phase, client, router]);
 
     if (status.phase === "loading") return <Shell />;
     if (!status.hasData)
@@ -70,7 +70,7 @@ function Gate({
                 <button
                     type="button"
                     onClick={() =>
-                        void signOut().then(() => router.push("/login"))
+                        void signOut(client).then(() => router.push("/login"))
                     }
                     className="rounded-md px-3 py-1.5 text-sm text-neutral-400 hover:bg-neutral-800 focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:outline-none"
                 >

@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState, type JSX } from "react";
-import { useStore } from "@nanostores/react";
-import { useSyncClient } from "@/hooks/useSync";
+import {
+    useSyncAtom,
+    useSyncClient,
+    useSyncStatus,
+} from "@rockit/ui/headless/sync";
 
 const PHASE_LABEL: Record<string, string> = {
     connecting: "Connecting",
@@ -28,8 +31,8 @@ const REJECTION_LABEL: Record<string, string> = {
 
 export function StatusBar(): JSX.Element {
     const client = useSyncClient();
-    const status = useStore(client.status);
-    const rejection = useStore(client.rejections);
+    const status = useSyncStatus();
+    const rejection = useSyncAtom(client.rejections);
     const [visibleRejection, setVisibleRejection] = useState<string | null>(
         null
     );

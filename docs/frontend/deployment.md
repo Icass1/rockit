@@ -131,10 +131,10 @@ downloads everything again, showing the bootstrap progress bar. This is always
 correct but costs every user a full download, so collect row-shape changes into
 one release instead of bumping once per change.
 
-A schema bump follows the same deploy order. An older client keeps working, with
-two limits. First, it validates the new rows with the schemas it was built with,
-so a change those schemas cannot read also needs a protocol bump. Second, it
-still sends its old schema version on every `hello`, so the server re-bootstraps
-it on every connection until it is updated, not only once. Keep schema bumps rare
-for that reason; an APK that lags a release pays the full download on each
-reconnect.
+A schema bump follows the same deploy order. An older client keeps working: it
+receives one bootstrap in the new shape and validates it with the schemas it was
+built with, so a change those schemas cannot read also needs a protocol bump. The
+client stores the server schema its rows arrived in and sends that version in
+`hello`, so after this one bootstrap it catches up normally. Once the user
+updates the app, its own schema changes, so it discards the stored copy and
+downloads everything once more.

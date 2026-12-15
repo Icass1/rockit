@@ -512,7 +512,7 @@ verification items are listed so that none is skipped.
 - [x] Test a client on protocol N-1 against a server on N
 - [x] Document the deploy order (backend → web and PWA → APK) in `docs/frontend/deployment.md`
 - [x] Document how to bump `SCHEMA_VERSION` and its client constant together
-- [ ] Bootstrap a client on an older schema once, not on every connection (today it sends its built-in schema in each `hello`, so a lagging APK re-downloads everything on every reconnect)
+- [x] Bootstrap a client on an older schema once, not on every connection (the client sends the server schema its rows arrived in, not its built-in one)
 
 **New primitives**
 

@@ -31,6 +31,9 @@
             "@/models/interfaces/offlineStorage": [
                 "apps/mobile/models/interfaces/offlineStorage.ts"
             ],
+            "@/models/interfaces/syncSqlite": [
+                "apps/mobile/models/interfaces/syncSqlite.ts"
+            ],
             "@rockit/platform-browser/*": ["packages/platform-browser/src/*"]
         },
         "types": ["node", "vitest/globals"],

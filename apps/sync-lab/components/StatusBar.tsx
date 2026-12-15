@@ -59,6 +59,9 @@ export function StatusBar(): JSX.Element {
                 </span>
                 <span>cursor {status.cursor ?? "–"}</span>
                 <span>{status.pendingMutations} pending</span>
+                {status.storagePersisted === false && (
+                    <span>storage may be evicted</span>
+                )}
                 {visibleRejection && (
                     <span role="alert" className="text-red-400">
                         {visibleRejection}

@@ -7,6 +7,7 @@ import { build } from "esbuild";
 const { outputFiles } = await build({
     stdin: {
         contents: `export {BaseQueueManager} from '../../packages/shared/src/managers/baseQueueManager';
+export {LibraryPlaybackManager} from '../../packages/shared/src/managers/libraryPlaybackManager';
 export {QueueManager as WebQueueManager} from './lib/managers/queueManager';
 export {setRockIt} from '../../packages/shared/src/rockit/rockitRef';
 export {createAtom} from '../../packages/shared/src/lib/store';`,
@@ -216,6 +217,115 @@ function setup({ seed = page(), playing = false, web = false } = {}) {
         context,
     };
 }
+
+test("Play Library mixes direct and collection tracks in either queue mode", async () => {
+    for (const mode of ["SORTED", "RANDOM"]) {
+        const e = setup();
+        const { LibraryPlaybackManager } = e.context.fixture;
+        const manager = new LibraryPlaybackManager();
+        e.runtime.userManager.queueTypeAtom.set(mode);
+        const samples = [0.99, 0.3, 0.85, 0, 0, 0.99, 0.3, 0.99];
+        e.context.Math = Object.create(Math, {
+            random: {
+                value: () => {
+                    assert.ok(
+                        samples.length,
+                        "each library selection is shuffled once"
+                    );
+                    return samples.shift();
+                },
+            },
+        });
+        const tracks = () =>
+            Array.from(e.queue.queue, ({ media }) => media.publicId);
+        const queuePage = (medias) => ({
+            queue: medias.map((media) => ({ media })),
+        });
+        async function start() {
+            const play = manager.playAsync();
+            assert.equal(manager.loadingAtom.get(), true);
+            e.take("getUserLibraryMedias").resolve(
+                ok({
+                    songs: [song("direct-1"), song("direct-2")].map((item) => ({
+                        item,
+                    })),
+                    videos: [],
+                    albums: [{ item: { publicId: "album" } }],
+                    playlists: [{ item: { publicId: "playlist" } }],
+                })
+            );
+            await flush();
+            const album = e.take("resolveCollectionQueue");
+            const playlist = e.take("resolveCollectionQueue");
+            assert.deepEqual(album.args, ["album"]);
+            assert.deepEqual(playlist.args, ["playlist"]);
+            playlist.resolve(
+                ok(queuePage([song("album-2"), song("playlist-1")]))
+            );
+            return { play, album };
+        }
+        const albumTracks = [
+            song("album-1"),
+            song("direct-1"),
+            { ...song("unavailable"), downloaded: false },
+            song("album-2"),
+        ];
+        const first = await start();
+        await flush();
+        assert.equal(e.calls.plays, 0);
+        first.album.resolve(ok(queuePage(albumTracks)));
+        await first.play;
+        assert.deepEqual(tracks(), [
+            "album-2",
+            "direct-1",
+            "album-1",
+            "direct-2",
+            "playlist-1",
+        ]);
+        assert.equal(e.queue.currentMedia.publicId, tracks()[0]);
+        assert.equal(e.queue.currentList, "library");
+        assert.equal(manager.loadingAtom.get(), false);
+        assert.ok(
+            e.calls.queueMessage.queue.every(
+                ({ sortedIndex, randomIndex }) => sortedIndex === randomIndex
+            )
+        );
+        e.queue.skipForward();
+        assert.equal(e.queue.currentMedia.publicId, "direct-1");
+
+        const second = await start();
+        second.album.resolve(ok(queuePage(albumTracks)));
+        await second.play;
+        assert.deepEqual(tracks(), [
+            "album-1",
+            "direct-2",
+            "playlist-1",
+            "album-2",
+            "direct-1",
+        ]);
+        assert.equal(e.queue.currentMedia.publicId, tracks()[0]);
+    }
+});
+
+test("a pending library selection yields to a newer track selection", async () => {
+    const e = setup();
+    const manager = new e.context.fixture.LibraryPlaybackManager();
+    const pending = manager.playAsync();
+    const library = e.take("getUserLibraryMedias");
+    e.queue.setQueueMediaId(1);
+    library.resolve(
+        ok({
+            songs: [{ item: song("library") }],
+            videos: [],
+            albums: [],
+            playlists: [],
+        })
+    );
+    await pending;
+    assert.equal(e.queue.currentMedia.publicId, "song1");
+    assert.equal(e.calls.plays, 0);
+    assert.equal(manager.loadingAtom.get(), false);
+});
 
 test("native-compatible initialization is idempotent, balanced and preserves the seeded queue on restart", async () => {
     const e = setup();

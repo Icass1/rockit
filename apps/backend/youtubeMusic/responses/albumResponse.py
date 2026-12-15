@@ -2,5 +2,5 @@ from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
 
 
 class YoutubeMusicAlbumResponse(BaseAlbumWithSongsResponse):
-    youtubeId: str
+    youtubeId: str | None
     year: int | None = None

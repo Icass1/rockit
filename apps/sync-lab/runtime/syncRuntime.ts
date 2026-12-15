@@ -27,9 +27,7 @@ export function rememberUser(viewer: RockitSyncViewer): void {
 
 /** The browser's side of the sync engine. */
 export const browserSyncAdapters: SyncAdapters = {
-    // One database per account, so accounts never see each other's data.
-    createStorage: (publicId) =>
-        new IndexedDbSyncStorage(`rockit-sync-${publicId}`),
+    createStorage: (publicId) => IndexedDbSyncStorage.forUser(publicId),
     subscribeToResume: (listener) => {
         const onVisible = () => {
             if (document.visibilityState === "visible") listener();

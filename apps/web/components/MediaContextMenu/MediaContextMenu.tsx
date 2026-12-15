@@ -7,7 +7,6 @@ import {
     EMediaContextAction,
     EMediaContextLocation,
     getMediaSubtitle,
-    isList,
     isSearchResult,
     TMediaWithSearch,
     type BaseSearchResultsItem,
@@ -52,6 +51,7 @@ import SaveOfflineAction from "@/components/MediaContextMenu/actions/SaveOffline
 import SaveOfflineListAction from "@/components/MediaContextMenu/actions/SaveOfflineListAction";
 import ShareAction from "@/components/MediaContextMenu/actions/ShareAction";
 import SimilarSongsAction from "@/components/MediaContextMenu/actions/SimilarSongsAction";
+import SongLikeAction from "@/components/MediaContextMenu/actions/SongLikeAction";
 import {
     AddSongQueueRandomAction,
     AddSongToQueueBottomAction,
@@ -221,8 +221,17 @@ export default function MediaContextMenu({
                     description={getMediaSubtitle(activeMedia)}
                 >
                     {session &&
-                        !isSearchResult(activeMedia) &&
-                        isList(activeMedia) && (
+                        activeMedia.publicId &&
+                        activeMedia.type === "song" && (
+                            <SongLikeAction
+                                publicId={activeMedia.publicId}
+                                vocabulary={$vocabulary}
+                            />
+                        )}
+                    {session &&
+                        activeMedia.publicId &&
+                        (activeMedia.type === "album" ||
+                            activeMedia.type === "playlist") && (
                             <CollectionLikeAction {...actionProps} />
                         )}
                     {sources &&

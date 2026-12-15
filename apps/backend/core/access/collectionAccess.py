@@ -82,6 +82,34 @@ class CollectionAccess:
 
     @staticmethod
     @safe_async
+    async def song_ids_async(
+        session: AsyncSession, public_id: str, user_id: int
+    ) -> Result[list[str]]:
+        """Resolve distinct visible songs using core membership alone."""
+        media = shared_metadata.tables["core.media"]
+        edges = CollectionAccess._edges(user_id=user_id)
+        visible = CollectionAccess._visible(user_id=user_id)
+        root = select(media.c.id, media.c.media_type_key).where(
+            media.c.public_id == public_id,
+            media.c.media_type_key.in_((2, 3)),
+            visible,
+        )
+        reachable = root.cte("collection_song_members", recursive=True)
+        reachable = reachable.union(
+            select(media.c.id, media.c.media_type_key)
+            .join(edges, edges.c.media_id == media.c.id)
+            .join(reachable, reachable.c.id == edges.c.parent_id)
+            .where(reachable.c.media_type_key.in_((2, 3)), visible)
+        )
+        rows = await session.execute(
+            select(media.c.public_id)
+            .join(reachable, reachable.c.id == media.c.id)
+            .where(reachable.c.media_type_key == 4)
+        )
+        return Result[list[str]].ok(list(rows.scalars()))
+
+    @staticmethod
+    @safe_async
     async def playable_counts_async(
         session: AsyncSession, public_ids: list[str], user_id: int
     ) -> Result[dict[str, int]]:

@@ -450,18 +450,18 @@ verification items are listed so that none is skipped.
 
 **Storage**
 
-- [ ] Write a storage adapter contract test suite that any `SyncStorage` must pass
-- [ ] Run the contract suite against `memorySyncStorage`
-- [ ] Run the contract suite against the IndexedDB adapter (fake-indexeddb)
-- [ ] Change the IndexedDB adapter to write only touched rows, never the whole set
-- [ ] Name the IndexedDB database per user public id
-- [ ] Call `navigator.storage.persist()` on start and record the result in diagnostics
-- [ ] Detect eviction (storage empty while a cursor was expected) and re-bootstrap
-- [ ] Add `expo-sqlite` to `apps/mobile`
-- [ ] Write the SQLite `SyncStorage` adapter in `apps/mobile/platform/sync.native.ts`
-- [ ] Use one transaction per write batch in the SQLite adapter
-- [ ] Run the contract suite against the SQLite adapter
-- [ ] Prove that storage writes stay ordered after the in-memory apply (crash test: kill mid-batch, restart, catch up)
+- [x] Write a storage adapter contract test suite that any `SyncStorage` must pass
+- [x] Run the contract suite against `memorySyncStorage`
+- [x] Run the contract suite against the IndexedDB adapter (fake-indexeddb)
+- [x] Change the IndexedDB adapter to write only touched rows, never the whole set
+- [x] Name the IndexedDB database per user public id
+- [x] Call `navigator.storage.persist()` on start and record the result in diagnostics
+- [x] Detect eviction (storage empty while a cursor was expected) and re-bootstrap
+- [x] Add `expo-sqlite` to `apps/mobile`
+- [x] Write the SQLite `SyncStorage` adapter in `apps/mobile/platform/sync.native.ts`
+- [x] Use one transaction per write batch in the SQLite adapter
+- [x] Run the contract suite against the SQLite adapter
+- [x] Prove that storage writes stay ordered after the in-memory apply (crash test: kill mid-batch, restart, catch up)
 
 **Scale and render granularity**
 

@@ -57,6 +57,7 @@ export {
 export * from "@/rockit/rockitRef";
 export * from "@/managers/baseUserManager";
 export * from "@/managers/baseQueueManager";
+export { LibraryPlaybackManager } from "@/managers/libraryPlaybackManager";
 export * from "@/managers/baseMediaPlayerManager";
 
 export { CollectionPager } from "@/managers/collectionPager";

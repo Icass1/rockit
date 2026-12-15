@@ -439,25 +439,9 @@ class User:
     ) -> Result[list[UserLikedMediaRow]]:
         """Like multiple songs by public_ids."""
 
-        liked_media: list[UserLikedMediaRow] = []
-
-        for media_public_id in public_ids:
-            a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
-                session=session, public_id=media_public_id, media_type_keys=None
-            )
-            if a_result_media.is_not_ok():
-                logger.warning(f"Could not find media {media_public_id}. Skipping.")
-                continue
-
-            media: CoreMediaRow = a_result_media.result()
-
-            a_result: Result[UserLikedMediaRow] = await UserLikedMediaAccess.add_like_async(
-                session=session, user_id=user_id, media_id=media.id
-            )
-            if a_result.is_ok():
-                liked_media.append(a_result.result())
-
-        return Result(code=ResultCode.OK, message="OK", result=liked_media)
+        return await UserLikedMediaAccess.add_likes_by_public_ids_async(
+            session=session, user_id=user_id, public_ids=public_ids
+        )
 
     @staticmethod
     async def unlike_songs(

@@ -2,7 +2,8 @@ import type { GetLyricsResponse } from "@/dto";
 
 export type PiPLyricsData = GetLyricsResponse & { offset?: number };
 
-export type PiPLayout = "cover-only" | "narrow" | "sidebar" | "pill" | "full";
+export type PiPLayout =
+    "mini" | "cover-only" | "narrow" | "sidebar" | "pill" | "full";
 
 export interface DocumentPiP {
     requestWindow: (options: {

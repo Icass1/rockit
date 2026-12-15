@@ -29,7 +29,8 @@ class AlbumRow(YoutubeMusicBase, TableDateUpdated, TableDateAdded):
     )
 
     id: Mapped[int] = mapped_column(Integer, ForeignKey("core.media.id"), primary_key=True)
-    youtube_id: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    # NULL while only track metadata named the album; set once the album itself is added.
+    youtube_id: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
     image_id: Mapped[int] = mapped_column(Integer, ForeignKey("core.image.id"), nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
     release_date: Mapped[str] = mapped_column(String, nullable=False, default="")
@@ -53,17 +54,17 @@ class AlbumRow(YoutubeMusicBase, TableDateUpdated, TableDateAdded):
     def __init__(
         self,
         id: int,
-        youtube_id: str,
         image_id: int,
         title: str,
+        youtube_id: str | None = None,
         release_date: str = "",
         year: int | None = None,
     ) -> None:
         kwargs: dict[str, None | int | str] = {}
         kwargs["id"] = id
-        kwargs["youtube_id"] = youtube_id
         kwargs["image_id"] = image_id
         kwargs["title"] = title
+        kwargs["youtube_id"] = youtube_id
         kwargs["release_date"] = release_date
         kwargs["year"] = year
         for k, v in kwargs.items():

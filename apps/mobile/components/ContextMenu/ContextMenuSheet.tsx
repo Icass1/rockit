@@ -9,6 +9,7 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ContextMenuConfig } from "@/lib/ContextMenuContext";
 import CollectionLikeAction from "@/components/ContextMenu/CollectionLikeAction";
+import SongLikeAction from "@/components/ContextMenu/SongLikeAction";
 
 export function ContextMenuSheetContent({
     config,
@@ -60,6 +61,7 @@ export function ContextMenuSheetContent({
                 )}
             </View>
             <View style={styles.separator} />
+            {config.songId && <SongLikeAction publicId={config.songId} />}
             {config.collectionId && (
                 <CollectionLikeAction publicId={config.collectionId} />
             )}

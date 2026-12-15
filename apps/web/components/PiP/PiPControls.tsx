@@ -64,6 +64,10 @@ export function PiPControls({
     useEffect((): (() => void) | undefined => {
         const menu = menuRef.current;
         if (!menu) return;
+        if (layout === "mini") {
+            menu.open = false;
+            return;
+        }
         const owner = menu.ownerDocument;
         const dismissOutside = (event: PointerEvent): void => {
             if (event.target && !menu.contains(event.target as Node))
@@ -72,7 +76,7 @@ export function PiPControls({
         owner.addEventListener("pointerdown", dismissOutside);
         return (): void =>
             owner.removeEventListener("pointerdown", dismissOutside);
-    }, []);
+    }, [layout]);
     const shuffled = queueType === "RANDOM";
     const repeatLabel =
         repeat === ERepeatMode.ONE
@@ -106,7 +110,7 @@ export function PiPControls({
             )}
             <button
                 type="button"
-                className="pip-controls-icon-btn"
+                className="pip-controls-icon-btn pip-previous"
                 aria-label={labels.previous}
                 title={labels.previous}
                 onClick={(): void => rockIt.queueManager.skipBack()}

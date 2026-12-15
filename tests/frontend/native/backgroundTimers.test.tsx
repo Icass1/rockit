@@ -49,11 +49,46 @@ it("runs delayed timers through native while a headless task runs", async () => 
     await run;
 });
 
-it("uses React Native timers outside a headless task and for zero delays", async () => {
+it("runs zero-delay timers through native while a headless task runs", async () => {
+    // The new architecture waits for a display frame even for zero delays,
+    // and fetch resolves every response through setTimeout(..., 0).
+    const callback = jest.fn();
     await timers.run(async () => {
-        globals.setTimeout(jest.fn(), 0);
+        const id = globals.setTimeout(callback);
+        expect(native.startBackgroundTimer).toHaveBeenCalledWith(id, 0);
+        fire(id);
     });
-    expect(original.setTimeout).toHaveBeenCalledTimes(1);
+    expect(original.setTimeout).not.toHaveBeenCalled();
+    expect(callback).toHaveBeenCalledTimes(1);
+});
+
+it("runs animation frames through native while a headless task runs", async () => {
+    const requestAnimationFrame = jest.fn((_callback: unknown) => "frame");
+    const cancelAnimationFrame = jest.fn();
+    const frameGlobals = {
+        ...original,
+        requestAnimationFrame,
+        cancelAnimationFrame,
+    };
+    const frameTimers = new BackgroundTimers(native, frameGlobals);
+    const callback = jest.fn();
+    await frameTimers.run(async () => {
+        const id = frameGlobals.requestAnimationFrame(callback);
+        expect(native.startBackgroundTimer).toHaveBeenCalledWith(id, 0);
+        fire(id);
+        const cancelled = frameGlobals.requestAnimationFrame(jest.fn());
+        frameGlobals.cancelAnimationFrame(cancelled);
+        expect(native.clearBackgroundTimer).toHaveBeenCalledWith(cancelled);
+    });
+    expect(callback).toHaveBeenCalledWith(expect.any(Number));
+    expect(requestAnimationFrame).not.toHaveBeenCalled();
+    frameGlobals.requestAnimationFrame(callback);
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
+});
+
+it("uses React Native timers outside a headless task", async () => {
+    await timers.run(async () => {});
+    globals.setTimeout(jest.fn(), 0);
     globals.setTimeout(jest.fn(), 500);
     expect(original.setTimeout).toHaveBeenCalledTimes(2);
     expect(native.startBackgroundTimer).not.toHaveBeenCalled();

@@ -1,4 +1,5 @@
 import asyncio
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +32,8 @@ from youtubeMusic.framework.download.imageDownload import ImageDownload
 from youtubeMusic.framework.download.youtubeMusicDownload import (
     YoutubeMusicDownload,
 )
+from youtubeMusic.framework.models.albumMergeSummary import AlbumMergeSummary
+from youtubeMusic.framework.models.trackPlacement import TrackPlacement
 from youtubeMusic.responses.albumResponse import YoutubeMusicAlbumResponse
 from youtubeMusic.responses.artistResponse import YoutubeMusicArtistResponse
 from youtubeMusic.responses.songResponse import YoutubeMusicTrackResponse
@@ -265,7 +268,7 @@ class YoutubeMusic:
                 f"No album_youtube_id for album '{track_api.album}', creating from track metadata"
             )
             album_api = YoutubeMusicAlbum(
-                youtube_id=f"album-{track_api.album}",
+                youtube_id=None,
                 title=track_api.album,
                 artists=track_api.artists,
                 release_year=track_api.release_year,
@@ -280,7 +283,7 @@ class YoutubeMusic:
         artist_map: dict[str, ArtistRow] = {}
         for artist_name in track_api.artists:
             artist_api = YoutubeMusicArtist(
-                youtube_id=f"artist-{artist_name}",
+                youtube_id=None,
                 name=artist_name,
                 thumbnail_url=track_api.thumbnail_url,
             )
@@ -364,7 +367,7 @@ class YoutubeMusic:
         artist_map: dict[str, ArtistRow] = {}
         for artist_name in album_api.artists:
             artist_api = YoutubeMusicArtist(
-                youtube_id=f"artist-{artist_name}",
+                youtube_id=None,
                 name=artist_name,
                 thumbnail_url=album_api.thumbnail_url,
             )
@@ -374,17 +377,46 @@ class YoutubeMusic:
             if a_result_artist.is_ok():
                 artist_map[artist_name] = a_result_artist.result()
 
-        a_result_album = await YoutubeMusic.get_or_create_album_async(
-            session=session,
-            raw=album_api,
-            artist_map=artist_map,
-            provider_id=provider_id,
+        a_result_stored = await YoutubeMusicAccess.get_tracks_by_youtube_ids_async(
+            session=session, youtube_ids=[track.youtube_id for track in tracks_api]
         )
+        if a_result_stored.is_not_ok():
+            logger.error(f"Error getting stored album tracks. {a_result_stored.info()}")
+            return Result(code=a_result_stored.code(), message=a_result_stored.message())
+        stored_tracks = a_result_stored.result()
+
+        # Tracks added before the album may sit in an album known only by name.
+        # Give that album its real id instead of creating a second one.
+        unknown_albums = YoutubeMusic._albums_with_unknown_id(tracks=stored_tracks)
+        album_row: AlbumRow
+        if unknown_albums:
+            a_result_album = await YoutubeMusic._give_album_its_youtube_id_async(
+                session=session,
+                album_row=unknown_albums[0],
+                raw=album_api,
+                artist_map=artist_map,
+            )
+        else:
+            a_result_album = await YoutubeMusic.get_or_create_album_async(
+                session=session,
+                raw=album_api,
+                artist_map=artist_map,
+                provider_id=provider_id,
+            )
         if a_result_album.is_not_ok():
             return Result(code=a_result_album.code(), message=a_result_album.message())
         album_row = a_result_album.result()
 
+        a_result_moved = await YoutubeMusic._collect_album_tracks_async(
+            session=session, album_row=album_row, tracks_api=tracks_api, stored_tracks=stored_tracks
+        )
+        if a_result_moved.is_not_ok():
+            return Result(code=a_result_moved.code(), message=a_result_moved.message())
+
+        stored_ids = {track.youtube_id for track in stored_tracks}
         for track_api in tracks_api:
+            if track_api.youtube_id in stored_ids:
+                continue
             await YoutubeMusic.get_or_create_track_async(
                 session=session,
                 raw=track_api,
@@ -396,6 +428,192 @@ class YoutubeMusic:
         core_media = album_row.core_album
         return await YoutubeMusic._build_album_response(
             session=session, db_album=album_row, public_id=core_media.public_id
+        )
+
+    @staticmethod
+    def _albums_with_unknown_id(tracks: list["TrackRow"]) -> list["AlbumRow"]:
+        """The albums without a YouTube Music id holding tracks, most tracks first."""
+
+        counts: Counter[int] = Counter(
+            track.album_id for track in tracks if track.album.youtube_id is None
+        )
+        albums = {track.album_id: track.album for track in tracks}
+        return [albums[album_id] for album_id, _ in counts.most_common()]
+
+    @staticmethod
+    async def _give_album_its_youtube_id_async(
+        session: AsyncSession,
+        album_row: "AlbumRow",
+        raw: "YoutubeMusicAlbum",
+        artist_map: dict[str, "ArtistRow"],
+    ) -> Result["AlbumRow"]:
+        """Give an album known only by name the id, artwork and data of the real one."""
+
+        a_result_img = await ImageDownload.download_and_create_internal_image_async(
+            session=session, url=raw.thumbnail_url
+        )
+        if a_result_img.is_not_ok():
+            logger.error(f"Error creating image: {a_result_img.info()}")
+            return Result(code=a_result_img.code(), message=a_result_img.message())
+
+        a_result_album = await YoutubeMusicAccess.give_album_its_youtube_id_async(
+            session=session,
+            album_row=album_row,
+            raw=raw,
+            artist_map=artist_map,
+            image_id=a_result_img.result().id,
+        )
+        if a_result_album.is_not_ok():
+            logger.error(f"Error setting the album's YouTube Music id. {a_result_album.info()}")
+        return a_result_album
+
+    @staticmethod
+    async def _collect_album_tracks_async(
+        session: AsyncSession,
+        album_row: "AlbumRow",
+        tracks_api: list[YoutubeMusicTrack],
+        stored_tracks: list["TrackRow"],
+    ) -> Result[AlbumMergeSummary]:
+        """Move the album's stored tracks into album_row and remove emptied duplicates.
+
+        Takes tracks from album_row itself and from albums without a YouTube Music id.
+        Tracks in another album with a real id (a single, say) stay there.
+        """
+
+        positions = {track.youtube_id: track for track in tracks_api}
+        to_move = [
+            track
+            for track in stored_tracks
+            if track.album_id == album_row.id or track.album.youtube_id is None
+        ]
+        previous_albums = {
+            track.album_id: track.album for track in to_move if track.album_id != album_row.id
+        }
+
+        a_result_moved = await YoutubeMusicAccess.move_tracks_to_album_async(
+            session=session,
+            album_row=album_row,
+            placements=[
+                TrackPlacement(
+                    track_id=track.id,
+                    track_number=positions[track.youtube_id].track_number,
+                    disc_number=positions[track.youtube_id].disc_number,
+                )
+                for track in to_move
+            ],
+        )
+        if a_result_moved.is_not_ok():
+            logger.error(f"Error moving tracks into album. {a_result_moved.info()}")
+            return Result(code=a_result_moved.code(), message=a_result_moved.message())
+
+        summary = AlbumMergeSummary(tracks_moved=a_result_moved.result())
+        for previous in previous_albums.values():
+            if previous.tracks:
+                continue
+            a_result_merged = await YoutubeMusicAccess.merge_album_into_async(
+                session=session, source=previous, target=album_row
+            )
+            if a_result_merged.is_not_ok():
+                logger.error(f"Error merging duplicate album. {a_result_merged.info()}")
+                return Result(code=a_result_merged.code(), message=a_result_merged.message())
+            summary.albums_removed += 1
+
+        return Result(code=ResultCode.OK, message="OK", result=summary)
+
+    @staticmethod
+    async def merge_duplicate_album_async(
+        session: AsyncSession, youtube_id: str
+    ) -> Result[AlbumMergeSummary]:
+        """Bring tracks stored under a name-only twin of the album back into it."""
+
+        a_result_album = await YoutubeMusicAccess.get_album_by_youtube_id_async(
+            session=session, youtube_id=youtube_id
+        )
+        if a_result_album.is_not_ok():
+            logger.error(f"Error getting album {youtube_id}. {a_result_album.info()}")
+            return Result(code=a_result_album.code(), message=a_result_album.message())
+        album_row = a_result_album.result()
+
+        a_result_tracks_api = await YoutubeMusicApi.get_album_tracks_async(youtube_id=youtube_id)
+        if a_result_tracks_api.is_not_ok():
+            logger.error(f"Error getting album tracks from API. {a_result_tracks_api.info()}")
+            return Result(code=a_result_tracks_api.code(), message=a_result_tracks_api.message())
+        tracks_api = a_result_tracks_api.result()
+
+        a_result_stored = await YoutubeMusicAccess.get_tracks_by_youtube_ids_async(
+            session=session, youtube_ids=[track.youtube_id for track in tracks_api]
+        )
+        if a_result_stored.is_not_ok():
+            logger.error(f"Error getting stored album tracks. {a_result_stored.info()}")
+            return Result(code=a_result_stored.code(), message=a_result_stored.message())
+        # Only the tracks still in a name-only album need to move.
+        strays = [track for track in a_result_stored.result() if track.album.youtube_id is None]
+        if not strays:
+            return Result(code=ResultCode.OK, message="OK", result=AlbumMergeSummary())
+
+        return await YoutubeMusic._collect_album_tracks_async(
+            session=session, album_row=album_row, tracks_api=tracks_api, stored_tracks=strays
+        )
+
+    @staticmethod
+    async def _give_artist_its_youtube_id_async(
+        session: AsyncSession, artist_row: "ArtistRow", raw: "YoutubeMusicArtist"
+    ) -> Result["ArtistRow"]:
+        """Give an artist known only by name the id, portrait and name of the real one."""
+
+        a_result_img = await ImageDownload.download_and_create_internal_image_async(
+            session=session, url=raw.thumbnail_url
+        )
+        image_id: int = artist_row.image_id
+        if a_result_img.is_ok():
+            image_id = a_result_img.result().id
+        else:
+            logger.warning(f"Keeping the artist's current image. {a_result_img.info()}")
+
+        a_result_artist = await YoutubeMusicAccess.give_artist_its_youtube_id_async(
+            session=session, artist_row=artist_row, raw=raw, image_id=image_id
+        )
+        if a_result_artist.is_not_ok():
+            logger.error(f"Error setting the artist's YouTube Music id. {a_result_artist.info()}")
+        return a_result_artist
+
+    @staticmethod
+    async def merge_duplicate_artists_async(session: AsyncSession) -> Result[int]:
+        """Merge each artist known only by name into the one real artist with its name.
+
+        Returns how many artists were merged.
+        """
+
+        a_result_pairs = await YoutubeMusicAccess.get_artists_with_unknown_id_twin_async(
+            session=session
+        )
+        if a_result_pairs.is_not_ok():
+            logger.error(f"Error finding duplicate artists. {a_result_pairs.info()}")
+            return Result(code=a_result_pairs.code(), message=a_result_pairs.message())
+
+        merged = 0
+        for unknown, real in a_result_pairs.result():
+            a_result_merged = await YoutubeMusicAccess.merge_artist_into_async(
+                session=session, source=unknown, target=real
+            )
+            if a_result_merged.is_not_ok():
+                logger.error(f"Error merging artist {unknown.id}. {a_result_merged.info()}")
+                return Result(code=a_result_merged.code(), message=a_result_merged.message())
+            merged += 1
+        return Result(code=ResultCode.OK, message="OK", result=merged)
+
+    @staticmethod
+    async def get_albums_to_merge_async(session: AsyncSession) -> Result[list[str]]:
+        """Ids of albums that may have a name-only duplicate holding some of their tracks."""
+
+        a_result = await YoutubeMusicAccess.get_albums_with_unknown_id_twin_async(session=session)
+        if a_result.is_not_ok():
+            logger.error(f"Error finding duplicate albums. {a_result.info()}")
+            return Result(code=a_result.code(), message=a_result.message())
+        return Result(
+            code=ResultCode.OK,
+            message="OK",
+            result=[album.youtube_id for album in a_result.result() if album.youtube_id],
         )
 
     @staticmethod
@@ -443,9 +661,22 @@ class YoutubeMusic:
             return Result(code=a_result_provider_id.code(), message=a_result_provider_id.message())
         provider_id = a_result_provider_id.result()
 
-        a_result_artist = await YoutubeMusic.get_or_create_artist_async(
-            session=session, raw=artist_api, provider_id=provider_id
+        # Tracks added before the artist may credit an artist known only by this name.
+        # Give that artist its real id instead of creating a second one.
+        a_result_by_name = await YoutubeMusicAccess.get_artist_known_only_by_name_async(
+            session=session, name=artist_api.name
         )
+        if a_result_by_name.is_ok():
+            a_result_artist = await YoutubeMusic._give_artist_its_youtube_id_async(
+                session=session, artist_row=a_result_by_name.result(), raw=artist_api
+            )
+        elif a_result_by_name.code() == ResultCode.NOT_FOUND:
+            a_result_artist = await YoutubeMusic.get_or_create_artist_async(
+                session=session, raw=artist_api, provider_id=provider_id
+            )
+        else:
+            logger.error(f"Error looking up artist by name. {a_result_by_name.info()}")
+            return Result(code=a_result_by_name.code(), message=a_result_by_name.message())
         if a_result_artist.is_not_ok():
             return Result(code=a_result_artist.code(), message=a_result_artist.message())
         artist_row = a_result_artist.result()
@@ -453,7 +684,7 @@ class YoutubeMusic:
         album_artist_map: dict[str, AlbumRow] = {}
         for track_api in tracks_api:
             album_api = YoutubeMusicAlbum(
-                youtube_id=f"album-{track_api.album}",
+                youtube_id=None,
                 title=track_api.album,
                 artists=track_api.artists,
                 release_year=None,
@@ -528,7 +759,9 @@ class YoutubeMusic:
                             provider=YoutubeMusic.provider_name,
                             publicId=core_artist.public_id,
                             url=f"/artist/{core_artist.public_id}",
-                            providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                            providerUrl=YoutubeMusicAccess.artist_provider_url(
+                                youtube_id=artist.youtube_id
+                            ),
                             name=artist.name,
                             imageUrl=a_result_artist_image_url.result(),
                             dominantColor=artist.image.dominant_color,
@@ -552,7 +785,9 @@ class YoutubeMusic:
                 provider=YoutubeMusic.provider_name,
                 publicId=db_track.album.core_album.public_id,
                 url=f"/album/{db_track.album.core_album.public_id}",
-                providerUrl=f"https://music.youtube.com/browse/{db_track.album.youtube_id}",
+                providerUrl=YoutubeMusicAccess.album_provider_url(
+                    youtube_id=db_track.album.youtube_id
+                ),
                 name=db_track.album.title,
                 artists=[],
                 releaseDate=db_track.album.release_date,
@@ -595,40 +830,19 @@ class YoutubeMusic:
         public_id: str,
     ) -> Result[BaseAlbumWithSongsResponse]:
         try:
-            a_result_youtube_id = (
-                await YoutubeMusicAccess.get_album_youtube_id_from_public_id_async(
-                    session=session, public_id=public_id
-                )
+            a_result_db_album = await YoutubeMusicAccess.get_album_by_public_id_async(
+                session=session, public_id=public_id
             )
-            if a_result_youtube_id.is_not_ok():
-                logger.error(f"Error getting youtube_id. {a_result_youtube_id.info()}")
-                return Result(
-                    code=a_result_youtube_id.code(),
-                    message=a_result_youtube_id.message(),
-                )
-
-            youtube_id = a_result_youtube_id.result()
-
-            # Check database FIRST before calling API
-            a_result_db_album = await YoutubeMusicAccess.get_album_by_youtube_id_async(
-                session=session, youtube_id=youtube_id
-            )
-            if a_result_db_album.is_ok():
-                # Album found in DB - build response from DB without calling API
-                db_album = a_result_db_album.result()
-                return await YoutubeMusic._build_album_response(
-                    session=session, db_album=db_album, public_id=public_id
-                )
-
-            if a_result_db_album.code() != ResultCode.NOT_FOUND:
+            if a_result_db_album.is_not_ok():
                 logger.error(f"Error getting album from DB. {a_result_db_album.info()}")
                 return Result(
                     code=a_result_db_album.code(),
                     message=a_result_db_album.message(),
                 )
 
-            # Album not in DB - use add_album_async which fetches from API and saves to DB
-            return await YoutubeMusic.add_album_async(session=session, youtube_id=youtube_id)
+            return await YoutubeMusic._build_album_response(
+                session=session, db_album=a_result_db_album.result(), public_id=public_id
+            )
 
         except Exception as e:
             logger.error(f"Failed to get album: {e}")
@@ -643,40 +857,19 @@ class YoutubeMusic:
         public_id: str,
     ) -> Result[BaseArtistResponse]:
         try:
-            a_result_youtube_id = (
-                await YoutubeMusicAccess.get_artist_youtube_id_from_public_id_async(
-                    session=session, public_id=public_id
-                )
+            a_result_db_artist = await YoutubeMusicAccess.get_artist_by_public_id_async(
+                session=session, public_id=public_id
             )
-            if a_result_youtube_id.is_not_ok():
-                logger.error(f"Error getting youtube_id. {a_result_youtube_id.info()}")
-                return Result(
-                    code=a_result_youtube_id.code(),
-                    message=a_result_youtube_id.message(),
-                )
-
-            youtube_id = a_result_youtube_id.result()
-
-            # Check database FIRST before calling API
-            a_result_db_artist = await YoutubeMusicAccess.get_artist_by_youtube_id_async(
-                session=session, youtube_id=youtube_id
-            )
-            if a_result_db_artist.is_ok():
-                # Artist found in DB - build response from DB without calling API
-                db_artist = a_result_db_artist.result()
-                return await YoutubeMusic._build_artist_response(
-                    session=session, db_artist=db_artist, public_id=public_id
-                )
-
-            if a_result_db_artist.code() != ResultCode.NOT_FOUND:
+            if a_result_db_artist.is_not_ok():
                 logger.error(f"Error getting artist from DB. {a_result_db_artist.info()}")
                 return Result(
                     code=a_result_db_artist.code(),
                     message=a_result_db_artist.message(),
                 )
 
-            # Artist not in DB - use add_artist_async which fetches from API and saves to DB
-            return await YoutubeMusic.add_artist_async(session=session, youtube_id=youtube_id)
+            return await YoutubeMusic._build_artist_response(
+                session=session, db_artist=a_result_db_artist.result(), public_id=public_id
+            )
 
         except Exception as e:
             logger.error(f"Failed to get artist: {e}")
@@ -776,7 +969,9 @@ class YoutubeMusic:
                     BaseSearchResultsItem(
                         type="artist",
                         name=artist.name,
-                        providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                        providerUrl=YoutubeMusicAccess.artist_provider_url(
+                            youtube_id=artist.youtube_id
+                        ),
                         imageUrl=artist.thumbnail_url,
                         artists=[],
                         provider=YoutubeMusic.provider_name,
@@ -911,7 +1106,7 @@ class YoutubeMusic:
         artist_map: dict[str, ArtistRow] = {}
         for artist_name in raw_track.artists:
             artist_api = YoutubeMusicArtist(
-                youtube_id=f"artist-{artist_name}",
+                youtube_id=None,
                 name=artist_name,
                 thumbnail_url=raw_track.thumbnail_url,
             )
@@ -922,7 +1117,7 @@ class YoutubeMusic:
                 artist_map[artist_name] = a_result_artist.result()
 
         album_api = YoutubeMusicAlbum(
-            youtube_id=f"album-{raw_track.album}",
+            youtube_id=None,
             title=raw_track.album,
             artists=raw_track.artists,
             release_year=None,
@@ -1284,7 +1479,9 @@ class YoutubeMusic:
                         provider=YoutubeMusic.provider_name,
                         publicId=core_artist.public_id,
                         url=f"/artist/{core_artist.public_id}",
-                        providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                        providerUrl=YoutubeMusicAccess.artist_provider_url(
+                            youtube_id=artist.youtube_id
+                        ),
                         name=artist.name,
                         imageUrl=a_result_artist_image_url.result(),
                         dominantColor=artist.image.dominant_color,
@@ -1308,7 +1505,7 @@ class YoutubeMusic:
             provider=YoutubeMusic.provider_name,
             publicId=db_track.album.core_album.public_id,
             url=f"/album/{db_track.album.core_album.public_id}",
-            providerUrl=f"https://music.youtube.com/browse/{db_track.album.youtube_id}",
+            providerUrl=YoutubeMusicAccess.album_provider_url(youtube_id=db_track.album.youtube_id),
             name=db_track.album.title,
             artists=[],
             releaseDate=db_track.album.release_date,
@@ -1365,7 +1562,9 @@ class YoutubeMusic:
                         provider=YoutubeMusic.provider_name,
                         publicId=core_artist.public_id,
                         url=f"/artist/{core_artist.public_id}",
-                        providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                        providerUrl=YoutubeMusicAccess.artist_provider_url(
+                            youtube_id=artist.youtube_id
+                        ),
                         name=artist.name,
                         imageUrl=a_result_artist_image_url.result(),
                         dominantColor=artist.image.dominant_color,
@@ -1403,7 +1602,9 @@ class YoutubeMusic:
                                 provider=YoutubeMusic.provider_name,
                                 publicId=core_artist.public_id,
                                 url=f"/artist/{core_artist.public_id}",
-                                providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                                providerUrl=YoutubeMusicAccess.artist_provider_url(
+                                    youtube_id=artist.youtube_id
+                                ),
                                 name=artist.name,
                                 imageUrl=a_result_artist_image_url.result(),
                                 dominantColor=artist.image.dominant_color,
@@ -1444,7 +1645,9 @@ class YoutubeMusic:
                             provider=YoutubeMusic.provider_name,
                             publicId=public_id,
                             url=f"/album/{public_id}",
-                            providerUrl=f"https://music.youtube.com/browse/{db_album.youtube_id}",
+                            providerUrl=YoutubeMusicAccess.album_provider_url(
+                                youtube_id=db_album.youtube_id
+                            ),
                             name=db_album.title,
                             artists=artists_list,
                             releaseDate=db_album.release_date,
@@ -1470,7 +1673,7 @@ class YoutubeMusic:
             provider=YoutubeMusic.provider_name,
             publicId=public_id,
             url=f"/album/{public_id}",
-            providerUrl=f"https://music.youtube.com/browse/{db_album.youtube_id}",
+            providerUrl=YoutubeMusicAccess.album_provider_url(youtube_id=db_album.youtube_id),
             name=db_album.title,
             imageUrl=image_url,
             dominantColor=dominant_color,
@@ -1519,7 +1722,9 @@ class YoutubeMusic:
                                 provider=YoutubeMusic.provider_name,
                                 publicId=core_artist.public_id,
                                 url=f"/artist/{core_artist.public_id}",
-                                providerUrl=f"https://music.youtube.com/channel/{artist.youtube_id}",
+                                providerUrl=YoutubeMusicAccess.artist_provider_url(
+                                    youtube_id=artist.youtube_id
+                                ),
                                 name=artist.name,
                                 imageUrl=a_result_artist_image_url.result(),
                                 dominantColor=artist.image.dominant_color,
@@ -1563,7 +1768,9 @@ class YoutubeMusic:
                             publicId=album_public_id,
                             url=f"/album/{album_public_id}",
                             providerUrl=(
-                                f"https://music.youtube.com/browse/{track.album.youtube_id}"
+                                YoutubeMusicAccess.album_provider_url(
+                                    youtube_id=track.album.youtube_id
+                                )
                             ),
                             name=track.album.title,
                             artists=[],
@@ -1576,9 +1783,9 @@ class YoutubeMusic:
                     )
                 )
 
-        # Synthesized playlist artists borrow track artwork; it is not a portrait.
+        # Artists known only by name borrow track artwork; it is not a portrait.
         image_url: str = ""
-        if not db_artist.youtube_id.startswith("artist-"):
+        if db_artist.youtube_id is not None:
             a_result_artist_image_url: Result[str] = await Image.get_internal_image_url_async(
                 image=db_artist.image
             )
@@ -1593,7 +1800,7 @@ class YoutubeMusic:
             provider=YoutubeMusic.provider_name,
             publicId=public_id,
             url=f"/artist/{public_id}",
-            providerUrl=f"https://music.youtube.com/channel/{db_artist.youtube_id}",
+            providerUrl=YoutubeMusicAccess.artist_provider_url(youtube_id=db_artist.youtube_id),
             name=db_artist.name,
             imageUrl=image_url,
             dominantColor=dominant_color,

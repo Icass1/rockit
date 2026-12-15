@@ -165,7 +165,7 @@ async def test_empty_queue_does_not_replace_existing_queue(
 @pytest.mark.parametrize("mixed_modes", [False, True])
 @pytest.mark.parametrize("persist", [False, True])
 @pytest.mark.parametrize("queue_type", list(QueueTypeEnum))
-@pytest.mark.parametrize("start_public_id", [None, "track-1"])
+@pytest.mark.parametrize("start_public_id", [None, "track-0", "track-1"])
 async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     monkeypatch: pytest.MonkeyPatch,
     queue_type: QueueTypeEnum,
@@ -174,7 +174,10 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     mixed_modes: bool,
     persist: bool,
 ) -> None:
-    """Shuffle the initial selection unless a particular track was requested."""
+    """Shuffle the initial selection unless a particular track was requested.
+
+    The requested track plays whole; other tracks are split at NOTHING bookmarks.
+    """
     root = CollectionRecord(id=1, public_id="list", provider_id=1, media_type_key=3, name="List")
     tracks = [
         CollectionRecord(
@@ -287,14 +290,15 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
 
     assert result.is_ok(), result.info()
     response = result.result()
-    if bookmark_count:
+    split_first = bool(bookmark_count) and start_public_id != "track-0"
+    if split_first:
         assert response.queue[0].bookmarkName == "Section 0"
         assert response.queue[1].bookmarkName == ("Section 4" if mixed_modes else "Section 1")
-    first_count = (3 if mixed_modes else bookmark_count) if bookmark_count else 1
+    first_count = (3 if mixed_modes else bookmark_count) if split_first else 1
     count = first_count + 2
     expected_type = queue_type if persist else QueueTypeEnum.SORTED
     expected_start = (
-        first_count
+        {"track-0": 0, "track-1": first_count}[start_public_id]
         if start_public_id
         else (count - 1 if expected_type is QueueTypeEnum.RANDOM else 0)
     )
@@ -302,14 +306,14 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     assert response.currentQueueMediaId == expected_start
     selected = response.queue[expected_start]
     assert selected.media.publicId == (
-        "track-1"
+        start_public_id
         if start_public_id
         else ("track-2" if expected_type is QueueTypeEnum.RANDOM else "track-0")
     )
     assert selected.sortedIndex == expected_start
     assert sorted(item.randomIndex for item in response.queue) == list(range(count))
     assert [item.sortedIndex for item in response.queue] == list(range(count))
-    if bookmark_count:
+    if split_first:
         assert [(item.startTimeMs, item.endTimeMs) for item in response.queue[:first_count]] == [
             (50 + i * 90, 50 + (i + 1) * 90 if i < 9 else None)
             for i in range(10)

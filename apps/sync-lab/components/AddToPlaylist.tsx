@@ -32,8 +32,15 @@ export function AddToPlaylist({
             const holding = new Set(
                 store.index(SYNC_INDEXES.collectionsByEntry, mediaPublicId)
             );
-            return [...store.list<SyncLibraryRow>(SYNC_TABLES.library)]
-                .filter((item) => item.type === "playlist")
+            return store
+                .index(SYNC_INDEXES.libraryByType, "playlist")
+                .flatMap((key) => {
+                    const item = store.get<SyncLibraryRow>(
+                        SYNC_TABLES.library,
+                        key
+                    );
+                    return item ? [item] : [];
+                })
                 .sort((a, b) => b.addedAt.localeCompare(a.addedAt))
                 .flatMap((item) => {
                     const row = store.get<SyncCollectionRow>(

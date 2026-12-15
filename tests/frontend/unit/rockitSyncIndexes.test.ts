@@ -54,4 +54,29 @@ describe("Rockit sync indexes", () => {
             "p2",
         ]);
     });
+
+    it("files library items by media type", () => {
+        const store = createStore();
+        const item = (publicId: string, type: string) => ({
+            table: "library",
+            key: publicId,
+            value: { publicId, type, addedAt: ADDED },
+        });
+        store.applyConfirmed([
+            item("p1", "playlist"),
+            item("a1", "album"),
+            item("p2", "playlist"),
+        ]);
+        expect(store.index(SYNC_INDEXES.libraryByType, "playlist")).toEqual([
+            "p1",
+            "p2",
+        ]);
+        store.applyConfirmed([{ table: "library", key: "p1", value: null }]);
+        expect(store.index(SYNC_INDEXES.libraryByType, "playlist")).toEqual([
+            "p2",
+        ]);
+        expect(store.index(SYNC_INDEXES.libraryByType, "album")).toEqual([
+            "a1",
+        ]);
+    });
 });

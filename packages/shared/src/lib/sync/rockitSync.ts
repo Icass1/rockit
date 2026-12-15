@@ -34,6 +34,8 @@ export const SYNC_TABLES = {
 
 /** Secondary indexes of the synced tables, by full name. */
 export const SYNC_INDEXES = {
+    /** Library items by media type: ``song``, ``album``, ``playlist``… */
+    libraryByType: syncIndexName(SYNC_TABLES.library, "byType"),
     /** Albums and playlists that hold a media, by the media's public id. */
     collectionsByEntry: syncIndexName(SYNC_TABLES.collections, "byEntry"),
 } as const;
@@ -55,6 +57,7 @@ const libraryTable = defineSyncTable<SyncLibraryRow>({
     name: SYNC_TABLES.library,
     schema: SyncLibraryRowSchema,
     references: (row) => ref(row.type, row.publicId),
+    indexes: { byType: (row) => row.type },
 });
 
 const collectionsTable = defineSyncTable<SyncCollectionRow>({

@@ -117,6 +117,15 @@ describe("IndexedDbSyncStorage", () => {
         expect(snapshot.rows).toEqual([["media", "s1", 1]]);
     });
 
+    it("adds the cache store to an older database", async () => {
+        await createVersionOneDatabase(nextName(), []);
+        const storage = new IndexedDbSyncStorage(name);
+        const entry = { key: "q", value: 1, updatedAt: 2 };
+        await storage.writeCache({ puts: [entry], deletes: [] });
+        expect(await storage.loadCache()).toEqual([entry]);
+        expect((await storage.load()).rows).toEqual([["media", "s1", 1]]);
+    });
+
     it("keeps each account in its own database", async () => {
         expect(syncStorageName("user-a")).not.toBe(syncStorageName("user-b"));
         expect(() => syncStorageName("")).toThrow();

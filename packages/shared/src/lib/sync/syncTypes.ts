@@ -64,6 +64,20 @@ export interface SyncMeta {
 
 export type SyncStoredRow = [table: string, key: string, value: unknown];
 
+/** A remote-query result kept on the device between visits. */
+export interface SyncCacheEntry {
+    /** ``<query name>\u0000<params key>`` */
+    key: string;
+    value: unknown;
+    /** When the server sent the value, in milliseconds since the epoch. */
+    updatedAt: number;
+}
+
+export interface SyncCacheWrite {
+    puts: SyncCacheEntry[];
+    deletes: string[];
+}
+
 export interface SyncStorageSnapshot {
     meta: SyncMeta | null;
     rows: SyncStoredRow[];
@@ -85,6 +99,13 @@ export interface SyncStorageWrite {
 export interface SyncStorage {
     load(): Promise<SyncStorageSnapshot>;
     write(change: SyncStorageWrite): Promise<void>;
+    /**
+     * Remote-query results, kept apart from the rows: a bootstrap's
+     * ``replaceAll`` leaves them alone, ``clear`` removes them.
+     */
+    loadCache(): Promise<SyncCacheEntry[]>;
+    writeCache(change: SyncCacheWrite): Promise<void>;
+    /** Remove everything: rows, meta, pending mutations and cached results. */
     clear(): Promise<void>;
     /**
      * Ask the platform to keep this data under storage pressure. Resolves to

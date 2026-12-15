@@ -265,8 +265,49 @@ export function describeSyncStorageContract(
             expect((await storage.load()).rows).toHaveLength(5000);
         });
 
+        it("starts with an empty cache", async () => {
+            expect(await storage.loadCache()).toEqual([]);
+        });
+
+        it("stores, overwrites and deletes cache entries", async () => {
+            await storage.writeCache({
+                puts: [
+                    { key: "a", value: { n: 1 }, updatedAt: 10 },
+                    { key: "b", value: [1, 2], updatedAt: 11 },
+                ],
+                deletes: [],
+            });
+            await storage.writeCache({
+                puts: [{ key: "a", value: { n: 2 }, updatedAt: 12 }],
+                deletes: ["b", "missing"],
+            });
+            expect(await storage.loadCache()).toEqual([
+                { key: "a", value: { n: 2 }, updatedAt: 12 },
+            ]);
+        });
+
+        it("keeps the cache on replaceAll and removes it on clear", async () => {
+            const entry = { key: "a", value: "cached", updatedAt: 1 };
+            await storage.writeCache({ puts: [entry], deletes: [] });
+            await storage.write({
+                replaceAll: true,
+                puts: [["media", "s1", 1]],
+                deletes: [],
+            });
+            expect(await storage.loadCache()).toEqual([entry]);
+            await storage.clear();
+            expect(await storage.loadCache()).toEqual([]);
+        });
+
         if (target.reopen) {
             const reopen = target.reopen;
+            it("keeps the cache across instances", async () => {
+                const entry = { key: "q", value: { x: [1] }, updatedAt: 5 };
+                await storage.writeCache({ puts: [entry], deletes: [] });
+                const again = await reopen();
+                expect(await again.loadCache()).toEqual([entry]);
+            });
+
             it("keeps data across instances", async () => {
                 await storage.write({
                     puts: [["media", "s1", { name: "One" }]],

@@ -1,5 +1,7 @@
 import { syncStorageName } from "@rockit/shared/lib/sync/syncStorageName";
 import type {
+    SyncCacheEntry,
+    SyncCacheWrite,
     SyncMeta,
     SyncPendingMutation,
     SyncStorage,
@@ -27,10 +29,18 @@ interface SyncDB extends DBSchema {
         key: string;
         value: StoredPendingMutation;
     };
+    cache: {
+        key: string;
+        value: SyncCacheEntry;
+    };
 }
 
-/** Version 2 stores each pending mutation as its own record. */
-const DB_VERSION = 2;
+/**
+ * Version 2 stores each pending mutation as its own record; version 3 adds the
+ * remote-query cache.
+ */
+const DB_VERSION = 3;
+const ALL_STORES = ["rows", "state", "pending", "cache"] as const;
 
 /**
  * Records outside IndexedDB that the database once held a synced copy. If the
@@ -96,6 +106,8 @@ export class IndexedDbSyncStorage implements SyncStorage {
                         await pending.put({ order, mutation }, mutation.id);
                     await state.delete("pending");
                 }
+                if (oldVersion < 3)
+                    db.createObjectStore("cache", { keyPath: "key" });
             },
         });
         this.db.catch(() => {
@@ -152,6 +164,21 @@ export class IndexedDbSyncStorage implements SyncStorage {
         }
     }
 
+    async loadCache(): Promise<SyncCacheEntry[]> {
+        const db = await this.open();
+        return db.getAll("cache");
+    }
+
+    async writeCache(change: SyncCacheWrite): Promise<void> {
+        const db = await this.open();
+        const tx = db.transaction("cache", "readwrite");
+        await Promise.all([
+            ...change.puts.map((entry) => tx.store.put(entry)),
+            ...change.deletes.map((key) => tx.store.delete(key)),
+            tx.done,
+        ]);
+    }
+
     /** Ask the browser not to evict the data; iOS evicts it otherwise. */
     async persist(): Promise<boolean> {
         const storage = globalThis.navigator?.storage;
@@ -183,11 +210,9 @@ export class IndexedDbSyncStorage implements SyncStorage {
             await deleteDB(this.name);
             return;
         }
-        const tx = db.transaction(["rows", "state", "pending"], "readwrite");
+        const tx = db.transaction(ALL_STORES, "readwrite");
         await Promise.all([
-            tx.objectStore("rows").clear(),
-            tx.objectStore("state").clear(),
-            tx.objectStore("pending").clear(),
+            ...ALL_STORES.map((store) => tx.objectStore(store).clear()),
             tx.done,
         ]);
     }

@@ -29,7 +29,8 @@ export class Http extends BaseHttp {
         else if (!headers.has("Content-Type"))
             headers.set("Content-Type", "application/json");
         if (cookie) headers.set("Cookie", `session_id=${cookie}`);
-        const transport = headers.get("Accept")?.includes("application/zip")
+        const accept = headers.get("Accept");
+        const transport = accept?.includes("application/zip") || accept === "application/vnd.android.package-archive"
             ? expoFetch
             : fetch;
         const response = await transport(`${BACKEND_URL}${path}`, {
@@ -41,6 +42,18 @@ export class Http extends BaseHttp {
             await saveSessionCookie(response, generation);
         return response as Response;
     }
+    static async downloadAdminApkResponse(path: string, signal: AbortSignal): Promise<Response> {
+        const generation = sessionGeneration();
+        const response = await this.baseApiFetchAsync(path, {
+            method: "GET",
+            headers: { Accept: "application/vnd.android.package-archive" },
+            signal,
+        });
+        if (response.status === 401 && generation === sessionGeneration())
+            await clearSessionCookie(generation);
+        return response;
+    }
+
     static async downloadZipResponse(
         payload: import("@rockit/shared").DownloadZipRequest,
         signal: AbortSignal

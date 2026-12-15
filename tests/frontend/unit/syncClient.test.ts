@@ -89,7 +89,11 @@ let ids = 0;
 async function setup(
     storage = new MemorySyncStorage(),
     schemaVersion = ROCKIT_SYNC_SCHEMA_VERSION,
-    extra: { mutations?: SyncMutation[]; outboxIntervalMs?: number } = {}
+    extra: {
+        mutations?: SyncMutation[];
+        outboxIntervalMs?: number;
+        now?: () => number;
+    } = {}
 ) {
     const sockets: FakeSocket[] = [];
     const client = new SyncClient({
@@ -99,6 +103,7 @@ async function setup(
         tables: ROCKIT_SYNC_TABLES,
         mutations: [...rockitSyncMutations(VIEWER), ...(extra.mutations ?? [])],
         outboxIntervalMs: extra.outboxIntervalMs,
+        now: extra.now,
         createSocket: () => {
             const socket = new FakeSocket();
             sockets.push(socket);
@@ -254,6 +259,36 @@ describe("SyncClient", () => {
             error: "SYNC_PLAYLIST_FORBIDDEN",
         });
         expect(client.status.get().pendingMutations).toBe(0);
+    });
+
+    it("reports diagnostics: phase, cursor, pending, round trip and rows", async () => {
+        let clock = 1000;
+        const { client, socket } = await setup(
+            new MemorySyncStorage(),
+            ROCKIT_SYNC_SCHEMA_VERSION,
+            { now: () => clock }
+        );
+        bootstrap(socket, 10);
+        expect(client.diagnostics()).toEqual({
+            phase: "live",
+            cursor: 10,
+            pendingMutations: 0,
+            roundTripMs: null,
+            rows: { library: 1, collections: 1, media: 0 },
+        });
+        const id = client.mutate("playlist.rename", {
+            publicId: "pl1",
+            name: "New",
+        });
+        expect(client.diagnostics().pendingMutations).toBe(1);
+        clock += 42;
+        socket.receive({
+            type: "mutation_result",
+            mutationId: id,
+            ok: true,
+            cursor: 11,
+        });
+        expect(client.diagnostics().roundTripMs).toBe(42);
     });
 
     it("keeps an accepted mutation on top of older server data until its change arrives", async () => {

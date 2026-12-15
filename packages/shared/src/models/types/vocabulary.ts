@@ -2532,4 +2532,9 @@ export interface Vocabulary {
     SYNC_BOOTSTRAP_OFFLINE: string;
     SYNC_BOOTSTRAP_UNSUPPORTED: string;
     SYNC_BOOTSTRAP_ERROR: string;
+    SYNC_DIAGNOSTICS_TITLE: string;
+    SYNC_DIAGNOSTICS_PHASE: string;
+    SYNC_DIAGNOSTICS_CURSOR: string;
+    SYNC_DIAGNOSTICS_PENDING: string;
+    SYNC_DIAGNOSTICS_ROUND_TRIP: string;
 }

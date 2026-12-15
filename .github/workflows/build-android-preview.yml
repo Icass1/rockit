@@ -135,13 +135,19 @@ jobs:
                   if-no-files-found: ignore
                   retention-days: 14
 
+            - name: Name preview APK
+              run: |
+                  mkdir -p preview-apk
+                  cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
+                      "preview-apk/RockIt-Android-preview-${{ github.run_number }}-code-${EXPO_PUBLIC_ANDROID_APK_VERSION_CODE}.apk"
+
+            # An unarchived artifact holds exactly one file and takes that
+            # file's name, so the APK is uploaded alone and downloads as a
+            # plain .apk instead of a zip.
             - name: Upload preview APK
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
-                  name: RockIt-Android-preview-${{ github.run_number }}-code-${{ env.EXPO_PUBLIC_ANDROID_APK_VERSION_CODE }}
-                  path: |
-                      apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-                      apps/mobile/android/app/build/outputs/apk/release/app-release.badging.txt
-                      apps/mobile/android/app/build/outputs/apk/release/AndroidManifest.xml
+                  path: preview-apk/RockIt-Android-preview-${{ github.run_number }}-code-${{ env.EXPO_PUBLIC_ANDROID_APK_VERSION_CODE }}.apk
+                  archive: false
                   if-no-files-found: error
                   retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}

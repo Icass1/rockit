@@ -36,7 +36,12 @@ from result import Result, ResultCode
 
 logger = getLogger(__name__)
 
+# The protocol this server speaks. When it changes, the server keeps accepting the
+# previous version for one release, so clients that update later (the APK) keep
+# working while a deploy rolls out. Branch on ``SyncConnection.protocol`` where a
+# message differs between the two.
 PROTOCOL_VERSION = 1
+PROTOCOL_UNSUPPORTED = "SYNC_PROTOCOL_UNSUPPORTED"
 
 CHANGES_PAGE_SIZE = 2000
 FETCH_LIMIT = 200
@@ -49,9 +54,15 @@ WAKE_DEBOUNCE_SECONDS = 0.05
 SendMessage = Callable[[BaseModel], Awaitable[None]]
 
 
+def is_supported_protocol(version: int) -> bool:
+    """Whether a client on ``version`` may connect: the current or the previous one."""
+    return max(1, PROTOCOL_VERSION - 1) <= version <= PROTOCOL_VERSION
+
+
 class SyncConnection:
     def __init__(self, user_id: int, send: SendMessage) -> None:
         self.user_id: int = user_id
+        self.protocol: int = PROTOCOL_VERSION
         self._send_raw: SendMessage = send
         self._send_lock: asyncio.Lock = asyncio.Lock()
         # Serializes reads of the log so ops reach the client in cursor order.
@@ -76,12 +87,14 @@ class SyncConnection:
 
     async def start_async(self, hello: SyncHelloRequest) -> ResultCode:
         """Answer hello, bring the client up to date and start following the log."""
-        if hello.protocol != PROTOCOL_VERSION:
+        if not is_supported_protocol(hello.protocol):
             logger.warning(f"Sync client uses unsupported protocol {hello.protocol}")
             await self._send(
-                SyncErrorMessage(code="SYNC_PROTOCOL_UNSUPPORTED", message="Unsupported protocol")
+                SyncErrorMessage(code=PROTOCOL_UNSUPPORTED, message="Unsupported protocol")
             )
-            return ResultCode(code=ResultCode.BAD_REQUEST, message="Unsupported protocol")
+            return ResultCode(code=ResultCode.BAD_REQUEST, message=PROTOCOL_UNSUPPORTED)
+        # Answer in the client's version, so it can tell which one is spoken.
+        self.protocol = hello.protocol
         self._subscriptions = set(hello.subscriptions[:MAX_SUBSCRIPTIONS])
         async with db_context.session_scope_async() as session:
             bounds = await SyncAccess.log_bounds_async(session=session)
@@ -98,7 +111,7 @@ class SyncConnection:
         )
         await self._send(
             SyncWelcomeMessage(
-                protocol=PROTOCOL_VERSION,
+                protocol=self.protocol,
                 schemaVersion=SCHEMA_VERSION,
                 mode="bootstrap" if bootstrap else "catchup",
             )

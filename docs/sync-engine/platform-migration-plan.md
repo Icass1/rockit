@@ -291,7 +291,9 @@ and covered by tests before Phase 3 starts.
 - Keep `SCHEMA_VERSION` global. A mismatch re-bootstraps, which is correct but
   costs a progress bar, so changes to row shapes are batched into releases.
 - The server accepts the previous protocol version for one release, so the APK
-  (which updates later than the web) keeps working during a deploy.
+  (which updates later than the web) keeps working during a deploy. Older
+  versions are refused with close code `4400` and `SYNC_PROTOCOL_UNSUPPORTED`;
+  the client then reports `unsupported` and stops reconnecting.
 - Document the deploy order: backend, then web and PWA, then the APK.
 
 ### 6.6 New primitives
@@ -506,10 +508,11 @@ verification items are listed so that none is skipped.
 
 **Protocol and schema evolution**
 
-- [ ] Accept the previous protocol version for one release on the server
-- [ ] Test a client on protocol N-1 against a server on N
-- [ ] Document the deploy order (backend → web and PWA → APK) in `docs/frontend/deployment.md`
-- [ ] Document how to bump `SCHEMA_VERSION` and its client constant together
+- [x] Accept the previous protocol version for one release on the server
+- [x] Test a client on protocol N-1 against a server on N
+- [x] Document the deploy order (backend → web and PWA → APK) in `docs/frontend/deployment.md`
+- [x] Document how to bump `SCHEMA_VERSION` and its client constant together
+- [x] Bootstrap a client on an older schema once, not on every connection (the client sends the server schema its rows arrived in, not its built-in one)
 
 **New primitives**
 

@@ -1,4 +1,4 @@
-"""Sync engine WebSocket, protocol v1.
+"""Sync engine WebSocket (``/sync/v1``).
 
 The client sends ``hello`` first; the server replies with a bootstrap or a catch-up
 and then pushes every change to the client's data as it is committed. Mutations
@@ -14,7 +14,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from core.controllers.wsController import get_user_id_from_websocket
-from core.framework.sync.syncConnection import SyncConnection
+from core.framework.sync.syncConnection import PROTOCOL_UNSUPPORTED, SyncConnection
 from core.framework.sync.syncHub import sync_hub
 from core.requests.sync.syncClientMessages import (
     SyncFetchRequest,
@@ -84,6 +84,10 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     try:
         started = await connection.start_async(hello=hello)
         if started.is_not_ok():
+            if started.message() == PROTOCOL_UNSUPPORTED:
+                # 4400 tells the client not to retry until it is updated.
+                await websocket.close(code=4400, reason=PROTOCOL_UNSUPPORTED)
+                return
             logger.error(f"Sync session could not start. {started.message()}")
             await websocket.close(code=1011, reason="SYNC_START_FAILED")
             return

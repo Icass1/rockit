@@ -14,8 +14,13 @@ from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEn
 from core.access.db import db_context
 from core.access.db.shared_metadata import shared_metadata
 from core.access.syncSchemaAccess import SyncSchemaAccess
-from core.framework.sync import syncRegistry
-from core.framework.sync.syncConnection import PROTOCOL_VERSION, SyncConnection
+from core.framework.sync import syncConnection, syncRegistry
+from core.framework.sync.syncConnection import (
+    PROTOCOL_UNSUPPORTED,
+    PROTOCOL_VERSION,
+    SyncConnection,
+    is_supported_protocol,
+)
 from core.framework.sync.syncRegistry import SCHEMA_VERSION, SyncRegistry
 from core.framework.sync.userTableSource import UserTableSyncSource
 from core.requests.sync.syncClientMessages import (
@@ -108,13 +113,13 @@ async def _playlist(session: AsyncSession, name: str) -> tuple[int, str]:
     return created.result().id, public_id
 
 
-async def _connect(user_id: int, cursor: int | None = None) -> tuple[SyncConnection, _Client]:
+async def _connect(
+    user_id: int, cursor: int | None = None, protocol: int = PROTOCOL_VERSION
+) -> tuple[SyncConnection, _Client]:
     client = _Client()
     connection = SyncConnection(user_id=user_id, send=client.send)
     started = await connection.start_async(
-        hello=SyncHelloRequest(
-            protocol=PROTOCOL_VERSION, schemaVersion=SCHEMA_VERSION, cursor=cursor
-        )
+        hello=SyncHelloRequest(protocol=protocol, schemaVersion=SCHEMA_VERSION, cursor=cursor)
     )
     assert started.is_ok(), started.message()
     return connection, client
@@ -218,6 +223,78 @@ async def test_subscribe_and_reject(synced: AsyncSession) -> None:
         }
     finally:
         await connection.close_async()
+
+
+def test_the_server_accepts_only_the_current_and_previous_protocol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert is_supported_protocol(PROTOCOL_VERSION)
+    assert not is_supported_protocol(PROTOCOL_VERSION + 1)
+    monkeypatch.setattr(syncConnection, "PROTOCOL_VERSION", 5)
+    assert [v for v in range(8) if is_supported_protocol(v)] == [4, 5]
+    monkeypatch.setattr(syncConnection, "PROTOCOL_VERSION", 1)
+    assert [v for v in range(4) if is_supported_protocol(v)] == [1]
+
+
+async def test_a_client_on_the_previous_protocol_keeps_syncing(
+    synced: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A server on protocol N serves a client still on N-1 (an APK not yet updated)."""
+    monkeypatch.setattr(syncConnection, "PROTOCOL_VERSION", PROTOCOL_VERSION + 1)
+    playlist_id, playlist = await _playlist(synced, name="Before")
+    library = shared_metadata.tables["core.user_library_media"]
+    await synced.execute(insert(library), dict(user_id=OWNER_ID, media_id=playlist_id))
+    await synced.commit()
+    connection, client = await _connect(OWNER_ID, protocol=PROTOCOL_VERSION)
+    try:
+        assert client.messages[0] == {
+            "type": "welcome",
+            "protocol": PROTOCOL_VERSION,
+            "schemaVersion": SCHEMA_VERSION,
+            "mode": "bootstrap",
+        }
+        assert connection.protocol == PROTOCOL_VERSION
+        assert ("collections", playlist) in [(t, k) for t, k, _ in client.ops()]
+
+        start = len(client.messages)
+        await connection.mutate_async(
+            request=SyncMutateRequest(
+                mutationId="n1",
+                name="playlist.rename",
+                args={"publicId": playlist, "name": "After"},
+            )
+        )
+        await client.wait_for(
+            lambda m: (
+                m["type"] == "changes"
+                and any(
+                    op["key"] == playlist and op["value"]["summary"]["name"] == "After"
+                    for op in m["ops"]
+                )
+            ),
+            start=start,
+        )
+        assert client.messages[start]["ok"] is True
+    finally:
+        await connection.close_async()
+
+
+@pytest.mark.parametrize("offset", [-1, 2])
+async def test_other_protocols_are_refused(
+    synced: AsyncSession, monkeypatch: pytest.MonkeyPatch, offset: int
+) -> None:
+    """N-2 and N+1 are refused with a code that tells the client to stop retrying."""
+    monkeypatch.setattr(syncConnection, "PROTOCOL_VERSION", PROTOCOL_VERSION + 1)
+    client = _Client()
+    connection = SyncConnection(user_id=OWNER_ID, send=client.send)
+    started = await connection.start_async(
+        hello=SyncHelloRequest(protocol=PROTOCOL_VERSION + offset, schemaVersion=SCHEMA_VERSION)
+    )
+    assert started.is_not_ok()
+    assert started.message() == PROTOCOL_UNSUPPORTED
+    assert client.messages == [
+        {"type": "error", "code": PROTOCOL_UNSUPPORTED, "message": "Unsupported protocol"}
+    ]
 
 
 class _PinRow(BaseModel):

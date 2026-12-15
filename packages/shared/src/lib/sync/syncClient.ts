@@ -33,6 +33,8 @@ const RECONNECT_MAX_MS = 30_000;
 const FETCH_BATCH = 200;
 /** WebSocket close code the server uses for a missing or invalid session. */
 const UNAUTHORIZED_CLOSE_CODE = 4001;
+const REFUSED_CLOSE_CODE = 4400;
+const PROTOCOL_UNSUPPORTED = "SYNC_PROTOCOL_UNSUPPORTED";
 const SOCKET_OPEN = 1;
 
 export interface SyncClientOptions {
@@ -82,6 +84,7 @@ export class SyncClient {
     private pending: SyncPendingMutation[] = [];
     private staged: Map<string, Map<string, unknown>> | null = null;
     private stagedTotal = 0;
+    private stagedSchemaVersion: number | null = null;
     private readonly fetching = new Set<string>();
     private writeChain: Promise<void> = Promise.resolve();
     private readonly resetHandlers = new Set<() => void | Promise<void>>();
@@ -296,7 +299,9 @@ export class SyncClient {
                 JSON.stringify({
                     type: "hello",
                     protocol: SYNC_PROTOCOL_VERSION,
-                    schemaVersion: this.options.schemaVersion,
+                    schemaVersion:
+                        this.meta.serverSchemaVersion ??
+                        this.options.schemaVersion,
                     cursor: this.meta.cursor,
                     subscriptions: this.meta.subscriptions,
                 })
@@ -315,6 +320,14 @@ export class SyncClient {
             if (this.stopped) return;
             if (event.code === UNAUTHORIZED_CLOSE_CODE) {
                 this.setStatus({ phase: "unauthorized", error: event.reason });
+                return;
+            }
+            // Retrying cannot help an outdated client; it reconnects only when asked.
+            if (
+                event.code === REFUSED_CLOSE_CODE &&
+                event.reason === PROTOCOL_UNSUPPORTED
+            ) {
+                this.setStatus({ phase: "unsupported", error: event.reason });
                 return;
             }
             this.setStatus({ phase: "offline" });
@@ -340,6 +353,7 @@ export class SyncClient {
         switch (data.type) {
             case "welcome": {
                 const welcome = SyncWelcomeMessageSchema.parse(data);
+                this.stagedSchemaVersion = welcome.schemaVersion;
                 this.setStatus({
                     phase:
                         welcome.mode === "bootstrap"
@@ -397,7 +411,12 @@ export class SyncClient {
                         rows.push([table, key, value]);
                 }
                 this.store.replaceConfirmed(rows);
-                this.meta = { ...this.meta, cursor: end.cursor };
+                this.meta = {
+                    ...this.meta,
+                    cursor: end.cursor,
+                    serverSchemaVersion:
+                        this.stagedSchemaVersion ?? this.options.schemaVersion,
+                };
                 this.settlePending();
                 this.persist({
                     replaceAll: true,

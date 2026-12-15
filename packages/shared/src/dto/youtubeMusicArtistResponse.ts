@@ -15,7 +15,7 @@ export const YoutubeMusicArtistResponseSchema = z.object({
     name: z.string(),
     imageUrl: z.string(),
     dominantColor: z.string(),
-    youtubeId: z.string(),
+    youtubeId: z.string().nullable(),
     topSongs: z
         .array(z.lazy(() => BaseSongWithAlbumResponseSchema))
         .default([]),

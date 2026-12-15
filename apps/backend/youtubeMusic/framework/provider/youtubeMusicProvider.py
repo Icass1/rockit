@@ -83,7 +83,13 @@ class YoutubeMusicProvider(BaseMediaProvider):
         flags: dict[str, bool | None] = {}
         # Remote lookups are opt-in/background only, never a playback read.
         if allow_remote:
-            albums = list(dict.fromkeys(track.album.youtube_id for track in tracks.result()))
+            albums = list(
+                dict.fromkeys(
+                    track.album.youtube_id
+                    for track in tracks.result()
+                    if track.album.youtube_id is not None
+                )
+            )
             for album_id in albums:
                 catalog = await YoutubeMusicApi.get_album_tracks_async(youtube_id=album_id)
                 if catalog.is_not_ok():

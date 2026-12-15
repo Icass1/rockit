@@ -29,7 +29,8 @@ class ArtistRow(YoutubeMusicBase, TableDateUpdated, TableDateAdded):
     )
 
     id: Mapped[int] = mapped_column(Integer, ForeignKey("core.media.id"), primary_key=True)
-    youtube_id: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    # NULL while only a track's credits named the artist; set once the artist is added.
+    youtube_id: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
     image_id: Mapped[int] = mapped_column(Integer, ForeignKey("core.image.id"), nullable=False)
 
@@ -50,11 +51,11 @@ class ArtistRow(YoutubeMusicBase, TableDateUpdated, TableDateAdded):
 
     core_artist: Mapped["CoreMediaRow"] = relationship(CoreMediaRow, lazy="selectin", uselist=False)
 
-    def __init__(self, id: int, youtube_id: str, name: str, image_id: int) -> None:
-        kwargs: dict[str, int | str] = {}
+    def __init__(self, id: int, name: str, image_id: int, youtube_id: str | None = None) -> None:
+        kwargs: dict[str, None | int | str] = {}
         kwargs["id"] = id
-        kwargs["youtube_id"] = youtube_id
         kwargs["name"] = name
         kwargs["image_id"] = image_id
+        kwargs["youtube_id"] = youtube_id
         for k, v in kwargs.items():
             setattr(self, k, v)

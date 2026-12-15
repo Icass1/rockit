@@ -13,8 +13,17 @@ export {
     type SyncAdapters,
     type SyncProviderProps,
 } from "./SyncProvider";
+export {
+    syncBootstrapView,
+    syncRejectionMessage,
+    type SyncBootstrapView,
+} from "./syncCopy";
 export { useRemoteQuery, type RemoteQueryResult } from "./useRemoteQuery";
 export { useSyncQuery } from "./useSyncQuery";
+export {
+    SYNC_REJECTION_VISIBLE_MS,
+    useSyncRejection,
+} from "./useSyncRejection";
 export {
     useSyncAtom,
     useSyncClient,

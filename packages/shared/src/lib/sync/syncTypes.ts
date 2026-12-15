@@ -153,6 +153,17 @@ export interface SyncStatus {
     storageEvicted: boolean;
 }
 
+/** A snapshot for a development panel; see ``SyncClient.diagnostics``. */
+export interface SyncDiagnostics {
+    phase: SyncPhase;
+    cursor: number | null;
+    pendingMutations: number;
+    /** From sending the latest answered mutation to its answer; null until one is answered. */
+    roundTripMs: number | null;
+    /** Visible rows per client table, pending mutations included. */
+    rows: Record<string, number>;
+}
+
 export interface SyncRejection {
     mutationId: string;
     name: string;

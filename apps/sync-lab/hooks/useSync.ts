@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo } from "react";
 import { useStore } from "@nanostores/react";
 import type { RockitSyncViewer } from "@/models/types/syncMutations";
 import type { SyncClient } from "@/lib/sync/syncClient";
-import type { SyncStore } from "@/lib/sync/syncStore";
+import type { SyncReader } from "@/lib/sync/syncTypes";
 
 export const SyncClientContext = createContext<SyncClient | null>(null);
 export const SyncViewerContext = createContext<RockitSyncViewer | null>(null);
@@ -22,16 +22,15 @@ export function useSyncClient(): SyncClient {
     return client;
 }
 
-/** Read synced rows; re-renders only when one of ``tables`` changes. */
+/** Read synced rows; re-renders only when a row ``read`` touched changes. */
 export function useSyncQuery<T>(
-    tables: string[],
-    read: (store: SyncStore) => T,
+    read: (reader: SyncReader) => T,
     deps: unknown[]
 ): T {
     const client = useSyncClient();
     const query = useMemo(
-        () => client.query(tables, read),
-        // ``tables`` and ``read`` are described by ``deps``.
+        () => client.query(read),
+        // ``read`` is described by ``deps``.
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [client, ...deps]
     );

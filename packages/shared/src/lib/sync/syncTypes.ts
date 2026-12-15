@@ -118,6 +118,14 @@ export interface SyncChangeSet {
     rows: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+/** Synchronous reads of the visible rows, as queries and selectors see them. */
+export interface SyncReader {
+    get<T>(table: string, key: string): T | undefined;
+    has(table: string, key: string): boolean;
+    /** Every visible row of a table. A query that lists a table re-runs on any change to it. */
+    list<T>(table: string): readonly T[];
+}
+
 /** A table definition with its row type erased, so tables of any type share a list. */
 export interface SyncTable {
     name: string;

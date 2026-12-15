@@ -37,7 +37,6 @@ export function CollectionClient({
     const viewer = useViewer();
     const status = useStore(client.status);
     const { collection, entries } = useSyncQuery(
-        [SYNC_TABLES.collections, SYNC_TABLES.media],
         (store) => {
             const collection = store.get<SyncCollectionRow>(
                 SYNC_TABLES.collections,

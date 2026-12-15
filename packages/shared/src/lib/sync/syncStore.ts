@@ -2,6 +2,7 @@ import type {
     SyncChangeSet,
     SyncMutation,
     SyncPendingMutation,
+    SyncReader,
     SyncWriteTransaction,
 } from "@/lib/sync/syncTypes";
 
@@ -24,6 +25,32 @@ class ChangeCollector {
     }
 }
 
+/** What one run of a query read: the rows it asked for and the tables it listed. */
+export class SyncReadSet {
+    readonly rows = new Map<string, Set<string>>();
+    readonly tables = new Set<string>();
+
+    addRow(table: string, key: string): void {
+        let keys = this.rows.get(table);
+        if (!keys) this.rows.set(table, (keys = new Set()));
+        keys.add(key);
+    }
+
+    /** Whether a batch changed anything this read depends on. */
+    touchedBy(changes: SyncChangeSet): boolean {
+        if (changes.full) return true;
+        for (const [table, changed] of changes.rows) {
+            if (this.tables.has(table)) return true;
+            const read = this.rows.get(table);
+            if (!read) continue;
+            const [small, large] =
+                read.size < changed.size ? [read, changed] : [changed, read];
+            for (const key of small) if (large.has(key)) return true;
+        }
+        return false;
+    }
+}
+
 /**
  * Rows the server confirmed, plus an overlay of pending mutations replayed on top.
  *
@@ -34,7 +61,7 @@ class ChangeCollector {
  * Every applied batch publishes the ``(table, key)`` pairs whose visible value
  * changed, so readers re-run only for the rows they read.
  */
-export class SyncStore {
+export class SyncStore implements SyncReader {
     private readonly confirmed = new Map<string, Map<string, unknown>>();
     private overlay = new Map<string, Map<string, OverlayValue>>();
     private readonly listeners = new Set<Listener>();
@@ -50,6 +77,29 @@ export class SyncStore {
         return () => {
             this.listeners.delete(listener);
         };
+    }
+
+    /** Run ``read`` and record every row and table it reads. */
+    track<T>(read: (reader: SyncReader) => T): {
+        value: T;
+        reads: SyncReadSet;
+    } {
+        const reads = new SyncReadSet();
+        const reader: SyncReader = {
+            get: <R>(table: string, key: string) => {
+                reads.addRow(table, key);
+                return this.get<R>(table, key);
+            },
+            has: (table, key) => {
+                reads.addRow(table, key);
+                return this.has(table, key);
+            },
+            list: <R>(table: string) => {
+                reads.tables.add(table);
+                return this.list<R>(table);
+            },
+        };
+        return { value: read(reader), reads };
     }
 
     get<T>(table: string, key: string): T | undefined {

@@ -27,7 +27,6 @@ export function AddToPlaylist({
     const popoverId = useId();
     const popover = useRef<HTMLDivElement>(null);
     const playlists = useSyncQuery(
-        [SYNC_TABLES.library, SYNC_TABLES.collections],
         (store) =>
             [...store.list<SyncLibraryRow>(SYNC_TABLES.library)]
                 .filter((item) => item.type === "playlist")

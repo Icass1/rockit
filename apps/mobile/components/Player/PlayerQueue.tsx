@@ -4,6 +4,7 @@ import { ERepeatMode, type QueueMediaItem } from "@rockit/shared";
 import { designTokens, withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import type { ContextMenuConfig } from "@/lib/ContextMenuContext";
 import { usePlayer, usePlayerServices } from "@/lib/PlayerContext";
 import QueueItem from "@/components/Player/QueueItem";
 import { RecommendationRow } from "@/components/Recommendations/AutoplayDiscovery";
@@ -11,7 +12,13 @@ import { RecommendationRow } from "@/components/Recommendations/AutoplayDiscover
 const ITEM_HEIGHT = designTokens.layout.queueRowHeight;
 
 /** Queue identity survives duplicate songs, loaded pages and row selection. */
-export default function PlayerQueue() {
+export default function PlayerQueue({
+    showMenu,
+    hideMenu,
+}: {
+    showMenu: (config: ContextMenuConfig) => void;
+    hideMenu: () => void;
+}) {
     const styles = useThemedStyles(createStyles);
     const theme = useDesignTheme();
     const services = usePlayerServices();
@@ -233,6 +240,8 @@ export default function PlayerQueue() {
                             isDragging={dragIndex === index}
                             isActive={item.queueMediaId === currentQueueMediaId}
                             onDelete={removeFromQueue}
+                            showMenu={showMenu}
+                            hideMenu={hideMenu}
                             onPlay={() => playQueueItem(item.queueMediaId)}
                         />
                     </View>

@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+    useContextMenu,
+    type ContextMenuConfig,
+} from "@/lib/ContextMenuContext";
 import { useSheet } from "@/lib/SheetContext";
 import { logSheetDebug } from "@/lib/sheetDebug";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -30,10 +34,19 @@ export default function PlayerTabsPanel({
         theme.layout.sheetHandleHeight;
     const { vocabulary } = useVocabulary();
     const { open, close } = useSheet();
+    const { show, hide } = useContextMenu();
+    const showQueueMenu = useCallback(
+        (config: ContextMenuConfig) => {
+            close();
+            show(config);
+        },
+        [close, show]
+    );
     const hasOpenSheet = useRef(false);
     const content = useMemo(() => {
         if (activeTab === "bookmarks") return <BookmarkPopup onClose={close} />;
-        if (activeTab === "queue") return <PlayerQueue />;
+        if (activeTab === "queue")
+            return <PlayerQueue showMenu={showQueueMenu} hideMenu={hide} />;
         if (activeTab === "lyrics") return <PlayerLyrics />;
         if (activeTab === "crossfade") {
             return (
@@ -47,7 +60,7 @@ export default function PlayerTabsPanel({
         }
         if (activeTab === "related") return <PlayerRelated />;
         return null;
-    }, [activeTab, close, styles, vocabulary]);
+    }, [activeTab, close, hide, showQueueMenu, styles, vocabulary]);
 
     useEffect(() => {
         logSheetDebug("playerTabs.effect", {

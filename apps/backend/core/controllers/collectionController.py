@@ -5,6 +5,7 @@ from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.collectionQueueRequest import CollectionQueueRequest
 from core.responses.collectionPageResponse import CollectionPageResponse
+from core.responses.collectionSongIdsResponse import CollectionSongIdsResponse
 from core.responses.queueResponse import QueueResponse
 from logger import getLogger
 
@@ -37,6 +38,19 @@ async def get_collection_items(
         logger.error(f"Collection request failed: {result.info()}")
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return result.result()
+
+
+@router.get("/{public_id}/song-ids", dependencies=[Depends(AuthMiddleware.auth_dependency)])
+async def get_collection_song_ids(request: Request, public_id: str) -> CollectionSongIdsResponse:
+    result = await Collection.song_ids_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        public_id=public_id,
+        user_id=AuthMiddleware.viewer_id(request=request),
+    )
+    if result.is_not_ok():
+        logger.error(f"Collection song IDs failed: {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return CollectionSongIdsResponse(songIds=result.result())
 
 
 @router.post("/{public_id}/queue", dependencies=[Depends(AuthMiddleware.auth_dependency)])

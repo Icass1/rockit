@@ -34,6 +34,14 @@ logger = getLogger(__name__)
 
 class Collection:
     @staticmethod
+    async def song_ids_async(
+        session: AsyncSession, public_id: str, user_id: int
+    ) -> Result[list[str]]:
+        return await CollectionAccess.song_ids_async(
+            session=session, public_id=public_id, user_id=user_id
+        )
+
+    @staticmethod
     async def summary_async(
         session: AsyncSession, record: CollectionRecord
     ) -> BaseAlbumWithSongsResponse | BasePlaylistWithMediasResponse:

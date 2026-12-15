@@ -47,7 +47,7 @@ interface RowRecord {
 async function executeMany(
     txn: SyncSqliteConnection,
     source: string,
-    params: Array<Array<string | number | null>>
+    params: (string | number | null)[][]
 ): Promise<void> {
     if (params.length === 0) return;
     const statement = await txn.prepareAsync(source);

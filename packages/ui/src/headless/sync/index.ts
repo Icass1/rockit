@@ -9,3 +9,4 @@ export {
     type SyncAdapters,
     type SyncProviderProps,
 } from "./SyncProvider";
+export { useSyncQuery } from "./useSyncQuery";

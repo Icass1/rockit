@@ -38,8 +38,60 @@ Select the database with the `ENV_FILE` environment variable. The `--env` flag
 and `ROCKIT_ENV_FILE` do not reliably select it: settings load before `--env` is
 read, and `apps/backend/.env` overrides `ROCKIT_ENV_FILE`.
 
+## Client benchmark
+
+`scripts/sync-bench` feeds a real bootstrap through a real `SyncClient`: Zod
+validation, the store, its indexes and a storage adapter. It reads the rows
+the backend test dumps:
+
+```sh
+ROCKIT_SYNC_FIXTURE_DUMP=/tmp/large-bootstrap.jsonl ROCKIT_SYNC_LARGE_LIBRARY=1 \
+  ROCKIT_TEST_DATABASE_URL=postgresql+asyncpg://… \
+  uv run --project apps/backend pytest apps/backend/tests/integration/sync/test_sync_large_library.py
+NODE_OPTIONS=--expose-gc node node_modules/tsx/dist/cli.mjs \
+  --tsconfig tests/frontend/tsconfig.json scripts/sync-bench/node.ts /tmp/large-bootstrap.jsonl
+node node_modules/tsx/dist/cli.mjs --tsconfig tests/frontend/tsconfig.json \
+  scripts/sync-bench/browser.ts /tmp/large-bootstrap.jsonl
+```
+
+The browser run uses Playwright's Chromium with the IndexedDB adapter.
+`SYNC_BENCH_STORAGE=memory` keeps the data in memory instead, and
+`SYNC_BENCH_CHROMIUM` points at another Chromium build. It reports:
+
+- `bootstrapMs`: from `welcome` until the last bootstrap message is applied in memory.
+- `persistMs`: until the bootstrap is in storage.
+- `heapMb`: heap growth across the bootstrap.
+- `coldStartMs`: a new client loading the stored copy until it can render.
+- `libraryQueryMs`: the sync-lab library selector over the whole library.
+- `playlistIndexMs`: the user's playlists through `library.byType`.
+- `unrelatedRerun`: whether a change to one row re-ran a query that reads another.
+
 ## Measurements
 
-| Date | Where | Library | Seed | Server bootstrap build |
-| --- | --- | --- | --- | --- |
-| 2026-12-15 | Local PostgreSQL 17, backend test | `LARGE_LIBRARY`, 106,600 rows | 6.1 s | 23.9 s, 321 batches |
+All rows use `LARGE_LIBRARY`: 106,600 rows (53,300 library, 3,300 collections,
+50,000 media). Times are the range over three runs.
+
+**Server** (local PostgreSQL 17, backend test, 2026-12-15): seeding takes 6.1 s.
+Building the bootstrap takes 23.9–25.0 s for 321 batches, about 75 ms per
+200-row batch.
+
+**Client** (2026-12-15, on the development server, not on a phone):
+
+| Runtime | Storage | Bootstrap in memory | Durable | Heap growth | Cold start | Library selector | Index lookup |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Headless Chromium 156 | IndexedDB | 0.83–0.85 s | 7.2–7.6 s | 79–89 MB | 2.38–2.41 s | 24–26 ms | ≤ 0.2 ms |
+| Headless Chromium 156 | Memory | 0.86 s | 0.93 s | 88 MB | 83 ms | 26 ms | 0.3 ms |
+| Node 22 | Memory | 1.35–1.41 s | 1.43–1.49 s | 141 MB | 138–152 ms | 53–60 ms | 0.2–0.3 ms |
+
+No run re-ran a query for an unrelated row. The iPhone PWA and the APK still
+need to be measured on devices.
+
+What the numbers say:
+
+- Cold start from IndexedDB misses the 300 ms budget by about eight times. The
+  same load from memory takes 83 ms, so the time goes to reading 106,600
+  records with `getAll()`, not to the store or its indexes.
+- Memory stays under 100 MB in Chromium, so paging `media` rows is not
+  indicated by desktop numbers.
+- The first-login wait is dominated by the server's bootstrap build (about
+  25 s), not by the client (under 1 s in memory, 7.5 s until durable).

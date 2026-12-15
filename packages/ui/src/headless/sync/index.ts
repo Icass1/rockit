@@ -19,6 +19,10 @@ export {
     type SyncBootstrapView,
 } from "./syncCopy";
 export { useRemoteQuery, type RemoteQueryResult } from "./useRemoteQuery";
+export {
+    SYNC_DIAGNOSTICS_REFRESH_MS,
+    useSyncDiagnostics,
+} from "./useSyncDiagnostics";
 export { useSyncQuery } from "./useSyncQuery";
 export {
     SYNC_REJECTION_VISIBLE_MS,

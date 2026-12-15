@@ -6,6 +6,7 @@ import type {
 import type { Vocabulary } from "@rockit/shared/models/types/vocabulary";
 import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { SyncBootstrapScreen } from "@rockit/ui/primitives/SyncBootstrapScreen";
+import { SyncDiagnosticsPanel } from "@rockit/ui/primitives/SyncDiagnosticsPanel";
 import { SyncRejectionToast } from "@rockit/ui/primitives/SyncRejectionToast";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import english from "../../../packages/shared/src/i18n/en.json";
@@ -58,5 +59,29 @@ describe("sync feedback under React Native", () => {
             status.set({ ...STATUS, phase: "live", hasData: true })
         );
         expect(screen.queryByTestId("sync-bootstrap-screen")).toBeNull();
+    });
+
+    it("shows the diagnostics panel", async () => {
+        const client = {
+            rejections: createAtom<SyncRejection | null>(null),
+            status: createAtom<SyncStatus>(STATUS),
+            diagnostics: () => ({
+                phase: "live",
+                cursor: 7,
+                pendingMutations: 1,
+                roundTripMs: 120,
+                rows: { library: 5 },
+            }),
+        } as unknown as SyncClient;
+        await render(
+            <SyncClientContext.Provider value={client}>
+                <SyncDiagnosticsPanel vocabulary={vocabulary} />
+            </SyncClientContext.Provider>
+        );
+        expect(
+            screen.getByText(vocabulary.SYNC_DIAGNOSTICS_TITLE)
+        ).toBeTruthy();
+        expect(screen.getByText("120 ms")).toBeTruthy();
+        expect(screen.getByText("library")).toBeTruthy();
     });
 });

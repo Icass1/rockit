@@ -9,6 +9,7 @@ import type {
 import { useSyncClient, useSyncQuery, useViewer } from "@/hooks/useSync";
 import {
     canEditSyncPlaylist,
+    SYNC_INDEXES,
     SYNC_MUTATIONS,
     SYNC_TABLES,
 } from "@/lib/sync/rockitSync";
@@ -27,8 +28,11 @@ export function AddToPlaylist({
     const popoverId = useId();
     const popover = useRef<HTMLDivElement>(null);
     const playlists = useSyncQuery(
-        (store) =>
-            [...store.list<SyncLibraryRow>(SYNC_TABLES.library)]
+        (store) => {
+            const holding = new Set(
+                store.index(SYNC_INDEXES.collectionsByEntry, mediaPublicId)
+            );
+            return [...store.list<SyncLibraryRow>(SYNC_TABLES.library)]
                 .filter((item) => item.type === "playlist")
                 .sort((a, b) => b.addedAt.localeCompare(a.addedAt))
                 .flatMap((item) => {
@@ -42,15 +46,9 @@ export function AddToPlaylist({
                         !canEditSyncPlaylist(row, viewer.publicId)
                     )
                         return [];
-                    return [
-                        {
-                            row,
-                            contains: row.entries.some(
-                                (entry) => entry.publicId === mediaPublicId
-                            ),
-                        },
-                    ];
-                }),
+                    return [{ row, contains: holding.has(row.publicId) }];
+                });
+        },
         [mediaPublicId, viewer.publicId]
     );
 

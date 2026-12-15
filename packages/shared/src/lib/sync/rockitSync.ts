@@ -17,6 +17,7 @@ import type {
 import {
     defineSyncMutation,
     defineSyncTable,
+    syncIndexName,
     type SyncMutation,
     type SyncRowRef,
     type SyncWriteTransaction,
@@ -29,6 +30,12 @@ export const SYNC_TABLES = {
     library: "library",
     collections: "collections",
     media: "media",
+} as const;
+
+/** Secondary indexes of the synced tables, by full name. */
+export const SYNC_INDEXES = {
+    /** Albums and playlists that hold a media, by the media's public id. */
+    collectionsByEntry: syncIndexName(SYNC_TABLES.collections, "byEntry"),
 } as const;
 
 /** The table that holds media of a given type. */
@@ -55,6 +62,11 @@ const collectionsTable = defineSyncTable<SyncCollectionRow>({
     schema: SyncCollectionRowSchema,
     references: (row) =>
         row.entries.flatMap((entry) => ref(entry.type, entry.publicId)),
+    indexes: {
+        // Entries live inside their collection's row, so the row itself lists
+        // a collection's entries; this files collections under each entry.
+        byEntry: (row) => row.entries.map((entry) => entry.publicId),
+    },
 });
 
 const mediaTable = defineSyncTable<SyncMediaRow>({

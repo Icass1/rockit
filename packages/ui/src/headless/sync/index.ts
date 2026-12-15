@@ -4,3 +4,8 @@
  * through ``SyncProvider``'s adapters.
  */
 export { SyncClientContext, SyncViewerContext } from "./syncContext";
+export {
+    SyncProvider,
+    type SyncAdapters,
+    type SyncProviderProps,
+} from "./SyncProvider";

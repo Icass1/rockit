@@ -2,6 +2,7 @@ import { deepStrictEqual } from "node:assert/strict";
 import type { SyncCollectionRow, SyncLibraryRow } from "@/dto";
 import { MemorySyncStorage } from "@/lib/sync/memorySyncStorage";
 import {
+    createSyncPublicId,
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
     rockitSyncMutations,
@@ -21,7 +22,7 @@ import type { SyncSocket } from "@/lib/sync/syncTypes";
  * non-zero, with the reason on stderr, when a check fails.
  */
 
-type Scenario = "live" | "offline";
+type Scenario = "live" | "offline" | "optimistic";
 
 const WAIT_MS = 10_000;
 
@@ -101,6 +102,15 @@ function visible(client: SyncClient, table: string, key: string): unknown {
     return row ? { publicId: row.publicId, type: row.type } : null;
 }
 
+function same(a: unknown, b: unknown): boolean {
+    try {
+        deepStrictEqual(a, b);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 function playlistName(client: SyncClient, playlist: string): string | null {
     return (
         client.store.get<SyncCollectionRow>(SYNC_TABLES.collections, playlist)
@@ -169,16 +179,80 @@ async function offline(setup: Setup, a: SyncClient, b: SyncClient) {
     );
 }
 
+/**
+ * Each mutation's optimistic rows equal the rows the change log delivers,
+ * on the client that made it and on the other one.
+ */
+async function optimistic(setup: Setup, a: SyncClient, b: SyncClient) {
+    const created = createSyncPublicId();
+    const at = new Date().toISOString();
+    const cases: Array<{
+        name: string;
+        args: Record<string, unknown>;
+        rows: Array<[table: string, key: string]>;
+    }> = [
+        {
+            name: SYNC_MUTATIONS.playlistCreate,
+            args: { publicId: created, name: "Created on A", at },
+            rows: [
+                [SYNC_TABLES.collections, created],
+                [SYNC_TABLES.library, created],
+            ],
+        },
+        {
+            name: SYNC_MUTATIONS.playlistRename,
+            args: { publicId: created, name: "  Renamed on A  " },
+            rows: [[SYNC_TABLES.collections, created]],
+        },
+        {
+            name: SYNC_MUTATIONS.playlistAddMedia,
+            args: {
+                playlistPublicId: created,
+                mediaPublicId: setup.songs[0],
+                at,
+            },
+            rows: [[SYNC_TABLES.collections, created]],
+        },
+        {
+            name: SYNC_MUTATIONS.playlistRemoveMedia,
+            args: {
+                playlistPublicId: created,
+                mediaPublicId: setup.songs[0],
+            },
+            rows: [[SYNC_TABLES.collections, created]],
+        },
+    ];
+    for (const { name, args, rows } of cases) {
+        a.mutate(name, args);
+        const expected = rows.map(([table, key]) => visible(a, table, key));
+        await waitFor(`${name} is confirmed on A`, () => settled(a));
+        const delivered = rows.map(([table, key]) => visible(a, table, key));
+        try {
+            deepStrictEqual(delivered, expected);
+        } catch (error) {
+            throw new Error(
+                `${name}: the log delivered other rows than the optimistic apply\n${String(error)}\n${describeClients()}`
+            );
+        }
+        await waitFor(`B receives ${name}`, () =>
+            same(
+                rows.map(([table, key]) => visible(b, table, key)),
+                expected
+            )
+        );
+    }
+}
+
 const SCENARIOS: Record<
     Scenario,
     (setup: Setup, a: SyncClient, b: SyncClient) => Promise<void>
-> = { live, offline };
+> = { live, offline, optimistic };
 
 async function main(): Promise<void> {
     const [scenario, url, viewer, playlist, songs] = process.argv.slice(2);
     if (!(scenario in SCENARIOS) || !url || !viewer || !playlist || !songs)
         throw new Error(
-            "Usage: twoClients.ts <live|offline> <url> <viewer> <playlist> <songs>"
+            "Usage: twoClients.ts <live|offline|optimistic> <url> <viewer> <playlist> <songs>"
         );
     const setup: Setup = {
         url,

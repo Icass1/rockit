@@ -11,6 +11,7 @@ skips.
 import asyncio
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import uvicorn
@@ -20,8 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.syncFixtureAccess import SyncFixtureShape
 from core.controllers import syncController
+from core.framework.media.image import Image
 from core.framework.sync.syncFixture import SyncFixture
 from core.framework.sync.syncHub import sync_hub
+from result import Result
 
 USER_ID = 1
 VIEWER = "user-1"
@@ -61,7 +64,7 @@ async def _public_ids(session: AsyncSession, kind: str) -> list[str]:
     return list(rows.scalars())
 
 
-@pytest.mark.parametrize("scenario", ["live", "offline"])
+@pytest.mark.parametrize("scenario", ["live", "offline", "optimistic"])
 async def test_two_clients(
     synced: AsyncSession, monkeypatch: pytest.MonkeyPatch, scenario: str
 ) -> None:
@@ -75,6 +78,12 @@ async def test_two_clients(
     songs = await _public_ids(synced, kind="song")
 
     monkeypatch.setattr(syncController, "get_user_id_from_websocket", _user_from_query)
+
+    async def placeholder(session: AsyncSession, filename: str) -> Result[SimpleNamespace]:
+        return Result[SimpleNamespace].ok(SimpleNamespace(id=1))
+
+    # playlist.create uploads a placeholder image to object storage, which tests do not run.
+    monkeypatch.setattr(Image, "ensure_default_image_async", placeholder)
     app = FastAPI()
     app.include_router(syncController.router)
     server = uvicorn.Server(

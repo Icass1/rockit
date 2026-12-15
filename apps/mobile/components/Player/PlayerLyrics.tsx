@@ -230,7 +230,10 @@ const createStyles = (theme: DesignTheme) =>
         },
         highlightLetterUpcoming: { color: theme.colors["muted-foreground"] },
         highlightFill: {
-            ...StyleSheet.absoluteFillObject,
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
             right: "50%",
             overflow: "hidden",
         },

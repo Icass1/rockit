@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -64,6 +65,12 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         if settings.LOUDNESS_ANALYSIS_ENABLED
         else None
     )
+
+    # Keep the start-up heap (modules, metadata, providers) out of garbage
+    # collection: work that allocates heavily, such as a sync bootstrap, otherwise
+    # rescans it on every full collection.
+    gc.collect()
+    gc.freeze()
 
     try:
         yield

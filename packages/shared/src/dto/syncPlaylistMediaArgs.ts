@@ -1,0 +1,11 @@
+// This file is generated using: python3 -m apps.backend models
+// Do not modify this file manually.
+
+import { z } from "zod";
+
+export const SyncPlaylistMediaArgsSchema = z.object({
+    playlistPublicId: z.string(),
+    mediaPublicId: z.string(),
+});
+
+export type SyncPlaylistMediaArgs = z.infer<typeof SyncPlaylistMediaArgsSchema>;

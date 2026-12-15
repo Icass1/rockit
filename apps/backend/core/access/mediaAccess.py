@@ -29,11 +29,12 @@ class MediaAccess:
         provider_url: str,
         is_explicit: bool | None = None,
         explicit_source: str | None = None,
+        public_id: str | None = None,
     ) -> Result[CoreMediaRow]:
         """Create the core identity of a media. The typed core row and the provider row
-        both reuse its id."""
+        both reuse its id. ``public_id`` is generated unless the caller chose one."""
         media = CoreMediaRow(
-            public_id=create_id(32),
+            public_id=public_id or create_id(32),
             provider_id=provider_id,
             media_type_key=media_type.value,
             provider_url=provider_url,

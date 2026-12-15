@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { SyncCollectionRowSchema } from "../../../packages/shared/src/dto";
 import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
 import {
-    ROCKIT_SYNC_MUTATIONS,
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
+    rockitSyncMutations,
 } from "../../../packages/shared/src/lib/sync/rockitSync";
 import { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
+import {
+    collectionMatchesSearch,
+    syncSearchTerms,
+} from "../../../packages/shared/src/lib/sync/syncSearch";
 import type { SyncSocket } from "../../../packages/shared/src/lib/sync/syncTypes";
 
 class FakeSocket implements SyncSocket {
@@ -36,6 +41,7 @@ class FakeSocket implements SyncSocket {
 }
 
 const ADDED = "2026-01-01T00:00:00Z";
+const VIEWER = { publicId: "user-1", username: "user-1" };
 
 function playlistRow(name: string, entries: string[] = []) {
     return {
@@ -82,7 +88,7 @@ async function setup(storage = new MemorySyncStorage()) {
         schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
         storage,
         tables: ROCKIT_SYNC_TABLES,
-        mutations: ROCKIT_SYNC_MUTATIONS,
+        mutations: rockitSyncMutations(VIEWER),
         createSocket: () => {
             const socket = new FakeSocket();
             sockets.push(socket);
@@ -318,7 +324,7 @@ describe("SyncClient subscriptions", () => {
             schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
             storage,
             tables: ROCKIT_SYNC_TABLES,
-            mutations: ROCKIT_SYNC_MUTATIONS,
+            mutations: rockitSyncMutations(VIEWER),
             createSocket: () => {
                 const socket = new FakeSocket();
                 sockets.push(socket);
@@ -342,5 +348,127 @@ describe("SyncClient subscriptions", () => {
         expect(socket.sentOfType("fetch")).toEqual([
             { type: "fetch", publicIds: ["album9"] },
         ]);
+    });
+});
+
+describe("SyncClient playlist mutations", () => {
+    beforeEach(() => {
+        ids = 0;
+    });
+
+    const entriesOf = (client: SyncClient, key = "pl1") =>
+        client.store
+            .get<Row>("collections", key)
+            ?.entries.map((entry) => [entry.publicId, entry.type]);
+
+    function addSongToLibrary(socket: FakeSocket, publicId: string) {
+        socket.receive({
+            type: "changes",
+            cursor: 11,
+            ops: [
+                op("library", publicId, {
+                    publicId,
+                    type: "song",
+                    addedAt: ADDED,
+                }),
+            ],
+        });
+    }
+
+    it("shows a new playlist in the library at once and owned by the viewer", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket);
+        const id = client.mutate("playlist.create", {
+            publicId: "new1",
+            name: "  Road trip ",
+            at: "2026-02-01T00:00:00Z",
+        });
+        const row = client.store.get<Row>("collections", "new1");
+        expect(row?.summary.name).toBe("Road trip");
+        expect(row?.summary.owner.publicId).toBe(VIEWER.publicId);
+        expect(row?.entries).toEqual([]);
+        expect(client.store.get("library", "new1")).toMatchObject({
+            type: "playlist",
+            addedAt: "2026-02-01T00:00:00Z",
+        });
+        expect(socket.sentOfType("mutate")[0]).toMatchObject({
+            name: "playlist.create",
+            args: { publicId: "new1", name: "  Road trip " },
+        });
+
+        socket.receive({
+            type: "mutation_result",
+            mutationId: id,
+            ok: false,
+            error: "SYNC_PUBLIC_ID_TAKEN",
+        });
+        expect(client.store.get("collections", "new1")).toBeUndefined();
+        expect(client.store.get("library", "new1")).toBeUndefined();
+    });
+
+    it("adds a media once, with the type of the row that holds it", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket);
+        addSongToLibrary(socket, "s1");
+        const args = {
+            playlistPublicId: "pl1",
+            mediaPublicId: "s1",
+            at: "2026-02-01T00:00:00Z",
+        };
+        client.mutate("playlist.addMedia", args);
+        client.mutate("playlist.addMedia", args);
+        expect(entriesOf(client)).toEqual([["s1", "song"]]);
+        // A playlist never holds itself, and unknown media wait for the server.
+        client.mutate("playlist.addMedia", { ...args, mediaPublicId: "pl1" });
+        client.mutate("playlist.addMedia", { ...args, mediaPublicId: "nope" });
+        expect(entriesOf(client)).toEqual([["s1", "song"]]);
+    });
+
+    it("removes every entry of a media and restores them when rejected", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket);
+        socket.receive({
+            type: "changes",
+            cursor: 11,
+            ops: [
+                op(
+                    "collections",
+                    "pl1",
+                    playlistRow("Old", ["s1", "s2", "s1"])
+                ),
+            ],
+        });
+        const id = client.mutate("playlist.removeMedia", {
+            playlistPublicId: "pl1",
+            mediaPublicId: "s1",
+        });
+        expect(entriesOf(client)).toEqual([["s2", "song"]]);
+        socket.receive({
+            type: "mutation_result",
+            mutationId: id,
+            ok: false,
+            error: "SYNC_PLAYLIST_FORBIDDEN",
+        });
+        expect(entriesOf(client)).toEqual([
+            ["s1", "song"],
+            ["s2", "song"],
+            ["s1", "song"],
+        ]);
+    });
+});
+
+describe("library search", () => {
+    it("matches every word, ignoring case and accents", () => {
+        const row = SyncCollectionRowSchema.parse(playlistRow("Beyoncé Hits"));
+        expect(collectionMatchesSearch(row, syncSearchTerms("beyonce"))).toBe(
+            true
+        );
+        expect(collectionMatchesSearch(row, syncSearchTerms("hits ME"))).toBe(
+            true
+        );
+        expect(collectionMatchesSearch(row, syncSearchTerms("hits rock"))).toBe(
+            false
+        );
+        expect(collectionMatchesSearch(row, syncSearchTerms("   "))).toBe(true);
     });
 });

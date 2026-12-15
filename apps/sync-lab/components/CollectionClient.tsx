@@ -4,16 +4,27 @@ import { useEffect, useState, type FormEvent, type JSX } from "react";
 import Link from "next/link";
 import type { SyncCollectionRow, SyncMediaRow } from "@/dto";
 import { useStore } from "@nanostores/react";
-import { useSyncClient, useSyncQuery } from "@/hooks/useSync";
-import { SYNC_TABLES } from "@/lib/sync/rockitSync";
+import type { SyncPlaylistRemoveMediaMutationArgs } from "@/models/types/syncMutations";
+import { useSyncClient, useSyncQuery, useViewer } from "@/hooks/useSync";
+import {
+    canEditSyncPlaylist,
+    SYNC_MUTATIONS,
+    SYNC_TABLES,
+} from "@/lib/sync/rockitSync";
+import { AddToPlaylist } from "@/components/AddToPlaylist";
 import { Artwork } from "@/components/Artwork";
 import { TextInput } from "@/components/TextInput";
 import { TrackRow } from "@/components/TrackRow";
 
 type Entry =
-    | { kind: "media"; key: string; row: SyncMediaRow }
-    | { kind: "collection"; key: string; row: SyncCollectionRow }
-    | { kind: "missing"; key: string };
+    | { kind: "media"; key: string; publicId: string; row: SyncMediaRow }
+    | {
+          kind: "collection";
+          key: string;
+          publicId: string;
+          row: SyncCollectionRow;
+      }
+    | { kind: "missing"; key: string; publicId: string };
 
 export function CollectionClient({
     publicId,
@@ -23,6 +34,7 @@ export function CollectionClient({
     kind: "album" | "playlist";
 }): JSX.Element {
     const client = useSyncClient();
+    const viewer = useViewer();
     const status = useStore(client.status);
     const { collection, entries } = useSyncQuery(
         [SYNC_TABLES.collections, SYNC_TABLES.media],
@@ -34,17 +46,25 @@ export function CollectionClient({
             const entries: Entry[] = (collection?.entries ?? []).map(
                 (entry, i) => {
                     const key = `${i}:${entry.publicId}`;
+                    const publicId = entry.publicId;
                     const media = store.get<SyncMediaRow>(
                         SYNC_TABLES.media,
                         entry.publicId
                     );
-                    if (media) return { kind: "media", key, row: media };
+                    if (media)
+                        return { kind: "media", key, publicId, row: media };
                     const nested = store.get<SyncCollectionRow>(
                         SYNC_TABLES.collections,
                         entry.publicId
                     );
-                    if (nested) return { kind: "collection", key, row: nested };
-                    return { kind: "missing", key };
+                    if (nested)
+                        return {
+                            kind: "collection",
+                            key,
+                            publicId,
+                            row: nested,
+                        };
+                    return { kind: "missing", key, publicId };
                 }
             );
             return { collection, entries };
@@ -78,6 +98,14 @@ export function CollectionClient({
     }
 
     const summary = collection.summary;
+    const editable = canEditSyncPlaylist(collection, viewer.publicId);
+
+    function remove(mediaPublicId: string): void {
+        client.mutate<SyncPlaylistRemoveMediaMutationArgs>(
+            SYNC_MUTATIONS.playlistRemoveMedia,
+            { playlistPublicId: publicId, mediaPublicId }
+        );
+    }
     const subtitle =
         summary.type === "album"
             ? `${summary.artists.map((a) => a.name).join(", ")} · ${summary.releaseDate}`
@@ -91,7 +119,7 @@ export function CollectionClient({
                     <span className="text-xs tracking-wide text-neutral-500 uppercase">
                         {summary.type}
                     </span>
-                    {summary.type === "playlist" ? (
+                    {editable ? (
                         <PlaylistTitle
                             publicId={publicId}
                             name={summary.name}
@@ -104,21 +132,58 @@ export function CollectionClient({
                     <p className="text-sm text-neutral-400">
                         {subtitle} · {collection.entries.length} items
                     </p>
+                    <div>
+                        <AddToPlaylist
+                            mediaPublicId={publicId}
+                            label={summary.name}
+                        />
+                    </div>
                 </div>
             </header>
+            {collection.entries.length === 0 && (
+                <p className="text-sm text-neutral-500">
+                    {editable
+                        ? "This playlist is empty. Add songs with “+ Playlist” in your library or on an album."
+                        : "Nothing here yet."}
+                </p>
+            )}
             <ol>
                 {entries.map((entry, index) => {
+                    const removeButton = editable ? (
+                        <RemoveButton
+                            label={
+                                entry.kind === "missing"
+                                    ? "this item"
+                                    : entry.kind === "media"
+                                      ? entry.row.media.name
+                                      : entry.row.summary.name
+                            }
+                            onRemove={() => remove(entry.publicId)}
+                        />
+                    ) : null;
                     if (entry.kind === "media")
                         return (
                             <TrackRow
                                 key={entry.key}
                                 row={entry.row}
                                 index={index + 1}
+                                actions={
+                                    <>
+                                        <AddToPlaylist
+                                            mediaPublicId={entry.publicId}
+                                            label={entry.row.media.name}
+                                        />
+                                        {removeButton}
+                                    </>
+                                }
                             />
                         );
                     if (entry.kind === "collection")
                         return (
-                            <li key={entry.key} className="px-2 py-1.5">
+                            <li
+                                key={entry.key}
+                                className="flex items-center justify-between gap-3 px-2 py-1.5"
+                            >
                                 <Link
                                     href={`/${entry.row.summary.type}/${entry.row.publicId}`}
                                     className="text-sm text-pink-400 hover:underline focus-visible:underline focus-visible:outline-none"
@@ -126,11 +191,16 @@ export function CollectionClient({
                                     {entry.row.summary.name} (
                                     {entry.row.summary.type})
                                 </Link>
+                                {removeButton}
                             </li>
                         );
                     return (
-                        <li key={entry.key} className="px-2 py-1.5" aria-hidden>
-                            <div className="skeleton h-10 w-full" />
+                        <li
+                            key={entry.key}
+                            className="flex items-center gap-3 px-2 py-1.5"
+                        >
+                            <div className="skeleton h-10 flex-1" aria-hidden />
+                            {removeButton}
                         </li>
                     );
                 })}
@@ -195,5 +265,24 @@ function PlaylistTitle({
                 Save
             </button>
         </form>
+    );
+}
+
+function RemoveButton({
+    label,
+    onRemove,
+}: {
+    label: string;
+    onRemove: () => void;
+}): JSX.Element {
+    return (
+        <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Remove ${label} from this playlist`}
+            className="rounded-md px-2 py-1 text-xs text-neutral-400 hover:bg-red-950 hover:text-red-300 focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:outline-none"
+        >
+            Remove
+        </button>
     );
 }

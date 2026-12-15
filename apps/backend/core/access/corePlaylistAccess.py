@@ -34,14 +34,17 @@ class CorePlaylistAccess:
         owner_id: int | None,
         owner_name: str | None,
         is_public: bool,
+        public_id: str | None = None,
     ) -> Result[CorePlaylistRow]:
         """Create a playlist in core. Imported playlists pass the source owner's name;
-        playlists made in Rockit pass the owning user."""
+        playlists made in Rockit pass the owning user. ``public_id`` is generated unless
+        the caller chose one."""
         media_result = await MediaAccess.create_media_async(
             session=session,
             provider_id=provider_id,
             media_type=MediaTypeEnum.PLAYLIST,
             provider_url=provider_url,
+            public_id=public_id,
         )
         if media_result.is_not_ok():
             logger.error(f"Failed to create the core media of a playlist. {media_result.info()}")

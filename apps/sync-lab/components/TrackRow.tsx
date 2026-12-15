@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import type { SyncMediaRow } from "@/dto";
 import { Artwork } from "@/components/Artwork";
 
@@ -11,9 +11,12 @@ function duration(ms: number | null | undefined): string {
 export function TrackRow({
     row,
     index,
+    actions,
 }: {
     row: SyncMediaRow;
     index: number;
+    /** Buttons shown at the end of the row. */
+    actions?: ReactNode;
 }): JSX.Element {
     const media = row.media;
     const artists =
@@ -34,6 +37,11 @@ export function TrackRow({
             <span className="text-xs text-neutral-500 tabular-nums">
                 {length}
             </span>
+            {actions && (
+                <span className="flex shrink-0 items-center gap-1">
+                    {actions}
+                </span>
+            )}
         </li>
     );
 }

@@ -149,6 +149,35 @@ export function describeSyncStorageContract(
             );
         });
 
+        it("keeps the order as mutations leave the front and join the end", async () => {
+            const make = (id: string) => ({
+                id,
+                name: "playlist.rename",
+                args: { id },
+                ackCursor: null,
+            });
+            await storage.write({
+                puts: [],
+                deletes: [],
+                pending: [make("c"), make("a"), make("b")],
+            });
+            await storage.write({
+                puts: [],
+                deletes: [],
+                pending: [make("a"), make("b"), make("0")],
+            });
+            await storage.write({
+                puts: [],
+                deletes: [],
+                pending: [make("b"), make("0"), make("z")],
+            });
+            expect((await storage.load()).pending.map((m) => m.id)).toEqual([
+                "b",
+                "0",
+                "z",
+            ]);
+        });
+
         it("removes every earlier row on replaceAll", async () => {
             await storage.write({
                 puts: [

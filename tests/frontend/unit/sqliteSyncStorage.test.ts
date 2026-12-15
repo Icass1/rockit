@@ -1,10 +1,27 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SqliteSyncStorage } from "../../../apps/mobile/lib/storage/sqliteSyncStorage";
 import { NodeSqliteDatabase } from "../fixtures/nodeSqliteDatabase";
+import { describeSyncStorageContract } from "../fixtures/syncStorageContract";
 
 function storageOver(db: NodeSqliteDatabase): SqliteSyncStorage {
     return new SqliteSyncStorage(async () => db);
 }
+
+const directory = mkdtempSync(join(tmpdir(), "rockit-sync-sqlite-"));
+let database = 0;
+let path = "";
+
+describeSyncStorageContract("SQLite", {
+    create: () => {
+        database += 1;
+        path = join(directory, `contract-${database}.db`);
+        return storageOver(new NodeSqliteDatabase(path));
+    },
+    reopen: () => storageOver(new NodeSqliteDatabase(path)),
+});
 
 describe("SqliteSyncStorage", () => {
     it("runs each write in one transaction", async () => {

@@ -28,7 +28,7 @@ export function LoginClient(): JSX.Element {
             setError("Wrong username or password.");
             return;
         }
-        rememberUser(response.result.userId);
+        rememberUser({ publicId: response.result.userId, username });
         router.push("/");
     }
 

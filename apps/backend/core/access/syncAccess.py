@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import exists, or_, select, text, union, update
+from sqlalchemy import delete, exists, insert, or_, select, text, union, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
@@ -305,6 +306,74 @@ class SyncAccess:
             update(playlist).where(playlist.c.id == playlist_id).values(name=name)
         )
         return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def public_id_exists_async(session: AsyncSession, public_id: str) -> Result[bool]:
+        """Return whether any media already uses a public identifier."""
+        media = shared_metadata.tables["core.media"]
+        found = (
+            await session.execute(select(exists().where(media.c.public_id == public_id)))
+        ).scalar_one()
+        return Result[bool].ok(bool(found))
+
+    @staticmethod
+    @safe_async
+    async def add_playlist_owner_async(
+        session: AsyncSession, playlist_id: int, user_id: int
+    ) -> Result[bool]:
+        """Make a user the owner of a new playlist and put it in their library."""
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        library = shared_metadata.tables["core.user_library_media"]
+        await session.execute(
+            insert(contributors).values(
+                playlist_id=playlist_id,
+                user_id=user_id,
+                role_key=PlaylistContributorRoleEnum.OWNER.value,
+            )
+        )
+        await session.execute(
+            pg_insert(library)
+            .values(user_id=user_id, media_id=playlist_id)
+            .on_conflict_do_nothing(constraint="uq_user_library_media")
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def playlist_has_media_async(
+        session: AsyncSession, playlist_id: int, media_id: int
+    ) -> Result[bool]:
+        """Return whether a playlist already holds a media."""
+        members = shared_metadata.tables["core.playlist_media"]
+        found = (
+            await session.execute(
+                select(
+                    exists().where(
+                        members.c.playlist_id == playlist_id, members.c.media_id == media_id
+                    )
+                )
+            )
+        ).scalar_one()
+        return Result[bool].ok(bool(found))
+
+    @staticmethod
+    @safe_async
+    async def remove_playlist_media_async(
+        session: AsyncSession, playlist_id: int, media_id: int
+    ) -> Result[int]:
+        """Remove every entry of a media from a playlist; returns how many were removed.
+
+        Per-user expanded and disabled flags of those entries go with them (ON DELETE
+        CASCADE).
+        """
+        members = shared_metadata.tables["core.playlist_media"]
+        result = await session.execute(
+            delete(members).where(
+                members.c.playlist_id == playlist_id, members.c.media_id == media_id
+            )
+        )
+        return Result[int].ok(int(getattr(result, "rowcount", 0) or 0))
 
     @staticmethod
     @safe_async

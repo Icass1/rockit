@@ -2,10 +2,19 @@
 
 import { createContext, useContext, useMemo } from "react";
 import { useStore } from "@nanostores/react";
+import type { RockitSyncViewer } from "@/models/types/syncMutations";
 import type { SyncClient } from "@/lib/sync/syncClient";
 import type { SyncStore } from "@/lib/sync/syncStore";
 
 export const SyncClientContext = createContext<SyncClient | null>(null);
+export const SyncViewerContext = createContext<RockitSyncViewer | null>(null);
+
+/** The signed-in user the sync client runs for. */
+export function useViewer(): RockitSyncViewer {
+    const viewer = useContext(SyncViewerContext);
+    if (!viewer) throw new Error("useViewer outside SyncProvider");
+    return viewer;
+}
 
 export function useSyncClient(): SyncClient {
     const client = useContext(SyncClientContext);

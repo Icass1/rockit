@@ -20,6 +20,10 @@ const REJECTION_LABEL: Record<string, string> = {
     SYNC_PLAYLIST_NAME_TOO_LONG: "That name is too long.",
     SYNC_PLAYLIST_FORBIDDEN: "You can't edit this playlist.",
     SYNC_PLAYLIST_NOT_FOUND: "That playlist no longer exists.",
+    SYNC_PLAYLIST_SELF_REFERENCE: "A playlist can't contain itself.",
+    SYNC_MEDIA_NOT_FOUND: "That item no longer exists.",
+    SYNC_PUBLIC_ID_TAKEN: "Couldn't create the playlist. Try again.",
+    SYNC_INVALID_PUBLIC_ID: "Couldn't create the playlist. Try again.",
 };
 
 export function StatusBar(): JSX.Element {

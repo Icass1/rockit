@@ -3,9 +3,10 @@
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getSyncClient, signOut } from "@/runtime/syncRuntime";
+import { currentViewer, getSyncClient, signOut } from "@/runtime/syncRuntime";
 import { useStore } from "@nanostores/react";
-import { SyncClientContext } from "@/hooks/useSync";
+import type { RockitSyncViewer } from "@/models/types/syncMutations";
+import { SyncClientContext, SyncViewerContext } from "@/hooks/useSync";
 import type { SyncClient } from "@/lib/sync/syncClient";
 import { StatusBar } from "@/components/StatusBar";
 
@@ -17,18 +18,24 @@ export function SyncProvider({
 }): JSX.Element {
     const router = useRouter();
     // Created after mount: the server and the first client render show the shell.
-    const [client, setClient] = useState<SyncClient | null>(null);
+    const [session, setSession] = useState<{
+        client: SyncClient;
+        viewer: RockitSyncViewer;
+    } | null>(null);
 
     useEffect(() => {
-        const current = getSyncClient();
-        if (!current) router.push("/login");
-        else setClient(current);
+        const client = getSyncClient();
+        const viewer = currentViewer();
+        if (!client || !viewer) router.push("/login");
+        else setSession({ client, viewer });
     }, [router]);
 
-    if (!client) return <Shell />;
+    if (!session) return <Shell />;
     return (
-        <SyncClientContext.Provider value={client}>
-            <Gate client={client}>{children}</Gate>
+        <SyncClientContext.Provider value={session.client}>
+            <SyncViewerContext.Provider value={session.viewer}>
+                <Gate client={session.client}>{children}</Gate>
+            </SyncViewerContext.Provider>
         </SyncClientContext.Provider>
     );
 }

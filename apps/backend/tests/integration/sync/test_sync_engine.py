@@ -1,5 +1,9 @@
 """The sync change log, mutations and impact resolution against real PostgreSQL."""
 
+from collections.abc import Mapping
+from types import SimpleNamespace
+
+import pytest
 from sqlalchemy import insert, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -7,8 +11,10 @@ from core.access.corePlaylistAccess import CorePlaylistAccess
 from core.access.db.shared_metadata import shared_metadata
 from core.access.syncAccess import SyncAccess, SyncChangeRecord
 from core.access.syncSchemaAccess import SyncSchemaAccess
+from core.framework.media.image import Image
 from core.framework.sync.syncImpact import SyncImpactResolver
 from core.framework.sync.syncMutations import SyncMutations
+from result import Result
 
 OWNER_ID = 1
 OTHER_ID = 2
@@ -188,3 +194,89 @@ async def test_impact_follows_library_and_entities(database: AsyncSession) -> No
     )
     assert renamed.is_ok(), renamed.info()
     assert playlist_id in renamed.result().entities
+
+
+async def test_playlist_create_add_and_remove_mutations(
+    database: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _install(database)
+
+    async def placeholder(session: AsyncSession, filename: str) -> Result[SimpleNamespace]:
+        return Result[SimpleNamespace].ok(SimpleNamespace(id=1))
+
+    # The real placeholder is uploaded to object storage, which tests do not run.
+    monkeypatch.setattr(Image, "ensure_default_image_async", placeholder)
+    song_id = await _playlist(database, name="Stands in for a song")
+    song_public_id = (
+        await database.execute(
+            text("SELECT public_id FROM core.media WHERE id = :id"), {"id": song_id}
+        )
+    ).scalar_one()
+    playlist_public_id = "A" * 31 + "b"
+
+    async def run(
+        user_id: int, mutation_id: str, name: str, args: Mapping[str, object]
+    ) -> str | None:
+        result = await SyncMutations.run_async(
+            session=database, user_id=user_id, mutation_id=mutation_id, name=name, args=dict(args)
+        )
+        if result.is_ok():
+            await database.commit()
+            return None
+        await database.rollback()
+        return result.message()
+
+    assert await run(OWNER_ID, "c0", "playlist.create", {"publicId": "short", "name": "X"}) == (
+        "SYNC_INVALID_PUBLIC_ID"
+    )
+    # The client sends ``at`` for its own replay; the server ignores it.
+    create = {"publicId": playlist_public_id, "name": " Mix ", "at": "2026-01-01T00:00:00Z"}
+    assert await run(OWNER_ID, "c1", "playlist.create", create) is None
+    assert await run(OWNER_ID, "c2", "playlist.create", create) == "SYNC_PUBLIC_ID_TAKEN"
+    created = (
+        await database.execute(
+            text(
+                "SELECT p.id, p.name, p.owner_id, c.role_key, l.user_id "
+                "FROM core.media m JOIN core.playlist p ON p.id = m.id "
+                "JOIN core.playlist_contributor c ON c.playlist_id = p.id "
+                "JOIN core.user_library_media l ON l.media_id = p.id "
+                "WHERE m.public_id = :public_id"
+            ),
+            {"public_id": playlist_public_id},
+        )
+    ).one()
+    assert tuple(created[1:]) == ("Mix", OWNER_ID, 1, OWNER_ID)
+    playlist_id = created[0]
+
+    async def entries() -> list[int]:
+        rows = await database.execute(
+            text(
+                "SELECT media_id FROM core.playlist_media WHERE playlist_id = :id ORDER BY position"
+            ),
+            {"id": playlist_id},
+        )
+        return [row[0] for row in rows]
+
+    add = {"playlistPublicId": playlist_public_id, "mediaPublicId": song_public_id}
+    assert await run(OWNER_ID, "a1", "playlist.addMedia", add) is None
+    # Adding it again is accepted and changes nothing.
+    assert await run(OWNER_ID, "a2", "playlist.addMedia", add) is None
+    assert await entries() == [song_id]
+    assert await run(OTHER_ID, "a3", "playlist.addMedia", add) == "SYNC_PLAYLIST_FORBIDDEN"
+    assert await run(
+        OWNER_ID, "a4", "playlist.addMedia", {**add, "mediaPublicId": playlist_public_id}
+    ) == ("SYNC_PLAYLIST_SELF_REFERENCE")
+    assert await run(OWNER_ID, "a5", "playlist.addMedia", {**add, "mediaPublicId": "nope"}) == (
+        "SYNC_MEDIA_NOT_FOUND"
+    )
+
+    start = await _max_seq(database)
+    assert await run(OTHER_ID, "r1", "playlist.removeMedia", add) == "SYNC_PLAYLIST_FORBIDDEN"
+    assert await run(OWNER_ID, "r2", "playlist.removeMedia", add) is None
+    assert await entries() == []
+    removed = await _changes(database, after=start)
+    impact = await SyncImpactResolver.resolve_async(
+        session=database, user_id=OWNER_ID, changes=removed
+    )
+    assert impact.is_ok(), impact.info()
+    assert playlist_id in impact.result().entities

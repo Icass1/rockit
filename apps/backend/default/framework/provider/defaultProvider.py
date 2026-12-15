@@ -1,3 +1,4 @@
+from importlib import import_module
 from logging import Logger
 from typing import Any
 
@@ -10,6 +11,9 @@ from logger import getLogger
 from result import Result, ResultCode
 
 logger: Logger = getLogger(__name__)
+
+# Registers this provider's sync mutations with the core sync engine.
+import_module("default.framework.syncMutations")
 
 
 class DefaultProvider(BaseMediaProvider):

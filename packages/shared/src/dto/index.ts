@@ -892,6 +892,14 @@ export {
     type SyncMutationResultMessage,
 } from "./syncMutationResultMessage";
 export {
+    SyncPlaylistCreateArgsSchema,
+    type SyncPlaylistCreateArgs,
+} from "./syncPlaylistCreateArgs";
+export {
+    SyncPlaylistMediaArgsSchema,
+    type SyncPlaylistMediaArgs,
+} from "./syncPlaylistMediaArgs";
+export {
     SyncPlaylistRenameArgsSchema,
     type SyncPlaylistRenameArgs,
 } from "./syncPlaylistRenameArgs";

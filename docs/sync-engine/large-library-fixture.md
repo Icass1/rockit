@@ -94,7 +94,8 @@ and `gc.freeze()` before the run; without it, 14 s).
 
 | Runtime | Storage | Bootstrap in memory | Durable | Heap growth | Cold start | Library selector | Index lookup |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Headless Chromium 156 | IndexedDB | 0.83–0.85 s | 7.2–7.6 s | 79–89 MB | 2.38–2.41 s | 24–26 ms | ≤ 0.2 ms |
+| Headless Chromium 156 | IndexedDB, one record per row (before) | 0.83–0.85 s | 6.9–7.6 s | 79–89 MB | 2.08–2.41 s | 24–26 ms | ≤ 0.2 ms |
+| Headless Chromium 156 | IndexedDB, chunked base | 0.82–0.83 s | 1.27–1.28 s | 77 MB | 0.53 s | 25–27 ms | ≤ 0.2 ms |
 | Headless Chromium 156 | Memory | 0.86 s | 0.93 s | 88 MB | 83 ms | 26 ms | 0.3 ms |
 | Node 22 | Memory | 1.35–1.41 s | 1.43–1.49 s | 141 MB | 138–152 ms | 53–60 ms | 0.2–0.3 ms |
 
@@ -103,9 +104,17 @@ need to be measured on devices.
 
 What the numbers say:
 
-- Cold start from IndexedDB misses the 300 ms budget by about eight times. The
-  same load from memory takes 83 ms, so the time goes to reading 106,600
-  records with `getAll()`, not to the store or its indexes.
+- Cold start from IndexedDB missed the 300 ms budget by about eight times with
+  one record per row. The same load from memory takes 83 ms, so the time went
+  to reading 106,600 records with `getAll()`, not to the store or its indexes.
+  The adapter now keeps a base of 1,000 rows per record, stored as JSON, and
+  reads every chunk at once, parsing each as it arrives; rows changed later
+  sit on top as one record each and are folded into the base once they pass
+  2,000. Cold start dropped to 0.53 s and persisting a bootstrap to 1.3 s.
+- What remains is parsing 91 MB of JSON. Media rows are 63 MB of it (1,255
+  bytes each, against 101 for a library row), because every song repeats its
+  album and artists. The budget needs normalized catalog rows, where a song
+  points to its album and artists instead of embedding them.
 - Memory stays under 100 MB in Chromium, so paging `media` rows is not
   indicated by desktop numbers.
 - The first-login wait is dominated by the server's bootstrap build (about

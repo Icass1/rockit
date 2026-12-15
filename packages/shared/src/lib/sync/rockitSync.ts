@@ -38,6 +38,8 @@ export const SYNC_INDEXES = {
     libraryByType: syncIndexName(SYNC_TABLES.library, "byType"),
     /** Albums and playlists that hold a media, by the media's public id. */
     collectionsByEntry: syncIndexName(SYNC_TABLES.collections, "byEntry"),
+    /** Songs by their album's public id. */
+    mediaByAlbum: syncIndexName(SYNC_TABLES.media, "byAlbum"),
 } as const;
 
 /** The table that holds media of a given type. */
@@ -75,6 +77,10 @@ const collectionsTable = defineSyncTable<SyncCollectionRow>({
 const mediaTable = defineSyncTable<SyncMediaRow>({
     name: SYNC_TABLES.media,
     schema: SyncMediaRowSchema,
+    indexes: {
+        byAlbum: (row) =>
+            row.media.type === "song" ? row.media.album.publicId : null,
+    },
 });
 
 export const ROCKIT_SYNC_TABLES = [libraryTable, collectionsTable, mediaTable];

@@ -79,4 +79,36 @@ describe("Rockit sync indexes", () => {
             "a1",
         ]);
     });
+
+    it("files songs by album and leaves other media out", () => {
+        const store = createStore();
+        const song = (publicId: string, album: string) => ({
+            table: "media",
+            key: publicId,
+            value: {
+                publicId,
+                media: { type: "song", album: { publicId: album } },
+            },
+        });
+        store.applyConfirmed([
+            song("s1", "al1"),
+            song("s2", "al1"),
+            song("s3", "al2"),
+            {
+                table: "media",
+                key: "v1",
+                value: { publicId: "v1", media: { type: "video" } },
+            },
+        ]);
+        expect(store.index(SYNC_INDEXES.mediaByAlbum, "al1")).toEqual([
+            "s1",
+            "s2",
+        ]);
+        store.applyConfirmed([song("s2", "al2")]);
+        expect(store.index(SYNC_INDEXES.mediaByAlbum, "al1")).toEqual(["s1"]);
+        expect(store.index(SYNC_INDEXES.mediaByAlbum, "al2")).toEqual([
+            "s3",
+            "s2",
+        ]);
+    });
 });

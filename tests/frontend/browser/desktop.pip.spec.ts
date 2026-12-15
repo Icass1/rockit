@@ -29,7 +29,7 @@ test("the real PiP window keeps playback controls at its minimum size", async ({
     const root = pip.locator("[data-pip-layout]");
     await expect(root).toBeVisible();
 
-    await pip.evaluate(() => window.resizeTo(1, 1));
+    await pip.evaluate(() => window.resizeTo(248, 90));
     await expect(root).toHaveAttribute("data-pip-layout", "mini");
     await expect(
         pip.getByText("Playlist exclusive", { exact: true })

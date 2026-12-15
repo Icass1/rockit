@@ -9,6 +9,7 @@ Use the sections below for development, technical references and deployment.
 | [Backend](backend/README.md) | API layers, provider boundaries, recording metadata, storage and tests |
 | [Deployment](frontend/deployment.md) | Independent desktop/mobile delivery, authentication and offline limits |
 | [Containers](operations/container-deployment.md) | Docker and Compose configuration and operations |
+| [Sync engine](sync-engine/platform-migration-plan.md) | Local-first data layer and the plan to move every client onto it |
 | [Product features](features/README.md) | Downloads, social listening, accounts and discovery |
 | [Project board](Kanban.md) | Planned work and changes awaiting review |
 

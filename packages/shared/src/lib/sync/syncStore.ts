@@ -1,5 +1,5 @@
-import { atom, type ReadableAtom, type WritableAtom } from "nanostores";
 import type {
+    SyncChangeSet,
     SyncMutation,
     SyncPendingMutation,
     SyncWriteTransaction,
@@ -7,6 +7,22 @@ import type {
 
 const DELETED = Symbol("deleted");
 type OverlayValue = unknown | typeof DELETED;
+type Listener = (changes: SyncChangeSet) => void;
+
+/** Collects the visible rows one batch changes. */
+class ChangeCollector {
+    readonly rows = new Map<string, Set<string>>();
+
+    add(table: string, key: string): void {
+        let keys = this.rows.get(table);
+        if (!keys) this.rows.set(table, (keys = new Set()));
+        keys.add(key);
+    }
+
+    get empty(): boolean {
+        return this.rows.size === 0;
+    }
+}
 
 /**
  * Rows the server confirmed, plus an overlay of pending mutations replayed on top.
@@ -14,28 +30,26 @@ type OverlayValue = unknown | typeof DELETED;
  * Reads return the overlay first. Whenever confirmed data or the pending list
  * changes, the overlay is rebuilt by replaying every pending mutation, so a
  * rejected or confirmed mutation simply disappears from it.
+ *
+ * Every applied batch publishes the ``(table, key)`` pairs whose visible value
+ * changed, so readers re-run only for the rows they read.
  */
 export class SyncStore {
     private readonly confirmed = new Map<string, Map<string, unknown>>();
     private overlay = new Map<string, Map<string, OverlayValue>>();
-    private readonly versions = new Map<string, WritableAtom<number>>();
-    private readonly listCache = new Map<
-        string,
-        { version: number; rows: unknown[] }
-    >();
+    private readonly listeners = new Set<Listener>();
+    private readonly listCache = new Map<string, unknown[]>();
 
     constructor(
         private readonly mutations: ReadonlyMap<string, SyncMutation>
     ) {}
 
-    /** A counter that increases whenever the visible rows of a table change. */
-    version(table: string): ReadableAtom<number> {
-        let version = this.versions.get(table);
-        if (!version) {
-            version = atom(0);
-            this.versions.set(table, version);
-        }
-        return version;
+    /** Called after every batch that changes visible rows. */
+    subscribe(listener: Listener): () => void {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
     }
 
     get<T>(table: string, key: string): T | undefined {
@@ -51,16 +65,15 @@ export class SyncStore {
 
     /** Every visible row of a table; the array is reused until the table changes. */
     list<T>(table: string): readonly T[] {
-        const version = this.version(table).get();
         const cached = this.listCache.get(table);
-        if (cached && cached.version === version) return cached.rows as T[];
+        if (cached) return cached as T[];
         const merged = new Map(this.confirmed.get(table));
         for (const [key, value] of this.overlay.get(table) ?? []) {
             if (value === DELETED) merged.delete(key);
             else merged.set(key, value);
         }
         const rows = [...merged.values()];
-        this.listCache.set(table, { version, rows });
+        this.listCache.set(table, rows);
         return rows as T[];
     }
 
@@ -74,35 +87,30 @@ export class SyncStore {
 
     /** Replace all confirmed rows, e.g. after a bootstrap. */
     replaceConfirmed(rows: Iterable<[string, string, unknown]>): void {
-        const touched = new Set(this.confirmed.keys());
         this.confirmed.clear();
-        for (const [table, key, value] of rows) {
+        for (const [table, key, value] of rows)
             this.table(table).set(key, value);
-            touched.add(table);
-        }
-        this.bump(touched);
+        this.listCache.clear();
+        this.emit({ full: true, rows: new Map() });
     }
 
-    /** Apply server rows; a null value deletes. Returns the tables that changed. */
+    /** Apply server rows; a null value deletes. Returns the visible changes. */
     applyConfirmed(
         ops: Iterable<{ table: string; key: string; value: unknown }>
-    ): Set<string> {
-        const touched = new Set<string>();
+    ): SyncChangeSet {
+        const changes = new ChangeCollector();
         for (const op of ops) {
-            if (op.value === null) {
-                if (this.confirmed.get(op.table)?.delete(op.key))
-                    touched.add(op.table);
-            } else {
-                this.table(op.table).set(op.key, op.value);
-                touched.add(op.table);
-            }
+            const before = this.get(op.table, op.key);
+            if (op.value === null) this.confirmed.get(op.table)?.delete(op.key);
+            else this.table(op.table).set(op.key, op.value);
+            if (this.get(op.table, op.key) !== before)
+                changes.add(op.table, op.key);
         }
-        this.bump(touched);
-        return touched;
+        return this.publish(changes);
     }
 
     /** Rebuild the overlay from the pending mutations, in order. */
-    replay(pending: readonly SyncPendingMutation[]): void {
+    replay(pending: readonly SyncPendingMutation[]): SyncChangeSet {
         const previous = this.overlay;
         const next = new Map<string, Map<string, OverlayValue>>();
         const tx: SyncWriteTransaction = {
@@ -126,13 +134,20 @@ export class SyncStore {
         for (const mutation of pending) {
             this.mutations.get(mutation.name)?.apply(tx, mutation.args);
         }
-        this.overlay = next;
-        const touched = new Set<string>();
+        const changes = new ChangeCollector();
         for (const table of new Set([...previous.keys(), ...next.keys()])) {
-            if (!sameRows(previous.get(table), next.get(table)))
-                touched.add(table);
+            const keys = new Set([
+                ...(previous.get(table)?.keys() ?? []),
+                ...(next.get(table)?.keys() ?? []),
+            ]);
+            for (const key of keys) {
+                const before = visible(this.confirmed, previous, table, key);
+                const after = visible(this.confirmed, next, table, key);
+                if (before !== after) changes.add(table, key);
+            }
         }
-        this.bump(touched);
+        this.overlay = next;
+        return this.publish(changes);
     }
 
     private table(name: string): Map<string, unknown> {
@@ -141,22 +156,27 @@ export class SyncStore {
         return table;
     }
 
-    private bump(tables: Iterable<string>): void {
-        for (const table of tables) {
-            const version = this.version(table) as WritableAtom<number>;
-            version.set(version.get() + 1);
-        }
+    private publish(collector: ChangeCollector): SyncChangeSet {
+        const changes: SyncChangeSet = { full: false, rows: collector.rows };
+        if (collector.empty) return changes;
+        for (const table of collector.rows.keys()) this.listCache.delete(table);
+        this.emit(changes);
+        return changes;
+    }
+
+    private emit(changes: SyncChangeSet): void {
+        for (const listener of [...this.listeners]) listener(changes);
     }
 }
 
-function sameRows(
-    a: Map<string, OverlayValue> | undefined,
-    b: Map<string, OverlayValue> | undefined
-): boolean {
-    if (!a?.size && !b?.size) return true;
-    if (!a || !b || a.size !== b.size) return false;
-    for (const [key, value] of a) {
-        if (b.get(key) !== value) return false;
-    }
-    return true;
+function visible(
+    confirmed: Map<string, Map<string, unknown>>,
+    overlay: Map<string, Map<string, OverlayValue>>,
+    table: string,
+    key: string
+): unknown {
+    const overlaid = overlay.get(table)?.get(key);
+    if (overlaid === DELETED) return undefined;
+    if (overlaid !== undefined) return overlaid;
+    return confirmed.get(table)?.get(key);
 }

@@ -108,6 +108,16 @@ export interface SyncRejection {
     error: string;
 }
 
+/**
+ * What one applied batch changed in the visible rows. ``full`` means every row
+ * may have changed (a bootstrap or a load from storage); ``rows`` then is empty.
+ */
+export interface SyncChangeSet {
+    full: boolean;
+    /** Table name to the keys whose visible value changed. */
+    rows: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
 /** A table definition with its row type erased, so tables of any type share a list. */
 export interface SyncTable {
     name: string;

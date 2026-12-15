@@ -1,0 +1,126 @@
+import { describe, expect, it, vi } from "vitest";
+import { SyncStore } from "../../../packages/shared/src/lib/sync/syncStore";
+import {
+    defineSyncMutation,
+    type SyncChangeSet,
+    type SyncMutation,
+} from "../../../packages/shared/src/lib/sync/syncTypes";
+
+const rename = defineSyncMutation<{ key: string; name: string }>({
+    name: "rename",
+    apply: (tx, args) => {
+        const row = tx.get<{ name: string }>("items", args.key);
+        if (row) tx.put("items", args.key, { ...row, name: args.name });
+    },
+});
+const remove = defineSyncMutation<{ key: string }>({
+    name: "remove",
+    apply: (tx, args) => tx.delete("items", args.key),
+});
+
+function createStore(...mutations: SyncMutation[]) {
+    const store = new SyncStore(
+        new Map([rename, remove, ...mutations].map((m) => [m.name, m]))
+    );
+    const batches: SyncChangeSet[] = [];
+    store.subscribe((changes) => batches.push(changes));
+    return { store, batches };
+}
+
+const touched = (changes: SyncChangeSet) =>
+    Object.fromEntries(
+        [...changes.rows].map(([table, keys]) => [table, [...keys].sort()])
+    );
+
+const pending = (id: string, name: string, args: unknown) => ({
+    id,
+    name,
+    args,
+    ackCursor: null,
+});
+
+describe("SyncStore change sets", () => {
+    it("reports each row a server batch changes", () => {
+        const { store, batches } = createStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { name: "A" } },
+            { table: "items", key: "b", value: { name: "B" } },
+            { table: "other", key: "a", value: 1 },
+        ]);
+        store.applyConfirmed([{ table: "items", key: "b", value: null }]);
+        expect(batches.map(touched)).toEqual([
+            { items: ["a", "b"], other: ["a"] },
+            { items: ["b"] },
+        ]);
+    });
+
+    it("stays silent when a batch changes nothing visible", () => {
+        const { store, batches } = createStore();
+        const row = { name: "A" };
+        store.applyConfirmed([{ table: "items", key: "a", value: row }]);
+        store.applyConfirmed([
+            { table: "items", key: "a", value: row },
+            { table: "items", key: "missing", value: null },
+        ]);
+        expect(batches).toHaveLength(1);
+    });
+
+    it("hides server writes under a pending mutation until it settles", () => {
+        const { store, batches } = createStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { name: "A" } },
+        ]);
+        store.replay([pending("m1", "remove", { key: "a" })]);
+        expect(touched(batches[1])).toEqual({ items: ["a"] });
+
+        const changes = store.applyConfirmed([
+            { table: "items", key: "a", value: { name: "Server" } },
+        ]);
+        expect(changes.rows.size).toBe(0);
+        expect(batches).toHaveLength(2);
+
+        store.replay([]);
+        expect(touched(batches[2])).toEqual({ items: ["a"] });
+        expect(store.get("items", "a")).toEqual({ name: "Server" });
+    });
+
+    it("reports only the rows a replay changes", () => {
+        const { store, batches } = createStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: { name: "A" } },
+            { table: "items", key: "b", value: { name: "B" } },
+        ]);
+        store.replay([pending("m1", "rename", { key: "a", name: "A2" })]);
+        expect(touched(batches[1])).toEqual({ items: ["a"] });
+    });
+
+    it("marks a full replacement as touching everything", () => {
+        const { store, batches } = createStore();
+        store.replaceConfirmed([["items", "a", { name: "A" }]]);
+        expect(batches[0]).toMatchObject({ full: true });
+        expect(store.list("items")).toEqual([{ name: "A" }]);
+    });
+
+    it("rebuilds a table list only after that table changes", () => {
+        const { store } = createStore();
+        store.applyConfirmed([
+            { table: "items", key: "a", value: 1 },
+            { table: "other", key: "x", value: 2 },
+        ]);
+        const items = store.list("items");
+        store.applyConfirmed([{ table: "other", key: "y", value: 3 }]);
+        expect(store.list("items")).toBe(items);
+        store.applyConfirmed([{ table: "items", key: "b", value: 4 }]);
+        expect(store.list("items")).not.toBe(items);
+    });
+
+    it("stops calling a listener that unsubscribed", () => {
+        const store = new SyncStore(new Map());
+        const listener = vi.fn();
+        const unsubscribe = store.subscribe(listener);
+        store.applyConfirmed([{ table: "items", key: "a", value: 1 }]);
+        unsubscribe();
+        store.applyConfirmed([{ table: "items", key: "b", value: 1 }]);
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+});

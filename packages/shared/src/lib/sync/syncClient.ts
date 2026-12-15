@@ -8,7 +8,7 @@ import {
     SyncWelcomeMessageSchema,
     type SyncRowOp,
 } from "@/dto";
-import { atom, computed, type ReadableAtom } from "nanostores";
+import { atom, onMount, type ReadableAtom } from "nanostores";
 import { SyncStore } from "@/lib/sync/syncStore";
 import type {
     SyncMeta,
@@ -108,12 +108,21 @@ export class SyncClient {
         return this.rejectionAtom;
     }
 
-    /** A store recomputed whenever any of the given tables changes. */
+    /** A store recomputed whenever a batch changes a row of the given tables. */
     query<T>(tables: string[], read: (store: SyncStore) => T): ReadableAtom<T> {
-        return computed(
-            tables.map((table) => this.store.version(table)),
-            () => read(this.store)
-        );
+        const watched = new Set(tables);
+        const result = atom<T>(read(this.store));
+        onMount(result, () => {
+            result.set(read(this.store));
+            return this.store.subscribe((changes) => {
+                if (
+                    changes.full ||
+                    [...changes.rows.keys()].some((table) => watched.has(table))
+                )
+                    result.set(read(this.store));
+            });
+        });
+        return result;
     }
 
     /** Load the local copy, then connect. Rendering can start once this resolves. */

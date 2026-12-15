@@ -311,6 +311,40 @@ describe("SyncClient", () => {
         client.reconnectNow();
         expect(sockets).toHaveLength(2);
     });
+
+    it("stops retrying when the server no longer speaks its protocol", async () => {
+        vi.useFakeTimers();
+        try {
+            const { client, socket, sockets } = await setup();
+            socket.receive({
+                type: "error",
+                code: "SYNC_PROTOCOL_UNSUPPORTED",
+                message: "Unsupported protocol",
+            });
+            socket.close(4400, "SYNC_PROTOCOL_UNSUPPORTED");
+            expect(client.status.get()).toMatchObject({
+                phase: "unsupported",
+                error: "SYNC_PROTOCOL_UNSUPPORTED",
+            });
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(sockets).toHaveLength(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("keeps retrying other refusals, such as an unavailable engine", async () => {
+        vi.useFakeTimers();
+        try {
+            const { client, socket, sockets } = await setup();
+            socket.close(4400, "SYNC_UNAVAILABLE");
+            expect(client.status.get().phase).toBe("offline");
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(sockets.length).toBeGreaterThan(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe("SyncClient subscriptions", () => {

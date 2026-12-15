@@ -896,8 +896,16 @@ export abstract class BaseMediaPlayerManager {
 
         for (let i = 0; i < sortedBookmarks.length; i++) {
             const bookmark = sortedBookmarks[i];
+            // Playback cannot cross a bookmark at 0 because it starts there,
+            // so an autoskip bookmark at the start fires from position 0.
+            // Other modes seek back to an earlier position, so firing them
+            // here would loop.
+            const autoskipsFromStart =
+                bookmark.mode === "AUTOSKIP" &&
+                bookmark.timestamp <= 0 &&
+                lastTime <= 0;
             if (!(
-                lastTime < bookmark.timestamp &&
+                (lastTime < bookmark.timestamp || autoskipsFromStart) &&
                 bookmark.timestamp <= currentTime &&
                 currentTime - bookmark.timestamp < 1
             )) {

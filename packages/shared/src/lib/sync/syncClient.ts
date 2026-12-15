@@ -94,6 +94,9 @@ export class SyncClient {
             options.tables.map((table) => [table.name, table])
         );
         this.mutations = new Map(
+    private readonly serverChangeListeners = new Set<
+        (tables: ReadonlySet<string> | null) => void
+    >();
             options.mutations.map((mutation) => [mutation.name, mutation])
         );
         this.store = new SyncStore(this.mutations, options.tables);
@@ -224,6 +227,18 @@ export class SyncClient {
         this.meta = {
             cursor: null,
             schemaVersion: this.options.schemaVersion,
+    /**
+     * Run ``listener`` whenever the server's data changes: with the tables a
+     * batch of changes touched, or null after a bootstrap replaced everything.
+     * Optimistic changes do not count. Returns a cleanup.
+     */
+    onServerChanges(
+        listener: (tables: ReadonlySet<string> | null) => void
+    ): () => void {
+        this.serverChangeListeners.add(listener);
+        return () => this.serverChangeListeners.delete(listener);
+    }
+
             subscriptions: [],
         };
         this.store.replaceConfirmed([]);
@@ -458,6 +473,7 @@ export class SyncClient {
                     ops
                         .filter((op) => op.value !== null)
                         .map((op) => ({ table: op.table, key: op.key }))
+                this.emitServerChanges(null);
                 );
                 break;
             }
@@ -479,6 +495,8 @@ export class SyncClient {
                         error: result.error ?? "SYNC_MUTATION_REJECTED",
                     });
                 }
+                if (ops.length)
+                    this.emitServerChanges(new Set(ops.map((op) => op.table)));
                 this.settlePending();
                 this.persist({ puts: [], deletes: [], pending: this.pending });
                 break;
@@ -612,3 +630,8 @@ function defaultId(): string {
     const random = () => Math.random().toString(36).slice(2, 10);
     return `${Date.now().toString(36)}-${random()}${random()}`;
 }
+    private emitServerChanges(tables: ReadonlySet<string> | null): void {
+        for (const listener of [...this.serverChangeListeners])
+            listener(tables);
+    }
+

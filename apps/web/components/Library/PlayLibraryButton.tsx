@@ -1,25 +1,18 @@
 import type { JSX } from "react";
 import { useStore } from "@nanostores/react";
-import { Pause, Play } from "lucide-react";
+import { LoaderCircle, Pause, Shuffle } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 export default function PlayLibraryButton(): JSX.Element {
     const $vocabulary = useVocabulary();
     const loading = useStore(rockIt.libraryPlaybackManager.loadingAtom);
-    const $queue = useStore(rockIt.queueManager.queueAtom);
-    const $currentQueueMediaId = useStore(
-        rockIt.queueManager.currentQueueMediaIdAtom
-    );
+    const playingLibrary =
+        useStore(rockIt.queueManager.currentListAtom) === "library";
     const $playing = useStore(rockIt.mediaPlayerManager.playingAtom);
 
-    const playingLibrary = $queue?.find(
-        (queueSong): boolean =>
-            queueSong.queueMediaId === $currentQueueMediaId &&
-            queueSong?.listPublicId === "library"
-    )
-        ? true
-        : false;
+    const canPause = playingLibrary && $playing;
+    const label = canPause ? $vocabulary.PAUSE : $vocabulary.LIBRARY_PLAY_ALL;
 
     const handleClick = (): void => {
         if (playingLibrary && $playing) rockIt.mediaPlayerManager.pause();
@@ -31,14 +24,21 @@ export default function PlayLibraryButton(): JSX.Element {
         <button
             type="button"
             aria-busy={loading}
+            aria-label={label}
+            disabled={loading}
             onClick={handleClick}
-            title={$vocabulary.LIBRARY_PLAY_ALL}
-            className="from-primary to-brand-light shadow-player-action grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full bg-linear-to-r p-0 leading-none transition-transform md:hover:scale-105"
+            title={label}
+            className="text-on-media from-primary to-brand-light shadow-player-action grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-linear-to-r p-0 leading-none transition-transform disabled:cursor-wait md:hover:scale-105"
         >
-            {playingLibrary && $playing ? (
-                <Pause className="fill-on-media pointer-events-none block h-4 w-4" />
+            {loading ? (
+                <LoaderCircle
+                    className="size-4 motion-safe:animate-spin"
+                    aria-hidden="true"
+                />
+            ) : canPause ? (
+                <Pause className="size-4 fill-current" aria-hidden="true" />
             ) : (
-                <Play className="fill-on-media pointer-events-none block h-4 w-4 translate-x-px" />
+                <Shuffle className="size-4" aria-hidden="true" />
             )}
         </button>
     );

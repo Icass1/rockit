@@ -755,7 +755,8 @@ export class BaseQueueManager {
         medias: TQueueMedia[],
         listPublicId: string,
         synchronize = true,
-        items?: QueueMediaItem[]
+        items?: QueueMediaItem[],
+        options?: { preserveOrder: boolean }
     ): void {
         this._serverQueue = false;
         this._synchronizeLocalQueue = synchronize;
@@ -779,19 +780,13 @@ export class BaseQueueManager {
             };
         });
 
-        this.randomQueue = this.sortedQueue.map((item) => ({ ...item }));
-
-        const shuffleInPlace = (array: QueueMediaItem[]): void => {
-            for (let i = array.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [array[i], array[j]] = [array[j], array[i]];
-            }
-        };
-
-        shuffleInPlace(this.randomQueue);
-        this.randomQueue.forEach((item, index): void => {
-            item.randomIndex = index;
-        });
+        const randomOrder = options?.preserveOrder
+            ? this.sortedQueue
+            : shuffle(this.sortedQueue);
+        this.randomQueue = randomOrder.map((item, randomIndex) => ({
+            ...item,
+            randomIndex,
+        }));
         if (this.sortedQueue.length > 0)
             this._queuePages.set(0, this.sortedQueue);
 
@@ -803,6 +798,22 @@ export class BaseQueueManager {
                 : this.sortedQueue),
         ]);
         this.updateQueue();
+    }
+
+    async playShuffledSelectionAsync(
+        listPublicId: string,
+        load: (isCurrent: () => boolean) => Promise<TPlayableMedia[]>
+    ): Promise<void> {
+        const isCurrent = this._beginPlaybackSelection();
+        const medias = await load(isCurrent);
+        if (!isCurrent() || !medias.length) return;
+
+        // A shuffled selection starts at the same head in either queue mode.
+        this.setMedia(shuffle(medias), listPublicId, true, undefined, {
+            preserveOrder: true,
+        });
+        this.setQueueMediaId(this.queue[0].queueMediaId);
+        getRockIt().mediaPlayerManager.play();
     }
 
     moveToMedia(publicId: string): void {

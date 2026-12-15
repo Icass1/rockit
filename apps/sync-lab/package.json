@@ -1,0 +1,31 @@
+{
+    "name": "@app/sync-lab",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "next dev --webpack -p 3001",
+        "build": "next build --webpack",
+        "start": "next start -p 3001",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@nanostores/react": "^0.8.4",
+        "@rockit/platform-browser": "workspace:*",
+        "@rockit/shared": "workspace:*",
+        "idb": "^8.0.3",
+        "nanostores": "^0.11.4",
+        "next": "16.2.0",
+        "react": "19.2.3",
+        "react-dom": "19.2.3",
+        "zod": "4.3.6"
+    },
+    "devDependencies": {
+        "@tailwindcss/postcss": "4.2.2",
+        "@types/node": "20.19.37",
+        "@types/react": "19.2.14",
+        "@types/react-dom": "19.2.3",
+        "postcss": "8.5.8",
+        "tailwindcss": "4.2.2",
+        "typescript": "5.9.3"
+    }
+}

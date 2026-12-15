@@ -36,6 +36,7 @@ const UNAUTHORIZED_CLOSE_CODE = 4001;
 const REFUSED_CLOSE_CODE = 4400;
 const PROTOCOL_UNSUPPORTED = "SYNC_PROTOCOL_UNSUPPORTED";
 const SOCKET_OPEN = 1;
+const OUTBOX_INTERVAL_MS = 30_000;
 
 export interface SyncClientOptions {
     /** ``ws(s)://host/sync/v1`` */
@@ -47,6 +48,8 @@ export interface SyncClientOptions {
     mutations: readonly SyncMutation[];
     createSocket?: (url: string) => SyncSocket;
     createId?: () => string;
+    /** How often outbox events are sent while connected; defaults to 30 s. */
+    outboxIntervalMs?: number;
 }
 
 type IncomingOp = { table: string; key: string; value: unknown };
@@ -87,7 +90,13 @@ export class SyncClient {
     private stagedSchemaVersion: number | null = null;
     private readonly fetching = new Set<string>();
     private writeChain: Promise<void> = Promise.resolve();
+    private outboxTimer: ReturnType<typeof setInterval> | null = null;
+    /** Pending ids sent on the current connection, so a flush sends each once. */
+    private readonly sent = new Set<string>();
     private readonly resetHandlers = new Set<() => void | Promise<void>>();
+    private readonly serverChangeListeners = new Set<
+        (tables: ReadonlySet<string> | null) => void
+    >();
 
     constructor(private readonly options: SyncClientOptions) {
         this.tables = new Map(
@@ -165,6 +174,10 @@ export class SyncClient {
             storageEvicted: snapshot.evicted === true,
         });
         if (this.stopped) return;
+        this.outboxTimer ??= setInterval(
+            () => this.flushOutbox(),
+            this.options.outboxIntervalMs ?? OUTBOX_INTERVAL_MS
+        );
         this.connect();
     }
 
@@ -185,6 +198,8 @@ export class SyncClient {
         this.stopped = true;
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
+        if (this.outboxTimer) clearInterval(this.outboxTimer);
+        this.outboxTimer = null;
         this.socket?.close(1000, "stopped");
         this.socket = null;
     }
@@ -210,6 +225,18 @@ export class SyncClient {
     onReset(handler: () => void | Promise<void>): () => void {
         this.resetHandlers.add(handler);
         return () => this.resetHandlers.delete(handler);
+    }
+
+    /**
+     * Run ``listener`` whenever the server's data changes: with the tables a
+     * batch of changes touched, or null after a bootstrap replaced everything.
+     * Optimistic changes do not count. Returns a cleanup.
+     */
+    onServerChanges(
+        listener: (tables: ReadonlySet<string> | null) => void
+    ): () => void {
+        this.serverChangeListeners.add(listener);
+        return () => this.serverChangeListeners.delete(listener);
     }
 
     /**
@@ -246,7 +273,19 @@ export class SyncClient {
         ]);
     }
 
-    /** Apply a mutation now and send it to the server. Returns its id. */
+    /**
+     * Send the outbox: every event not yet sent on this connection. It also
+     * runs on connect and at an interval; call it when the app goes to the
+     * background. Events stay persisted until the server answers.
+     */
+    flushOutbox(): void {
+        this.resendPending();
+    }
+
+    /**
+     * Apply a mutation now and send it to the server; an outbox event
+     * (``defineSyncEvent``) waits for the next flush. Returns its id.
+     */
     mutate<A>(name: string, args: A): string {
         if (!this.mutations.has(name))
             throw new Error(`Unknown sync mutation ${name}`);
@@ -260,7 +299,7 @@ export class SyncClient {
         this.store.replay(this.pending);
         this.persist({ puts: [], deletes: [], pending: this.pending });
         this.setStatus({ pendingMutations: this.pending.length });
-        this.sendMutation(mutation);
+        if (!this.mutations.get(name)?.deferred) this.sendMutation(mutation);
         return mutation.id;
     }
 
@@ -317,6 +356,7 @@ export class SyncClient {
             this.socket = null;
             this.staged = null;
             this.fetching.clear();
+            this.sent.clear();
             if (this.stopped) return;
             if (event.code === UNAUTHORIZED_CLOSE_CODE) {
                 this.setStatus({ phase: "unauthorized", error: event.reason });
@@ -433,6 +473,7 @@ export class SyncClient {
                 });
                 this.resendPending();
                 this.fetchMissing(rows.map(([table, key]) => ({ table, key })));
+                this.emitServerChanges(null);
                 break;
             }
             case "changes": {
@@ -454,6 +495,8 @@ export class SyncClient {
                     pending: this.pending,
                 });
                 this.setStatus({ cursor });
+                if (ops.length)
+                    this.emitServerChanges(new Set(ops.map((op) => op.table)));
                 this.fetchMissing(
                     ops
                         .filter((op) => op.value !== null)
@@ -473,11 +516,13 @@ export class SyncClient {
                     this.pending = this.pending.filter(
                         (item) => item !== mutation
                     );
-                    this.rejectionAtom.set({
-                        mutationId: mutation.id,
-                        name: mutation.name,
-                        error: result.error ?? "SYNC_MUTATION_REJECTED",
-                    });
+                    // A refused event is dropped quietly: nobody pressed anything.
+                    if (!this.mutations.get(mutation.name)?.deferred)
+                        this.rejectionAtom.set({
+                            mutationId: mutation.id,
+                            name: mutation.name,
+                            error: result.error ?? "SYNC_MUTATION_REJECTED",
+                        });
                 }
                 this.settlePending();
                 this.persist({ puts: [], deletes: [], pending: this.pending });
@@ -560,14 +605,18 @@ export class SyncClient {
         return false;
     }
 
+    /** Send what the server has not answered and this connection has not sent. */
     private resendPending(): void {
         for (const mutation of this.pending) {
-            if (mutation.ackCursor === null) this.sendMutation(mutation);
+            if (mutation.ackCursor === null && !this.sent.has(mutation.id))
+                this.sendMutation(mutation);
         }
     }
 
     private sendMutation(mutation: SyncPendingMutation): void {
         if (this.statusAtom.get().phase !== "live") return;
+        if (this.socket?.readyState !== SOCKET_OPEN) return;
+        this.sent.add(mutation.id);
         this.send({
             type: "mutate",
             mutationId: mutation.id,
@@ -601,6 +650,11 @@ export class SyncClient {
             .catch(() =>
                 this.setStatus({ error: "SYNC_STORAGE_WRITE_FAILED" })
             );
+    }
+
+    private emitServerChanges(tables: ReadonlySet<string> | null): void {
+        for (const listener of [...this.serverChangeListeners])
+            listener(tables);
     }
 
     private setStatus(patch: Partial<SyncStatus>): void {

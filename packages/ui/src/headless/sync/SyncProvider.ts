@@ -6,6 +6,7 @@ import {
     type ReactElement,
     type ReactNode,
 } from "react";
+import { RemoteQueryClient } from "@rockit/shared/lib/sync/remoteQuery";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
@@ -17,7 +18,11 @@ import type {
     SyncStorage,
 } from "@rockit/shared/lib/sync/syncTypes";
 import type { RockitSyncViewer } from "@rockit/shared/models/types/syncMutations";
-import { SyncClientContext, SyncViewerContext } from "./syncContext";
+import {
+    RemoteQueryContext,
+    SyncClientContext,
+    SyncViewerContext,
+} from "./syncContext";
 
 /** What a platform supplies to run the sync engine. Pass a stable object. */
 export interface SyncAdapters {
@@ -30,6 +35,11 @@ export interface SyncAdapters {
      * returns to the foreground or the network comes back. Returns a cleanup.
      */
     subscribeToResume?(listener: () => void): () => void;
+    /**
+     * Calls ``listener`` when the app goes to the background, the last moment
+     * to send the outbox before the platform may suspend it. Returns a cleanup.
+     */
+    subscribeToBackground?(listener: () => void): () => void;
 }
 
 export interface SyncProviderProps {
@@ -69,6 +79,7 @@ export function SyncProvider({
     // and the effect that replaces the client never shows the previous account.
     const [session, setSession] = useState<{
         client: SyncClient;
+        remote: RemoteQueryClient;
         publicId: string;
     } | null>(null);
     const publicId = viewer?.publicId ?? null;
@@ -79,20 +90,28 @@ export function SyncProvider({
             setSession(null);
             return;
         }
+        const storage = adapters.createStorage(publicId);
         const next = new SyncClient({
             url,
             schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
-            storage: adapters.createStorage(publicId),
+            storage,
             tables: ROCKIT_SYNC_TABLES,
             mutations: rockitSyncMutations({ publicId, username }),
             createSocket: adapters.createSocket
                 ? (socketUrl) => adapters.createSocket!(socketUrl)
                 : undefined,
         });
-        setSession({ client: next, publicId });
+        // Remote queries share the account's storage and are wiped with it.
+        const remote = new RemoteQueryClient({ storage, sync: next });
+        setSession({ client: next, remote, publicId });
+        void remote.load();
         void next.start();
-        const unsubscribe = adapters.subscribeToResume?.(() =>
-            next.reconnectNow()
+        const unsubscribe = adapters.subscribeToResume?.(() => {
+            next.reconnectNow();
+            next.flushOutbox();
+        });
+        const stopBackground = adapters.subscribeToBackground?.(() =>
+            next.flushOutbox()
         );
         // A refused session signs out on every platform: wipe, then tell the app.
         const stopWatching = next.status.listen((status) => {
@@ -102,6 +121,7 @@ export function SyncProvider({
         return () => {
             stopWatching();
             unsubscribe?.();
+            stopBackground?.();
             next.stop();
         };
     }, [url, adapters, publicId, username]);
@@ -111,10 +131,22 @@ export function SyncProvider({
     return createElement(
         SyncClientContext.Provider,
         { value: session.client },
-        createElement(SyncViewerContext.Provider, { value: viewer }, children)
+        createElement(
+            RemoteQueryContext.Provider,
+            { value: session.remote },
+            createElement(
+                SyncViewerContext.Provider,
+                { value: viewer },
+                children
+            )
+        )
     );
 }
 
 function SyncFallback({ children }: { children?: ReactNode }): ReactElement {
-    return createElement(SyncClientContext.Provider, { value: null }, children);
+    return createElement(
+        SyncClientContext.Provider,
+        { value: null },
+        createElement(RemoteQueryContext.Provider, { value: null }, children)
+    );
 }

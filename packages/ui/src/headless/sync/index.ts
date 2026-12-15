@@ -3,13 +3,27 @@
  * React Native. Platform specifics (storage, socket, app lifecycle) come in
  * through ``SyncProvider``'s adapters.
  */
-export { SyncClientContext, SyncViewerContext } from "./syncContext";
+export {
+    RemoteQueryContext,
+    SyncClientContext,
+    SyncViewerContext,
+} from "./syncContext";
 export {
     SyncProvider,
     type SyncAdapters,
     type SyncProviderProps,
 } from "./SyncProvider";
+export {
+    syncBootstrapView,
+    syncRejectionMessage,
+    type SyncBootstrapView,
+} from "./syncCopy";
+export { useRemoteQuery, type RemoteQueryResult } from "./useRemoteQuery";
 export { useSyncQuery } from "./useSyncQuery";
+export {
+    SYNC_REJECTION_VISIBLE_MS,
+    useSyncRejection,
+} from "./useSyncRejection";
 export {
     useSyncAtom,
     useSyncClient,

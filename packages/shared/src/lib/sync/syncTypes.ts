@@ -64,6 +64,20 @@ export interface SyncMeta {
 
 export type SyncStoredRow = [table: string, key: string, value: unknown];
 
+/** A remote-query result kept on the device between visits. */
+export interface SyncCacheEntry {
+    /** ``<query name>\u0000<params key>`` */
+    key: string;
+    value: unknown;
+    /** When the server sent the value, in milliseconds since the epoch. */
+    updatedAt: number;
+}
+
+export interface SyncCacheWrite {
+    puts: SyncCacheEntry[];
+    deletes: string[];
+}
+
 export interface SyncStorageSnapshot {
     meta: SyncMeta | null;
     rows: SyncStoredRow[];
@@ -85,6 +99,13 @@ export interface SyncStorageWrite {
 export interface SyncStorage {
     load(): Promise<SyncStorageSnapshot>;
     write(change: SyncStorageWrite): Promise<void>;
+    /**
+     * Remote-query results, kept apart from the rows: a bootstrap's
+     * ``replaceAll`` leaves them alone, ``clear`` removes them.
+     */
+    loadCache(): Promise<SyncCacheEntry[]>;
+    writeCache(change: SyncCacheWrite): Promise<void>;
+    /** Remove everything: rows, meta, pending mutations and cached results. */
     clear(): Promise<void>;
     /**
      * Ask the platform to keep this data under storage pressure. Resolves to
@@ -180,6 +201,19 @@ export function syncIndexName(table: string, index: string): string {
 export interface SyncMutation {
     name: string;
     apply: (tx: SyncWriteTransaction, args: unknown) => void;
+    /** An outbox event: sent with the next flush instead of at once. */
+    deferred?: boolean;
+}
+
+/**
+ * A write-only event (a listen, a skip) kept in the outbox until the server
+ * takes it. It travels the pending-mutation path: persisted, sent with an id
+ * the server runs once, and its optional ``apply`` updates local derived rows
+ * (such as ``recent``) until the server's own rows arrive.
+ */
+export interface SyncEventDefinition<A = unknown> {
+    name: string;
+    apply?: (tx: SyncWriteTransaction, args: A) => void;
 }
 
 export function defineSyncTable<T>(
@@ -208,5 +242,16 @@ export function defineSyncMutation<A>(
     return {
         name: definition.name,
         apply: (tx, args) => definition.apply(tx, args as A),
+    };
+}
+
+export function defineSyncEvent<A>(
+    definition: SyncEventDefinition<A>
+): SyncMutation {
+    const apply = definition.apply;
+    return {
+        name: definition.name,
+        apply: apply ? (tx, args) => apply(tx, args as A) : () => undefined,
+        deferred: true,
     };
 }

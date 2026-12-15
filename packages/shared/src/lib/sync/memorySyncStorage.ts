@@ -1,4 +1,6 @@
 import type {
+    SyncCacheEntry,
+    SyncCacheWrite,
     SyncMeta,
     SyncPendingMutation,
     SyncStorage,
@@ -15,6 +17,7 @@ export class MemorySyncStorage implements SyncStorage {
     private rows = new Map<string, [string, string, unknown]>();
     private meta: SyncMeta | null = null;
     private pending: SyncPendingMutation[] = [];
+    private cache = new Map<string, SyncCacheEntry>();
 
     async load(): Promise<SyncStorageSnapshot> {
         return {
@@ -38,7 +41,18 @@ export class MemorySyncStorage implements SyncStorage {
         if (change.pending) this.pending = structuredClone(change.pending);
     }
 
+    async loadCache(): Promise<SyncCacheEntry[]> {
+        return structuredClone([...this.cache.values()]);
+    }
+
+    async writeCache(change: SyncCacheWrite): Promise<void> {
+        for (const entry of change.puts)
+            this.cache.set(entry.key, structuredClone(entry));
+        for (const key of change.deletes) this.cache.delete(key);
+    }
+
     async clear(): Promise<void> {
+        this.cache.clear();
         this.rows.clear();
         this.meta = null;
         this.pending = [];

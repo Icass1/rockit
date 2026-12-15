@@ -1,4 +1,6 @@
 import type {
+    SyncCacheEntry,
+    SyncCacheWrite,
     SyncMeta,
     SyncPendingMutation,
     SyncStorage,
@@ -26,7 +28,17 @@ CREATE TABLE IF NOT EXISTS sync_pending (
     position INTEGER NOT NULL,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sync_cache (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
 `;
+
+const PUT_CACHE =
+    "INSERT INTO sync_cache (key, value, updated_at) VALUES (?, ?, ?) " +
+    "ON CONFLICT (key) DO UPDATE SET value = excluded.value, " +
+    "updated_at = excluded.updated_at";
 
 const PUT_ROW =
     "INSERT INTO sync_rows (tbl, key, value) VALUES (?, ?, ?) " +
@@ -139,11 +151,46 @@ export class SqliteSyncStorage implements SyncStorage {
         });
     }
 
+    async loadCache(): Promise<SyncCacheEntry[]> {
+        const db = await this.database();
+        const rows = await db.getAllAsync<{
+            key: string;
+            value: string;
+            updated_at: number;
+        }>("SELECT key, value, updated_at FROM sync_cache", []);
+        return rows.map((row) => ({
+            key: row.key,
+            value: JSON.parse(row.value) as unknown,
+            updatedAt: row.updated_at,
+        }));
+    }
+
+    async writeCache(change: SyncCacheWrite): Promise<void> {
+        const db = await this.database();
+        await db.withExclusiveTransactionAsync(async (txn) => {
+            await executeMany(
+                txn,
+                PUT_CACHE,
+                change.puts.map((entry) => [
+                    entry.key,
+                    JSON.stringify(entry.value),
+                    entry.updatedAt,
+                ])
+            );
+            await executeMany(
+                txn,
+                "DELETE FROM sync_cache WHERE key = ?",
+                change.deletes.map((key) => [key])
+            );
+        });
+    }
+
     async clear(): Promise<void> {
         const db = await this.database();
         await db.withExclusiveTransactionAsync(async (txn) => {
             await txn.execAsync(
-                "DELETE FROM sync_rows; DELETE FROM sync_state; DELETE FROM sync_pending;"
+                "DELETE FROM sync_rows; DELETE FROM sync_state; " +
+                    "DELETE FROM sync_pending; DELETE FROM sync_cache;"
             );
         });
     }

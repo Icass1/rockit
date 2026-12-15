@@ -11,9 +11,11 @@ import {
     collectionMatchesSearch,
     syncSearchTerms,
 } from "../../../packages/shared/src/lib/sync/syncSearch";
-import type {
-    SyncSocket,
-    SyncStorageWrite,
+import {
+    defineSyncEvent,
+    type SyncMutation,
+    type SyncSocket,
+    type SyncStorageWrite,
 } from "../../../packages/shared/src/lib/sync/syncTypes";
 
 class FakeSocket implements SyncSocket {
@@ -86,7 +88,8 @@ function op(table: string, key: string, value: unknown) {
 let ids = 0;
 async function setup(
     storage = new MemorySyncStorage(),
-    schemaVersion = ROCKIT_SYNC_SCHEMA_VERSION
+    schemaVersion = ROCKIT_SYNC_SCHEMA_VERSION,
+    extra: { mutations?: SyncMutation[]; outboxIntervalMs?: number } = {}
 ) {
     const sockets: FakeSocket[] = [];
     const client = new SyncClient({
@@ -94,7 +97,8 @@ async function setup(
         schemaVersion,
         storage,
         tables: ROCKIT_SYNC_TABLES,
-        mutations: rockitSyncMutations(VIEWER),
+        mutations: [...rockitSyncMutations(VIEWER), ...(extra.mutations ?? [])],
+        outboxIntervalMs: extra.outboxIntervalMs,
         createSocket: () => {
             const socket = new FakeSocket();
             sockets.push(socket);
@@ -765,5 +769,151 @@ describe("sign-out", () => {
         await Promise.all([starting, resetting]);
         expect(nameOf(client)).toBeUndefined();
         expect(client.status.get().phase).toBe("signed-out");
+    });
+
+    it("tells listeners which tables the server changed, not optimistic ones", async () => {
+        const { client, socket } = await setup();
+        const seen: Array<string[] | null> = [];
+        client.onServerChanges((tables) =>
+            seen.push(tables ? [...tables].sort() : null)
+        );
+        bootstrap(socket);
+        client.mutate("playlist.rename", { playlistId: "pl1", name: "New" });
+        socket.receive({
+            type: "changes",
+            cursor: 11,
+            ops: [
+                op("collections", "pl1", playlistRow("New")),
+                op("library", "pl1", null),
+            ],
+        });
+        socket.receive({ type: "changes", cursor: 12, ops: [] });
+        expect(seen).toEqual([null, ["collections", "library"]]);
+    });
+});
+
+describe("SyncClient outbox", () => {
+    const listen = defineSyncEvent<{ mediaId: string }>({
+        name: "listen.record",
+        apply: (tx, args) => tx.put("recent", args.mediaId, { at: 1 }),
+    });
+    const skip = defineSyncEvent<{ mediaId: string }>({ name: "media.skip" });
+    const events = { mutations: [listen, skip] };
+
+    beforeEach(() => {
+        ids = 0;
+    });
+
+    it("keeps events in the outbox until a flush, applying derived rows at once", async () => {
+        const { client, socket } = await setup(undefined, undefined, events);
+        bootstrap(socket);
+        client.mutate("listen.record", { mediaId: "s1" });
+        client.mutate("media.skip", { mediaId: "s2" });
+        expect(client.store.get("recent", "s1")).toEqual({ at: 1 });
+        expect(socket.sentOfType("mutate")).toEqual([]);
+
+        client.flushOutbox();
+        client.flushOutbox();
+        expect(socket.sentOfType("mutate")).toEqual([
+            {
+                type: "mutate",
+                mutationId: "m1",
+                name: "listen.record",
+                args: { mediaId: "s1" },
+            },
+            {
+                type: "mutate",
+                mutationId: "m2",
+                name: "media.skip",
+                args: { mediaId: "s2" },
+            },
+        ]);
+    });
+
+    it("drops the derived row once the server's rows arrive", async () => {
+        const { client, socket } = await setup(undefined, undefined, events);
+        bootstrap(socket);
+        client.mutate("listen.record", { mediaId: "s1" });
+        client.flushOutbox();
+        socket.receive({
+            type: "mutation_result",
+            mutationId: "m1",
+            ok: true,
+            cursor: 11,
+        });
+        expect(client.store.get("recent", "s1")).toEqual({ at: 1 });
+        socket.receive({ type: "changes", cursor: 11, ops: [] });
+        expect(client.store.get("recent", "s1")).toBeUndefined();
+        expect(client.status.get().pendingMutations).toBe(0);
+    });
+
+    it("persists events and sends them, with the same ids, on the next connection", async () => {
+        const first = await setup(undefined, undefined, events);
+        bootstrap(first.socket);
+        first.client.mutate("listen.record", { mediaId: "s1" });
+        first.client.flushOutbox();
+        first.client.stop();
+        await first.client.flush();
+
+        const { socket } = await setup(first.storage, undefined, events);
+        socket.receive({
+            type: "welcome",
+            protocol: 1,
+            schemaVersion: 1,
+            mode: "catchup",
+        });
+        expect(socket.sentOfType("mutate")).toEqual([
+            expect.objectContaining({
+                mutationId: "m1",
+                name: "listen.record",
+            }),
+        ]);
+    });
+
+    it("flushes at an interval while connected", async () => {
+        vi.useFakeTimers();
+        try {
+            const { client, socket } = await setup(undefined, undefined, {
+                ...events,
+                outboxIntervalMs: 1000,
+            });
+            bootstrap(socket);
+            client.mutate("media.skip", { mediaId: "s1" });
+            vi.advanceTimersByTime(999);
+            expect(socket.sentOfType("mutate")).toHaveLength(0);
+            vi.advanceTimersByTime(1);
+            expect(socket.sentOfType("mutate")).toHaveLength(1);
+            client.stop();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("drops a refused event without reporting a rejection", async () => {
+        const { client, socket } = await setup(undefined, undefined, events);
+        bootstrap(socket);
+        client.mutate("listen.record", { mediaId: "s1" });
+        client.flushOutbox();
+        socket.receive({
+            type: "mutation_result",
+            mutationId: "m1",
+            ok: false,
+            error: "SYNC_INVALID_ARGUMENTS",
+        });
+        expect(client.store.get("recent", "s1")).toBeUndefined();
+        expect(client.rejections.get()).toBeNull();
+    });
+
+    it("empties the outbox when the account is wiped", async () => {
+        const { client, socket, storage } = await setup(
+            undefined,
+            undefined,
+            events
+        );
+        bootstrap(socket);
+        client.mutate("listen.record", { mediaId: "s1" });
+        await client.reset();
+        expect((await storage.load()).pending).toEqual([]);
+        expect(client.store.get("recent", "s1")).toBeUndefined();
     });
 });

@@ -201,6 +201,19 @@ export function syncIndexName(table: string, index: string): string {
 export interface SyncMutation {
     name: string;
     apply: (tx: SyncWriteTransaction, args: unknown) => void;
+    /** An outbox event: sent with the next flush instead of at once. */
+    deferred?: boolean;
+}
+
+/**
+ * A write-only event (a listen, a skip) kept in the outbox until the server
+ * takes it. It travels the pending-mutation path: persisted, sent with an id
+ * the server runs once, and its optional ``apply`` updates local derived rows
+ * (such as ``recent``) until the server's own rows arrive.
+ */
+export interface SyncEventDefinition<A = unknown> {
+    name: string;
+    apply?: (tx: SyncWriteTransaction, args: A) => void;
 }
 
 export function defineSyncTable<T>(
@@ -229,5 +242,16 @@ export function defineSyncMutation<A>(
     return {
         name: definition.name,
         apply: (tx, args) => definition.apply(tx, args as A),
+    };
+}
+
+export function defineSyncEvent<A>(
+    definition: SyncEventDefinition<A>
+): SyncMutation {
+    const apply = definition.apply;
+    return {
+        name: definition.name,
+        apply: apply ? (tx, args) => apply(tx, args as A) : () => undefined,
+        deferred: true,
     };
 }

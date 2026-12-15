@@ -465,21 +465,23 @@ verification items are listed so that none is skipped.
 
 **Scale and render granularity**
 
-- [ ] Build the large-library fixture: 50,000 songs, 3,000 albums, 300 playlists, some with 5,000 entries
-- [ ] Load the fixture in backend tests and in the sync-lab
-- [ ] Measure bootstrap time on desktop Chrome, the iPhone PWA and the APK
-- [ ] Measure memory use after bootstrap on the three platforms
-- [ ] Measure cold-start load time from storage on the three platforms
+- [x] Build the large-library fixture: 50,000 songs, 3,000 albums, 300 playlists, some with 5,000 entries
+- [x] Load the fixture in backend tests and in the sync-lab
+- [ ] Measure bootstrap time on desktop Chrome, the iPhone PWA and the APK (desktop-class Chromium done, see `large-library-fixture.md`; phones pending)
+- [ ] Measure memory use after bootstrap on the three platforms (desktop-class Chromium done; phones pending)
+- [ ] Measure cold-start load time from storage on the three platforms (desktop-class Chromium done; phones pending)
 - [ ] Record the budgets derived from the measurements in §2
-- [ ] Publish touched `(table, key)` pairs from every applied batch instead of per-table versions
-- [ ] Let a query declare the rows and indexes it reads, and re-run only when one is touched
-- [ ] Add secondary index declarations to table definitions
-- [ ] Maintain indexes in `SyncStore` on confirm, rebase and delete
-- [ ] Index collection entries by collection
-- [ ] Index library rows by media type
-- [ ] Index media by album
-- [ ] Return structurally shared results from selectors so unchanged rows keep their identity
-- [ ] Re-measure; if memory exceeds its budget, implement paging of `media` rows from storage
+- [x] Publish touched `(table, key)` pairs from every applied batch instead of per-table versions
+- [x] Let a query declare the rows and indexes it reads, and re-run only when one is touched
+- [x] Add secondary index declarations to table definitions
+- [x] Maintain indexes in `SyncStore` on confirm, rebase and delete
+- [x] Index collection entries by collection (entries live inside the collection row, so the index added is the reverse: `collections.byEntry`)
+- [x] Index library rows by media type
+- [x] Index media by album
+- [x] Return structurally shared results from selectors so unchanged rows keep their identity
+- [ ] Re-measure; if memory exceeds its budget, implement paging of `media` rows from storage (desktop: under 90 MB, paging not indicated; phones pending)
+- [ ] Bring the IndexedDB cold start within budget: 2.4 s measured at fixture size against 300 ms, nearly all of it in `getAll()`
+- [ ] Speed up the server bootstrap build: about 25 s for the fixture, 75 ms per 200-row batch
 
 **Shared React bindings**
 

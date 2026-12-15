@@ -51,7 +51,14 @@ export interface SyncPendingMutation {
 
 export interface SyncMeta {
     cursor: number | null;
+    /** The client's own schema when the rows were stored; another one discards them. */
     schemaVersion: number;
+    /**
+     * The server's schema the rows arrived in, sent back in ``hello``. A client
+     * built for an older schema then bootstraps once per server schema instead
+     * of on every connection.
+     */
+    serverSchemaVersion?: number;
     subscriptions: string[];
 }
 

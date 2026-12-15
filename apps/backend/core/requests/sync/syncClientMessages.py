@@ -8,8 +8,11 @@ from pydantic import BaseModel, Field
 class SyncHelloRequest(BaseModel):
     """First message of a connection: the client's protocol, data version and cursor.
 
-    A missing cursor, another schema version or a cursor the log no longer covers
-    makes the server send a full bootstrap; otherwise it sends what was missed.
+    ``schemaVersion`` is the server schema the client's stored rows arrived in
+    (taken from the ``welcome`` of their bootstrap), so a client built for an
+    older schema bootstraps once and then catches up. A missing cursor, another
+    schema version or a cursor the log no longer covers makes the server send a
+    full bootstrap; otherwise it sends what was missed.
     """
 
     type: Literal["hello"] = "hello"

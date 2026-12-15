@@ -84,6 +84,7 @@ export class SyncClient {
     private pending: SyncPendingMutation[] = [];
     private staged: Map<string, Map<string, unknown>> | null = null;
     private stagedTotal = 0;
+    private stagedSchemaVersion: number | null = null;
     private readonly fetching = new Set<string>();
     private writeChain: Promise<void> = Promise.resolve();
     private readonly resetHandlers = new Set<() => void | Promise<void>>();
@@ -298,7 +299,9 @@ export class SyncClient {
                 JSON.stringify({
                     type: "hello",
                     protocol: SYNC_PROTOCOL_VERSION,
-                    schemaVersion: this.options.schemaVersion,
+                    schemaVersion:
+                        this.meta.serverSchemaVersion ??
+                        this.options.schemaVersion,
                     cursor: this.meta.cursor,
                     subscriptions: this.meta.subscriptions,
                 })
@@ -350,6 +353,7 @@ export class SyncClient {
         switch (data.type) {
             case "welcome": {
                 const welcome = SyncWelcomeMessageSchema.parse(data);
+                this.stagedSchemaVersion = welcome.schemaVersion;
                 this.setStatus({
                     phase:
                         welcome.mode === "bootstrap"
@@ -407,7 +411,12 @@ export class SyncClient {
                         rows.push([table, key, value]);
                 }
                 this.store.replaceConfirmed(rows);
-                this.meta = { ...this.meta, cursor: end.cursor };
+                this.meta = {
+                    ...this.meta,
+                    cursor: end.cursor,
+                    serverSchemaVersion:
+                        this.stagedSchemaVersion ?? this.options.schemaVersion,
+                };
                 this.settlePending();
                 this.persist({
                     replaceAll: true,

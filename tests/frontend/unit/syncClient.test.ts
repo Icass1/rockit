@@ -84,11 +84,14 @@ function op(table: string, key: string, value: unknown) {
 }
 
 let ids = 0;
-async function setup(storage = new MemorySyncStorage()) {
+async function setup(
+    storage = new MemorySyncStorage(),
+    schemaVersion = ROCKIT_SYNC_SCHEMA_VERSION
+) {
     const sockets: FakeSocket[] = [];
     const client = new SyncClient({
         url: "ws://test/sync/v1",
-        schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
+        schemaVersion,
         storage,
         tables: ROCKIT_SYNC_TABLES,
         mutations: rockitSyncMutations(VIEWER),
@@ -105,11 +108,11 @@ async function setup(storage = new MemorySyncStorage()) {
     return { client, socket, sockets, storage };
 }
 
-function bootstrap(socket: FakeSocket, cursor = 10) {
+function bootstrap(socket: FakeSocket, cursor = 10, serverSchema = 1) {
     socket.receive({
         type: "welcome",
         protocol: 1,
-        schemaVersion: 1,
+        schemaVersion: serverSchema,
         mode: "bootstrap",
     });
     socket.receive({
@@ -186,6 +189,41 @@ describe("SyncClient", () => {
         expect(nameOf(client)).toBe("Old");
         expect(client.status.get().hasData).toBe(true);
         expect(socket.sentOfType("hello")[0]).toMatchObject({ cursor: 42 });
+    });
+
+    it("bootstraps once from a newer server schema, then catches up", async () => {
+        const newer = ROCKIT_SYNC_SCHEMA_VERSION + 1;
+        const first = await setup();
+        expect(first.socket.sentOfType("hello")[0]).toMatchObject({
+            schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
+        });
+        bootstrap(first.socket, 42, newer);
+        first.client.stop();
+        await first.client.flush();
+
+        // Sending the schema the rows arrived in lets the server catch up
+        // instead of bootstrapping this older client on every connection.
+        const { socket } = await setup(first.storage);
+        expect(socket.sentOfType("hello")[0]).toMatchObject({
+            schemaVersion: newer,
+            cursor: 42,
+        });
+    });
+
+    it("discards a copy stored by a build with another schema", async () => {
+        const first = await setup();
+        bootstrap(first.socket, 42);
+        first.client.stop();
+        await first.client.flush();
+
+        const updated = ROCKIT_SYNC_SCHEMA_VERSION + 1;
+        const { client, socket } = await setup(first.storage, updated);
+        expect(nameOf(client)).toBeUndefined();
+        expect(client.status.get().hasData).toBe(false);
+        expect(socket.sentOfType("hello")[0]).toMatchObject({
+            schemaVersion: updated,
+            cursor: null,
+        });
     });
 
     it("applies a mutation at once and undoes it when the server rejects it", async () => {

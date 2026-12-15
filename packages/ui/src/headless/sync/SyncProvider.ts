@@ -1,6 +1,7 @@
 import {
     createElement,
     useEffect,
+    useRef,
     useState,
     type ReactElement,
     type ReactNode,
@@ -37,6 +38,12 @@ export interface SyncProviderProps {
     /** The signed-in user, or null when nobody is signed in. */
     viewer: RockitSyncViewer | null;
     adapters: SyncAdapters;
+    /**
+     * Called after the server refused the session (WebSocket close 4001) and
+     * this device's copy of the account was wiped. The app ends its own
+     * session here: clear the viewer and go to the login screen.
+     */
+    onUnauthorized?: () => void;
     /** Rendered until the viewer's client exists. */
     fallback?: ReactNode;
     children?: ReactNode;
@@ -50,9 +57,14 @@ export function SyncProvider({
     url,
     viewer,
     adapters,
+    onUnauthorized,
     fallback = null,
     children,
 }: SyncProviderProps): ReactElement {
+    const onUnauthorizedRef = useRef(onUnauthorized);
+    useEffect(() => {
+        onUnauthorizedRef.current = onUnauthorized;
+    }, [onUnauthorized]);
     // The client remembers whose it is, so a render between a change of user
     // and the effect that replaces the client never shows the previous account.
     const [session, setSession] = useState<{
@@ -82,7 +94,13 @@ export function SyncProvider({
         const unsubscribe = adapters.subscribeToResume?.(() =>
             next.reconnectNow()
         );
+        // A refused session signs out on every platform: wipe, then tell the app.
+        const stopWatching = next.status.listen((status) => {
+            if (status.phase !== "unauthorized") return;
+            void next.reset().then(() => onUnauthorizedRef.current?.());
+        });
         return () => {
+            stopWatching();
             unsubscribe?.();
             next.stop();
         };

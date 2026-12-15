@@ -13,6 +13,7 @@ export { useSyncQuery } from "./useSyncQuery";
 export {
     useSyncAtom,
     useSyncClient,
+    useSyncSignOut,
     useSyncStatus,
     useViewer,
     type SyncReadableAtom,

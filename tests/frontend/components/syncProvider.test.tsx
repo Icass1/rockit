@@ -4,6 +4,8 @@ import {
     SyncClientContext,
     SyncProvider,
     SyncViewerContext,
+    useSyncQuery,
+    useSyncSignOut,
     type SyncAdapters,
 } from "@rockit/ui/headless/sync";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -157,5 +159,134 @@ describe("SyncProvider", () => {
         unmount();
         expect(resume.size).toBe(0);
         expect(sockets.at(-1)?.readyState).toBe(3);
+    });
+
+    it("wipes the account and calls onUnauthorized on a 4001 close", async () => {
+        const { adapters, sockets, storages } = createAdapters();
+        const onUnauthorized = vi.fn();
+        render(
+            <SyncProvider
+                url="ws://test/sync/v1"
+                viewer={alice}
+                adapters={adapters}
+                onUnauthorized={onUnauthorized}
+            >
+                <Probe />
+            </SyncProvider>
+        );
+        await screen.findByText("client for alice");
+        const storage = storages.get("alice")!;
+        await storage.write({
+            puts: [["library", "pl1", { publicId: "pl1" }]],
+            deletes: [],
+        });
+        await act(async () => {
+            sockets[0].close(4001, "unauthorized");
+        });
+        await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
+        expect((await storage.load()).rows).toEqual([]);
+        expect(sockets).toHaveLength(1);
+    });
+
+    it("signs out through useSyncSignOut", async () => {
+        const { adapters, storages } = createAdapters();
+        let signOut: (() => Promise<void>) | null = null;
+        function SignOut() {
+            signOut = useSyncSignOut();
+            return null;
+        }
+        render(
+            <SyncProvider
+                url="ws://test/sync/v1"
+                viewer={alice}
+                adapters={adapters}
+            >
+                <SignOut />
+            </SyncProvider>
+        );
+        await vi.waitFor(() => expect(signOut).not.toBeNull());
+        const storage = storages.get("alice")!;
+        await storage.write({
+            puts: [["library", "pl1", { publicId: "pl1" }]],
+            deletes: [],
+        });
+        await act(async () => {
+            await signOut!();
+        });
+        expect((await storage.load()).rows).toEqual([]);
+    });
+
+    it("never renders a row of the previous account after a switch", async () => {
+        const { adapters, sockets } = createAdapters();
+        const seen: string[] = [];
+        function Names() {
+            const names = useSyncQuery(
+                (reader) =>
+                    reader
+                        .list<{ summary: { name: string } }>("collections")
+                        .map((row) => row.summary.name),
+                []
+            );
+            const viewer = useContext(SyncViewerContext);
+            for (const name of names) seen.push(`${viewer?.publicId}:${name}`);
+            return (
+                <p>{`${viewer?.publicId} sees ${names.join(",") || "none"}`}</p>
+            );
+        }
+        function Gate() {
+            const client = useContext(SyncClientContext);
+            return client ? <Names /> : null;
+        }
+        const tree = (viewer: typeof alice) => (
+            <SyncProvider
+                url="ws://test/sync/v1"
+                viewer={viewer}
+                adapters={adapters}
+            >
+                <Gate />
+            </SyncProvider>
+        );
+        const { rerender } = render(tree(alice));
+        await screen.findByText("alice sees none");
+        const aliceClient = { current: null as unknown };
+        function Grab() {
+            aliceClient.current = useContext(SyncClientContext);
+            return null;
+        }
+        rerender(
+            <SyncProvider
+                url="ws://test/sync/v1"
+                viewer={alice}
+                adapters={adapters}
+            >
+                <Grab />
+                <Gate />
+            </SyncProvider>
+        );
+        const client = aliceClient.current as {
+            store: {
+                applyConfirmed(
+                    ops: Array<{ table: string; key: string; value: unknown }>
+                ): void;
+            };
+        };
+        act(() => {
+            client.store.applyConfirmed([
+                {
+                    table: "collections",
+                    key: "pl1",
+                    value: {
+                        summary: { name: "Alice private" },
+                        entries: [],
+                    },
+                },
+            ]);
+        });
+        await screen.findByText("alice sees Alice private");
+
+        rerender(tree(bob));
+        await screen.findByText("bob sees none");
+        expect(sockets.length).toBe(2);
+        expect(seen.filter((entry) => entry.startsWith("bob:"))).toEqual([]);
     });
 });

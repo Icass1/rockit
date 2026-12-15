@@ -51,7 +51,7 @@ mitigation (§4.4, §8 S11), but none can be guaranteed instant.
 
 ## 3. Where the engine is today
 
-On `feature/sync-engine`:
+On `refactor/sync-engine`:
 
 **Backend** (`apps/backend/core/framework/sync`, about 2,500 lines)
 
@@ -278,7 +278,11 @@ and covered by tests before Phase 3 starts.
 - One storage namespace per user public id.
 - Sign-out stops the client, wipes that namespace and clears `RemoteQuery` and
   the outbox.
-- A 4001 close from the server signs the user out on every platform.
+- A 4001 close from the server signs the user out on every platform. The
+  shared `SyncProvider` wipes the account and then calls its `onUnauthorized`
+  prop, where the app ends its session. An explicit sign-out calls
+  `useSyncSignOut()` before ending the session with the server.
+- Caches kept beside the client register a wipe with `SyncClient.onReset`.
 - Account switching starts a new client; nothing from the previous account is
   ever shown.
 
@@ -340,7 +344,7 @@ to exist before the slice that uses them.
 ### 8.1 Definition of done for every slice
 
 A slice is one pull request (or a small stack) from a branch off
-`feature/sync-engine`. It is done when:
+`refactor/sync-engine`. It is done when:
 
 1. The backend source and mutations exist, have integration tests and have
    generated DTOs.
@@ -395,11 +399,11 @@ work without a connection.
 
 ## 10. Branches and releases
 
-- Every slice branches from `feature/sync-engine` and opens a pull request into
-  it. Nothing is committed to `feature/sync-engine` directly.
-- Merge `develop` into `feature/sync-engine` every week, so the apps underneath
-  do not drift.
-- Land `feature/sync-engine` into `develop` after S1, then after each slice.
+- Every slice branches from `refactor/sync-engine` and opens a pull request into
+  it. Nothing is committed to `refactor/sync-engine` directly.
+- Before any work on the branch, merge `develop` into `refactor/sync-engine` if
+  it is behind, so the apps underneath do not drift.
+- Land `refactor/sync-engine` into `develop` after S1, then after each slice.
   Each slice is complete and leaves no old path behind, so no feature flags are
   needed.
 
@@ -425,7 +429,7 @@ Open decisions, to settle in the slice where they come up:
 
 Every item is small enough for one commit. A slice's items ship together in that
 slice's pull request, and the pull request ticks them here. Items already done on
-`feature/sync-engine` are ticked.
+`refactor/sync-engine` are ticked.
 
 Each slice in §12.4 to §12.16 also ends with the definition of done in §8.1. Its
 verification items are listed so that none is skipped.
@@ -494,11 +498,11 @@ verification items are listed so that none is skipped.
 
 **Account lifecycle**
 
-- [ ] Stop the client and wipe its storage namespace on sign-out
-- [ ] Clear the `RemoteQuery` cache and the outbox on sign-out
-- [ ] Sign out on a 4001 close on web
-- [ ] Sign out on a 4001 close on mobile (PWA and APK)
-- [ ] Start a fresh client on account switch; test that no row of the previous account is ever rendered
+- [x] Stop the client and wipe its storage namespace on sign-out
+- [ ] Clear the `RemoteQuery` cache and the outbox on sign-out (the hook is `SyncClient.onReset`; both primitives register with it when they are built)
+- [x] Sign out on a 4001 close on web (in the shared `SyncProvider`; the web app gets it when S0 mounts the provider)
+- [x] Sign out on a 4001 close on mobile (PWA and APK) (same provider, tested under the React Native Jest preset; on-device checks are part of the S0 verification)
+- [x] Start a fresh client on account switch; test that no row of the previous account is ever rendered
 
 **Protocol and schema evolution**
 

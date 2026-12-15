@@ -8,7 +8,13 @@ import {
     useViewer,
     type SyncAdapters,
 } from "@rockit/ui/headless/sync";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react-native";
 import { Pressable, Text, View } from "react-native";
 
 class IdleSocket implements SyncSocket {
@@ -80,4 +86,39 @@ it("runs the shared sync bindings under React Native", async () => {
 
     await unmount();
     expect(resume.size).toBe(0);
+});
+
+it("wipes the account and signs out on a 4001 close under React Native", async () => {
+    const sockets: IdleSocket[] = [];
+    const storage = new MemorySyncStorage();
+    await storage.write({
+        puts: [["items", "a", { name: "Stored" }]],
+        deletes: [],
+    });
+    const onUnauthorized = jest.fn();
+    const adapters: SyncAdapters = {
+        createStorage: () => storage,
+        createSocket: () => {
+            const socket = new IdleSocket();
+            sockets.push(socket);
+            return socket;
+        },
+    };
+    await render(
+        <SyncProvider
+            url="ws://fixture.invalid/sync/v1"
+            viewer={{ publicId: "alice", username: "Alice" }}
+            adapters={adapters}
+            onUnauthorized={onUnauthorized}
+        >
+            <Text>App</Text>
+        </SyncProvider>
+    );
+    expect(await screen.findByText("App")).toBeTruthy();
+    await act(async () => {
+        sockets[0].close(4001, "unauthorized");
+    });
+    await waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
+    expect((await storage.load()).rows).toEqual([]);
+    expect(sockets).toHaveLength(1);
 });

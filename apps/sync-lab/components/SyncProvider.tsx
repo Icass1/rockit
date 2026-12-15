@@ -38,6 +38,9 @@ export function SyncProvider({
             url={syncUrl()}
             viewer={viewer}
             adapters={browserSyncAdapters}
+            onUnauthorized={() =>
+                void signOut(null).then(() => router.push("/login"))
+            }
             fallback={<Shell />}
         >
             <Gate>{children}</Gate>
@@ -50,12 +53,8 @@ function Gate({ children }: { children: ReactNode }): JSX.Element {
     const client = useSyncClient();
     const status = useSyncStatus();
 
-    useEffect(() => {
-        if (status.phase !== "unauthorized") return;
-        void signOut(client).then(() => router.push("/login"));
-    }, [status.phase, client, router]);
-
-    if (status.phase === "loading") return <Shell />;
+    if (status.phase === "loading" || status.phase === "signed-out")
+        return <Shell />;
     if (!status.hasData)
         return <FirstSync progress={status.progress} phase={status.phase} />;
     return (

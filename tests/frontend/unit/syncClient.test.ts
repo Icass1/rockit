@@ -615,3 +615,83 @@ describe("crash recovery", () => {
         expect((await storage.load()).meta?.cursor).toBe(13);
     });
 });
+
+describe("sign-out", () => {
+    it("wipes memory and storage and runs reset handlers", async () => {
+        const storage = new MemorySyncStorage();
+        const { client, socket } = await setup(storage);
+        bootstrap(socket);
+        client.mutate("playlist.rename", {
+            publicId: "pl1",
+            name: "Pending",
+        });
+        expect(nameOf(client)).toBe("Pending");
+        const handler = vi.fn();
+        const removed = vi.fn();
+        client.onReset(handler);
+        client.onReset(removed)();
+
+        await client.reset();
+
+        expect(nameOf(client)).toBeUndefined();
+        expect(client.store.list("library")).toEqual([]);
+        expect(client.status.get()).toMatchObject({
+            phase: "signed-out",
+            hasData: false,
+            cursor: null,
+            pendingMutations: 0,
+        });
+        expect(await storage.load()).toEqual({
+            meta: null,
+            rows: [],
+            pending: [],
+        });
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(removed).not.toHaveBeenCalled();
+        expect(socket.readyState).toBe(3);
+    });
+
+    it("keeps a wiped account wiped when a write or start was still queued", async () => {
+        const storage = new MemorySyncStorage();
+        const { client, socket, sockets } = await setup(storage);
+        bootstrap(socket);
+        // A change arrives and its write is queued, then the user signs out.
+        socket.receive({
+            type: "changes",
+            cursor: 11,
+            ops: [op("collections", "pl1", playlistRow("Late"))],
+        });
+        await client.reset();
+        expect((await storage.load()).rows).toEqual([]);
+
+        await client.start();
+        expect(sockets).toHaveLength(1);
+        expect(client.status.get().phase).toBe("signed-out");
+    });
+
+    it("discards a snapshot that finishes loading after sign-out", async () => {
+        const storage = new MemorySyncStorage();
+        await storage.write({
+            puts: [["collections", "pl1", playlistRow("Stored")]],
+            deletes: [],
+            meta: {
+                cursor: 5,
+                schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
+                subscriptions: [],
+            },
+        });
+        const client = new SyncClient({
+            url: "ws://test/sync/v1",
+            schemaVersion: ROCKIT_SYNC_SCHEMA_VERSION,
+            storage,
+            tables: ROCKIT_SYNC_TABLES,
+            mutations: rockitSyncMutations(VIEWER),
+            createSocket: () => new FakeSocket(),
+        });
+        const starting = client.start();
+        const resetting = client.reset();
+        await Promise.all([starting, resetting]);
+        expect(nameOf(client)).toBeUndefined();
+        expect(client.status.get().phase).toBe("signed-out");
+    });
+});

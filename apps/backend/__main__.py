@@ -32,6 +32,11 @@ parser.add_argument(
     help="User ID used by commands that operate on one user",
 )
 parser.add_argument("--refresh-rating-sources", action="store_true")
+parser.add_argument(
+    "--small",
+    action="store_true",
+    help="seed-sync-fixture: seed the small shape instead of the 50,000-song library",
+)
 parser.add_argument("--rating-after", default="")
 parser.add_argument("--rating-pages", type=int, default=1)
 parser.add_argument(
@@ -452,6 +457,28 @@ async def main() -> None:
                     continue
 
                 await migrate_media_listened_to_intervals_async(user_id=user_id)
+
+            elif command == "seed-sync-fixture":
+                from core.framework.sync.syncFixture import (
+                    LARGE_LIBRARY,
+                    SMALL_LIBRARY,
+                    SyncFixture,
+                )
+
+                if args.user_id is None:
+                    logger.error("Usage: seed-sync-fixture --user-id <int> [--small]")
+                    continue
+                async with db_context.session_scope_async() as session:
+                    seeded = await SyncFixture.seed_async(
+                        session=session,
+                        user_id=args.user_id,
+                        shape=SMALL_LIBRARY if args.small else LARGE_LIBRARY,
+                    )
+                    if seeded.is_not_ok():
+                        logger.error(f"Could not seed the sync fixture. {seeded.info()}")
+                        continue
+                    await session.commit()
+                logger.info(f"Seeded the sync fixture: {seeded.result()}")
 
             elif command == "update-video-durations":
                 from core.framework.objectFiles import ObjectFiles

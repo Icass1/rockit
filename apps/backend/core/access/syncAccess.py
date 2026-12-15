@@ -4,7 +4,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, exists, insert, or_, select, text, union, update
+from sqlalchemy import (
+    ARRAY,
+    Integer,
+    String,
+    any_,
+    delete,
+    exists,
+    insert,
+    literal,
+    or_,
+    select,
+    text,
+    union,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
@@ -17,6 +31,19 @@ from logger import getLogger
 from result import Result, ResultCode
 
 logger = getLogger(__name__)
+
+
+def _any_id(column: ColumnElement[int], ids: list[int]) -> ColumnElement[bool]:
+    """``column = ANY(:ids)``: one bound array, so the list may hold any number of ids.
+
+    ``IN (...)`` binds one parameter per id, and asyncpg rejects more than 32,767.
+    """
+    return column == any_(literal(list(ids), ARRAY(Integer)))
+
+
+def _any_public_id(column: ColumnElement[str], ids: list[str]) -> ColumnElement[bool]:
+    """``column = ANY(:ids)`` for public ids; see ``_any_id``."""
+    return column == any_(literal(list(ids), ARRAY(String)))
 
 
 @dataclass(frozen=True)
@@ -138,7 +165,7 @@ class SyncAccess:
         rows = (
             await session.execute(
                 select(library.c.media_id, library.c.date_added).where(
-                    library.c.user_id == user_id, library.c.media_id.in_(media_ids)
+                    library.c.user_id == user_id, _any_id(library.c.media_id, media_ids)
                 )
             )
         ).all()
@@ -156,7 +183,7 @@ class SyncAccess:
         media = shared_metadata.tables["core.media"]
         reachable = (
             select(media.c.id)
-            .where(media.c.id.in_(root_ids), visible)
+            .where(_any_id(media.c.id, root_ids), visible)
             .cte("sync_reachable", recursive=True)
         )
         # UNION (not UNION ALL) keeps each media once, which also stops cycles.
@@ -200,7 +227,7 @@ class SyncAccess:
                 )
                 .select_from(edges)
                 .join(media, media.c.id == edges.c.media_id)
-                .where(edges.c.parent_id.in_(parent_ids), visible)
+                .where(_any_id(edges.c.parent_id, parent_ids), visible)
                 .order_by(edges.c.parent_id, edges.c.position, media.c.id)
             )
         ).all()
@@ -225,9 +252,9 @@ class SyncAccess:
         media = shared_metadata.tables["core.media"]
         conditions: list[ColumnElement[bool]] = []
         if ids:
-            conditions.append(media.c.id.in_(ids))
+            conditions.append(_any_id(media.c.id, ids))
         if public_ids:
-            conditions.append(media.c.public_id.in_(public_ids))
+            conditions.append(_any_public_id(media.c.public_id, public_ids))
         if not conditions:
             return Result[list[SyncMediaRef]].ok([])
         rows = (
@@ -254,8 +281,12 @@ class SyncAccess:
         rows = (
             await session.execute(
                 union(
-                    select(album_artist.c.album_id).where(album_artist.c.artist_id.in_(artist_ids)),
-                    select(song_artist.c.song_id).where(song_artist.c.artist_id.in_(artist_ids)),
+                    select(album_artist.c.album_id).where(
+                        _any_id(album_artist.c.artist_id, artist_ids)
+                    ),
+                    select(song_artist.c.song_id).where(
+                        _any_id(song_artist.c.artist_id, artist_ids)
+                    ),
                 )
             )
         ).all()
@@ -386,7 +417,7 @@ class SyncAccess:
         members = shared_metadata.tables["core.playlist_media"]
         rows = (
             await session.execute(
-                select(members.c.playlist_id).where(members.c.id.in_(entry_ids)).distinct()
+                select(members.c.playlist_id).where(_any_id(members.c.id, entry_ids)).distinct()
             )
         ).all()
         return Result[list[int]].ok([row[0] for row in rows])

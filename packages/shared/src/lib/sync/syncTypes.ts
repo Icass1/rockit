@@ -6,6 +6,9 @@ export interface SyncRowRef {
     key: string;
 }
 
+/** The values a row is filed under in one index; none files it nowhere. */
+export type SyncIndexValues = string | readonly string[] | null | undefined;
+
 /** A table the engine keeps on the device. */
 export interface SyncTableDefinition<T = unknown> {
     name: string;
@@ -13,6 +16,12 @@ export interface SyncTableDefinition<T = unknown> {
     schema: ZodType<T>;
     /** Rows this row points at; missing ones are fetched from the server. */
     references?: (row: T) => SyncRowRef[];
+    /**
+     * Secondary indexes, by name. Each maps a visible row to the values it is
+     * filed under, so selectors find rows by value instead of scanning the table.
+     * Read one as ``syncIndexName(table, name)``.
+     */
+    indexes?: Record<string, (row: T) => SyncIndexValues>;
 }
 
 /** Read and write access to the visible state, given to optimistic mutations. */
@@ -119,11 +128,42 @@ export interface SyncRejection {
     error: string;
 }
 
+/**
+ * What one applied batch changed in the visible rows. ``full`` means every row
+ * may have changed (a bootstrap or a load from storage); ``rows`` then is empty.
+ */
+export interface SyncChangeSet {
+    full: boolean;
+    /** Table name to the keys whose visible value changed. */
+    rows: ReadonlyMap<string, ReadonlySet<string>>;
+    /** Index name to the values whose set of keys changed. */
+    indexes: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+/** Synchronous reads of the visible rows, as queries and selectors see them. */
+export interface SyncReader {
+    get<T>(table: string, key: string): T | undefined;
+    has(table: string, key: string): boolean;
+    /** Every visible row of a table. A query that lists a table re-runs on any change to it. */
+    list<T>(table: string): readonly T[];
+    /**
+     * Keys of the visible rows filed under ``value`` in an index (named with
+     * ``syncIndexName``), in the order they were filed.
+     */
+    index(index: string, value: string): readonly string[];
+}
+
 /** A table definition with its row type erased, so tables of any type share a list. */
 export interface SyncTable {
     name: string;
     schema: ZodType<unknown>;
     references?: (row: unknown) => SyncRowRef[];
+    indexes?: Record<string, (row: unknown) => SyncIndexValues>;
+}
+
+/** The full name of a table's index: ``<table>.<index>``. */
+export function syncIndexName(table: string, index: string): string {
+    return `${table}.${index}`;
 }
 
 /** A mutation definition with its argument type erased. */
@@ -136,10 +176,19 @@ export function defineSyncTable<T>(
     definition: SyncTableDefinition<T>
 ): SyncTable {
     const references = definition.references;
+    const indexes = definition.indexes
+        ? Object.fromEntries(
+              Object.entries(definition.indexes).map(([name, values]) => [
+                  name,
+                  (row: unknown) => values(row as T),
+              ])
+          )
+        : undefined;
     return {
         name: definition.name,
         schema: definition.schema,
         references: references ? (row) => references(row as T) : undefined,
+        indexes,
     };
 }
 

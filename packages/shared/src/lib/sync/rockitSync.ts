@@ -17,6 +17,7 @@ import type {
 import {
     defineSyncMutation,
     defineSyncTable,
+    syncIndexName,
     type SyncMutation,
     type SyncRowRef,
     type SyncWriteTransaction,
@@ -29,6 +30,16 @@ export const SYNC_TABLES = {
     library: "library",
     collections: "collections",
     media: "media",
+} as const;
+
+/** Secondary indexes of the synced tables, by full name. */
+export const SYNC_INDEXES = {
+    /** Library items by media type: ``song``, ``album``, ``playlist``… */
+    libraryByType: syncIndexName(SYNC_TABLES.library, "byType"),
+    /** Albums and playlists that hold a media, by the media's public id. */
+    collectionsByEntry: syncIndexName(SYNC_TABLES.collections, "byEntry"),
+    /** Songs by their album's public id. */
+    mediaByAlbum: syncIndexName(SYNC_TABLES.media, "byAlbum"),
 } as const;
 
 /** The table that holds media of a given type. */
@@ -48,6 +59,7 @@ const libraryTable = defineSyncTable<SyncLibraryRow>({
     name: SYNC_TABLES.library,
     schema: SyncLibraryRowSchema,
     references: (row) => ref(row.type, row.publicId),
+    indexes: { byType: (row) => row.type },
 });
 
 const collectionsTable = defineSyncTable<SyncCollectionRow>({
@@ -55,11 +67,20 @@ const collectionsTable = defineSyncTable<SyncCollectionRow>({
     schema: SyncCollectionRowSchema,
     references: (row) =>
         row.entries.flatMap((entry) => ref(entry.type, entry.publicId)),
+    indexes: {
+        // Entries live inside their collection's row, so the row itself lists
+        // a collection's entries; this files collections under each entry.
+        byEntry: (row) => row.entries.map((entry) => entry.publicId),
+    },
 });
 
 const mediaTable = defineSyncTable<SyncMediaRow>({
     name: SYNC_TABLES.media,
     schema: SyncMediaRowSchema,
+    indexes: {
+        byAlbum: (row) =>
+            row.media.type === "song" ? row.media.album.publicId : null,
+    },
 });
 
 export const ROCKIT_SYNC_TABLES = [libraryTable, collectionsTable, mediaTable];

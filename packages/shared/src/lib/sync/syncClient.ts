@@ -8,12 +8,14 @@ import {
     SyncWelcomeMessageSchema,
     type SyncRowOp,
 } from "@/dto";
-import { atom, computed, type ReadableAtom } from "nanostores";
-import { SyncStore } from "@/lib/sync/syncStore";
+import { atom, onMount, type ReadableAtom } from "nanostores";
+import { structuralShare } from "@/lib/sync/structuralShare";
+import { SyncReadSet, SyncStore } from "@/lib/sync/syncStore";
 import type {
     SyncMeta,
     SyncMutation,
     SyncPendingMutation,
+    SyncReader,
     SyncRejection,
     SyncRowRef,
     SyncSocket,
@@ -90,7 +92,7 @@ export class SyncClient {
         this.mutations = new Map(
             options.mutations.map((mutation) => [mutation.name, mutation])
         );
-        this.store = new SyncStore(this.mutations);
+        this.store = new SyncStore(this.mutations, options.tables);
         this.createSocket =
             options.createSocket ??
             ((url) => new WebSocket(url) as unknown as SyncSocket);
@@ -111,12 +113,28 @@ export class SyncClient {
         return this.rejectionAtom;
     }
 
-    /** A store recomputed whenever any of the given tables changes. */
-    query<T>(tables: string[], read: (store: SyncStore) => T): ReadableAtom<T> {
-        return computed(
-            tables.map((table) => this.store.version(table)),
-            () => read(this.store)
-        );
+    /**
+     * A store holding ``read``'s result. It records the rows and tables ``read``
+     * touches and re-runs only when a batch changes one of them.
+     */
+    query<T>(read: (reader: SyncReader) => T): ReadableAtom<T> {
+        let reads: SyncReadSet;
+        let last: T | undefined;
+        const run = (): T => {
+            const tracked = this.store.track(read);
+            reads = tracked.reads;
+            // Unchanged results and rows keep their identity across runs.
+            last = structuralShare(last, tracked.value);
+            return last;
+        };
+        const result = atom<T>(run());
+        onMount(result, () => {
+            result.set(run());
+            return this.store.subscribe((changes) => {
+                if (reads.touchedBy(changes)) result.set(run());
+            });
+        });
+        return result;
     }
 
     /** Load the local copy, then connect. Rendering can start once this resolves. */

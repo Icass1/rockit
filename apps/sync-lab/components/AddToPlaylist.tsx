@@ -9,6 +9,7 @@ import type {
 import { useSyncClient, useSyncQuery, useViewer } from "@/hooks/useSync";
 import {
     canEditSyncPlaylist,
+    SYNC_INDEXES,
     SYNC_MUTATIONS,
     SYNC_TABLES,
 } from "@/lib/sync/rockitSync";
@@ -27,10 +28,19 @@ export function AddToPlaylist({
     const popoverId = useId();
     const popover = useRef<HTMLDivElement>(null);
     const playlists = useSyncQuery(
-        [SYNC_TABLES.library, SYNC_TABLES.collections],
-        (store) =>
-            [...store.list<SyncLibraryRow>(SYNC_TABLES.library)]
-                .filter((item) => item.type === "playlist")
+        (store) => {
+            const holding = new Set(
+                store.index(SYNC_INDEXES.collectionsByEntry, mediaPublicId)
+            );
+            return store
+                .index(SYNC_INDEXES.libraryByType, "playlist")
+                .flatMap((key) => {
+                    const item = store.get<SyncLibraryRow>(
+                        SYNC_TABLES.library,
+                        key
+                    );
+                    return item ? [item] : [];
+                })
                 .sort((a, b) => b.addedAt.localeCompare(a.addedAt))
                 .flatMap((item) => {
                     const row = store.get<SyncCollectionRow>(
@@ -43,15 +53,9 @@ export function AddToPlaylist({
                         !canEditSyncPlaylist(row, viewer.publicId)
                     )
                         return [];
-                    return [
-                        {
-                            row,
-                            contains: row.entries.some(
-                                (entry) => entry.publicId === mediaPublicId
-                            ),
-                        },
-                    ];
-                }),
+                    return [{ row, contains: holding.has(row.publicId) }];
+                });
+        },
         [mediaPublicId, viewer.publicId]
     );
 

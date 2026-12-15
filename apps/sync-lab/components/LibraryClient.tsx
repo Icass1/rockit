@@ -26,7 +26,6 @@ export function LibraryClient(): JSX.Element {
     // Typing stays responsive on large libraries; the list catches up.
     const deferredQuery = useDeferredValue(query);
     const { collections, songs, total } = useSyncQuery(
-        [SYNC_TABLES.library, SYNC_TABLES.collections, SYNC_TABLES.media],
         (store) => {
             const terms = syncSearchTerms(deferredQuery);
             const library = [

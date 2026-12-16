@@ -885,6 +885,10 @@ export {
     SyncHelloRequestSchema,
     type SyncHelloRequest,
 } from "./syncHelloRequest";
+export {
+    SyncLibraryMediaArgsSchema,
+    type SyncLibraryMediaArgs,
+} from "./syncLibraryMediaArgs";
 export { SyncLibraryRowSchema, type SyncLibraryRow } from "./syncLibraryRow";
 export { SyncMediaRowSchema, type SyncMediaRow } from "./syncMediaRow";
 export {
@@ -908,17 +912,37 @@ export {
     type SyncMutationResultMessage,
 } from "./syncMutationResultMessage";
 export {
+    SyncPlaylistAddContributorArgsSchema,
+    type SyncPlaylistAddContributorArgs,
+} from "./syncPlaylistAddContributorArgs";
+export {
     SyncPlaylistCreateArgsSchema,
     type SyncPlaylistCreateArgs,
 } from "./syncPlaylistCreateArgs";
+export {
+    SyncPlaylistDeleteArgsSchema,
+    type SyncPlaylistDeleteArgs,
+} from "./syncPlaylistDeleteArgs";
 export {
     SyncPlaylistMediaArgsSchema,
     type SyncPlaylistMediaArgs,
 } from "./syncPlaylistMediaArgs";
 export {
+    SyncPlaylistRemoveContributorArgsSchema,
+    type SyncPlaylistRemoveContributorArgs,
+} from "./syncPlaylistRemoveContributorArgs";
+export {
     SyncPlaylistRenameArgsSchema,
     type SyncPlaylistRenameArgs,
 } from "./syncPlaylistRenameArgs";
+export {
+    SyncPlaylistReorderArgsSchema,
+    type SyncPlaylistReorderArgs,
+} from "./syncPlaylistReorderArgs";
+export {
+    SyncPlaylistSetDisabledArgsSchema,
+    type SyncPlaylistSetDisabledArgs,
+} from "./syncPlaylistSetDisabledArgs";
 export { SyncRowOpSchema, type SyncRowOp } from "./syncRowOp";
 export {
     SyncSubscribeRequestSchema,

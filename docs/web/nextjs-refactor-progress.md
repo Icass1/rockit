@@ -892,3 +892,14 @@ Checks: web typecheck, lint, unit tests, production build and the SSR smoke
 test; frontend unit, component and React Native suites; backend unit suite.
 Not yet verified in a browser against a running backend, on the PWA or on the
 APK.
+
+## First sync gates the whole app
+
+The first sync copies the whole account, and every feature will read from it,
+so `SyncBootstrapGate` now renders its progress full screen in place of the
+app until the copy is complete, instead of an overlay over the content area
+that left the header, navigation and player usable. The screen's copy speaks
+of setting up Rockit rather than the library.
+
+Checks: web typecheck, lint and unit tests; the gate's component tests; the
+frontend and React Native suites. Not yet checked in a browser.

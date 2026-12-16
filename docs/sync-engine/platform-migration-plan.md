@@ -605,19 +605,19 @@ verification items are listed so that none is skipped.
 ### 12.4 S0 — shell
 
 - [x] Mount the shared `SyncProvider` in the web app layout (`WebSyncProvider`; the session now carries the user's `publicId`, which names the account's storage)
-- [ ] Mount it in the mobile root layout (PWA and APK)
-- [ ] Wire the IndexedDB adapter for web and PWA (web done in `webSyncAdapters`; the PWA's `platform/sync.web.ts` is mounted with the mobile provider)
-- [ ] Wire the SQLite adapter for the APK
-- [ ] Pass the platform `subscribeToResume` adapter (the provider reconnects and flushes the outbox on it) (web done: page shown again or back online)
-- [ ] Pass a `subscribeToBackground` adapter on web, the PWA and the APK, so the outbox flushes before suspension (web done: page hidden or unloaded)
-- [ ] Wire the network adapter to pause reconnects while offline on the APK
+- [x] Mount it in the mobile root layout (PWA and APK) (`MobileSyncProvider` in the `(app)` layout once the session is known; the APK's socket reads the session cookie first through a `DeferredSyncSocket`)
+- [x] Wire the IndexedDB adapter for web and PWA (web in `webSyncAdapters`; the PWA in `platform/sync.web.ts`)
+- [x] Wire the SQLite adapter for the APK (`platform/sync.native.ts`)
+- [x] Pass the platform `subscribeToResume` adapter (the provider reconnects and flushes the outbox on it) (web and PWA: page shown again or back online; APK: app active again or the network back)
+- [x] Pass a `subscribeToBackground` adapter on web, the PWA and the APK, so the outbox flushes before suspension (web and PWA: page hidden or unloaded; APK: app in the background)
+- [ ] Wire the network adapter to pause reconnects while offline on the APK (the APK reconnects as soon as the network is back; pausing the backoff while offline needs an engine hook that does not exist yet)
 - [x] Show the bootstrap screen on first login on web (`SyncBootstrapGate` in `WebSyncProvider` renders it full screen in place of the whole app until the copy is complete; hidden while the device's copy is read, so returning users never see it)
-- [ ] Show the bootstrap screen on first login on mobile (mount `SyncBootstrapGate` around the root navigator, as on web)
-- [ ] Mount the rejection toast on web and mobile (web done)
-- [ ] Mount the development panel behind a dev setting on web and mobile (web done: development builds with `localStorage["rockit:sync-diagnostics"] = "on"`)
+- [x] Show the bootstrap screen on first login on mobile (`SyncBootstrapGate` in `MobileSyncProvider`, around the tabs and the player)
+- [x] Mount the rejection toast on web and mobile (mobile: above the tab bar and the mini player)
+- [x] Mount the development panel behind a dev setting on web and mobile (development builds; web with `localStorage["rockit:sync-diagnostics"] = "on"`, mobile with `EXPO_PUBLIC_SYNC_DIAGNOSTICS=on`)
 - [x] Add the ESLint rule banning `Http` imports in UI code, enforced in migrated folders (web: `SYNC_MIGRATED` in `apps/web/eslint.config.mjs`)
 - [x] Add the data-flow rules (§4.1) to `AGENTS.md`, `apps/web/AGENTS.md` and `apps/mobile/AGENTS.md`
-- [ ] Verify: login → bootstrap → data present on all three platforms; sign-out wipes it (not yet run in a browser or on a device)
+- [ ] Verify: login → bootstrap → data present on all three platforms; sign-out wipes it (mobile sign-out wipes the copy once the server ends the session; not yet run in a browser or on a device)
 
 ### 12.5 S1 — library and playlists
 
@@ -654,20 +654,20 @@ verification items are listed so that none is skipped.
 
 **Mobile**
 
-- [ ] Library screen reads selectors (replaces `useLibraryData`)
-- [ ] Playlist screen reads selectors
-- [ ] Album screen reads selectors
-- [ ] `CollectionMenuTrigger` and add-to-playlist use commands
-- [ ] Playlist editing uses commands
+- [x] Library screen reads selectors (replaces `useLibraryData`; the radio screen's saved stations too)
+- [x] Playlist screen reads selectors (`SyncCollectionScreen` with `useCollection` and `SyncCollectionPager`, as on web; featured lists keep the REST pager)
+- [x] Album screen reads selectors (same screen)
+- [x] `CollectionMenuTrigger` and add-to-playlist use commands (the menu opens from the synced row when the device holds it; the picker lists the synced library playlists; provider results still go through REST add-from-URL)
+- [x] Playlist editing uses commands (remove from playlist, the similar-songs playlist and saving a station; mobile has no rename, delete, contributor or hidden-entry UI)
 
 **Delete**
 
 - [ ] `libraryManager`, `playlistManager`, `albumManager` (web) (their reads and writes are gone; what remains is REST add-from-URL for provider results, the image upload, offline membership of downloaded songs, and relaying `/ws` messages that mobile's REST writes still send)
-- [ ] `useLibraryData` (mobile)
-- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders) (`playlist_renamed`, `playlist_deleted` and `library_media_removed` are deleted; the rest are sent by REST writes mobile still makes)
-- [ ] Their `eventManager` events if nothing else uses them (`PlaylistRenamed` and `PlaylistDeleted` are deleted; web views still read from REST refetch on the others, which the web now dispatches once the server's rows change)
-- [ ] `Http` methods for playlist and library reads and writes no client uses (update, delete, contributors, enable/disable entry and library remove are gone; mobile uses the rest)
-- [ ] REST routes in `playlistController` that no client uses (keep image upload) (the same routes are gone)
+- [x] `useLibraryData` (mobile)
+- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders) (`playlist_renamed`, `playlist_deleted`, `library_media_removed`, `playlist_created` and `media_removed_from_playlist` are deleted; `library_media_added` and `media_added_to_playlist` are still sent by REST add-from-URL and by the web downloader's REST adds)
+- [ ] Their `eventManager` events if nothing else uses them (`PlaylistRenamed`, `PlaylistDeleted` and `PlaylistCreated` are deleted; web views still read from REST refetch on the others, which the web now dispatches once the server's rows change)
+- [ ] `Http` methods for playlist and library reads and writes no client uses (update, delete, contributors, enable/disable entry, library remove, create, remove media and the user playlist list are gone; the web downloader still adds to libraries and playlists through REST)
+- [ ] REST routes in `playlistController` that no client uses (keep image upload) (the same routes are gone; add media stays for the web downloader)
 
 **Verify**
 

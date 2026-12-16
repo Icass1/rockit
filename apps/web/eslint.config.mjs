@@ -2,6 +2,24 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import { defineConfig, globalIgnores } from "eslint/config";
 
+const RELATIVE_IMPORTS = {
+    group: ["./", "../"],
+    message:
+        "Relative imports are not allowed. Use absolute imports instead (e.g., @/components/...)",
+};
+
+const NETWORK_IN_UI =
+    "UI reads synced data through selectors and writes through domain commands; it never calls the network (docs/sync-engine/platform-migration-plan.md §4.1).";
+
+/**
+ * Folders and files already moved onto the sync engine. They may not import
+ * the HTTP client; add each slice's UI here when it migrates.
+ */
+const SYNC_MIGRATED = [
+    "components/Sync/**",
+    "components/providers/WebSyncProvider.tsx",
+];
+
 const eslintConfig = defineConfig([
     ...nextVitals,
     ...nextTs,
@@ -10,16 +28,30 @@ const eslintConfig = defineConfig([
             "no-restricted-imports": [
                 "error",
                 {
-                    patterns: [
-                        {
-                            group: ["./", "../"],
-                            message:
-                                "Relative imports are not allowed. Use absolute imports instead (e.g., @/components/...)",
-                        },
-                    ],
+                    patterns: [RELATIVE_IMPORTS],
                 },
             ],
             eqeqeq: ["error", "always"],
+        },
+    },
+    {
+        files: SYNC_MIGRATED,
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    paths: [
+                        "@/lib/http",
+                        "@/lib/api/browser",
+                        "@/lib/api/server",
+                        "@rockit/platform-browser/http",
+                    ].map((name) => ({ name, message: NETWORK_IN_UI })),
+                    patterns: [
+                        RELATIVE_IMPORTS,
+                        { group: ["@/http/*"], message: NETWORK_IN_UI },
+                    ],
+                },
+            ],
         },
     },
     {

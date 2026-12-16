@@ -18,6 +18,7 @@ export {
     syncRejectionMessage,
     type SyncBootstrapView,
 } from "./syncCopy";
+export { useLibrary } from "./useLibrary";
 export { useRemoteQuery, type RemoteQueryResult } from "./useRemoteQuery";
 export {
     SYNC_DIAGNOSTICS_REFRESH_MS,

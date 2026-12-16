@@ -1,4 +1,7 @@
-import type { SyncCollectionRow } from "@/dto";
+import type {
+    BasePlaylistWithoutMediasResponse,
+    SyncCollectionRow,
+} from "@/dto";
 
 const EDITOR_ROLES: ReadonlySet<string> = new Set(["OWNER", "EDITOR"]);
 
@@ -14,5 +17,18 @@ export function canEditSyncPlaylist(
         (contributor) =>
             contributor.userPublicId === viewerPublicId &&
             EDITOR_ROLES.has(contributor.role)
+    );
+}
+
+/** Whether the viewer owns a playlist, by its owner or an owner role. */
+export function isSyncPlaylistOwner(
+    summary: Pick<BasePlaylistWithoutMediasResponse, "owner" | "contributors">,
+    viewerPublicId: string
+): boolean {
+    if (summary.owner.publicId === viewerPublicId) return true;
+    return summary.contributors.some(
+        (contributor) =>
+            contributor.userPublicId === viewerPublicId &&
+            contributor.role === "OWNER"
     );
 }

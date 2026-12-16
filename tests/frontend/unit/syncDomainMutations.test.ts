@@ -111,6 +111,17 @@ describe("playlist mutations", () => {
         expect(entriesOf(s)).toEqual(["b", "c", "a"]);
     });
 
+    it("adds a media the device does not hold when the caller knows its type", () => {
+        const s = withPlaylist([]);
+        playlistCommands.addMedia(s, "p1", "unknown");
+        expect(entriesOf(s)).toEqual([]);
+        playlistCommands.addMedia(s, "p1", "r1", "station");
+        const row = s.rows[SYNC_TABLES.collections].p1 as SyncCollectionRow;
+        expect(row.entries.map((e) => [e.publicId, e.type])).toEqual([
+            ["r1", "radio"],
+        ]);
+    });
+
     it("hides a disabled entry and waits for the server to show it again", () => {
         const s = withPlaylist(["a", "b"]);
         playlistCommands.setDisabled(s, "p1", "b", true);

@@ -4,15 +4,14 @@ import {
     BaseSongWithAlbumResponse,
     EEvent,
     EWebSocketMessage,
-    HttpResult,
-    isSong,
-    TMedia,
     type MediaAddedToPlaylistMessage,
     type MediaRemovedFromPlaylistMessage,
+    type MediaTypeName,
     type PlaylistCreatedMessage,
-    type PlaylistDeletedMessage,
-    type PlaylistRenamedMessage,
 } from "@rockit/shared";
+import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
+import { isSyncPlaylistOwner } from "@rockit/shared/lib/sync/domain/selectors/playlistSelectors";
+import { SYNC_TABLES } from "@rockit/shared/lib/sync/domain/tables/syncTableNames";
 import type { LibraryDragMedia } from "@/models/interfaces/libraryDragDrop";
 import { Http } from "@/lib/http";
 import {
@@ -21,13 +20,22 @@ import {
     removeSongPlaylistRef,
 } from "@/lib/offline/store";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { onNextServerChange, type SyncWriter } from "@/lib/sync/syncWriter";
+
+/** A media a playlist can hold, as the UI knows it. */
+type PlaylistEntryMedia = {
+    publicId: string;
+    type: MediaTypeName | "station";
+};
 
 export class PlaylistManager {
     private _init = false;
 
     /**
-     * Relays playlist messages as events. The playlists themselves come from
-     * the sync engine (``useLibraryPlaylists``, ``useCollection``).
+     * Relays playlist messages that REST writes from other clients still send
+     * as events. The playlists themselves come from the sync engine
+     * (``useLibraryPlaylists``, ``useCollection``), and so do this client's
+     * writes (``playlistCommands``).
      */
     async init(): Promise<void> {
         if (this._init) return;
@@ -36,14 +44,6 @@ export class PlaylistManager {
         rockIt.webSocketManager.onMessage(
             EWebSocketMessage.PlaylistCreated,
             this.handlePlaylistCreated
-        );
-        rockIt.webSocketManager.onMessage(
-            EWebSocketMessage.PlaylistRenamed,
-            this.handlePlaylistRenamed
-        );
-        rockIt.webSocketManager.onMessage(
-            EWebSocketMessage.PlaylistDeleted,
-            this.handlePlaylistDeleted
         );
         rockIt.webSocketManager.onMessage(
             EWebSocketMessage.MediaAddedToPlaylist,
@@ -59,23 +59,6 @@ export class PlaylistManager {
         data: PlaylistCreatedMessage
     ): Promise<void> => {
         rockIt.eventManager.dispatchEvent(EEvent.PlaylistCreated, {
-            publicId: data.publicId,
-        });
-    };
-
-    private handlePlaylistRenamed = async (
-        data: PlaylistRenamedMessage
-    ): Promise<void> => {
-        rockIt.eventManager.dispatchEvent(EEvent.PlaylistRenamed, {
-            publicId: data.publicId,
-            name: data.name,
-        });
-    };
-
-    private handlePlaylistDeleted = async (
-        data: PlaylistDeletedMessage
-    ): Promise<void> => {
-        rockIt.eventManager.dispatchEvent(EEvent.PlaylistDeleted, {
             publicId: data.publicId,
         });
     };
@@ -98,33 +81,6 @@ export class PlaylistManager {
             playlistPublicId: data.playlistPublicId,
         });
     };
-
-    async renamePlaylist(publicId: string, name: string): Promise<boolean> {
-        try {
-            const result = await Http.updatePlaylistAsync(publicId, {
-                name: name.trim(),
-                description: null,
-                isPublic: null,
-            });
-            if (!result.isOk()) {
-                rockIt.notificationManager.notifyError(
-                    rockIt.vocabularyManager.vocabulary.PLAYLIST_RENAME_ERROR
-                );
-                return false;
-            }
-            const updatedPlaylist = result.result;
-            rockIt.eventManager.dispatchEvent(EEvent.PlaylistRenamed, {
-                publicId,
-                name: updatedPlaylist.name,
-            });
-            return true;
-        } catch {
-            rockIt.notificationManager.notifyError(
-                rockIt.vocabularyManager.vocabulary.PLAYLIST_RENAME_ERROR
-            );
-            return false;
-        }
-    }
 
     async changePlaylistImage(publicId: string, file?: File): Promise<boolean> {
         const vocabulary = rockIt.vocabularyManager.vocabulary;
@@ -172,108 +128,94 @@ export class PlaylistManager {
         );
     }
 
-    async addMediaToPlaylist(
-        media: TMedia,
-        playlist: BasePlaylistWithoutMediasResponse
-    ): Promise<HttpResult<{ status: string }>> {
-        const result = await Http.addMediaToPlaylistAsync(playlist.publicId, {
-            mediaPublicId: media.publicId,
-        });
+    /**
+     * Appends a media through the sync engine. Songs saved offline record the
+     * playlist at once, like the entry itself; a rejection is reported by the
+     * sync rejection toast.
+     */
+    addMedia(
+        client: SyncWriter,
+        playlistPublicId: string,
+        media: PlaylistEntryMedia
+    ): void {
+        playlistCommands.addMedia(
+            client,
+            playlistPublicId,
+            media.publicId,
+            media.type
+        );
         if (
-            result.isOk() &&
-            isSong(media) &&
+            media.type === "song" &&
             (offlineStatusMap.get()[media.publicId] ?? "idle") === "downloaded"
         ) {
-            void addSongPlaylistRef(media.publicId, playlist.publicId).catch(
+            void addSongPlaylistRef(media.publicId, playlistPublicId).catch(
                 () => {}
             );
         }
-        return result;
-    }
-
-    private libraryDropsPending = new Set<string>();
-
-    async addLibraryMediaToOwnedPlaylist(
-        media: LibraryDragMedia,
-        playlistPublicId: string
-    ): Promise<boolean> {
-        if (this.libraryDropsPending.has(playlistPublicId)) return false;
-        this.libraryDropsPending.add(playlistPublicId);
-        const vocabulary = rockIt.vocabularyManager.vocabulary;
-        try {
-            // Request the owner-only subset of library playlists at drop time.
-            const owned = await Http.getUserPlaylistsAsync(true);
-            if (!owned.isOk()) {
-                rockIt.notificationManager.notifyError(
-                    vocabulary.LIBRARY_DROP_ERROR
-                );
-                return false;
-            }
-            const target = owned.result.playlists.find(
-                (item) => item.publicId === playlistPublicId
-            );
-            if (!target) {
-                rockIt.notificationManager.notifyError(
-                    vocabulary.LIBRARY_DROP_OWNER_ONLY
-                );
-                return false;
-            }
-            const saved = await this.addMediaToPlaylist(media, target);
-            if (!saved.isOk()) {
-                rockIt.notificationManager.notifyError(
-                    vocabulary.LIBRARY_DROP_ERROR
-                );
-                return false;
-            }
-            rockIt.notificationManager.notifySuccess(
-                vocabulary.LIBRARY_DROP_SUCCESS.replace(
-                    "{media}",
-                    media.name
-                ).replace("{playlist}", target.name)
-            );
-            return true;
-        } catch {
-            rockIt.notificationManager.notifyError(
-                vocabulary.LIBRARY_DROP_ERROR
-            );
-            return false;
-        } finally {
-            this.libraryDropsPending.delete(playlistPublicId);
-        }
-    }
-
-    async removeMediaFromPlaylist(
-        media: TMedia,
-        playlist: BasePlaylistWithoutMediasResponse
-    ): Promise<HttpResult<{ status: string }>> {
-        return await Http.removeMediaFromPlaylistAsync(
-            playlist.publicId,
-            media.publicId
+        // Views still read from REST refetch once the server has the entry.
+        onNextServerChange(client, SYNC_TABLES.collections, () =>
+            rockIt.eventManager.dispatchEvent(EEvent.MediaAddedToPlaylist, {
+                publicId: media.publicId,
+                playlistPublicId,
+                position: -1,
+            })
         );
     }
 
-    async removeMediaFromPlaylistByPublicId(
-        mediaPublicId: string,
-        playlistPublicId: string
-    ): Promise<HttpResult<{ status: string }>> {
-        // Keep parent-playlist references accurate for songs saved offline
-        // without a network call; fire-and-forget IndexedDB write.
+    /** Removes every entry of a media through the sync engine. */
+    removeMedia(
+        client: SyncWriter,
+        playlistPublicId: string,
+        mediaPublicId: string
+    ): void {
+        playlistCommands.removeMedia(client, playlistPublicId, mediaPublicId);
         if (
             (offlineStatusMap.get()[mediaPublicId] ?? "idle") === "downloaded"
         ) {
-            removeSongPlaylistRef(mediaPublicId, playlistPublicId).catch(
+            void removeSongPlaylistRef(mediaPublicId, playlistPublicId).catch(
                 () => {}
             );
         }
-
-        const res = await Http.removeMediaFromPlaylistAsync(
-            playlistPublicId,
-            mediaPublicId
+        onNextServerChange(client, SYNC_TABLES.collections, () =>
+            rockIt.eventManager.dispatchEvent(EEvent.MediaRemovedFromPlaylist, {
+                publicId: mediaPublicId,
+                playlistPublicId,
+            })
         );
-        if (res.isNotOk()) {
-            rockIt.notificationManager.notifyError(res.message);
+    }
+
+    /**
+     * Adds a dragged library song or album to a playlist the viewer owns,
+     * checked against the synced playlists, never a display name. Returns
+     * whether the drop was accepted.
+     */
+    dropLibraryMedia(
+        client: SyncWriter,
+        viewerPublicId: string,
+        playlists: readonly BasePlaylistWithoutMediasResponse[],
+        media: LibraryDragMedia,
+        playlistPublicId: string
+    ): boolean {
+        const vocabulary = rockIt.vocabularyManager.vocabulary;
+        const target = playlists.find(
+            (item) =>
+                item.publicId === playlistPublicId &&
+                isSyncPlaylistOwner(item, viewerPublicId)
+        );
+        if (!target) {
+            rockIt.notificationManager.notifyError(
+                vocabulary.LIBRARY_DROP_OWNER_ONLY
+            );
+            return false;
         }
-        return res;
+        this.addMedia(client, target.publicId, media);
+        rockIt.notificationManager.notifySuccess(
+            vocabulary.LIBRARY_DROP_SUCCESS.replace(
+                "{media}",
+                media.name
+            ).replace("{playlist}", target.name)
+        );
+        return true;
     }
 
     async addUrlToPlaylistAsync(

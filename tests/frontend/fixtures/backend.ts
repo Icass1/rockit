@@ -790,8 +790,6 @@ export async function createFixtureBackend(port = 0) {
                 dto.UpdateCrossfadeRequestSchema.parse(body);
                 return send({}, dto.OkResponseSchema);
             }
-            if (path.startsWith("/user/library/media/"))
-                return send({}, dto.OkResponseSchema);
             if (path === "/radio/search")
                 return send({ results: [] }, dto.SearchResultsResponseSchema);
             if (path === "/user/session")

@@ -12,14 +12,18 @@ import { syncMediaTypeName } from "@/lib/sync/domain/selectors/mediaSelectors";
  * to the server, which confirms or rejects it; none waits for the network.
  */
 export const libraryCommands = {
+    /**
+     * Saves a media; ``type``, when known, lists it before the device holds
+     * the media. Without it, the device's copy says what the media is.
+     */
     add(
         client: SyncMutator,
-        media: { publicId: string; type: MediaTypeName | "station" }
+        media: { publicId: string; type?: MediaTypeName | "station" }
     ): void {
         client.mutate<SyncLibraryAddMutationArgs>(SYNC_MUTATIONS.libraryAdd, {
             mediaPublicId: media.publicId,
-            type: syncMediaTypeName(media.type),
             at: new Date().toISOString(),
+            ...(media.type ? { type: syncMediaTypeName(media.type) } : {}),
         });
     },
     remove(client: SyncMutator, mediaPublicId: string): void {

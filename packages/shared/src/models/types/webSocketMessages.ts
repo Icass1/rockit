@@ -12,9 +12,7 @@ import type {
     LibraryMediaAddedMessage,
     MediaAddedToPlaylistMessage,
     MediaListenedMessage,
-    MediaRemovedFromPlaylistMessage,
     OnlineUsersMessage,
-    PlaylistCreatedMessage,
     QueueTypeMessage,
 } from "@rockit/shared";
 
@@ -56,9 +54,7 @@ export enum EWebSocketMessage {
     LibraryMediaAdded = "library_media_added",
     ListenTogetherSync = "listen_together_sync",
     MediaAddedToPlaylist = "media_added_to_playlist",
-    MediaRemovedFromPlaylist = "media_removed_from_playlist",
     MediaListened = "media_listened",
-    PlaylistCreated = "playlist_created",
     CurrentMedia = "current_media",
     CurrentQueue = "current_queue",
     QueueType = "queue_type",
@@ -77,9 +73,7 @@ export interface IWebSocketMessagePayloadMap {
     [EWebSocketMessage.LibraryMediaAdded]: LibraryMediaAddedMessage;
     [EWebSocketMessage.ListenTogetherSync]: ListenTogetherSyncMessage;
     [EWebSocketMessage.MediaAddedToPlaylist]: MediaAddedToPlaylistMessage;
-    [EWebSocketMessage.MediaRemovedFromPlaylist]: MediaRemovedFromPlaylistMessage;
     [EWebSocketMessage.MediaListened]: MediaListenedMessage;
-    [EWebSocketMessage.PlaylistCreated]: PlaylistCreatedMessage;
     [EWebSocketMessage.CurrentMedia]: CurrentMediaMessage;
     [EWebSocketMessage.CurrentQueue]: CurrentQueueMessage;
     [EWebSocketMessage.QueueType]: QueueTypeMessage;
@@ -98,9 +92,7 @@ export type TWebSocketIncomingMessage =
     | LibraryMediaAddedMessage
     | ListenTogetherSyncMessage
     | MediaAddedToPlaylistMessage
-    | MediaRemovedFromPlaylistMessage
     | MediaListenedMessage
-    | PlaylistCreatedMessage
     | CurrentMediaMessage
     | CurrentQueueMessage
     | QueueTypeMessage

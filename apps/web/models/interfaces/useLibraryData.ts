@@ -4,13 +4,10 @@ import {
     BaseSongWithAlbumResponse,
     BaseStationResponse,
     BaseVideoResponse,
-    LibraryMediasResponse,
 } from "@/dto";
 import { EFilterMode } from "@/models/enums/filterMode";
 
 export interface IUseLibraryDataProps {
-    data: LibraryMediasResponse;
-    username: string;
     filterMode: EFilterMode;
     searchQuery: string;
 }
@@ -27,8 +24,4 @@ export type TFilteredLibrary = {
 export interface IUseLibraryDataReturn extends TFilteredLibrary {
     librarySongIds: string[];
     filtered: TFilteredLibrary;
-}
-
-export interface ILibraryDataSnapshot extends TFilteredLibrary {
-    source: LibraryMediasResponse;
 }

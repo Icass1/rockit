@@ -117,17 +117,17 @@ try {
     );
     assert.equal(libraryResponse.status, 200);
     const libraryHtml = await libraryResponse.text();
-    // Match real elements, not serialized RSC props that haven't been rendered.
-    assert.match(libraryHtml, /<p[^>]*>SSR library song<\/p>/);
-    assert.match(libraryHtml, /<p[^>]*>SSR top album<\/p>/);
-    assert.doesNotMatch(libraryHtml, /class="[^"]*\bskeleton\b/);
+    // The library renders from the sync engine's copy on the device: the
+    // server sends the page frame and the lists' placeholder, and fetches
+    // neither the library nor the stats behind its top albums.
+    assert.match(libraryHtml, /<h1[^>]*>Biblioteca de prueba<\/h1>/);
+    assert.match(libraryHtml, /<section aria-busy="true"/);
+    assert.doesNotMatch(libraryHtml, /SSR library song|SSR top album/);
     const libraryState = await (
         await fetch(`http://127.0.0.1:${backend}/fixture/status`)
     ).json();
-    assert.equal(libraryState.calls["/user/library/medias"], 1);
-    assert.equal(libraryState.calls["/stats/user"], 1);
-    assert.match(libraryHtml, /href="\/playlist\/latest-downloads"/);
-    assert.match(libraryHtml, /Últimas descargas/);
+    assert.equal(libraryState.calls["/user/library/medias"] ?? 0, 0);
+    assert.equal(libraryState.calls["/stats/user"] ?? 0, 0);
     for (const [session, expected, absent] of [
         ["fixture", "Latest viewer download", "Other viewer download"],
         ["fixture-other", "Other viewer download", "Latest viewer download"],
@@ -154,10 +154,7 @@ try {
     );
     assert.equal(emptyLibraryResponse.status, 200);
     const emptyLibraryHtml = await emptyLibraryResponse.text();
-    assert.doesNotMatch(
-        emptyLibraryHtml,
-        /SSR library song|class="[^"]*\bskeleton\b/
-    );
+    assert.doesNotMatch(emptyLibraryHtml, /SSR library song/);
     for (const route of [
         "/",
         "/library",
@@ -209,7 +206,7 @@ try {
                 currentMediaInServerFooter: true,
                 coreContentBeforeDiscovery: true,
                 deduplicatedServerRequests: true,
-                libraryInServerHtmlWithoutSkeletons: true,
+                libraryFrameWithoutServerFetch: true,
                 nativeAuthForm: true,
                 firstContentMs,
             },

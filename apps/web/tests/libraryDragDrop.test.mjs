@@ -134,8 +134,6 @@ test("small movement preserves clicks and scrolling stops outside the visible co
 test("a cached or display-name match cannot authorize a drop", async () => {
     reset();
     const manager = new PlaylistManager();
-    await manager.refreshPlaylistsAsync();
-    state.calls = [];
     state.owned = [];
     assert.equal(
         await manager.addLibraryMediaToOwnedPlaylist(media, "own"),

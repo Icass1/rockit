@@ -21,33 +21,17 @@ import {
     removeSongPlaylistRef,
 } from "@/lib/offline/store";
 import { rockIt } from "@/lib/rockit/rockIt";
-import { createArrayAtom, ReadonlyArrayAtom } from "@/lib/store";
 
 export class PlaylistManager {
-    private _playlistsAtom = createArrayAtom<BasePlaylistWithoutMediasResponse>(
-        []
-    );
     private _init = false;
 
-    get playlistsAtom(): ReadonlyArrayAtom<BasePlaylistWithoutMediasResponse> {
-        return this._playlistsAtom.getReadonlyAtom();
-    }
-
+    /**
+     * Relays playlist messages as events. The playlists themselves come from
+     * the sync engine (``useLibraryPlaylists``, ``useCollection``).
+     */
     async init(): Promise<void> {
-        console.log("PlaylistManager init", this._init);
         if (this._init) return;
         this._init = true;
-
-        await this.refreshPlaylistsAsync();
-
-        rockIt.eventManager.addEventListener(
-            EEvent.MediaAddedToLibrary,
-            this.refreshLibraryPlaylists
-        );
-        rockIt.eventManager.addEventListener(
-            EEvent.MediaRemovedFromLibrary,
-            this.refreshLibraryPlaylists
-        );
 
         rockIt.webSocketManager.onMessage(
             EWebSocketMessage.PlaylistCreated,
@@ -77,7 +61,6 @@ export class PlaylistManager {
         rockIt.eventManager.dispatchEvent(EEvent.PlaylistCreated, {
             publicId: data.publicId,
         });
-        await this.refreshPlaylistsAsync();
     };
 
     private handlePlaylistRenamed = async (
@@ -87,7 +70,6 @@ export class PlaylistManager {
             publicId: data.publicId,
             name: data.name,
         });
-        await this.refreshPlaylistsAsync();
     };
 
     private handlePlaylistDeleted = async (
@@ -96,7 +78,6 @@ export class PlaylistManager {
         rockIt.eventManager.dispatchEvent(EEvent.PlaylistDeleted, {
             publicId: data.publicId,
         });
-        await this.refreshPlaylistsAsync();
     };
 
     private handleMediaAddedToPlaylist = async (
@@ -118,17 +99,6 @@ export class PlaylistManager {
         });
     };
 
-    private refreshLibraryPlaylists = (): void => {
-        void this.refreshPlaylistsAsync();
-    };
-
-    async refreshPlaylistsAsync(): Promise<void> {
-        const result = await Http.getUserPlaylistsAsync();
-        if (result.isOk()) {
-            this._playlistsAtom.set(result.result.playlists);
-        }
-    }
-
     async renamePlaylist(publicId: string, name: string): Promise<boolean> {
         try {
             const result = await Http.updatePlaylistAsync(publicId, {
@@ -143,15 +113,6 @@ export class PlaylistManager {
                 return false;
             }
             const updatedPlaylist = result.result;
-            this._playlistsAtom.set(
-                this._playlistsAtom
-                    .get()
-                    .map((playlist) =>
-                        playlist.publicId === publicId
-                            ? updatedPlaylist
-                            : playlist
-                    )
-            );
             rockIt.eventManager.dispatchEvent(EEvent.PlaylistRenamed, {
                 publicId,
                 name: updatedPlaylist.name,
@@ -188,7 +149,6 @@ export class PlaylistManager {
                 );
                 return false;
             }
-            await this.refreshPlaylistsAsync();
             rockIt.notificationManager.notifySuccess(
                 vocabulary.PLAYLIST_IMAGE_SAVED
             );

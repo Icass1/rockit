@@ -1,3 +1,4 @@
+import type { MediaTypeName } from "@/dto";
 import type {
     SyncPlaylistAddContributorMutationArgs,
     SyncPlaylistAddMediaMutationArgs,
@@ -10,6 +11,7 @@ import type {
     SyncPlaylistSetDisabledMutationArgs,
 } from "@/models/types/syncMutations";
 import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
+import { syncMediaTypeName } from "@/lib/sync/domain/selectors/mediaSelectors";
 import { createSyncPublicId } from "@/lib/sync/domain/syncPublicId";
 import type { SyncClient } from "@/lib/sync/engine/syncClient";
 
@@ -36,14 +38,24 @@ export const playlistCommands = {
             { publicId, name }
         );
     },
+    /**
+     * Appends a media; ``type``, when known, shows the entry before the
+     * device holds the media.
+     */
     addMedia(
         client: SyncMutator,
         playlistPublicId: string,
-        mediaPublicId: string
+        mediaPublicId: string,
+        type?: MediaTypeName | "station"
     ): void {
         client.mutate<SyncPlaylistAddMediaMutationArgs>(
             SYNC_MUTATIONS.playlistAddMedia,
-            { playlistPublicId, mediaPublicId, at: new Date().toISOString() }
+            {
+                playlistPublicId,
+                mediaPublicId,
+                at: new Date().toISOString(),
+                ...(type ? { type: syncMediaTypeName(type) } : {}),
+            }
         );
     },
     removeMedia(

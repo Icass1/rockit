@@ -1,5 +1,6 @@
-import type { JSX } from "react";
+import { useContext, type JSX } from "react";
 import { isSearchResult } from "@rockit/shared";
+import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { ListMinus } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
@@ -10,27 +11,20 @@ export default function RemoveFromPlaylistAction({
     vocabulary,
     listPublicId,
 }: ActionComponentProps): JSX.Element | null {
+    const client = useContext(SyncClientContext);
     if (!listPublicId) return null;
 
-    const removeFromPlaylist = async (): Promise<void> => {
-        if (!isSearchResult(media) && listPublicId) {
-            const res =
-                await rockIt.playlistManager.removeMediaFromPlaylistByPublicId(
-                    media.publicId,
-                    listPublicId
-                );
-
-            if (res.isNotOk()) {
-                rockIt.notificationManager.notifyError(
-                    rockIt.vocabularyManager.vocabulary
-                        .ERROR_REMOVING_MEDIA_FROM_PLAYLIST
-                );
-            }
-        }
+    const removeFromPlaylist = (): void => {
+        if (client && !isSearchResult(media))
+            rockIt.playlistManager.removeMedia(
+                client,
+                listPublicId,
+                media.publicId
+            );
     };
 
     return (
-        <ContextMenuOption onClick={removeFromPlaylist}>
+        <ContextMenuOption onClick={removeFromPlaylist} disable={!client}>
             <ListMinus className="h-5 w-5" />
             {vocabulary.REMOVE_FROM_PLAYLIST}
         </ContextMenuOption>

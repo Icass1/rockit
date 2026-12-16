@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type JSX } from "react";
+import { useContext, useState, type JSX } from "react";
 import Image from "next/image";
 import { useStore } from "@nanostores/react";
 import {
@@ -9,6 +9,7 @@ import {
     type BaseSearchResultsItem,
     type BaseStationResponse,
 } from "@rockit/shared";
+import { SyncClientContext } from "@rockit/ui/headless/sync";
 import {
     AudioLines,
     Check,
@@ -39,6 +40,7 @@ export default function RadioStationItem({
     const playing = useStore(rockIt.mediaPlayerManager.playingAtom);
     const loading = useStore(rockIt.mediaPlayerManager.loadingAtom);
     const [busy, setBusy] = useState(false);
+    const client = useContext(SyncClientContext);
     const [image, setImage] = useState(
         station.imageUrl?.trim() || "/radio-placeholder.png"
     );
@@ -59,11 +61,17 @@ export default function RadioStationItem({
             const resolved = await rockIt.stationManager.resolve(station);
             if (action === "queue") rockIt.queueManager.addMediaToEnd(resolved);
             else {
+                if (!client) return;
                 if (saved)
-                    await rockIt.libraryManager.removeMediaFromLibrary(
-                        resolved
+                    rockIt.libraryManager.removeFromLibrary(
+                        client,
+                        resolved.publicId
                     );
-                else await rockIt.libraryManager.addMediaToLibrary(resolved);
+                else
+                    rockIt.libraryManager.saveToLibrary(client, {
+                        publicId: resolved.publicId,
+                        type: "station",
+                    });
                 onSaved();
             }
         } catch (error) {

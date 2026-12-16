@@ -14,8 +14,13 @@ import {
 } from "react";
 import Image from "next/image";
 import type { TMediaWithSearch } from "@rockit/shared";
-import { useLibraryPlaylists } from "@rockit/ui/headless/sync";
-import { Check, LoaderCircle, Plus } from "lucide-react";
+import { isSyncPlaylistOwner } from "@rockit/shared/lib/sync/domain/selectors/playlistSelectors";
+import {
+    SyncClientContext,
+    SyncViewerContext,
+    useLibraryPlaylists,
+} from "@rockit/ui/headless/sync";
+import { Check, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import type {
     LibraryDragDropState,
@@ -41,21 +46,29 @@ export function LibraryDragDropProvider({
 }): JSX.Element {
     const { selectionMode } = useLibrarySelection();
     const playlists = useLibraryPlaylists();
+    const client = useContext(SyncClientContext);
+    const viewer = useContext(SyncViewerContext);
     const vocabulary = useVocabulary();
+    // Only playlists the viewer owns take drops; the server checks it again.
     const ownedIds = useMemo(
-        () => new Set(playlists.map((item) => item.publicId)),
-        [playlists]
+        () =>
+            new Set(
+                viewer
+                    ? playlists
+                          .filter((item) =>
+                              isSyncPlaylistOwner(item, viewer.publicId)
+                          )
+                          .map((item) => item.publicId)
+                    : []
+            ),
+        [playlists, viewer]
     );
     const [previewStart, setPreviewStart] = useState({ x: 0, y: 0 });
     const [source, setSource] = useState<LibraryDragMedia | null>(null);
     const [targetId, setTargetId] = useState<string | null>(null);
-    const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
-        new Set()
-    );
     const [successIds, setSuccessIds] = useState<ReadonlySet<string>>(
         new Set()
     );
-    const pending = useRef(new Set<string>());
     const cleanup = useRef<(() => void) | null>(null);
     const suppressUntil = useRef(0);
     const ghost = useRef<HTMLDivElement>(null);
@@ -82,33 +95,28 @@ export function LibraryDragDropProvider({
         if (!active) cleanup.current?.();
     }, [active]);
 
-    const save = async (media: LibraryDragMedia, id: string): Promise<void> => {
-        if (pending.current.has(id)) return;
-        pending.current.add(id);
-        setPendingIds(new Set(pending.current));
-        try {
-            const ok =
-                await rockIt.playlistManager.addLibraryMediaToOwnedPlaylist(
-                    media,
-                    id
-                );
-            if (ok && mounted.current) {
-                setSuccessIds((current) => new Set([...current, id]));
-                const timer = setTimeout(() => {
-                    timers.current.delete(timer);
-                    if (mounted.current)
-                        setSuccessIds((current) => {
-                            const next = new Set(current);
-                            next.delete(id);
-                            return next;
-                        });
-                }, 900);
-                timers.current.add(timer);
-            }
-        } finally {
-            pending.current.delete(id);
-            if (mounted.current) setPendingIds(new Set(pending.current));
-        }
+    const save = (media: LibraryDragMedia, id: string): void => {
+        if (!client || !viewer) return;
+        // The entry shows at once; a rejection is reported by the sync toast.
+        const ok = rockIt.playlistManager.dropLibraryMedia(
+            client,
+            viewer.publicId,
+            playlists,
+            media,
+            id
+        );
+        if (!ok) return;
+        setSuccessIds((current) => new Set([...current, id]));
+        const timer = setTimeout(() => {
+            timers.current.delete(timer);
+            if (mounted.current)
+                setSuccessIds((current) => {
+                    const next = new Set(current);
+                    next.delete(id);
+                    return next;
+                });
+        }, 900);
+        timers.current.add(timer);
     };
 
     const start = (
@@ -149,9 +157,7 @@ export function LibraryDragDropProvider({
             );
             const id = node?.closest<HTMLElement>("[data-library-drop-target]")
                 ?.dataset.libraryDropTarget;
-            return id && !pending.current.has(id) && ownedIdsRef.current.has(id)
-                ? id
-                : null;
+            return id && ownedIdsRef.current.has(id) ? id : null;
         };
         const finish = (): void => {
             if (stopped) return;
@@ -227,7 +233,7 @@ export function LibraryDragDropProvider({
                 const id = dragging ? hit() : null;
                 if (dragging) up.preventDefault();
                 finish();
-                if (id) void save(media, id);
+                if (id) save(media, id);
             },
             options
         );
@@ -277,7 +283,6 @@ export function LibraryDragDropProvider({
                 source,
                 targetId,
                 ownedIds,
-                pendingIds,
                 successIds,
                 start,
                 suppressClick: () => performance.now() < suppressUntil.current,
@@ -332,7 +337,6 @@ export function LibraryDragDropSurface({
     onClickCapture?: MouseEventHandler<HTMLDivElement>;
 }): JSX.Element {
     const context = useContext(DragContext);
-    const vocabulary = useVocabulary();
     const id = "publicId" in media ? media.publicId : null;
     const draggable = context?.enabled && isLibraryDragSource(media);
     const owned =
@@ -341,7 +345,6 @@ export function LibraryDragDropSurface({
         !!id &&
         context.ownedIds.has(id);
     const over = !!id && context?.targetId === id;
-    const busy = !!id && context?.pendingIds.has(id);
     const success = !!id && context?.successIds.has(id);
     return (
         <div
@@ -354,18 +357,11 @@ export function LibraryDragDropSurface({
                     : undefined
             }
             data-library-drop-state={
-                busy
-                    ? "pending"
-                    : over
-                      ? "active"
-                      : success
-                        ? "success"
-                        : undefined
+                over ? "active" : success ? "success" : undefined
             }
             data-library-dragging={
                 context?.source?.publicId === id ? "true" : undefined
             }
-            aria-busy={busy || undefined}
             onPointerDownCapture={(event) => {
                 if (draggable && isLibraryDragSource(media))
                     context?.start(media, event);
@@ -389,23 +385,9 @@ export function LibraryDragDropSurface({
             }}
         >
             {children}
-            {(over || busy || success) && (
+            {(over || success) && (
                 <span className="library-drop-indicator" aria-hidden="true">
-                    {busy ? (
-                        <LoaderCircle
-                            size={20}
-                            className="animate-spin motion-reduce:animate-none"
-                        />
-                    ) : success ? (
-                        <Check size={20} />
-                    ) : (
-                        <Plus size={20} />
-                    )}
-                </span>
-            )}
-            {busy && (
-                <span role="status" className="sr-only">
-                    {vocabulary.LIBRARY_DROP_SAVING}
+                    {success ? <Check size={20} /> : <Plus size={20} />}
                 </span>
             )}
         </div>

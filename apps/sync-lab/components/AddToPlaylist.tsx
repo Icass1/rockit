@@ -11,12 +11,12 @@ import type {
     SyncPlaylistAddMediaMutationArgs,
     SyncPlaylistRemoveMediaMutationArgs,
 } from "@/models/types/syncMutations";
+import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
+import { canEditSyncPlaylist } from "@/lib/sync/domain/selectors/playlistSelectors";
 import {
-    canEditSyncPlaylist,
     SYNC_INDEXES,
-    SYNC_MUTATIONS,
     SYNC_TABLES,
-} from "@/lib/sync/rockitSync";
+} from "@/lib/sync/domain/tables/syncTableNames";
 import { Artwork } from "@/components/Artwork";
 
 /** A button that opens the playlists the viewer can edit and toggles the media in each. */

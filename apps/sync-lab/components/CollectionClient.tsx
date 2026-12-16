@@ -10,11 +10,9 @@ import {
     useViewer,
 } from "@rockit/ui/headless/sync";
 import type { SyncPlaylistRemoveMediaMutationArgs } from "@/models/types/syncMutations";
-import {
-    canEditSyncPlaylist,
-    SYNC_MUTATIONS,
-    SYNC_TABLES,
-} from "@/lib/sync/rockitSync";
+import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
+import { canEditSyncPlaylist } from "@/lib/sync/domain/selectors/playlistSelectors";
+import { SYNC_TABLES } from "@/lib/sync/domain/tables/syncTableNames";
 import { AddToPlaylist } from "@/components/AddToPlaylist";
 import { Artwork } from "@/components/Artwork";
 import { TextInput } from "@/components/TextInput";

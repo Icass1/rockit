@@ -1,4 +1,4 @@
-import { CollectionPager } from "@/managers/collectionPager";
+import type { CollectionPager } from "@/managers/collectionPager";
 import { getRockIt } from "@/rockit/rockitRef";
 import type {
     CollectionTreeBranch,
@@ -196,7 +196,9 @@ export class CollectionTree {
                     let branch = this.branches.get(task.row.key);
                     if (!branch) {
                         branch = {
-                            pager: new CollectionPager(task.row.media.publicId),
+                            pager: this.root.createChild(
+                                task.row.media.publicId
+                            ),
                         };
                         this.branches.set(task.row.key, branch);
                         if (this.started) this.subscribe(task.row.key, branch);

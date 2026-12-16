@@ -1,11 +1,21 @@
 "use client";
 
-import { memo, useCallback, useRef, useState, type JSX } from "react";
+import {
+    memo,
+    useCallback,
+    useContext,
+    useRef,
+    useState,
+    type JSX,
+} from "react";
 import Image from "next/image";
 import { DownloadItemResponse, type MediaResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
 import { getMediaSubtitle, isAlbum, isPlayable } from "@rockit/shared";
-import { useLibraryPlaylists } from "@rockit/ui/headless/sync";
+import {
+    SyncClientContext,
+    useLibraryPlaylists,
+} from "@rockit/ui/headless/sync";
 import {
     Check,
     Library,
@@ -45,6 +55,7 @@ function DownloadCoverCard({
         item.publicId
     ];
     const playlists = useLibraryPlaylists();
+    const syncClient = useContext(SyncClientContext);
     const isCompleted = item.status === "COMPLETED";
     const isFailed = item.status === "FAILED";
     const isCancelled = item.status === "CANCELLED";
@@ -271,12 +282,13 @@ function DownloadCoverCard({
                         </ContextMenuOption>
                         <ContextMenuOption
                             disable={!!pending}
-                            onClick={() =>
-                                void rockIt.downloaderManager.runActionAsync(
-                                    item,
-                                    "library"
-                                )
-                            }
+                            onClick={() => {
+                                if (syncClient)
+                                    rockIt.downloaderManager.addItemToLibrary(
+                                        syncClient,
+                                        item
+                                    );
+                            }}
                         >
                             <Library size={16} />
                             <span>{$vocabulary.ADD_TO_LIBRARY}</span>
@@ -292,13 +304,14 @@ function DownloadCoverCard({
                                         <ContextMenuOption
                                             key={playlist.publicId}
                                             disable={!!pending}
-                                            onClick={() =>
-                                                void rockIt.downloaderManager.runActionAsync(
-                                                    item,
-                                                    "playlist",
-                                                    playlist.publicId
-                                                )
-                                            }
+                                            onClick={() => {
+                                                if (syncClient)
+                                                    rockIt.downloaderManager.addItemToPlaylist(
+                                                        syncClient,
+                                                        item,
+                                                        playlist.publicId
+                                                    );
+                                            }}
                                         >
                                             {playlist.name}
                                         </ContextMenuOption>

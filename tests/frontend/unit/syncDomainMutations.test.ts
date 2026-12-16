@@ -179,6 +179,19 @@ describe("library mutations", () => {
         expect(Object.keys(s.rows[SYNC_TABLES.library])).toEqual(["p1"]);
     });
 
+    it("lists a media added without a type only when the device knows it", () => {
+        const s = store({
+            [SYNC_TABLES.collections]: { p1: playlist([]) },
+        });
+        libraryCommands.add(s, { publicId: "p1" });
+        libraryCommands.add(s, { publicId: "unknown" });
+        // The server's row brings the unknown one, with its type.
+        expect(Object.keys(s.rows[SYNC_TABLES.library])).toEqual(["p1"]);
+        expect((s.rows[SYNC_TABLES.library].p1 as SyncLibraryRow).type).toBe(
+            "playlist"
+        );
+    });
+
     it("sends the media public id, its type and the time", () => {
         const calls: Array<{ name: string; args: unknown }> = [];
         const client = {

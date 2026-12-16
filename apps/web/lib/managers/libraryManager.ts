@@ -85,7 +85,7 @@ export class LibraryManager {
     /** Saves a media Rockit already has, through the sync engine. */
     saveToLibrary(
         client: SyncWriter,
-        media: { publicId: string; type: MediaTypeName | "station" }
+        media: { publicId: string; type?: MediaTypeName | "station" }
     ): void {
         libraryCommands.add(client, media);
         // Views still read from REST refetch once the server has the row.

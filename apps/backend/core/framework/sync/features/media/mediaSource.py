@@ -141,6 +141,22 @@ class MediaSyncSource(SyncSource):
         impact = impact_result.result()
         if impact.is_empty():
             return Result[list[SyncRowOp]].ok([])
+        # A catalog edit (an album rename) reaches every connection. Most hold
+        # nothing it touches: one indexed query rules them out before the
+        # library and graph reads below. Library changes and deletions skip
+        # it: they concern this user, or every client that may cache the row.
+        if not (impact.library or impact.deleted or impact.deleted_media):
+            reach = await SyncAccess.holds_any_async(
+                session=session,
+                user_id=context.user_id,
+                ids=list(impact.entities),
+                subscriptions=list(context.subscriptions),
+            )
+            if reach.is_not_ok():
+                logger.error(f"Could not check what the change reaches. {reach.info()}")
+                return Result[list[SyncRowOp]].from_result(reach)
+            if not reach.result():
+                return Result[list[SyncRowOp]].ok([])
         library = await SyncAccess.library_async(session=session, user_id=context.user_id)
         if library.is_not_ok():
             logger.error(f"Could not read the library. {library.info()}")

@@ -62,7 +62,8 @@ export type SyncPlaylistRemoveContributorMutationArgs =
  */
 export type SyncLibraryAddMutationArgs = SyncLibraryMediaArgs & {
     at: string;
-    type: MediaTypeName;
+    /** Client only: the type when the device does not hold the media yet. */
+    type?: MediaTypeName;
 };
 
 export type SyncLibraryRemoveMutationArgs = SyncLibraryMediaArgs;

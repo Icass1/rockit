@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncCollectionRowSchema } from "../../../packages/shared/src/dto";
+import { rockitSyncMutations } from "../../../packages/shared/src/lib/sync/domain/mutations/rockitSyncMutations";
+import {
+    ROCKIT_SYNC_SCHEMA_VERSION,
+    ROCKIT_SYNC_TABLES,
+} from "../../../packages/shared/src/lib/sync/domain/rockitSyncSchema";
+import {
+    collectionMatchesSearch,
+    syncSearchTerms,
+} from "../../../packages/shared/src/lib/sync/domain/selectors/librarySearch";
 import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
 import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
 import {
@@ -8,15 +17,6 @@ import {
     type SyncSocket,
     type SyncStorageWrite,
 } from "../../../packages/shared/src/lib/sync/engine/syncTypes";
-import {
-    ROCKIT_SYNC_SCHEMA_VERSION,
-    ROCKIT_SYNC_TABLES,
-    rockitSyncMutations,
-} from "../../../packages/shared/src/lib/sync/rockitSync";
-import {
-    collectionMatchesSearch,
-    syncSearchTerms,
-} from "../../../packages/shared/src/lib/sync/syncSearch";
 
 class FakeSocket implements SyncSocket {
     readyState = 0;

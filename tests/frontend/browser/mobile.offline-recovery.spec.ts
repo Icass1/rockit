@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
 const backend = "http://127.0.0.1:18899";
@@ -12,6 +13,7 @@ test("cold offline launch opens unvisited routes and plays the saved library", a
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await context.addInitScript(() => {
         const played: HTMLMediaElement[] = [];
         (window as typeof window & { __played: HTMLMediaElement[] }).__played =

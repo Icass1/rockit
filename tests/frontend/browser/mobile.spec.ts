@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
 const backend = "http://127.0.0.1:18899";
@@ -54,6 +55,7 @@ test("finds playlist-only songs and plays one song without queueing its album", 
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await page.goto(mobile + "/library");
     await expect(page.getByText("Fixture Album")).toBeVisible();
     const input = page.getByPlaceholder(/search.*library/i);
@@ -95,6 +97,7 @@ test("bounds search pages and updates all visible surfaces when the saved theme 
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await page.goto(mobile + "/library");
     await page.getByPlaceholder(/search.*library/i).fill("Fixture");
     await expect(
@@ -137,6 +140,7 @@ test("shows a failed search and recovers with an explicit retry", async ({
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await request.post(backend + "/__fixture/fault", {
         data: { path: "/user/library/songs/search", status: 503 },
     });
@@ -161,6 +165,7 @@ test("keeps the installed shell and private library metadata available after the
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await page.goto(mobile + "/library");
     await expect(
         page.getByText("Fixture Album", { exact: true }).first()
@@ -220,6 +225,7 @@ test("shares a playlist-only song from its long-press menu using the common acco
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await page.goto(mobile + "/library");
     await page.getByPlaceholder(/search.*library/i).fill("Playlist exclusive");
     const song = page

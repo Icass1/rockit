@@ -1,15 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { getTheme } from "@rockit/theme";
+import { syncMobileDevice } from "./syncSeed";
 
 const app = "http://127.0.0.1:13001",
     backend = "http://127.0.0.1:18899";
 const dark = getTheme("dark");
 
-test.beforeEach(async ({ request, context }) => {
+test.beforeEach(async ({ page, request, context }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
 });
 test("the installed shell uses the header color before React loads", async ({
     page,

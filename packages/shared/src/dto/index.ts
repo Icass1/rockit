@@ -14,10 +14,6 @@ export {
     type AddFromUrlResponse,
 } from "./addFromUrlResponse";
 export {
-    AddMediaToPlaylistRequestSchema,
-    type AddMediaToPlaylistRequest,
-} from "./addMediaToPlaylistRequest";
-export {
     AddVersionRequestSchema,
     type AddVersionRequest,
 } from "./addVersionRequest";

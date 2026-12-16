@@ -362,8 +362,9 @@ export async function loadSessionOffline(): Promise<SessionResponse | null> {
 export async function clearSessionOffline(): Promise<void> {
     const db = await getDB();
     await db.delete("session", OFFLINE_CACHE_KEY);
-    // Discard legacy snapshots that did not identify their owner.
-    await db.delete("library", OFFLINE_CACHE_KEY);
+    // The library now lives in the sync engine's per-account database; drop
+    // the snapshots this store used to keep, whoever they belonged to.
+    await db.clear("library");
 
     // Service worker caches hold user-scoped API data keyed by URL only.
     // Purge them on auth transitions so another account on this device
@@ -397,28 +398,6 @@ export async function saveVocabularyOffline(
 export async function loadVocabularyOffline(): Promise<VocabularyResponse | null> {
     const db = await getDB();
     const record = await db.get("vocabulary", OFFLINE_CACHE_KEY);
-    return record?.data ?? null;
-}
-
-export async function saveLibraryOffline(
-    username: string,
-    library: LibraryMediasResponse
-): Promise<void> {
-    if (!username) return;
-    const db = await getDB();
-    await db.put(
-        "library",
-        { data: library, savedAt: Date.now() },
-        `user:${username}`
-    );
-}
-
-export async function loadLibraryOffline(
-    username: string
-): Promise<LibraryMediasResponse | null> {
-    if (!username) return null;
-    const db = await getDB();
-    const record = await db.get("library", `user:${username}`);
     return record?.data ?? null;
 }
 

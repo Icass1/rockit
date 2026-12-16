@@ -1,7 +1,6 @@
 "use client";
 
 import { ReactNode, useState, type JSX } from "react";
-import { useStore } from "@nanostores/react";
 import {
     BasePlaylistWithoutMediasResponse,
     EMediaContextAction,
@@ -11,6 +10,7 @@ import {
     TMediaWithSearch,
     type BaseSearchResultsItem,
 } from "@rockit/shared";
+import { useLibraryPlaylists } from "@rockit/ui/headless/sync";
 import { ImagePlus, Info, Pencil } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -145,7 +145,7 @@ export default function MediaContextMenu({
     const [showEditMetadata, setShowEditMetadata] = useState(false);
     const [showRenamePlaylist, setShowRenamePlaylist] = useState(false);
     const [showPlaylistImage, setShowPlaylistImage] = useState(false);
-    const $playlists = useStore(rockIt.playlistManager.playlistsAtom);
+    const $playlists = useLibraryPlaylists();
 
     const [selectedSource, setSelectedSource] = useState<string>();
     const activeMedia =

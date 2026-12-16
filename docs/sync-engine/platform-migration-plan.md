@@ -638,14 +638,14 @@ verification items are listed so that none is skipped.
 
 - [ ] Optimistic `apply` for each new mutation
 - [ ] Commands `playlists.*` and `library.*`
-- [ ] Selectors: library items by type, playlist with entries, album with tracks, user playlists for the sidebar (library items by type done: `selectLibraryItems`, read by the shared `useLibrary` hook)
+- [x] Selectors: library items by type, playlist with entries, album with tracks, user playlists for the sidebar (`selectLibraryItems` for `useLibrary`; `selectCollection` for albums and playlists with their entries in order, read by `useCollection` and `SyncCollectionPager`; `selectLibraryPlaylists` for `useLibraryPlaylists`)
 
 **Web**
 
 - [x] Library page reads selectors (the server sends only the frame; top albums are a `RemoteQuery`; the offline route renders from the synced copy, so the offline library snapshot is gone)
-- [ ] Sidebar playlists read selectors
-- [ ] Playlist page reads selectors and subscribes to non-owned playlists
-- [ ] Album page reads selectors and subscribes to the album
+- [x] Sidebar playlists read selectors (web has no sidebar list; the library playlists that the context menu, the download card and library drag and drop offer come from `useLibraryPlaylists`, and `playlistManager` no longer fetches or holds them)
+- [x] Playlist page reads selectors and subscribes to non-owned playlists (`SyncCollectionClient`; `useCollection` subscribes while a collection outside the library is open, and the rows stay cached afterwards; the list, nested lists and in-list search page through `SyncCollectionPager` from the synced copy; `generateMetadata` still asks the server for link previews)
+- [x] Album page reads selectors and subscribes to the album (same component and hook as the playlist page)
 - [ ] Add-to-playlist menu uses commands
 - [ ] Library drag and drop uses `playlist.addMedia` and `playlist.reorder`
 - [ ] Playlist rename, delete, image, contributors and disabled entries use commands
@@ -661,7 +661,7 @@ verification items are listed so that none is skipped.
 
 **Delete**
 
-- [ ] `libraryManager`, `playlistManager`, `albumManager` (web)
+- [ ] `libraryManager`, `playlistManager`, `albumManager` (web) (`playlistManager`'s playlist list and its `getUserPlaylists` refreshes are gone; its writes go when they move to commands)
 - [ ] `useLibraryData` (mobile)
 - [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders)
 - [ ] Their `eventManager` events if nothing else uses them

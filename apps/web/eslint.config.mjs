@@ -21,6 +21,7 @@ const SYNC_MIGRATED = [
     "components/Library/LibraryLists.tsx",
     "components/Library/hooks/useLibraryData.ts",
     "app/(protected)/(app)/(account)/library/page.tsx",
+    "components/RenderList/SyncCollectionClient.tsx",
 ];
 
 const eslintConfig = defineConfig([

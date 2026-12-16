@@ -13,8 +13,8 @@ import {
     type ReactNode,
 } from "react";
 import Image from "next/image";
-import { useStore } from "@nanostores/react";
 import type { TMediaWithSearch } from "@rockit/shared";
+import { useLibraryPlaylists } from "@rockit/ui/headless/sync";
 import { Check, LoaderCircle, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import type {
@@ -40,7 +40,7 @@ export function LibraryDragDropProvider({
     children: ReactNode;
 }): JSX.Element {
     const { selectionMode } = useLibrarySelection();
-    const playlists = useStore(rockIt.playlistManager.playlistsAtom);
+    const playlists = useLibraryPlaylists();
     const vocabulary = useVocabulary();
     const ownedIds = useMemo(
         () => new Set(playlists.map((item) => item.publicId)),
@@ -62,6 +62,11 @@ export function LibraryDragDropProvider({
     const position = useRef({ x: 0, y: 0 });
     const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
     const mounted = useRef(true);
+    // Read from pointer handlers, which outlive the render that set them up.
+    const ownedIdsRef = useRef(ownedIds);
+    useEffect(() => {
+        ownedIdsRef.current = ownedIds;
+    }, [ownedIds]);
     const active = enabled && !selectionMode;
 
     useEffect(() => {
@@ -144,11 +149,7 @@ export function LibraryDragDropProvider({
             );
             const id = node?.closest<HTMLElement>("[data-library-drop-target]")
                 ?.dataset.libraryDropTarget;
-            return id &&
-                !pending.current.has(id) &&
-                rockIt.playlistManager.playlistsAtom
-                    .get()
-                    .some((playlist) => playlist.publicId === id)
+            return id && !pending.current.has(id) && ownedIdsRef.current.has(id)
                 ? id
                 : null;
         };

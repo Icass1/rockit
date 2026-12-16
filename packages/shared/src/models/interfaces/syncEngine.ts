@@ -1,13 +1,15 @@
 import type { ZodType } from "zod";
+import type {
+    SyncIndexValues,
+    SyncPhase,
+    SyncStoredRow,
+} from "@/models/types/syncEngine";
 
 /** A row reference: the table and the key of another row. */
 export interface SyncRowRef {
     table: string;
     key: string;
 }
-
-/** The values a row is filed under in one index; none files it nowhere. */
-export type SyncIndexValues = string | readonly string[] | null | undefined;
 
 /** A table the engine keeps on the device. */
 export interface SyncTableDefinition<T = unknown> {
@@ -61,8 +63,6 @@ export interface SyncMeta {
     serverSchemaVersion?: number;
     subscriptions: string[];
 }
-
-export type SyncStoredRow = [table: string, key: string, value: unknown];
 
 /** A remote-query result kept on the device between visits. */
 export interface SyncCacheEntry {
@@ -124,19 +124,6 @@ export interface SyncSocket {
     send(data: string): void;
     close(code?: number, reason?: string): void;
 }
-
-export type SyncPhase =
-    | "loading"
-    | "connecting"
-    | "bootstrapping"
-    | "catching-up"
-    | "live"
-    | "offline"
-    | "unauthorized"
-    /** The server no longer speaks this client's protocol; the app must be updated. */
-    | "unsupported"
-    | "signed-out"
-    | "error";
 
 export interface SyncStatus {
     phase: SyncPhase;
@@ -203,11 +190,6 @@ export interface SyncTable {
     indexes?: Record<string, (row: unknown) => SyncIndexValues>;
 }
 
-/** The full name of a table's index: ``<table>.<index>``. */
-export function syncIndexName(table: string, index: string): string {
-    return `${table}.${index}`;
-}
-
 /** A mutation definition with its argument type erased. */
 export interface SyncMutation {
     name: string;
@@ -227,42 +209,18 @@ export interface SyncEventDefinition<A = unknown> {
     apply?: (tx: SyncWriteTransaction, args: A) => void;
 }
 
-export function defineSyncTable<T>(
-    definition: SyncTableDefinition<T>
-): SyncTable {
-    const references = definition.references;
-    const indexes = definition.indexes
-        ? Object.fromEntries(
-              Object.entries(definition.indexes).map(([name, values]) => [
-                  name,
-                  (row: unknown) => values(row as T),
-              ])
-          )
-        : undefined;
-    return {
-        name: definition.name,
-        schema: definition.schema,
-        references: references ? (row) => references(row as T) : undefined,
-        indexes,
-    };
-}
-
-export function defineSyncMutation<A>(
-    definition: SyncMutationDefinition<A>
-): SyncMutation {
-    return {
-        name: definition.name,
-        apply: (tx, args) => definition.apply(tx, args as A),
-    };
-}
-
-export function defineSyncEvent<A>(
-    definition: SyncEventDefinition<A>
-): SyncMutation {
-    const apply = definition.apply;
-    return {
-        name: definition.name,
-        apply: apply ? (tx, args) => apply(tx, args as A) : () => undefined,
-        deferred: true,
-    };
+export interface SyncClientOptions {
+    /** ``ws(s)://host/sync/v1`` */
+    url: string;
+    /** Must match the server's schema version; on mismatch the client re-bootstraps. */
+    schemaVersion: number;
+    storage: SyncStorage;
+    tables: readonly SyncTable[];
+    mutations: readonly SyncMutation[];
+    createSocket?: (url: string) => SyncSocket;
+    createId?: () => string;
+    /** How often outbox events are sent while connected; defaults to 30 s. */
+    outboxIntervalMs?: number;
+    /** Milliseconds clock for round-trip times; defaults to ``Date.now``. */
+    now?: () => number;
 }

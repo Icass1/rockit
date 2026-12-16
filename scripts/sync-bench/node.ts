@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { MemorySyncStorage } from "@/lib/sync/memorySyncStorage";
+import { MemorySyncStorage } from "@/lib/sync/engine/memorySyncStorage";
 import { parseSyncBenchDump, runSyncBench } from "./syncBench";
 
 /**

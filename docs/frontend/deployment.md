@@ -104,7 +104,7 @@ updated. Roll back the web and PWA bundles with it, or ship the fix forward.
 ### Protocol version
 
 `PROTOCOL_VERSION` in `apps/backend/core/framework/sync/syncConnection.py` and
-`SYNC_PROTOCOL_VERSION` in `packages/shared/src/lib/sync/syncClient.ts` describe the
+`SYNC_PROTOCOL_VERSION` in `packages/shared/src/lib/sync/engine/syncClient.ts` describe the
 message format: message types, their fields, and the meaning of close codes.
 Increase both by one, in the same pull request, when a message changes in a way an
 older peer cannot read. Fields that an older peer can ignore do not need a bump.
@@ -116,14 +116,14 @@ versions, branch on that value. Delete those branches in the release after next.
 ### Schema version
 
 `SCHEMA_VERSION` in `apps/backend/core/framework/sync/syncRegistry.py` and
-`ROCKIT_SYNC_SCHEMA_VERSION` in `packages/shared/src/lib/sync/rockitSync.ts`
+`ROCKIT_SYNC_SCHEMA_VERSION` in `packages/shared/src/lib/sync/domain/rockitSyncSchema.ts`
 describe the shape of the synced rows. Bump both together, in the same pull
 request, when a row a client stores changes shape: a field is added, removed,
 renamed or changes type, or a table is added or removed.
 
 1. Change the backend row model and regenerate the DTOs from the repository root:
    `uv run --project apps/backend python -m apps.backend models`.
-2. Update the client table definitions in `rockitSync.ts`.
+2. Update the client table definitions in `packages/shared/src/lib/sync/domain/tables/`.
 3. Increase `SCHEMA_VERSION` and `ROCKIT_SYNC_SCHEMA_VERSION` to the same new value.
 
 A client whose stored schema differs from the server's discards its copy and

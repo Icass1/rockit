@@ -6,16 +6,14 @@ import { useRouter } from "next/navigation";
 import type { SyncCollectionRow, SyncLibraryRow, SyncMediaRow } from "@/dto";
 import { useSyncClient, useSyncQuery } from "@rockit/ui/headless/sync";
 import type { SyncPlaylistCreateMutationArgs } from "@/models/types/syncMutations";
-import {
-    createSyncPublicId,
-    SYNC_MUTATIONS,
-    SYNC_TABLES,
-} from "@/lib/sync/rockitSync";
+import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
 import {
     collectionMatchesSearch,
     mediaMatchesSearch,
     syncSearchTerms,
-} from "@/lib/sync/syncSearch";
+} from "@/lib/sync/domain/selectors/librarySearch";
+import { createSyncPublicId } from "@/lib/sync/domain/syncPublicId";
+import { SYNC_TABLES } from "@/lib/sync/domain/tables/syncTableNames";
 import { AddToPlaylist } from "@/components/AddToPlaylist";
 import { Artwork } from "@/components/Artwork";
 import { TextInput } from "@/components/TextInput";

@@ -17,12 +17,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import english from "../../../packages/shared/src/i18n/en.json";
-import type { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
+import type { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
 import type {
     SyncDiagnostics,
     SyncRejection,
     SyncStatus,
-} from "../../../packages/shared/src/lib/sync/syncTypes";
+} from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 afterEach(cleanup);
 

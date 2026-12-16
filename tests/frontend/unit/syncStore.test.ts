@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { SyncStore } from "../../../packages/shared/src/lib/sync/syncStore";
 import {
     defineSyncMutation,
     defineSyncTable,
     syncIndexName,
-    type SyncChangeSet,
-    type SyncMutation,
-} from "../../../packages/shared/src/lib/sync/syncTypes";
+} from "../../../packages/shared/src/lib/sync/engine/syncDefinitions";
+import { SyncStore } from "../../../packages/shared/src/lib/sync/engine/syncStore";
+import type {
+    SyncChangeSet,
+    SyncMutation,
+} from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 const rename = defineSyncMutation<{ key: string; name: string }>({
     name: "rename",

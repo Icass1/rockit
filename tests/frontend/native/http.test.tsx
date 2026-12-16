@@ -104,6 +104,7 @@ beforeEach(() => {
     transport.mockReset();
 });
 const session = (username: string) => ({
+    publicId: `user-${username}`,
     username,
     image: "",
     admin: false,

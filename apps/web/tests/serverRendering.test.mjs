@@ -363,6 +363,7 @@ test("server calls forward request-local cookies without sharing accounts", asyn
             cache: options.cache,
         });
         return Response.json({
+            publicId: "listener-user",
             username: "listener",
             image: "",
             admin: false,
@@ -525,6 +526,7 @@ test("library loader forwards the account session and rejects failed or invalid 
         calls.push({ path, cookie, cache: options.cache });
         if (path === "/user/session")
             return Response.json({
+                publicId: `user-${cookie}`,
                 username: cookie,
                 image: "",
                 admin: false,

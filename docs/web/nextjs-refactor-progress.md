@@ -876,3 +876,19 @@ Lyrics corrections now retain word text, start and end times through proposal,
 approval and playback. Both metadata editors expose timed words, while the web
 admin preview uses the same word timing as playback. The requests inbox loads
 filtered pages from the API and keeps the list visible when a review fails.
+
+## Sync engine shell and library (S0 web, S1 library page)
+
+`WebSyncProvider` in the app layout runs the shared `SyncProvider` with one
+IndexedDB database per account, reconnecting and flushing the outbox when the
+page is shown again or back online and flushing it when hidden. `SyncShell`
+adds the first-login screen, the rejection toast and a development-only
+diagnostics panel. Sign-out wipes the synced copy once the server confirms it.
+The library page now reads the synced library through `useLibrary`; the server
+sends only the frame, top albums are a remote query and the offline route
+renders from the synced copy.
+
+Checks: web typecheck, lint, unit tests, production build and the SSR smoke
+test; frontend unit, component and React Native suites; backend unit suite.
+Not yet verified in a browser against a running backend, on the PWA or on the
+APK.

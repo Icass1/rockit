@@ -17,8 +17,8 @@ import {
     screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
-import { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
+import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
 
 afterEach(cleanup);
 

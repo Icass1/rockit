@@ -10,8 +10,8 @@ import {
 } from "@rockit/ui/headless/sync";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
-import type { SyncSocket } from "../../../packages/shared/src/lib/sync/syncTypes";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
+import type { SyncSocket } from "../../../packages/shared/src/lib/sync/engine/syncTypes";
 
 afterEach(cleanup);
 

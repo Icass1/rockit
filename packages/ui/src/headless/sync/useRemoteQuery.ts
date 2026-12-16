@@ -3,7 +3,7 @@ import {
     remoteQueryKey,
     type RemoteQueryDefinition,
     type RemoteQueryState,
-} from "@rockit/shared/lib/sync/remoteQuery";
+} from "@rockit/shared/lib/sync/engine/remoteQuery";
 import { RemoteQueryContext } from "./syncContext";
 import { useSyncAtom } from "./useSyncClient";
 

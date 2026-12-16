@@ -1,4 +1,4 @@
-import { structuralShare } from "@/lib/sync/structuralShare";
+import { structuralShare } from "@/lib/sync/engine/structuralShare";
 import {
     syncIndexName,
     type SyncChangeSet,
@@ -8,7 +8,7 @@ import {
     type SyncReader,
     type SyncTable,
     type SyncWriteTransaction,
-} from "@/lib/sync/syncTypes";
+} from "@/lib/sync/engine/syncTypes";
 
 const DELETED = Symbol("deleted");
 type OverlayValue = unknown | typeof DELETED;

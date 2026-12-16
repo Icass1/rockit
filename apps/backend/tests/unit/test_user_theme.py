@@ -49,6 +49,7 @@ def test_legacy_sessions_and_new_users_default_to_dark() -> None:
     assert str(default.arg) == "dark"
     session = SessionResponse.model_validate(
         {
+            "publicId": "legacy-public-id",
             "username": "legacy",
             "image": "",
             "admin": False,

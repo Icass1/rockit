@@ -9,6 +9,7 @@ class SessionResponse(BaseModel):
     showListeningHeatmap: bool = True
     normalizeLoudness: bool = True
     theme: ThemePreference = "dark"
+    publicId: str
     username: str
     image: str
     admin: bool

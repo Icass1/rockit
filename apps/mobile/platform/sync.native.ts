@@ -1,5 +1,5 @@
-import { syncStorageName } from "@rockit/shared/lib/sync/syncStorageName";
-import type { SyncStorage } from "@rockit/shared/lib/sync/syncTypes";
+import { syncStorageName } from "@rockit/shared/lib/sync/engine/syncStorageName";
+import type { SyncStorage } from "@rockit/shared/models/interfaces/syncEngine";
 import { openDatabaseAsync } from "expo-sqlite";
 import { SqliteSyncStorage } from "@/lib/storage/sqliteSyncStorage";
 

@@ -119,8 +119,8 @@ flowchart TB
         Hooks["useLibrary · usePlaylist · useLiked · useSettings · useQueue …"]
     end
     subgraph Shared["packages/shared"]
-        Domain["sync/domain: tables · mutations · selectors · commands"]
-        Engine["sync/engine: SyncClient · SyncStore · RemoteQuery · Outbox"]
+        Domain["lib/sync/domain: tables · mutations · selectors · commands"]
+        Engine["lib/sync/engine: SyncClient · SyncStore · RemoteQuery · Outbox"]
     end
     subgraph Platform
         IDB["platform-browser: IndexedDB storage"]
@@ -186,18 +186,25 @@ the first one.
 ### 4.3 Package layout
 
 ```
-packages/shared/src/sync/
-├── engine/              # SyncClient, SyncStore, RemoteQuery, Outbox, protocol (moved from lib/sync)
-├── domain/
-│   ├── tables/          # one file per client table: schema + references + indexes
-│   ├── mutations/       # one file per feature: optimistic apply for each mutation
-│   ├── selectors/       # pure reads over SyncStore: getPlaylist, getLibraryItems, …
-│   └── commands/        # the API UI calls: playlists.rename(id, name) → client.mutate(...)
-└── index.ts
+packages/shared/src/lib/sync/
+├── engine/              # SyncClient, SyncStore, RemoteQuery, memory storage, define* helpers
+└── domain/
+    ├── tables/          # one file per client table: schema + references + indexes
+    ├── mutations/       # one file per feature: optimistic apply for each mutation
+    ├── selectors/       # pure reads over SyncStore: getPlaylist, getLibraryItems, …
+    ├── commands/        # the API UI calls: playlistCommands.rename(client, id, name) → client.mutate(...)
+    ├── rockitSyncSchema.ts  # schema version and the list of tables
+    └── syncPublicId.ts
+packages/shared/src/models/{interfaces,types}/syncEngine.ts  # engine types
 packages/ui/src/headless/sync/   # SyncProvider, useSyncQuery, useRemoteQuery, feature hooks
 packages/platform-browser/src/sync/  # IndexedDB storage, browser socket and lifecycle adapters
 apps/mobile/platform/sync.native.ts  # SQLite storage, AppState resume, network adapter
 ```
+
+The domain lives under `lib/sync/` rather than a new top-level `sync/` folder:
+every app already maps `@/lib/*` to the shared package, while a new `@/sync/*`
+alias would have to be added to each app, test and bundler configuration, and
+mobile's catch-all `@/*` would otherwise resolve it inside the app.
 
 Types and enums follow the existing rule: they live in `models/` directories.
 
@@ -357,7 +364,7 @@ depends on it.
 
 ## 7. Phase 2 — domain layer
 
-- Move `rockitSync.ts` into `sync/domain`, one file per table and per feature.
+- Move `rockitSync.ts` into `lib/sync/domain`, one file per table and per feature.
 - Define every table and mutation from §5, with server handlers and generated
   DTOs, before wiring any UI. Each handler gets an integration test that checks
   the rows the log produces.
@@ -574,11 +581,11 @@ verification items are listed so that none is skipped.
 
 ### 12.3 Phase 2 — domain layer foundation
 
-- [ ] Create `packages/shared/src/sync/engine` and move `lib/sync` into it
-- [ ] Create `packages/shared/src/sync/domain/{tables,mutations,selectors,commands}`
-- [ ] Split `rockitSync.ts` into one file per table and one per feature
-- [ ] Move sync types to `models/` directories, as the repository rules require
-- [ ] Update imports in the tests (and the sync-lab only as far as it must still build); delete the old paths
+- [x] Create `packages/shared/src/lib/sync/engine` and move the engine into it (see §4.3 for why it stays under `lib/`)
+- [x] Create `packages/shared/src/lib/sync/domain/{tables,mutations,selectors,commands}` (`playlistCommands` is the first command module)
+- [x] Split `rockitSync.ts` into one file per table and one per feature
+- [x] Move sync types to `models/` directories, as the repository rules require
+- [x] Update imports in the tests (and the sync-lab only as far as it must still build); delete the old paths
 - [ ] Normalize catalog rows: songs point to album and `artists` rows instead of embedding them (bumps `SCHEMA_VERSION`), then re-measure the IndexedDB cold start against its 300 ms budget (§12.2)
 
 ### 12.4 S0 — shell

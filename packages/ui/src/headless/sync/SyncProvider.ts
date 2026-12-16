@@ -6,17 +6,17 @@ import {
     type ReactElement,
     type ReactNode,
 } from "react";
-import { RemoteQueryClient } from "@rockit/shared/lib/sync/remoteQuery";
+import { rockitSyncMutations } from "@rockit/shared/lib/sync/domain/mutations/rockitSyncMutations";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
-    rockitSyncMutations,
-} from "@rockit/shared/lib/sync/rockitSync";
-import { SyncClient } from "@rockit/shared/lib/sync/syncClient";
+} from "@rockit/shared/lib/sync/domain/rockitSyncSchema";
+import { RemoteQueryClient } from "@rockit/shared/lib/sync/engine/remoteQuery";
+import { SyncClient } from "@rockit/shared/lib/sync/engine/syncClient";
 import type {
     SyncSocket,
     SyncStorage,
-} from "@rockit/shared/lib/sync/syncTypes";
+} from "@rockit/shared/models/interfaces/syncEngine";
 import type { RockitSyncViewer } from "@rockit/shared/models/types/syncMutations";
 import {
     RemoteQueryContext,

@@ -1,12 +1,14 @@
+import type { SyncSocket, SyncStorage } from "@/models/interfaces/syncEngine";
+import { rockitSyncMutations } from "@/lib/sync/domain/mutations/rockitSyncMutations";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
-    rockitSyncMutations,
+} from "@/lib/sync/domain/rockitSyncSchema";
+import {
     SYNC_INDEXES,
     SYNC_TABLES,
-} from "@/lib/sync/rockitSync";
-import { SyncClient } from "@/lib/sync/syncClient";
-import type { SyncSocket, SyncStorage } from "@/lib/sync/syncTypes";
+} from "@/lib/sync/domain/tables/syncTableNames";
+import { SyncClient } from "@/lib/sync/engine/syncClient";
 
 /** A bootstrap as the server sends it: totals, then batches of row ops. */
 export interface SyncBenchInput {

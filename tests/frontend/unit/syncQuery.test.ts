@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
-import { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
+import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
 
 /** A client that is never started: tests drive its store directly. */
 function createClient() {

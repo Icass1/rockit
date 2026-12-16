@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const backend = "http://127.0.0.1:18899";
 const mobile = "http://127.0.0.1:13001";
@@ -14,6 +15,7 @@ test("notification rows fit a narrow screen and mark all pages as read", async (
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     const events = [
         {
             eventKey: "APPLICATION_MESSAGE",

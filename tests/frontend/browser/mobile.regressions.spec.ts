@@ -1,13 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
 const backend = "http://127.0.0.1:18899";
 
-test.beforeEach(async ({ context, request }) => {
+test.beforeEach(async ({ page, context, request }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
 });
 
 test("mobile destinations share their theme and statistics retains five main navigation actions", async ({

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import * as dto from "../../../packages/shared/src/dto/index";
 import vocabulary from "../../../packages/shared/src/i18n/en.json";
+import { createFixtureSync, type FixtureSyncSeed } from "./syncFixture";
 
 const translations = JSON.parse(
     execFileSync(
@@ -221,6 +222,21 @@ export async function createFixtureBackend(port = 0) {
             lang = "en";
             volume = 1;
             onlineCount = 12;
+            sync.reset();
+            return send({ ready: true });
+        }
+        if (path === "/__fixture/sync" && method === "GET")
+            return send(sync.state());
+        if (path === "/__fixture/sync" && method === "POST") {
+            try {
+                sync.seed(body as FixtureSyncSeed);
+            } catch (error) {
+                return send(
+                    { detail: `Invalid sync seed: ${String(error)}` },
+                    undefined,
+                    400
+                );
+            }
             return send({ ready: true });
         }
         if (path === "/__fixture/online-users" && method === "POST") {
@@ -239,6 +255,11 @@ export async function createFixtureBackend(port = 0) {
             return send({ ready: true });
         }
         if (path === "/__fixture/health") return send({ ready: true });
+        if (path === "/__fixture/calls" && method === "DELETE") {
+            // Unhandled paths and protocol errors stay: they fail the spec.
+            calls.length = 0;
+            return send({ ready: true });
+        }
         if (path === "/__fixture/calls")
             return send({ calls, unhandled, messages, protocolErrors });
         if (path === "/__fixture/fault" && method === "POST") {
@@ -1046,7 +1067,61 @@ export async function createFixtureBackend(port = 0) {
             );
         }
     });
-    const sockets = new WebSocketServer({ server, path: "/ws" });
+    const at = "2026-01-01T00:00:00Z";
+    // The library /user/library/medias used to return: the album and the playlist.
+    const defaultSync = (): FixtureSyncSeed => ({
+        library: [
+            { publicId: album.publicId, type: "album", addedAt: at },
+            { publicId: playlist.publicId, type: "playlist", addedAt: at },
+        ],
+        collections: [
+            {
+                publicId: album.publicId,
+                summary: album,
+                entries: [song, playlistSong].map((item) => ({
+                    publicId: item.publicId,
+                    type: "song",
+                    addedAt: at,
+                })),
+            },
+            {
+                publicId: playlist.publicId,
+                summary:
+                    dto.BasePlaylistWithoutMediasResponseSchema.parse(playlist),
+                entries: [
+                    {
+                        publicId: playlistSong.publicId,
+                        type: "song",
+                        addedAt: at,
+                    },
+                ],
+            },
+        ],
+        media: catalog.map((media) => ({
+            publicId: media.publicId,
+            media: dto.BaseSongWithAlbumResponseSchema.parse(media),
+        })),
+    });
+    const sync = createFixtureSync({
+        viewer: { publicId: "fixture-user", username: "fixture" },
+        defaults: defaultSync,
+        authorized: (request) =>
+            request.headers.cookie?.includes("session_id=fixture") ?? false,
+        onProtocolError: (error) => protocolErrors.push(error),
+    });
+    const sockets = new WebSocketServer({ noServer: true });
+    server.on("upgrade", (request, socket, head) => {
+        const { pathname } = new URL(
+            request.url ?? "/",
+            "http://fixture.invalid"
+        );
+        if (pathname === "/sync/v1") sync.handleUpgrade(request, socket, head);
+        else if (pathname === "/ws")
+            sockets.handleUpgrade(request, socket, head, (ws) =>
+                sockets.emit("connection", ws, request)
+            );
+        else socket.destroy();
+    });
     sockets.on("connection", (socket) => {
         // Desktop receives its initial friend list through the social handshake.
         // Opt into the same DTO-backed snapshot as an injected HTTP friend list.
@@ -1133,6 +1208,7 @@ export async function createFixtureBackend(port = 0) {
         item.imageUrl = `${url}/assets/artwork.svg`;
     }
     for (const item of catalog) item.audioUrl = `${url}/assets/silence.wav`;
+    sync.reset();
     return {
         url,
         calls,
@@ -1142,6 +1218,7 @@ export async function createFixtureBackend(port = 0) {
         messages,
         protocolErrors,
         close: async () => {
+            sync.close();
             for (const socket of sockets.clients) socket.terminate();
             sockets.close();
             server.closeAllConnections();

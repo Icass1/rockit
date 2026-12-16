@@ -350,6 +350,14 @@ depends on it.
 - **Bootstrap screen**: `SyncBootstrapScreen` in `packages/ui` shows the
   `status.progress` of the first login, or the current step while there is no
   progress to show (connecting, offline, app too old, error).
+- **The first sync gates the whole app.** The sync engine is the data layer of
+  every feature, not of the library alone, so an app that renders before the
+  copy is complete shows half-empty screens. `SyncBootstrapGate` renders the
+  bootstrap screen *in place of* the app whenever the device holds no complete
+  copy: the first login, after the browser evicts storage, or when a schema
+  change re-bootstraps. It stays out of the way while the device's copy is
+  read (so returning users never see it) and while signed out. The screen
+  speaks of setting up Rockit, never of one feature.
 
 ### 6.7 Diagnostics
 
@@ -603,8 +611,8 @@ verification items are listed so that none is skipped.
 - [ ] Pass the platform `subscribeToResume` adapter (the provider reconnects and flushes the outbox on it) (web done: page shown again or back online)
 - [ ] Pass a `subscribeToBackground` adapter on web, the PWA and the APK, so the outbox flushes before suspension (web done: page hidden or unloaded)
 - [ ] Wire the network adapter to pause reconnects while offline on the APK
-- [x] Show the bootstrap screen on first login on web (`SyncShell`; hidden while the device's copy is read, so returning users never see it)
-- [ ] Show the bootstrap screen on first login on mobile
+- [x] Show the bootstrap screen on first login on web (`SyncBootstrapGate` in `WebSyncProvider` renders it full screen in place of the whole app until the copy is complete; hidden while the device's copy is read, so returning users never see it)
+- [ ] Show the bootstrap screen on first login on mobile (mount `SyncBootstrapGate` around the root navigator, as on web)
 - [ ] Mount the rejection toast on web and mobile (web done)
 - [ ] Mount the development panel behind a dev setting on web and mobile (web done: development builds with `localStorage["rockit:sync-diagnostics"] = "on"`)
 - [x] Add the ESLint rule banning `Http` imports in UI code, enforced in migrated folders (web: `SYNC_MIGRATED` in `apps/web/eslint.config.mjs`)

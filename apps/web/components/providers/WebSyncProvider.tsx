@@ -1,16 +1,19 @@
 "use client";
 
 import { useCallback, useMemo, type JSX, type ReactNode } from "react";
-import { SyncProvider } from "@rockit/ui/headless/sync";
+import { SyncBootstrapGate, SyncProvider } from "@rockit/ui/headless/sync";
 import { WEB_SYNC_URL, webSyncAdapters } from "@/lib/runtime/webSyncAdapters";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useSession } from "@/components/providers/SessionProvider";
+import SyncBootstrapFullScreen from "@/components/Sync/SyncBootstrapFullScreen";
 import SyncShell from "@/components/Sync/SyncShell";
 
 /**
  * Runs the sync engine for the signed-in user. The app renders the same tree
  * before the client exists (on the server, while signed out and during the
- * first client render), with null sync contexts, so nothing remounts.
+ * first client render), with null sync contexts, so nothing remounts. While
+ * the device holds no copy of the account yet, the first sync's progress
+ * replaces the whole app until the copy is complete.
  */
 export function WebSyncProvider({
     children,
@@ -30,11 +33,13 @@ export function WebSyncProvider({
     const onUnauthorized = useCallback(() => {
         void userManager.updateAsync();
     }, [userManager]);
+    // Every feature reads the synced copy, so while the first sync runs the
+    // app does not render at all: only its progress shows.
     const app = (
-        <>
+        <SyncBootstrapGate screen={<SyncBootstrapFullScreen />}>
             {children}
             <SyncShell />
-        </>
+        </SyncBootstrapGate>
     );
     return (
         <SyncProvider

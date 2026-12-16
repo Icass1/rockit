@@ -6,8 +6,8 @@ import {
     defineRemoteQuery,
     RemoteQueryClient,
     remoteQueryKey,
-    type RemoteQuerySyncSource,
 } from "../../../packages/shared/src/lib/sync/engine/remoteQuery";
+import type { RemoteQuerySyncSource } from "../../../packages/shared/src/models/interfaces/remoteQuery";
 
 const StatsSchema = z.object({ plays: z.number() });
 

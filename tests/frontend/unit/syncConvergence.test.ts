@@ -6,7 +6,7 @@ import {
 } from "../../../packages/shared/src/lib/sync/domain/rockitSyncSchema";
 import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
 import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
-import type { SyncSocket } from "../../../packages/shared/src/lib/sync/engine/syncTypes";
+import type { SyncSocket } from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 /**
  * Rebase convergence: whatever the interleaving of local mutations, other

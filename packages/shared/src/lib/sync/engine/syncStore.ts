@@ -1,14 +1,14 @@
+import type {
+    SyncChangeSet,
+    SyncMutation,
+    SyncPendingMutation,
+    SyncReader,
+    SyncTable,
+    SyncWriteTransaction,
+} from "@/models/interfaces/syncEngine";
+import type { SyncIndexValues } from "@/models/types/syncEngine";
 import { structuralShare } from "@/lib/sync/engine/structuralShare";
-import {
-    syncIndexName,
-    type SyncChangeSet,
-    type SyncIndexValues,
-    type SyncMutation,
-    type SyncPendingMutation,
-    type SyncReader,
-    type SyncTable,
-    type SyncWriteTransaction,
-} from "@/lib/sync/engine/syncTypes";
+import { syncIndexName } from "@/lib/sync/engine/syncDefinitions";
 
 const DELETED = Symbol("deleted");
 type OverlayValue = unknown | typeof DELETED;

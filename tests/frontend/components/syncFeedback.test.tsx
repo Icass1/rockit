@@ -22,7 +22,7 @@ import type {
     SyncDiagnostics,
     SyncRejection,
     SyncStatus,
-} from "../../../packages/shared/src/lib/sync/engine/syncTypes";
+} from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 afterEach(cleanup);
 

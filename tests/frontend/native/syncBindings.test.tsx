@@ -1,5 +1,5 @@
 import { MemorySyncStorage } from "@rockit/shared/lib/sync/engine/memorySyncStorage";
-import type { SyncSocket } from "@rockit/shared/lib/sync/engine/syncTypes";
+import type { SyncSocket } from "@rockit/shared/models/interfaces/syncEngine";
 import {
     SyncProvider,
     useSyncClient,

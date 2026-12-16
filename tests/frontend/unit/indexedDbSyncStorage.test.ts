@@ -6,10 +6,8 @@ import {
     IndexedDbSyncStorage,
 } from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
 import { syncStorageName } from "../../../packages/shared/src/lib/sync/engine/syncStorageName";
-import type {
-    SyncPendingMutation,
-    SyncStoredRow,
-} from "../../../packages/shared/src/lib/sync/engine/syncTypes";
+import type { SyncPendingMutation } from "../../../packages/shared/src/models/interfaces/syncEngine";
+import type { SyncStoredRow } from "../../../packages/shared/src/models/types/syncEngine";
 import { describeSyncStorageContract } from "../fixtures/syncStorageContract";
 
 let database = 0;

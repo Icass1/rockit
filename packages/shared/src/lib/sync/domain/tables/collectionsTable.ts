@@ -1,7 +1,7 @@
 import { SyncCollectionRowSchema, type SyncCollectionRow } from "@/dto";
 import { syncMediaRef } from "@/lib/sync/domain/tables/syncRowRefs";
 import { SYNC_TABLES } from "@/lib/sync/domain/tables/syncTableNames";
-import { defineSyncTable } from "@/lib/sync/engine/syncTypes";
+import { defineSyncTable } from "@/lib/sync/engine/syncDefinitions";
 
 /** Albums and playlists, each with its ordered entries. */
 export const collectionsTable = defineSyncTable<SyncCollectionRow>({

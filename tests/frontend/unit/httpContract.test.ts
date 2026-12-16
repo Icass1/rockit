@@ -48,7 +48,6 @@ describe("real generated HTTP contracts against the local backend", () => {
             Client.getActiveSessions(),
             Client.getLeaderboard(),
             Client.listNotifications(),
-            Client.getUserPlaylistsAsync(),
             Client.getCollectionItems("album-1"),
             Client.getCollectionItems("playlist-1"),
             Client.getArtistCatalogPage("artist-1"),

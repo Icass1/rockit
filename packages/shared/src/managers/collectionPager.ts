@@ -27,6 +27,11 @@ export class CollectionPager {
         });
     }
 
+    /** The pager for a list nested in this one, from the same source. */
+    createChild(publicId: string): CollectionPager {
+        return new CollectionPager(publicId);
+    }
+
     dispose(): void {
         this.generation++;
         clearTimeout(this.searchTimer);

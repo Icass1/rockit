@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { structuralShare } from "../../../packages/shared/src/lib/sync/structuralShare";
+import { structuralShare } from "../../../packages/shared/src/lib/sync/engine/structuralShare";
 
 describe("structuralShare", () => {
     it("returns the previous value when nothing changed", () => {

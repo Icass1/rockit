@@ -9,8 +9,8 @@ import {
     type SyncRowOp,
 } from "@/dto";
 import { atom, onMount, type ReadableAtom } from "nanostores";
-import { structuralShare } from "@/lib/sync/structuralShare";
-import { SyncReadSet, SyncStore } from "@/lib/sync/syncStore";
+import { structuralShare } from "@/lib/sync/engine/structuralShare";
+import { SyncReadSet, SyncStore } from "@/lib/sync/engine/syncStore";
 import type {
     SyncDiagnostics,
     SyncMeta,
@@ -25,7 +25,7 @@ import type {
     SyncStorageSnapshot,
     SyncStorageWrite,
     SyncTable,
-} from "@/lib/sync/syncTypes";
+} from "@/lib/sync/engine/syncTypes";
 
 export const SYNC_PROTOCOL_VERSION = 1;
 

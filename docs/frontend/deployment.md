@@ -104,7 +104,7 @@ updated. Roll back the web and PWA bundles with it, or ship the fix forward.
 ### Protocol version
 
 `PROTOCOL_VERSION` in `apps/backend/core/framework/sync/syncConnection.py` and
-`SYNC_PROTOCOL_VERSION` in `packages/shared/src/lib/sync/syncClient.ts` describe the
+`SYNC_PROTOCOL_VERSION` in `packages/shared/src/lib/sync/engine/syncClient.ts` describe the
 message format: message types, their fields, and the meaning of close codes.
 Increase both by one, in the same pull request, when a message changes in a way an
 older peer cannot read. Fields that an older peer can ignore do not need a bump.

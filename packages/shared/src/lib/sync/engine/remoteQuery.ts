@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import type { SyncCacheEntry, SyncStorage } from "@/lib/sync/syncTypes";
+import type { SyncCacheEntry, SyncStorage } from "@/lib/sync/engine/syncTypes";
 
 /**
  * Data the engine cannot sync (provider search, stats, recommendations…),

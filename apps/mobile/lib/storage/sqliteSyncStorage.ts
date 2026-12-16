@@ -6,7 +6,7 @@ import type {
     SyncStorage,
     SyncStorageSnapshot,
     SyncStorageWrite,
-} from "@rockit/shared/lib/sync/syncTypes";
+} from "@rockit/shared/lib/sync/engine/syncTypes";
 import type {
     SyncSqliteConnection,
     SyncSqliteDatabase,

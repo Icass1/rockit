@@ -6,7 +6,7 @@ import type {
     SyncStorage,
     SyncStorageSnapshot,
     SyncStorageWrite,
-} from "@/lib/sync/syncTypes";
+} from "@/lib/sync/engine/syncTypes";
 
 /**
  * Keeps synced data in memory only; for tests and runtimes without storage.

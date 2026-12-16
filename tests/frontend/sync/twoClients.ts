@@ -1,6 +1,8 @@
 import { deepStrictEqual } from "node:assert/strict";
 import type { SyncCollectionRow, SyncLibraryRow } from "@/dto";
-import { MemorySyncStorage } from "@/lib/sync/memorySyncStorage";
+import { MemorySyncStorage } from "@/lib/sync/engine/memorySyncStorage";
+import { SyncClient } from "@/lib/sync/engine/syncClient";
+import type { SyncSocket } from "@/lib/sync/engine/syncTypes";
 import {
     createSyncPublicId,
     ROCKIT_SYNC_SCHEMA_VERSION,
@@ -9,8 +11,6 @@ import {
     SYNC_MUTATIONS,
     SYNC_TABLES,
 } from "@/lib/sync/rockitSync";
-import { SyncClient } from "@/lib/sync/syncClient";
-import type { SyncSocket } from "@/lib/sync/syncTypes";
 
 /**
  * Real ``SyncClient``s against a running ``/sync/v1``, driven by the backend's

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SyncDiagnostics } from "@rockit/shared/lib/sync/syncTypes";
+import type { SyncDiagnostics } from "@rockit/shared/lib/sync/engine/syncTypes";
 import { useSyncClient } from "./useSyncClient";
 
 /** How often a diagnostics panel refreshes its row counts, in milliseconds. */

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
+import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
+import type { SyncSocket } from "../../../packages/shared/src/lib/sync/engine/syncTypes";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
     rockitSyncMutations,
 } from "../../../packages/shared/src/lib/sync/rockitSync";
-import { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
-import type { SyncSocket } from "../../../packages/shared/src/lib/sync/syncTypes";
 
 /**
  * Rebase convergence: whatever the interleaving of local mutations, other

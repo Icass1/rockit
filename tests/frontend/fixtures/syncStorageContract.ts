@@ -5,7 +5,7 @@ import type {
     SyncStorage,
     SyncStorageSnapshot,
     SyncStoredRow,
-} from "../../../packages/shared/src/lib/sync/syncTypes";
+} from "../../../packages/shared/src/lib/sync/engine/syncTypes";
 
 /** Creates storage for one contract test; ``reopen`` reads the same data back. */
 export interface SyncStorageContractTarget {

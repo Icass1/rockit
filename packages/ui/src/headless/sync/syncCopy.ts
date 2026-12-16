@@ -38,7 +38,14 @@ export function syncBootstrapView(
     vocabulary: Vocabulary,
     locale: string
 ): SyncBootstrapView | null {
-    if (status.hasData || status.phase === "signed-out") return null;
+    // While the device's copy is read from storage the client cannot tell yet
+    // whether it has one; showing the screen then would flash it on every start.
+    if (
+        status.hasData ||
+        status.phase === "signed-out" ||
+        status.phase === "loading"
+    )
+        return null;
     const base = {
         title: vocabulary.SYNC_BOOTSTRAP_TITLE,
         description: vocabulary.SYNC_BOOTSTRAP_DESCRIPTION,

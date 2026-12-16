@@ -9,14 +9,9 @@ from core.responses.basePlaylistWithMediasResponse import (
     BasePlaylistWithMediasResponse,
 )
 from core.responses.okResponse import OkResponse
-from default.framework.models.playlist import (
-    PlaylistMediaAddModel,
-)
 from default.framework.playlist import Playlist
 from default.framework.playlistImage import MAX_PLAYLIST_IMAGE_BYTES, PlaylistImage
-from default.requests.addMediaToPlaylistRequest import AddMediaToPlaylistRequest
 from logger import getLogger
-from result import Result
 
 logger: Logger = getLogger(__name__)
 router = APIRouter(
@@ -88,27 +83,4 @@ async def generate_playlist_image_async(request: Request, playlist_public_id: st
     if result.is_not_ok():
         logger.error("Cannot generate playlist image: %s", result.info())
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
-    return OkResponse()
-
-
-@router.post("/{playlist_public_id}/media", response_model=OkResponse)
-async def add_media_to_playlist_async(
-    request: Request, playlist_public_id: str, media_request: AddMediaToPlaylistRequest
-) -> OkResponse:
-    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
-    user = AuthMiddleware.get_current_user(request)
-    if user.is_not_ok():
-        logger.error(f"Error getting user from session. {user.info()}")
-        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-
-    a_result: Result[PlaylistMediaAddModel] = await Playlist.add_media_to_playlist_async(
-        session=session,
-        playlist_public_id=playlist_public_id,
-        user_id=user.result().id,
-        media_public_id=media_request.mediaPublicId,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error adding media to playlist. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
     return OkResponse()

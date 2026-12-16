@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio.session import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.user import UserRow
-from core.access.db.ormModels.user_library_media import UserLibraryMediaRow
 from core.access.db.ormModels.user_liked_media import UserLikedMediaRow
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.enums.repeatModeEnum import RepeatModeEnum
@@ -443,31 +442,6 @@ async def get_user_library_medias(
         stations=stations,
         shared=[],
     )
-
-
-@router.get(path="/library/media/{media_public_id}")
-async def add_media_to_library(request: Request, media_public_id: str) -> OkResponse:
-    """Add media to the user's library."""
-
-    session: AsyncSession = DBSessionMiddleware.get_session(request)
-
-    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
-    if a_result_user.is_not_ok():
-        logger.error(f"Error getting current user. {a_result_user.info()}")
-        raise HTTPException(
-            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
-        )
-
-    a_result: Result[UserLibraryMediaRow] = await User.add_media_to_library(
-        session=session,
-        user_id=a_result_user.result().id,
-        media_public_id=media_public_id,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error adding media to library. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    return OkResponse()
 
 
 @router.get("/liked-media")

@@ -433,18 +433,6 @@ export class BaseHttp {
         );
     }
 
-    static async addMediaToPlaylistAsync(
-        playlistPublicId: string,
-        payload: dto.AddMediaToPlaylistRequest
-    ) {
-        return this.apiPostAsync(
-            `/default/playlist/${encodeURIComponent(playlistPublicId)}/media`,
-            dto.AddMediaToPlaylistRequestSchema,
-            dto.OkResponseSchema,
-            payload
-        );
-    }
-
     static async browseDownloads(
         page?: number,
         status?: string,
@@ -1524,13 +1512,6 @@ export class BaseHttp {
             dto.UpdateLangRequestSchema,
             dto.OkResponseSchema,
             payload
-        );
-    }
-
-    static async addMediaToLibrary(mediaPublicId: string) {
-        return this.apiGetAsync(
-            `/user/library/media/${encodeURIComponent(mediaPublicId)}`,
-            dto.OkResponseSchema
         );
     }
 

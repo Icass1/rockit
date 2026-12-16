@@ -50,6 +50,7 @@ test("a Zod-invalid HTTP 200 cannot expose an undefined successful result", asyn
 test("validated session data remains successful", async () => {
     const result = await client(
         Response.json({
+            publicId: "listener-user",
             username: "listener",
             image: "",
             admin: false,

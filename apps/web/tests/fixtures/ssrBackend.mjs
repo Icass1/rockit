@@ -85,6 +85,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/user/session")
         return req.headers.cookie?.includes("session_id=fixture")
             ? send({
+                  publicId: "ssr-fixture-listener",
                   username: "SSR fixture listener",
                   theme: themes.get(sessionId) ?? "dark",
                   image: "",

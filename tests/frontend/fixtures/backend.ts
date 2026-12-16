@@ -112,6 +112,7 @@ export async function createFixtureBackend(port = 0) {
     let queue: dto.QueueResponseItem[] = [];
     let currentQueueMediaId: number | null = null;
     const session = () => ({
+        publicId: "fixture-user",
         username: "fixture",
         image: "",
         admin: false,

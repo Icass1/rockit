@@ -630,11 +630,11 @@ verification items are listed so that none is skipped.
 
 - [ ] Optimistic `apply` for each new mutation
 - [ ] Commands `playlists.*` and `library.*`
-- [ ] Selectors: library items by type, playlist with entries, album with tracks, user playlists for the sidebar
+- [ ] Selectors: library items by type, playlist with entries, album with tracks, user playlists for the sidebar (library items by type done: `selectLibraryItems`, read by the shared `useLibrary` hook)
 
 **Web**
 
-- [ ] Library page reads selectors
+- [x] Library page reads selectors (the server sends only the frame; top albums are a `RemoteQuery`; the offline route renders from the synced copy, so the offline library snapshot is gone)
 - [ ] Sidebar playlists read selectors
 - [ ] Playlist page reads selectors and subscribes to non-owned playlists
 - [ ] Album page reads selectors and subscribes to the album

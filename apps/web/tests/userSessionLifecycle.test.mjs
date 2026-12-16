@@ -42,6 +42,7 @@ const flush = async () => {
 };
 const session = (username = "first", overrides = {}) => ({
     username,
+    publicId: "session-user",
     theme: "dark",
     queueType: "SORTED",
     repeatMode: "OFF",

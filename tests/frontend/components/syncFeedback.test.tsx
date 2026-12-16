@@ -126,7 +126,6 @@ describe("syncBootstrapView", () => {
         });
         for (const [phase, key] of [
             ["connecting", "SYNC_BOOTSTRAP_CONNECTING"],
-            ["loading", "SYNC_BOOTSTRAP_CONNECTING"],
             ["offline", "SYNC_BOOTSTRAP_OFFLINE"],
             ["unsupported", "SYNC_BOOTSTRAP_UNSUPPORTED"],
             ["error", "SYNC_BOOTSTRAP_ERROR"],
@@ -134,6 +133,12 @@ describe("syncBootstrapView", () => {
             expect(
                 syncBootstrapView({ ...STATUS, phase }, vocabulary, "en")
             ).toMatchObject({ detail: vocabulary[key], progress: null });
+    });
+
+    it("hides while the device's copy is still being read", () => {
+        expect(
+            syncBootstrapView({ ...STATUS, phase: "loading" }, vocabulary, "en")
+        ).toBeNull();
     });
 
     it("hides once the device holds the data or nobody is signed in", () => {

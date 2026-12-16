@@ -294,6 +294,10 @@ depends on it.
 - Move `SyncProvider`, `useSyncQuery` (rebuilt on `useSyncExternalStore`) and
   `useViewer` into `packages/ui/src/headless/sync`, so Next, React Native Web and
   React Native share one implementation.
+- `SyncProvider` keeps its context providers mounted whatever its state and
+  holds null in them until the viewer's client exists. An app passes its own
+  tree as `fallback` to render it without data on the server and before the
+  client starts; the switch to `children` then remounts nothing.
 - Selectors return structurally shared results, so an unchanged row keeps its
   identity and memoized rows do not re-render.
 
@@ -305,7 +309,9 @@ depends on it.
 - A 4001 close from the server signs the user out on every platform. The
   shared `SyncProvider` wipes the account and then calls its `onUnauthorized`
   prop, where the app ends its session. An explicit sign-out calls
-  `useSyncSignOut()` before ending the session with the server.
+  `useSyncSignOut()` before ending the session with the server. The web app
+  wipes after the server confirms the sign-out instead (`useSignOut`), so a
+  failed sign-out leaves the still signed-in user their data.
 - Caches kept beside the client register a wipe with `SyncClient.onReset`.
 - Account switching starts a new client; nothing from the previous account is
   ever shown.
@@ -590,20 +596,20 @@ verification items are listed so that none is skipped.
 
 ### 12.4 S0 — shell
 
-- [ ] Mount the shared `SyncProvider` in the web app layout
+- [x] Mount the shared `SyncProvider` in the web app layout (`WebSyncProvider`; the session now carries the user's `publicId`, which names the account's storage)
 - [ ] Mount it in the mobile root layout (PWA and APK)
-- [ ] Wire the IndexedDB adapter for web and PWA
+- [ ] Wire the IndexedDB adapter for web and PWA (web done in `webSyncAdapters`; the PWA's `platform/sync.web.ts` is mounted with the mobile provider)
 - [ ] Wire the SQLite adapter for the APK
-- [ ] Pass the platform `subscribeToResume` adapter (the provider reconnects and flushes the outbox on it)
-- [ ] Pass a `subscribeToBackground` adapter on web, the PWA and the APK, so the outbox flushes before suspension
+- [ ] Pass the platform `subscribeToResume` adapter (the provider reconnects and flushes the outbox on it) (web done: page shown again or back online)
+- [ ] Pass a `subscribeToBackground` adapter on web, the PWA and the APK, so the outbox flushes before suspension (web done: page hidden or unloaded)
 - [ ] Wire the network adapter to pause reconnects while offline on the APK
-- [ ] Show the bootstrap screen on first login on web
+- [x] Show the bootstrap screen on first login on web (`SyncShell`; hidden while the device's copy is read, so returning users never see it)
 - [ ] Show the bootstrap screen on first login on mobile
-- [ ] Mount the rejection toast on web and mobile
-- [ ] Mount the development panel behind a dev setting on web and mobile
-- [ ] Add the ESLint rule banning `Http` imports in UI code, enforced in migrated folders
-- [ ] Add the data-flow rules (§4.1) to `AGENTS.md`, `apps/web/AGENTS.md` and `apps/mobile/AGENTS.md`
-- [ ] Verify: login → bootstrap → data present on all three platforms; sign-out wipes it
+- [ ] Mount the rejection toast on web and mobile (web done)
+- [ ] Mount the development panel behind a dev setting on web and mobile (web done: development builds with `localStorage["rockit:sync-diagnostics"] = "on"`)
+- [x] Add the ESLint rule banning `Http` imports in UI code, enforced in migrated folders (web: `SYNC_MIGRATED` in `apps/web/eslint.config.mjs`)
+- [x] Add the data-flow rules (§4.1) to `AGENTS.md`, `apps/web/AGENTS.md` and `apps/mobile/AGENTS.md`
+- [ ] Verify: login → bootstrap → data present on all three platforms; sign-out wipes it (not yet run in a browser or on a device)
 
 ### 12.5 S1 — library and playlists
 

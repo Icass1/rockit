@@ -18,6 +18,9 @@ const NETWORK_IN_UI =
 const SYNC_MIGRATED = [
     "components/Sync/**",
     "components/providers/WebSyncProvider.tsx",
+    "components/Library/LibraryLists.tsx",
+    "components/Library/hooks/useLibraryData.ts",
+    "app/(protected)/(app)/(account)/library/page.tsx",
 ];
 
 const eslintConfig = defineConfig([

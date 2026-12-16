@@ -123,7 +123,6 @@ test("pending bulk updates suppress duplicates and cannot update a different acc
     state.wait = null;
 });
 
-
 test("inbox starts unread and only includes read history after an explicit selection", async () => {
     const manager = createManager();
     await manager.refreshAsync();

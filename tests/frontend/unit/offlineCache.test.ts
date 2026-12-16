@@ -8,6 +8,7 @@ import {
 import { createOfflineMetadataCache } from "../../../packages/platform-browser/src/offline/httpCache";
 
 const session = {
+    publicId: "alice-user",
     username: "alice",
     image: "",
     admin: false,

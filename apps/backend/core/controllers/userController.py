@@ -190,6 +190,7 @@ async def get_session(request: Request) -> SessionResponse:
         )
 
     return SessionResponse(
+        publicId=a_result_user.result().public_id,
         username=a_result_user.result().username,
         image=a_result_image_url.result(),
         admin=a_result_user.result().admin,

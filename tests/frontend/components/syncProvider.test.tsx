@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import {
     SyncClientContext,
     SyncProvider,
@@ -91,6 +91,32 @@ describe("SyncProvider", () => {
         );
         expect(screen.getByText("signed out")).toBeTruthy();
         expect(adapters.createStorage).not.toHaveBeenCalled();
+    });
+
+    it("keeps the app mounted when it is also the fallback", async () => {
+        const { adapters } = createAdapters();
+        const mounts = vi.fn();
+        const seen: boolean[] = [];
+        function Counted() {
+            seen.push(useContext(SyncClientContext) !== null);
+            useEffect(() => mounts(), []);
+            return <Probe />;
+        }
+        const app = <Counted />;
+        render(
+            <SyncProvider
+                url="ws://test/sync/v1"
+                viewer={alice}
+                adapters={adapters}
+                fallback={app}
+            >
+                {app}
+            </SyncProvider>
+        );
+        expect(await screen.findByText("client for alice")).toBeTruthy();
+        expect(seen[0]).toBe(false);
+        expect(seen.at(-1)).toBe(true);
+        expect(mounts).toHaveBeenCalledTimes(1);
     });
 
     it("never shows the previous user's client after a switch", async () => {

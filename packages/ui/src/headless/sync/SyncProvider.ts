@@ -54,7 +54,11 @@ export interface SyncProviderProps {
      * session here: clear the viewer and go to the login screen.
      */
     onUnauthorized?: () => void;
-    /** Rendered until the viewer's client exists. */
+    /**
+     * Rendered until the viewer's client exists, with null sync contexts. Pass
+     * the same tree as ``children`` to render the app without data meanwhile;
+     * the switch to ``children`` then keeps every component mounted.
+     */
     fallback?: ReactNode;
     children?: ReactNode;
 }
@@ -126,27 +130,24 @@ export function SyncProvider({
         };
     }, [url, adapters, publicId, username]);
 
-    if (!session || !viewer || session.publicId !== viewer.publicId)
-        return createElement(SyncFallback, null, fallback);
+    const ready =
+        session !== null &&
+        viewer !== null &&
+        session.publicId === viewer.publicId;
+    // The providers stay in place whatever the state, so swapping the fallback
+    // for the children never remounts them: an app may pass its own tree as the
+    // fallback and render it, without data, before the client exists.
     return createElement(
         SyncClientContext.Provider,
-        { value: session.client },
+        { value: ready ? session.client : null },
         createElement(
             RemoteQueryContext.Provider,
-            { value: session.remote },
+            { value: ready ? session.remote : null },
             createElement(
                 SyncViewerContext.Provider,
-                { value: viewer },
-                children
+                { value: ready ? viewer : null },
+                ready ? children : fallback
             )
         )
-    );
-}
-
-function SyncFallback({ children }: { children?: ReactNode }): ReactElement {
-    return createElement(
-        SyncClientContext.Provider,
-        { value: null },
-        createElement(RemoteQueryContext.Provider, { value: null }, children)
     );
 }

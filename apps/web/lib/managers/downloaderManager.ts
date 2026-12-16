@@ -3,7 +3,9 @@ import type {
     DownloadItemResponse,
     DownloadProgressMessage,
     DownloadTotalsResponse,
+    MediaTypeName,
 } from "@/dto";
+import { MediaTypeNameSchema } from "@/dto";
 import {
     BaseSearchResultsItem,
     EEvent,
@@ -20,6 +22,15 @@ import type {
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { ArrayAtom, createArrayAtom, createAtom } from "@/lib/store";
+import type { SyncWriter } from "@/lib/sync/syncWriter";
+
+/** A download's media type, when the server named one the sync engine knows. */
+function downloadMediaType(
+    item: DownloadItemResponse
+): MediaTypeName | undefined {
+    const parsed = MediaTypeNameSchema.safeParse(item.contentType);
+    return parsed.success ? parsed.data : undefined;
+}
 
 export interface DownloadInfo {
     publicId: string;
@@ -324,8 +335,7 @@ export class DownloaderManager {
 
     async runActionAsync(
         item: DownloadItemResponse,
-        action: "cancel" | "delete" | "retry" | "library" | "playlist",
-        playlistId?: string
+        action: "cancel" | "delete" | "retry"
     ): Promise<void> {
         const sessionVersion = this.sessionVersion;
         if (this.pendingAtom.get()[item.publicId]) return;
@@ -358,13 +368,7 @@ export class DownloaderManager {
                     ? await Http.cancelDownload(item.publicId)
                     : action === "delete"
                       ? await Http.deleteDownload(item.publicId)
-                      : action === "retry"
-                        ? await Http.retryDownload(item.publicId)
-                        : action === "playlist" && playlistId
-                          ? await Http.addMediaToPlaylistAsync(playlistId, {
-                                mediaPublicId: item.mediaPublicId,
-                            })
-                          : await Http.addMediaToLibrary(item.mediaPublicId);
+                      : await Http.retryDownload(item.publicId);
             if (sessionVersion !== this.sessionVersion) return;
             if (!result.isOk()) throw new Error(result.message);
             rockIt.notificationManager.notifySuccess(
@@ -372,12 +376,7 @@ export class DownloaderManager {
                     ? rockIt.vocabularyManager.vocabulary.DOWNLOAD_CANCELLED
                     : action === "delete"
                       ? rockIt.vocabularyManager.vocabulary.DELETE_SUCCESS
-                      : action === "retry"
-                        ? rockIt.vocabularyManager.vocabulary.DOWNLOAD_STARTED
-                        : action === "playlist"
-                          ? rockIt.vocabularyManager.vocabulary
-                                .ADDED_TO_PLAYLIST
-                          : rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY
+                      : rockIt.vocabularyManager.vocabulary.DOWNLOAD_STARTED
             );
             if (action === "delete" || action === "cancel") {
                 if (action === "cancel") {
@@ -438,9 +437,41 @@ export class DownloaderManager {
         }
     }
 
+    /** Saves a downloaded item's media through the sync engine. */
+    addItemToLibrary(client: SyncWriter, item: DownloadItemResponse): void {
+        rockIt.libraryManager.saveToLibrary(client, {
+            publicId: item.mediaPublicId,
+            type: downloadMediaType(item),
+        });
+        rockIt.notificationManager.notifySuccess(
+            rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY
+        );
+    }
+
+    /** Appends a downloaded item's media to a playlist through the sync engine. */
+    addItemToPlaylist(
+        client: SyncWriter,
+        item: DownloadItemResponse,
+        playlistPublicId: string
+    ): void {
+        const type = downloadMediaType(item);
+        rockIt.playlistManager.addMedia(client, playlistPublicId, {
+            publicId: item.mediaPublicId,
+            type: type ?? "song",
+        });
+        rockIt.notificationManager.notifySuccess(
+            rockIt.vocabularyManager.vocabulary.ADDED_TO_PLAYLIST
+        );
+    }
+
+    /**
+     * ``client`` saves a group with a source album or playlist through the
+     * sync engine; a group without one is saved by the server, item by item.
+     */
     async runGroupActionAsync(
         group: DownloadBrowseGroupResponse,
-        action: "cancel" | "delete" | "retry" | "library"
+        action: "cancel" | "delete" | "retry" | "library",
+        client?: SyncWriter
     ): Promise<void> {
         const sessionVersion = this.sessionVersion;
         if (this.groupPendingAtom.get()[group.publicId]) return;
@@ -499,8 +530,13 @@ export class DownloaderManager {
             );
         try {
             if (action === "library") {
-                if (group.sourcePublicId) {
-                    await this.addGroupToLibraryAsync(group.sourcePublicId);
+                if (group.sourcePublicId && client) {
+                    rockIt.libraryManager.saveToLibrary(client, {
+                        publicId: group.sourcePublicId,
+                    });
+                    rockIt.notificationManager.notifySuccess(
+                        rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY
+                    );
                 } else {
                     const result = await Http.manageDownloadGroup(
                         group.publicId,
@@ -579,14 +615,6 @@ export class DownloaderManager {
                 this.groupPendingAtom.set(pending);
             }
         }
-    }
-
-    async addGroupToLibraryAsync(publicId: string): Promise<void> {
-        const result = await Http.addMediaToLibrary(publicId);
-        if (!result.isOk()) throw new Error(result.message);
-        rockIt.notificationManager.notifySuccess(
-            rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY
-        );
     }
 
     async init(): Promise<void> {

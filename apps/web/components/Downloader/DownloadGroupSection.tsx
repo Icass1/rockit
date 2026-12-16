@@ -1,10 +1,11 @@
 "use client";
 
-import { memo, useState, type JSX } from "react";
+import { memo, useContext, useState, type JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { DownloadBrowseGroupResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
+import { SyncClientContext } from "@rockit/ui/headless/sync";
 import {
     ChevronDown,
     ChevronLeft,
@@ -62,6 +63,7 @@ function DownloadGroupSection({
     group: DownloadBrowseGroupResponse;
 }): JSX.Element {
     const vocabulary = useVocabulary();
+    const syncClient = useContext(SyncClientContext) ?? undefined;
     const detail = useStore(rockIt.downloaderManager.detailAtom);
     const pending = useStore(rockIt.downloaderManager.groupPendingAtom)[
         group.publicId
@@ -159,7 +161,8 @@ function DownloadGroupSection({
                             onClick={() =>
                                 void rockIt.downloaderManager.runGroupActionAsync(
                                     group,
-                                    "library"
+                                    "library",
+                                    syncClient
                                 )
                             }
                         >
@@ -242,7 +245,8 @@ function DownloadGroupSection({
                         onClick={() =>
                             void rockIt.downloaderManager.runGroupActionAsync(
                                 group,
-                                "library"
+                                "library",
+                                syncClient
                             )
                         }
                     >

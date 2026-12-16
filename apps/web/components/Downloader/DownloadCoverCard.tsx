@@ -5,6 +5,7 @@ import Image from "next/image";
 import { DownloadItemResponse, type MediaResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
 import { getMediaSubtitle, isAlbum, isPlayable } from "@rockit/shared";
+import { useLibraryPlaylists } from "@rockit/ui/headless/sync";
 import {
     Check,
     Library,
@@ -43,7 +44,7 @@ function DownloadCoverCard({
     const pending = useStore(rockIt.downloaderManager.pendingAtom)[
         item.publicId
     ];
-    const playlists = useStore(rockIt.playlistManager.playlistsAtom);
+    const playlists = useLibraryPlaylists();
     const isCompleted = item.status === "COMPLETED";
     const isFailed = item.status === "FAILED";
     const isCancelled = item.status === "CANCELLED";

@@ -6,6 +6,7 @@ import {
     type TestInfo,
 } from "@playwright/test";
 import { listeningProfile } from "../fixtures/listeningProfile";
+import { syncMobileDevice } from "./syncSeed";
 
 /** Read the real workbook through the fixture API, never a second translation table. */
 export async function inspectVocabulary(
@@ -21,6 +22,7 @@ export async function inspectVocabulary(
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    if (host === "mobile") await syncMobileDevice(page);
     const update = await context.request.post(backend + "/user/lang", {
         data: { lang },
     });

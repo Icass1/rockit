@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { rowOf, seedSync, syncRows } from "./syncSeed";
 
 const backend = "http://127.0.0.1:18899";
 const desktop = process.env.FRONTEND_WEB_URL ?? "http://127.0.0.1:13000";
@@ -97,18 +98,33 @@ test.beforeEach(async ({ request, context }) => {
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
         { name: "session_id", value: "fixture", url: desktop, httpOnly: true },
     ]);
-    const album = await (
-        await request.get(backend + "/media/album/album-1")
-    ).json();
-    album.songs = Array.from({ length: 80 }, (_, index) => ({
-        ...album.songs[0],
-        ...(index > 0
-            ? { publicId: `zoom-song-${index}`, name: `Zoom song ${index}` }
-            : {}),
-    }));
-    album.total = album.songs.length;
-    await request.post(backend + "/__fixture/fault", {
-        data: { path: "/media/album/album-1", body: album },
+    // The album page reads the synced album row and the media rows it lists.
+    const rows = await syncRows(request);
+    const album = rowOf(rows.collections, "album-1");
+    const first = rowOf(rows.media, album.entries[0].publicId);
+    const songs = Array.from({ length: 80 }, (_, index) =>
+        index === 0
+            ? first
+            : {
+                  publicId: `zoom-song-${index}`,
+                  media: {
+                      ...first.media,
+                      publicId: `zoom-song-${index}`,
+                      name: `Zoom song ${index}`,
+                  },
+              }
+    );
+    await seedSync(request, {
+        media: songs,
+        collections: [
+            {
+                ...album,
+                entries: songs.map((song) => ({
+                    ...album.entries[0],
+                    publicId: song.publicId,
+                })),
+            },
+        ],
     });
 });
 

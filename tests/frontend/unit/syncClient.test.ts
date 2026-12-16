@@ -13,6 +13,7 @@ import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/
 import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
 import { defineSyncEvent } from "../../../packages/shared/src/lib/sync/engine/syncDefinitions";
 import type {
+    SyncLogger,
     SyncMutation,
     SyncSocket,
     SyncStorageWrite,
@@ -93,6 +94,7 @@ async function setup(
         mutations?: SyncMutation[];
         outboxIntervalMs?: number;
         now?: () => number;
+        logger?: SyncLogger;
     } = {}
 ) {
     const sockets: FakeSocket[] = [];
@@ -104,6 +106,7 @@ async function setup(
         mutations: [...rockitSyncMutations(VIEWER), ...(extra.mutations ?? [])],
         outboxIntervalMs: extra.outboxIntervalMs,
         now: extra.now,
+        logger: extra.logger,
         createSocket: () => {
             const socket = new FakeSocket();
             sockets.push(socket);
@@ -973,5 +976,50 @@ describe("SyncClient outbox", () => {
         await client.reset();
         expect((await storage.load()).pending).toEqual([]);
         expect(client.store.get("recent", "s1")).toBeUndefined();
+    });
+});
+
+describe("SyncClient debug log", () => {
+    it("logs the storage load, messages in and out, the bootstrap and going live", async () => {
+        const events: Array<[string, Record<string, unknown> | undefined]> = [];
+        const logger: SyncLogger = {
+            log: (event, details) => events.push([event, details]),
+        };
+        const { client, socket } = await setup(undefined, undefined, {
+            logger,
+        });
+        bootstrap(socket);
+        await client.flush();
+        const names = events.map(([event]) => event);
+        expect(names).toEqual(
+            expect.arrayContaining([
+                "start",
+                "storage loaded",
+                "socket open",
+                "→ hello",
+                "← welcome",
+                "← bootstrap_rows",
+                "bootstrap complete",
+                "live",
+                "phase bootstrapping → live",
+                "storage write",
+            ])
+        );
+        const complete = events.find(
+            ([event]) => event === "bootstrap complete"
+        )?.[1];
+        expect(complete).toMatchObject({ batches: 2, cursor: 10 });
+        expect(complete?.rows).toBeGreaterThan(0);
+        expect(events.find(([event]) => event === "live")?.[1]).toMatchObject({
+            mode: "bootstrap",
+        });
+    });
+
+    it("logs nothing without a logger", async () => {
+        const log = vi.spyOn(console, "log");
+        const { socket } = await setup();
+        bootstrap(socket);
+        expect(log).not.toHaveBeenCalled();
+        log.mockRestore();
     });
 });

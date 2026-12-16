@@ -14,6 +14,7 @@ import {
 import { RemoteQueryClient } from "@rockit/shared/lib/sync/engine/remoteQuery";
 import { SyncClient } from "@rockit/shared/lib/sync/engine/syncClient";
 import type {
+    SyncLogger,
     SyncSocket,
     SyncStorage,
 } from "@rockit/shared/models/interfaces/syncEngine";
@@ -40,6 +41,8 @@ export interface SyncAdapters {
      * to send the outbox before the platform may suspend it. Returns a cleanup.
      */
     subscribeToBackground?(listener: () => void): () => void;
+    /** Receives what the engine does, for debugging; omit to log nothing. */
+    logger?: SyncLogger;
 }
 
 export interface SyncProviderProps {
@@ -104,9 +107,14 @@ export function SyncProvider({
             createSocket: adapters.createSocket
                 ? (socketUrl) => adapters.createSocket!(socketUrl)
                 : undefined,
+            logger: adapters.logger,
         });
         // Remote queries share the account's storage and are wiped with it.
-        const remote = new RemoteQueryClient({ storage, sync: next });
+        const remote = new RemoteQueryClient({
+            storage,
+            sync: next,
+            logger: adapters.logger,
+        });
         setSession({ client: next, remote, publicId });
         void remote.load();
         void next.start();

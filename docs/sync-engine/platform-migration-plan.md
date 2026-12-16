@@ -631,7 +631,7 @@ verification items are listed so that none is skipped.
 - [x] ~~`playlist.setImage` mutation~~ Dropped: the REST upload and generate endpoints write `core.playlist.image_id`, and the change log delivers the new image to every client; a mutation pointing at an uploaded image would add a second write for nothing
 - [x] `library.add` mutation and handler test
 - [x] `library.remove` mutation and handler test
-- [ ] Measure the fan-out of a catalog change (album rename) and keep it to one indexed query
+- [x] Measure the fan-out of a catalog change (album rename) and keep it to one indexed query (`test_sync_fan_out.py`: with 30 users and one holder, every other connection read its whole library and graph, 2 queries, 485 ms in all; `SyncAccess.holds_any_async` now walks up from the changed media by index and stops them after 1 query, about 140 ms in all; the test also checks the plan uses `ix_core_playlist_media_media`)
 - [x] Generate DTOs for the new mutation args
 - [x] Apply a connection's mutations in order, and lock the playlist row in playlist edits (found here: the controller ran mutations concurrently, so a burst such as create-then-add, or an outbox resent after a reconnect, could be rejected)
 
@@ -650,7 +650,7 @@ verification items are listed so that none is skipped.
 - [x] Add-to-playlist menu uses commands (provider search results still go through REST, which adds them to Rockit first)
 - [x] Library drag and drop uses `playlist.addMedia` (it never reordered; drops are checked against the synced playlists the viewer owns)
 - [x] Playlist rename, delete, image, contributors and disabled entries use commands (web has rename, which uses its command, and image, which stays REST; it has no UI for delete, contributors or disabled entries)
-- [ ] Remove the server fetch from `(app)/page.tsx` for library data
+- [x] Remove the server fetch from `(app)/page.tsx` for library data (it fetches none; home stats and recommendations move to `RemoteQuery` in S10)
 
 **Mobile**
 
@@ -662,12 +662,12 @@ verification items are listed so that none is skipped.
 
 **Delete**
 
-- [ ] `libraryManager`, `playlistManager`, `albumManager` (web) (their reads and writes are gone; what remains is REST add-from-URL for provider results, the image upload, offline membership of downloaded songs, and relaying `/ws` messages that mobile's REST writes still send)
+- [ ] `libraryManager`, `playlistManager`, `albumManager` (web) (their reads and writes are gone; what remains is REST add-from-URL for provider results, the image upload, offline membership of downloaded songs, and relaying the `/ws` messages that REST add-from-URL and downloads still send)
 - [x] `useLibraryData` (mobile)
-- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders) (`playlist_renamed`, `playlist_deleted`, `library_media_removed`, `playlist_created` and `media_removed_from_playlist` are deleted; `library_media_added` and `media_added_to_playlist` are still sent by REST add-from-URL and by the web downloader's REST adds)
+- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders) (`playlist_renamed`, `playlist_deleted`, `library_media_removed`, `playlist_created` and `media_removed_from_playlist` are deleted; `library_media_added` and `media_added_to_playlist` are still sent by REST add-from-URL and downloads, and web views that read REST, such as library song search and the radio page, refresh on them)
 - [ ] Their `eventManager` events if nothing else uses them (`PlaylistRenamed`, `PlaylistDeleted` and `PlaylistCreated` are deleted; web views still read from REST refetch on the others, which the web now dispatches once the server's rows change)
-- [ ] `Http` methods for playlist and library reads and writes no client uses (update, delete, contributors, enable/disable entry, library remove, create, remove media and the user playlist list are gone; the web downloader still adds to libraries and playlists through REST)
-- [ ] REST routes in `playlistController` that no client uses (keep image upload) (the same routes are gone; add media stays for the web downloader)
+- [x] `Http` methods for playlist and library reads and writes no client uses (update, delete, contributors, enable/disable entry, library add and remove, create, add and remove media and the user playlist list are gone)
+- [x] REST routes in `playlistController` that no client uses (keep image upload) (the same routes are gone; the web downloader adds through commands now)
 
 **Verify**
 

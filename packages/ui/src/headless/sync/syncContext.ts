@@ -1,6 +1,6 @@
 import { createContext } from "react";
-import type { RemoteQueryClient } from "@rockit/shared/lib/sync/remoteQuery";
-import type { SyncClient } from "@rockit/shared/lib/sync/syncClient";
+import type { RemoteQueryClient } from "@rockit/shared/lib/sync/engine/remoteQuery";
+import type { SyncClient } from "@rockit/shared/lib/sync/engine/syncClient";
 import type { RockitSyncViewer } from "@rockit/shared/models/types/syncMutations";
 
 /** The signed-in user's sync client, provided by ``SyncProvider``. */

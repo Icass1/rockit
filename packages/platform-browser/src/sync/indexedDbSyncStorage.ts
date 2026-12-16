@@ -1,4 +1,4 @@
-import { syncStorageName } from "@rockit/shared/lib/sync/syncStorageName";
+import { syncStorageName } from "@rockit/shared/lib/sync/engine/syncStorageName";
 import type {
     SyncCacheEntry,
     SyncCacheWrite,
@@ -8,7 +8,7 @@ import type {
     SyncStorageSnapshot,
     SyncStorageWrite,
     SyncStoredRow,
-} from "@rockit/shared/lib/sync/syncTypes";
+} from "@rockit/shared/lib/sync/engine/syncTypes";
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 interface StoredPendingMutation {

@@ -21,7 +21,7 @@ import {
     type SyncMutation,
     type SyncRowRef,
     type SyncWriteTransaction,
-} from "@/lib/sync/syncTypes";
+} from "@/lib/sync/engine/syncTypes";
 
 /** Must match ``SCHEMA_VERSION`` in the backend's sync registry. */
 export const ROCKIT_SYNC_SCHEMA_VERSION = 1;

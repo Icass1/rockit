@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { SyncStore } from "../../../packages/shared/src/lib/sync/engine/syncStore";
 import {
     ROCKIT_SYNC_TABLES,
     SYNC_INDEXES,
 } from "../../../packages/shared/src/lib/sync/rockitSync";
-import { SyncStore } from "../../../packages/shared/src/lib/sync/syncStore";
 
 const ADDED = "2026-01-01T00:00:00Z";
 

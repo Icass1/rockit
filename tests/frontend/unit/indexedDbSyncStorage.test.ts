@@ -5,11 +5,11 @@ import {
     COMPACT_AFTER_ROWS,
     IndexedDbSyncStorage,
 } from "../../../packages/platform-browser/src/sync/indexedDbSyncStorage";
-import { syncStorageName } from "../../../packages/shared/src/lib/sync/syncStorageName";
+import { syncStorageName } from "../../../packages/shared/src/lib/sync/engine/syncStorageName";
 import type {
     SyncPendingMutation,
     SyncStoredRow,
-} from "../../../packages/shared/src/lib/sync/syncTypes";
+} from "../../../packages/shared/src/lib/sync/engine/syncTypes";
 import { describeSyncStorageContract } from "../fixtures/syncStorageContract";
 
 let database = 0;

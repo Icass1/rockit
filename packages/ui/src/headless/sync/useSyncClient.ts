@@ -1,6 +1,6 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
-import type { SyncClient } from "@rockit/shared/lib/sync/syncClient";
-import type { SyncStatus } from "@rockit/shared/lib/sync/syncTypes";
+import type { SyncClient } from "@rockit/shared/lib/sync/engine/syncClient";
+import type { SyncStatus } from "@rockit/shared/lib/sync/engine/syncTypes";
 import type { RockitSyncViewer } from "@rockit/shared/models/types/syncMutations";
 import { SyncClientContext, SyncViewerContext } from "./syncContext";
 

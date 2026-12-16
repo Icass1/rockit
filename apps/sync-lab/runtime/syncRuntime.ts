@@ -3,7 +3,7 @@ import { LabHttp } from "@/runtime/labHttp";
 import { IndexedDbSyncStorage } from "@rockit/platform-browser/sync/indexedDbSyncStorage";
 import type { SyncAdapters } from "@rockit/ui/headless/sync";
 import type { RockitSyncViewer } from "@/models/types/syncMutations";
-import type { SyncClient } from "@/lib/sync/syncClient";
+import type { SyncClient } from "@/lib/sync/engine/syncClient";
 
 const USER_KEY = "rockit-sync-lab:user";
 const USERNAME_KEY = "rockit-sync-lab:username";

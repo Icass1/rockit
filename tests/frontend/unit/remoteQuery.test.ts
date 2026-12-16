@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 // The tests resolve zod through the shared package, which owns the dependency.
 import { z } from "../../../packages/shared/node_modules/zod";
-import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
 import {
     defineRemoteQuery,
     RemoteQueryClient,
     remoteQueryKey,
     type RemoteQuerySyncSource,
-} from "../../../packages/shared/src/lib/sync/remoteQuery";
+} from "../../../packages/shared/src/lib/sync/engine/remoteQuery";
 
 const StatsSchema = z.object({ plays: z.number() });
 

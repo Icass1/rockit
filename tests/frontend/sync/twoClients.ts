@@ -182,6 +182,38 @@ async function offline(setup: Setup, a: SyncClient, b: SyncClient) {
         visible(a, SYNC_TABLES.collections, setup.playlist),
         visible(b, SYNC_TABLES.collections, setup.playlist)
     );
+
+    // A burst made offline is resent at once on reconnect; the server must
+    // still apply it in order, since the adds need the playlist the create
+    // makes and the reorder needs the adds.
+    b.stop();
+    const burst = createSyncPublicId();
+    const at = new Date().toISOString();
+    b.mutate(SYNC_MUTATIONS.playlistCreate, {
+        publicId: burst,
+        name: "Made offline",
+        at,
+    });
+    for (const song of setup.songs)
+        b.mutate(SYNC_MUTATIONS.playlistAddMedia, {
+            playlistPublicId: burst,
+            mediaPublicId: song,
+            at,
+        });
+    b.mutate(SYNC_MUTATIONS.playlistReorder, {
+        playlistPublicId: burst,
+        mediaPublicId: setup.songs[1],
+        beforeMediaPublicId: setup.songs[0],
+    });
+    const order = [setup.songs[1], setup.songs[0]];
+    await started(b, "B with an offline burst");
+    await waitFor("B's burst is confirmed", () => settled(b));
+    if (b.rejections.get())
+        throw new Error(`The burst was rejected\n${describeClients()}`);
+    deepStrictEqual(entriesOf(b, burst), order);
+    await waitFor("A sees B's burst in order", () =>
+        same(entriesOf(a, burst), order)
+    );
 }
 
 /**

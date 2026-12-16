@@ -54,6 +54,10 @@ These instructions apply to `apps/web/` in addition to the root `AGENTS.md`.
   and `status.hasData` is true.
 - Pages of migrated features do not fetch user data on the server. They render
   the frame and read selectors with `useSyncQuery` on the client.
+- `SyncBootstrapGate` in `WebSyncProvider` renders the first sync's progress
+  instead of the whole app while the device holds no complete copy. Never
+  show a feature-specific "loading your X" state for a missing copy; the gate
+  covers it.
 - Sign out through `useSignOut()`, which wipes the account's synced copy after
   the server ends the session.
 - Add each migrated folder or file to `SYNC_MIGRATED` in `eslint.config.mjs`;

@@ -2,10 +2,9 @@ from datetime import UTC, datetime
 from logging import Logger
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import Select, delete
+from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy.sql.dml import Delete
 
 from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
 from core.access.db.ormModels.media import CoreMediaRow
@@ -118,54 +117,6 @@ class PlaylistAccess:
         return Result(code=ResultCode.OK, message="OK", result=list(rows.scalars().all()))
 
     @staticmethod
-    async def update_playlist_async(
-        session: AsyncSession,
-        playlist_id: int,
-        name: str | None = None,
-        description: str | None = None,
-        is_public: bool | None = None,
-    ) -> Result[CorePlaylistRow]:
-        try:
-            playlist: CorePlaylistRow | None = await session.get(
-                entity=CorePlaylistRow, ident=playlist_id
-            )
-            if not playlist:
-                return Result(code=ResultCode.NOT_FOUND, message="Playlist not found.")
-            if name is not None:
-                playlist.name = name
-            if description is not None:
-                playlist.description = description
-            if is_public is not None:
-                playlist.is_public = is_public
-            await session.commit()
-            await session.refresh(instance=playlist)
-            return Result(code=ResultCode.OK, message="OK", result=playlist)
-        except Exception as e:
-            logger.error(f"Error in update_playlist_async: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to update playlist: {e}",
-            )
-
-    @staticmethod
-    async def delete_playlist_async(session: AsyncSession, playlist_id: int) -> Result[bool]:
-        try:
-            playlist: CorePlaylistRow | None = await session.get(
-                entity=CorePlaylistRow, ident=playlist_id
-            )
-            if not playlist:
-                return Result(code=ResultCode.NOT_FOUND, message="Playlist not found.")
-            await session.delete(instance=playlist)
-            await session.commit()
-            return Result(code=ResultCode.OK, message="OK", result=True)
-        except Exception as e:
-            logger.error(f"Error in delete_playlist_async: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to delete playlist: {e}",
-            )
-
-    @staticmethod
     async def add_media_to_playlist_async(
         session: AsyncSession,
         playlist_id: int,
@@ -190,37 +141,6 @@ class PlaylistAccess:
             return Result(
                 code=ResultCode.GENERAL_ERROR,
                 message=f"Failed to add media to playlist: {e}",
-            )
-
-    @staticmethod
-    async def remove_media_from_playlist_async(
-        session: AsyncSession, playlist_media_id: int
-    ) -> Result[bool]:
-        try:
-            playlist_media: CorePlaylistMediaRow | None = await session.get(
-                entity=CorePlaylistMediaRow, ident=playlist_media_id
-            )
-            if not playlist_media:
-                return Result(code=ResultCode.NOT_FOUND, message="Playlist media not found.")
-
-            stmt_expanded: Delete[tuple[CorePlaylistMediaExpandedRow]] = delete(
-                CorePlaylistMediaExpandedRow
-            ).where(CorePlaylistMediaExpandedRow.playlist_media_id == playlist_media_id)
-            await session.execute(statement=stmt_expanded)
-
-            stmt_disabled: Delete[tuple[CorePlaylistMediaDisabledRow]] = delete(
-                CorePlaylistMediaDisabledRow
-            ).where(CorePlaylistMediaDisabledRow.playlist_media_id == playlist_media_id)
-            await session.execute(statement=stmt_disabled)
-
-            await session.delete(instance=playlist_media)
-            await session.commit()
-            return Result(code=ResultCode.OK, message="OK", result=True)
-        except Exception as e:
-            logger.error(f"Error in remove_media_from_playlist_async: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to remove media from playlist: {e}",
             )
 
     @staticmethod
@@ -287,33 +207,6 @@ class PlaylistAccess:
             )
 
     @staticmethod
-    async def remove_contributor_async(
-        session: AsyncSession, playlist_id: int, user_id: int
-    ) -> Result[bool]:
-        try:
-            stmt: Select[tuple[CorePlaylistContributorRow]] = select(
-                CorePlaylistContributorRow
-            ).where(
-                CorePlaylistContributorRow.playlist_id == playlist_id,
-                CorePlaylistContributorRow.user_id == user_id,
-            )
-            result: DBResult[tuple[CorePlaylistContributorRow]] = await session.execute(
-                statement=stmt
-            )
-            contributor: CorePlaylistContributorRow | None = result.scalar_one_or_none()
-            if not contributor:
-                return Result(code=ResultCode.NOT_FOUND, message="Contributor not found.")
-            await session.delete(instance=contributor)
-            await session.commit()
-            return Result(code=ResultCode.OK, message="OK", result=True)
-        except Exception as e:
-            logger.error(f"Error in remove_contributor_async: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to remove contributor: {e}",
-            )
-
-    @staticmethod
     async def get_contributors_async(
         session: AsyncSession, playlist_id: int
     ) -> Result[list[CorePlaylistContributorRow]]:
@@ -356,52 +249,6 @@ class PlaylistAccess:
             return Result(
                 code=ResultCode.GENERAL_ERROR,
                 message=f"Failed to get user role: {e}",
-            )
-
-    @staticmethod
-    async def disable_media_for_user_async(
-        session: AsyncSession, user_id: int, playlist_media_id: int
-    ) -> Result[CorePlaylistMediaDisabledRow]:
-        try:
-            disabled_media = CorePlaylistMediaDisabledRow(
-                playlist_media_id=playlist_media_id, user_id=user_id
-            )
-            session.add(instance=disabled_media)
-            await session.commit()
-            await session.refresh(instance=disabled_media)
-            return Result(code=ResultCode.OK, message="OK", result=disabled_media)
-        except Exception as e:
-            logger.error(f"Error in disable_media_for_user_async: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to disable media for user: {e}",
-            )
-
-    @staticmethod
-    async def enable_media_for_user_async(
-        session: AsyncSession, user_id: int, playlist_media_id: int
-    ) -> Result[bool]:
-        try:
-            stmt: Select[tuple[CorePlaylistMediaDisabledRow]] = select(
-                CorePlaylistMediaDisabledRow
-            ).where(
-                CorePlaylistMediaDisabledRow.user_id == user_id,
-                CorePlaylistMediaDisabledRow.playlist_media_id == playlist_media_id,
-            )
-            result: DBResult[tuple[CorePlaylistMediaDisabledRow]] = await session.execute(
-                statement=stmt
-            )
-            disabled_media: CorePlaylistMediaDisabledRow | None = result.scalar_one_or_none()
-            if not disabled_media:
-                return Result(code=ResultCode.NOT_FOUND, message="Disabled media not found.")
-            await session.delete(instance=disabled_media)
-            await session.commit()
-            return Result(code=ResultCode.OK, message="OK", result=True)
-        except Exception as e:
-            logger.error(f"Error in enable_media_for_user_async: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to enable media for user: {e}",
             )
 
     @staticmethod

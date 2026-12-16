@@ -40,7 +40,6 @@ import FeaturedCollections from "@/components/Navigation/FeaturedCollections";
 import SearchBar from "@/components/Search/SearchBar";
 
 interface LibraryScreenProps {
-    loadError?: string;
     addedAtById: ReadonlyMap<string, number>;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
@@ -63,7 +62,6 @@ export default function LibraryScreen(props: LibraryScreenProps) {
     );
 }
 function LibraryScreenContent({
-    loadError,
     addedAtById,
     albums,
     playlists,
@@ -224,15 +222,6 @@ function LibraryScreenContent({
                                     <PlayLibraryButton />
                                 )}
                         </View>
-                        {loadError && (
-                            <Text
-                                style={{
-                                    color: theme.colors["muted-foreground"],
-                                }}
-                            >
-                                {vocabulary.ERROR}
-                            </Text>
-                        )}
                         <View style={styles.controlsRow}>
                             <View style={styles.filtersContainer}>
                                 <LibraryFilters

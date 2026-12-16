@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useState, type JSX } from "react";
-import { useRouter } from "next/navigation";
+import { useContext, useId, useState, type JSX } from "react";
 import type { BasePlaylistWithoutMediasResponse } from "@rockit/shared";
-import { rockIt } from "@/lib/rockit/rockIt";
+import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
+import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
@@ -16,27 +16,16 @@ export default function RenamePlaylistDialog({
     onClose: () => void;
 }): JSX.Element {
     const vocabulary = useVocabulary();
-    const router = useRouter();
+    const client = useContext(SyncClientContext);
     const nameId = useId();
     const [name, setName] = useState(playlist.name);
-    const [saving, setSaving] = useState(false);
 
-    const handleSave = async (): Promise<void> => {
-        if (saving || !name.trim() || name.trim() === playlist.name) return;
-        setSaving(true);
-        try {
-            if (
-                await rockIt.playlistManager.renamePlaylist(
-                    playlist.publicId,
-                    name
-                )
-            ) {
-                router.refresh();
-                onClose();
-            }
-        } finally {
-            setSaving(false);
-        }
+    const unchanged = !name.trim() || name.trim() === playlist.name;
+    const handleSave = (): void => {
+        if (!client || unchanged) return;
+        // Applies at once; a rejection is reported by the sync rejection toast.
+        playlistCommands.rename(client, playlist.publicId, name);
+        onClose();
     };
 
     return (
@@ -48,7 +37,7 @@ export default function RenamePlaylistDialog({
                 className="flex flex-col gap-4"
                 onSubmit={(event): void => {
                     event.preventDefault();
-                    void handleSave();
+                    handleSave();
                 }}
             >
                 <label htmlFor={nameId} className="text-sm font-medium">
@@ -58,7 +47,6 @@ export default function RenamePlaylistDialog({
                     id={nameId}
                     className="border-border-strong text-foreground-strong focus:border-foreground w-full border-b bg-transparent text-xl font-bold outline-none"
                     value={name}
-                    disabled={saving}
                     onChange={(event): void => setName(event.target.value)}
                     onFocus={(event): void => event.target.select()}
                 />
@@ -73,11 +61,7 @@ export default function RenamePlaylistDialog({
                     <button
                         type="submit"
                         className="overlay-action overlay-primary"
-                        disabled={
-                            saving ||
-                            !name.trim() ||
-                            name.trim() === playlist.name
-                        }
+                        disabled={!client || unchanged}
                     >
                         {vocabulary.SAVE}
                     </button>

@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import type { BaseSearchResultsItem, SearchResultGroup } from "@rockit/shared";
-import { EEvent, EventManager } from "@rockit/shared";
+import { selectLibraryPlaylists } from "@rockit/shared/lib/sync/domain/selectors/librarySelectors";
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
+import { useSyncClient } from "@rockit/ui/headless/sync";
 import { Heart, Music, PlusCircle } from "@rockit/ui/icons";
 import { FlatList, StyleSheet, View } from "react-native";
 import {
@@ -30,6 +31,7 @@ export default function SearchSection({
     const { vocabulary } = useVocabulary();
     const styles = useThemedStyles(createStyles);
     const { show, hide } = useContextMenu();
+    const syncClient = useSyncClient();
 
     const buildMainMenu = useCallback(
         (item: BaseSearchResultsItem): ContextMenuConfig => ({
@@ -42,18 +44,13 @@ export default function SearchSection({
                     icon: Heart,
                     onPress: async () => {
                         hide();
-                        const result = await Http.addFromUrlAsync({
+                        // The server adds it from the provider; the change log brings it here.
+                        await Http.addFromUrlAsync({
                             url: item.providerUrl,
                             addToLibrary: true,
                             addToPlaylist: false,
                             playlistPublicId: null,
                         });
-                        if (result.isOk() && result.result?.data) {
-                            EventManager.getInstance().dispatchEvent(
-                                EEvent.MediaAddedToLibrary,
-                                { publicId: result.result.data.publicId }
-                            );
-                        }
                     },
                 },
                 {
@@ -69,19 +66,7 @@ export default function SearchSection({
 
     const showPlaylistPicker = useCallback(
         async (item: BaseSearchResultsItem) => {
-            let playlists: {
-                publicId: string;
-                name: string;
-                imageUrl: string;
-            }[] = [];
-            try {
-                const res = await Http.getUserPlaylistsAsync();
-                if (res.isOk() && res.result) {
-                    playlists = res.result.playlists;
-                }
-            } catch {
-                // fall through with empty list
-            }
+            const playlists = syncClient.query(selectLibraryPlaylists).get();
 
             show({
                 imageUrl: item.imageUrl,
@@ -93,32 +78,17 @@ export default function SearchSection({
                     icon: Music,
                     onPress: async () => {
                         hide();
-                        const result = await Http.addFromUrlAsync({
+                        await Http.addFromUrlAsync({
                             url: item.providerUrl,
                             addToLibrary: false,
                             addToPlaylist: true,
                             playlistPublicId: pl.publicId,
                         });
-                        if (result.isOk() && result.result?.data) {
-                            const eventManager = EventManager.getInstance();
-                            eventManager.dispatchEvent(
-                                EEvent.MediaAddedToLibrary,
-                                { publicId: result.result.data.publicId }
-                            );
-                            eventManager.dispatchEvent(
-                                EEvent.MediaAddedToPlaylist,
-                                {
-                                    publicId: result.result.data.publicId,
-                                    playlistPublicId: pl.publicId,
-                                    position: 0,
-                                }
-                            );
-                        }
                     },
                 })),
             });
         },
-        [show, hide, buildMainMenu, vocabulary]
+        [show, hide, buildMainMenu, vocabulary, syncClient]
     );
 
     const handlePress = useCallback(

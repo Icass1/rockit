@@ -78,6 +78,10 @@ class SyncConnection:
         self._send_lock: asyncio.Lock = asyncio.Lock()
         # Serializes reads of the log so ops reach the client in cursor order.
         self._work_lock: asyncio.Lock = asyncio.Lock()
+        # Runs the client's mutations one at a time, in the order they arrived:
+        # a later one may depend on an earlier one (create, then add to it), as
+        # in a burst or an outbox resent after a reconnect. The lock is FIFO.
+        self._mutation_lock: asyncio.Lock = asyncio.Lock()
         self._wake: asyncio.Event = asyncio.Event()
         self._cursor: int = 0
         self._sent_cursor: int = 0
@@ -318,17 +322,18 @@ class SyncConnection:
 
     async def mutate_async(self, request: SyncMutateRequest) -> None:
         """Run a mutation, then tell the client where its effect is in the log."""
-        started = time.perf_counter()
-        async with db_context.session_scope_async() as session:
-            result = await SyncMutations.run_async(
-                session=session,
-                user_id=self.user_id,
-                mutation_id=request.mutationId,
-                name=request.name,
-                args=request.args,
-            )
-            if result.is_not_ok():
-                await session.rollback()
+        async with self._mutation_lock:
+            started = time.perf_counter()
+            async with db_context.session_scope_async() as session:
+                result = await SyncMutations.run_async(
+                    session=session,
+                    user_id=self.user_id,
+                    mutation_id=request.mutationId,
+                    name=request.name,
+                    args=request.args,
+                )
+                if result.is_not_ok():
+                    await session.rollback()
         if result.is_not_ok():
             logger.warning(f"Sync mutation {request.name} rejected. {result.info()}")
             sync_metrics.record_mutation(

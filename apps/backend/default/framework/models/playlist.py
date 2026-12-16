@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from core.enums.mediaTypeEnum import MediaTypeEnum
-from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
 
 
 @dataclass
@@ -64,9 +63,3 @@ class PlaylistMediaAddModel:
     media_type: MediaTypeEnum
     media_id: str
     provider_id: int
-
-
-@dataclass
-class PlaylistContributorAddModel:
-    user_id: int
-    role: PlaylistContributorRoleEnum

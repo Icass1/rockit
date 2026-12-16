@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useState, type JSX } from "react";
+import { ReactNode, useContext, useState, type JSX } from "react";
 import {
     BasePlaylistWithoutMediasResponse,
     EMediaContextAction,
@@ -10,9 +10,11 @@ import {
     TMediaWithSearch,
     type BaseSearchResultsItem,
 } from "@rockit/shared";
-import { useLibraryPlaylists } from "@rockit/ui/headless/sync";
+import {
+    SyncClientContext,
+    useLibraryPlaylists,
+} from "@rockit/ui/headless/sync";
 import { ImagePlus, Info, Pencil } from "lucide-react";
-import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
@@ -146,6 +148,7 @@ export default function MediaContextMenu({
     const [showRenamePlaylist, setShowRenamePlaylist] = useState(false);
     const [showPlaylistImage, setShowPlaylistImage] = useState(false);
     const $playlists = useLibraryPlaylists();
+    const syncClient = useContext(SyncClientContext);
 
     const [selectedSource, setSelectedSource] = useState<string>();
     const activeMedia =
@@ -167,29 +170,26 @@ export default function MediaContextMenu({
     ): Promise<void> => {
         if (isSearchResult(activeMedia)) {
             if (activeMedia.type === "album" && activeMedia.publicId) {
-                const result = await Http.addMediaToPlaylistAsync(
-                    playlist.publicId,
-                    { mediaPublicId: activeMedia.publicId }
+                if (!syncClient) return;
+                rockIt.playlistManager.addMedia(syncClient, playlist.publicId, {
+                    publicId: activeMedia.publicId,
+                    type: "album",
+                });
+                rockIt.notificationManager.notifySuccess(
+                    $vocabulary.ADDED_TO_PLAYLIST
                 );
-                if (result.isOk()) {
-                    rockIt.notificationManager.notifySuccess(
-                        $vocabulary.ADDED_TO_PLAYLIST
-                    );
-                } else {
-                    rockIt.notificationManager.notifyError(
-                        $vocabulary.FAILED_TO_ADD_MEDIA_TO_PLAYLIST
-                    );
-                }
                 return;
             }
+            // Not in Rockit yet: the server adds it from the provider first.
             await rockIt.playlistManager.addUrlToPlaylistAsync(
                 activeMedia.providerUrl,
                 playlist.publicId
             );
-        } else {
-            await rockIt.playlistManager.addMediaToPlaylist(
-                activeMedia,
-                playlist
+        } else if (syncClient && activeMedia.type !== "artist") {
+            rockIt.playlistManager.addMedia(
+                syncClient,
+                playlist.publicId,
+                activeMedia
             );
         }
     };

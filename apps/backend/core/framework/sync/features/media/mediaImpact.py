@@ -23,9 +23,15 @@ class SyncImpact:
     linked: set[int] = field(default_factory=lambda: set[int]())
     # The user's library entry of these media was added or removed.
     library: set[int] = field(default_factory=lambda: set[int]())
+    # Albums and playlists deleted from core; their media row may remain.
+    deleted: set[int] = field(default_factory=lambda: set[int]())
+    # Media rows deleted from core: public id to media type key.
+    deleted_media: dict[str, int] = field(default_factory=lambda: dict[str, int]())
 
     def is_empty(self) -> bool:
-        return not (self.entities or self.linked or self.library)
+        return not (
+            self.entities or self.linked or self.library or self.deleted or self.deleted_media
+        )
 
 
 def _int(data: dict[str, Any] | None, key: str) -> int | None:
@@ -93,6 +99,13 @@ class SyncImpactResolver:
                     impact.entities.update(
                         i for row in rows for i in (_int(row, "id"),) if i is not None
                     )
+                    if change.op == "D" and change.table_name != "media":
+                        impact.deleted.update(i for i in (_int(new, "id"),) if i is not None)
+                    if change.op == "D" and change.table_name == "media":
+                        public_id = new.get("public_id")
+                        type_key = _int(new, "media_type_key")
+                        if isinstance(public_id, str) and type_key is not None:
+                            impact.deleted_media[public_id] = type_key
                 case _:
                     logger.warning(f"Unhandled synced table {change.table_name}")
         if artist_ids:

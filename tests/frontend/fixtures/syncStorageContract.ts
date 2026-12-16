@@ -4,8 +4,8 @@ import type {
     SyncPendingMutation,
     SyncStorage,
     SyncStorageSnapshot,
-    SyncStoredRow,
-} from "../../../packages/shared/src/lib/sync/engine/syncTypes";
+} from "../../../packages/shared/src/models/interfaces/syncEngine";
+import type { SyncStoredRow } from "../../../packages/shared/src/models/types/syncEngine";
 
 /** Creates storage for one contract test; ``reopen`` reads the same data back. */
 export interface SyncStorageContractTarget {

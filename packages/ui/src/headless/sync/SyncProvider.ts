@@ -16,7 +16,7 @@ import { SyncClient } from "@rockit/shared/lib/sync/engine/syncClient";
 import type {
     SyncSocket,
     SyncStorage,
-} from "@rockit/shared/lib/sync/engine/syncTypes";
+} from "@rockit/shared/models/interfaces/syncEngine";
 import type { RockitSyncViewer } from "@rockit/shared/models/types/syncMutations";
 import {
     RemoteQueryContext,

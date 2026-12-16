@@ -11,12 +11,12 @@ import {
 } from "../../../packages/shared/src/lib/sync/domain/selectors/librarySearch";
 import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
 import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
-import {
-    defineSyncEvent,
-    type SyncMutation,
-    type SyncSocket,
-    type SyncStorageWrite,
-} from "../../../packages/shared/src/lib/sync/engine/syncTypes";
+import { defineSyncEvent } from "../../../packages/shared/src/lib/sync/engine/syncDefinitions";
+import type {
+    SyncMutation,
+    SyncSocket,
+    SyncStorageWrite,
+} from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 class FakeSocket implements SyncSocket {
     readyState = 0;

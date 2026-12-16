@@ -1,5 +1,5 @@
 import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import type { SyncReader } from "@rockit/shared/lib/sync/engine/syncTypes";
+import type { SyncReader } from "@rockit/shared/models/interfaces/syncEngine";
 import { SyncClientContext } from "./syncContext";
 
 /**

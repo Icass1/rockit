@@ -1,6 +1,6 @@
 import { SyncMediaRowSchema, type SyncMediaRow } from "@/dto";
 import { SYNC_TABLES } from "@/lib/sync/domain/tables/syncTableNames";
-import { defineSyncTable } from "@/lib/sync/engine/syncTypes";
+import { defineSyncTable } from "@/lib/sync/engine/syncDefinitions";
 
 /** Songs, videos and stations. */
 export const mediaTable = defineSyncTable<SyncMediaRow>({

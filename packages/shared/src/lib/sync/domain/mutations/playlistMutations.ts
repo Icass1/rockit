@@ -1,5 +1,9 @@
 import type { SyncCollectionRow, SyncLibraryRow } from "@/dto";
 import type {
+    SyncMutation,
+    SyncWriteTransaction,
+} from "@/models/interfaces/syncEngine";
+import type {
     RockitSyncViewer,
     SyncPlaylistAddMediaMutationArgs,
     SyncPlaylistCreateMutationArgs,
@@ -9,11 +13,7 @@ import type {
 import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
 import { syncMediaTypeOf } from "@/lib/sync/domain/selectors/mediaSelectors";
 import { SYNC_TABLES } from "@/lib/sync/domain/tables/syncTableNames";
-import {
-    defineSyncMutation,
-    type SyncMutation,
-    type SyncWriteTransaction,
-} from "@/lib/sync/engine/syncTypes";
+import { defineSyncMutation } from "@/lib/sync/engine/syncDefinitions";
 
 function getPlaylist(
     tx: SyncWriteTransaction,

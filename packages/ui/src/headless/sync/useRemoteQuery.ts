@@ -1,9 +1,9 @@
 import { useContext, useMemo } from "react";
-import {
-    remoteQueryKey,
-    type RemoteQueryDefinition,
-    type RemoteQueryState,
-} from "@rockit/shared/lib/sync/engine/remoteQuery";
+import { remoteQueryKey } from "@rockit/shared/lib/sync/engine/remoteQuery";
+import type {
+    RemoteQueryDefinition,
+    RemoteQueryState,
+} from "@rockit/shared/models/interfaces/remoteQuery";
 import { RemoteQueryContext } from "./syncContext";
 import { useSyncAtom } from "./useSyncClient";
 

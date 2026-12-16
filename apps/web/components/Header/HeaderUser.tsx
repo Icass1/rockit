@@ -5,19 +5,19 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ChevronDown, LogOut, Settings } from "lucide-react";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { useSignOut } from "@/hooks/useSignOut";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { APP_VERSION } from "@/lib/version";
-import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import { useSettingsUser } from "@/components/Settings/hooks/useSettingsUser";
 import Popover from "@/components/ui/Popover";
 
 export default function HeaderUser(): JSX.Element {
     const router = useRouter();
-    const { userManager } = useRuntimeServices();
     const { username: $username, image: $image } = useSettingsUser();
     const $vocabulary = useVocabulary();
     const $networkStatus = useNetworkStatus();
+    const signOut = useSignOut();
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
@@ -25,7 +25,7 @@ export default function HeaderUser(): JSX.Element {
 
     const handleLogOut = async (): Promise<void> => {
         if ($networkStatus === "offline") return;
-        await userManager.signOut();
+        await signOut();
     };
 
     return (

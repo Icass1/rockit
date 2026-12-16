@@ -1,5 +1,5 @@
 import type { MediaTypeName } from "@/dto";
-import { syncIndexName } from "@/lib/sync/engine/syncTypes";
+import { syncIndexName } from "@/lib/sync/engine/syncDefinitions";
 
 export const SYNC_TABLES = {
     library: "library",

@@ -9,9 +9,8 @@ import {
     type SyncRowOp,
 } from "@/dto";
 import { atom, onMount, type ReadableAtom } from "nanostores";
-import { structuralShare } from "@/lib/sync/engine/structuralShare";
-import { SyncReadSet, SyncStore } from "@/lib/sync/engine/syncStore";
 import type {
+    SyncClientOptions,
     SyncDiagnostics,
     SyncMeta,
     SyncMutation,
@@ -21,11 +20,12 @@ import type {
     SyncRowRef,
     SyncSocket,
     SyncStatus,
-    SyncStorage,
     SyncStorageSnapshot,
     SyncStorageWrite,
     SyncTable,
-} from "@/lib/sync/engine/syncTypes";
+} from "@/models/interfaces/syncEngine";
+import { structuralShare } from "@/lib/sync/engine/structuralShare";
+import { SyncReadSet, SyncStore } from "@/lib/sync/engine/syncStore";
 
 export const SYNC_PROTOCOL_VERSION = 1;
 
@@ -38,22 +38,6 @@ const REFUSED_CLOSE_CODE = 4400;
 const PROTOCOL_UNSUPPORTED = "SYNC_PROTOCOL_UNSUPPORTED";
 const SOCKET_OPEN = 1;
 const OUTBOX_INTERVAL_MS = 30_000;
-
-export interface SyncClientOptions {
-    /** ``ws(s)://host/sync/v1`` */
-    url: string;
-    /** Must match the server's schema version; on mismatch the client re-bootstraps. */
-    schemaVersion: number;
-    storage: SyncStorage;
-    tables: readonly SyncTable[];
-    mutations: readonly SyncMutation[];
-    createSocket?: (url: string) => SyncSocket;
-    createId?: () => string;
-    /** How often outbox events are sent while connected; defaults to 30 s. */
-    outboxIntervalMs?: number;
-    /** Milliseconds clock for round-trip times; defaults to ``Date.now``. */
-    now?: () => number;
-}
 
 type IncomingOp = { table: string; key: string; value: unknown };
 

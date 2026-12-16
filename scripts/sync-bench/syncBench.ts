@@ -1,3 +1,4 @@
+import type { SyncSocket, SyncStorage } from "@/models/interfaces/syncEngine";
 import { rockitSyncMutations } from "@/lib/sync/domain/mutations/rockitSyncMutations";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
@@ -8,7 +9,6 @@ import {
     SYNC_TABLES,
 } from "@/lib/sync/domain/tables/syncTableNames";
 import { SyncClient } from "@/lib/sync/engine/syncClient";
-import type { SyncSocket, SyncStorage } from "@/lib/sync/engine/syncTypes";
 
 /** A bootstrap as the server sends it: totals, then batches of row ops. */
 export interface SyncBenchInput {

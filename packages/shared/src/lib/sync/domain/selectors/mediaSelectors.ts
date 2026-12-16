@@ -4,8 +4,8 @@ import type {
     SyncLibraryRow,
     SyncMediaRow,
 } from "@/dto";
+import type { SyncReader } from "@/models/interfaces/syncEngine";
 import { SYNC_TABLES } from "@/lib/sync/domain/tables/syncTableNames";
-import type { SyncReader } from "@/lib/sync/engine/syncTypes";
 
 /** The media type of a synced row, from whichever table holds it. */
 export function syncMediaTypeOf(

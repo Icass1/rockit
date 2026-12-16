@@ -7,8 +7,8 @@ import type {
     SyncStorage,
     SyncStorageSnapshot,
     SyncStorageWrite,
-    SyncStoredRow,
-} from "@rockit/shared/lib/sync/engine/syncTypes";
+} from "@rockit/shared/models/interfaces/syncEngine";
+import type { SyncStoredRow } from "@rockit/shared/models/types/syncEngine";
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 interface StoredPendingMutation {

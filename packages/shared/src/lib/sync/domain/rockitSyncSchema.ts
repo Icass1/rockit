@@ -1,7 +1,7 @@
+import type { SyncTable } from "@/models/interfaces/syncEngine";
 import { collectionsTable } from "@/lib/sync/domain/tables/collectionsTable";
 import { libraryTable } from "@/lib/sync/domain/tables/libraryTable";
 import { mediaTable } from "@/lib/sync/domain/tables/mediaTable";
-import type { SyncTable } from "@/lib/sync/engine/syncTypes";
 
 /** Must match ``SCHEMA_VERSION`` in the backend's sync registry. */
 export const ROCKIT_SYNC_SCHEMA_VERSION = 1;

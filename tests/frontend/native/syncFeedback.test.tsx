@@ -2,7 +2,7 @@ import type { SyncClient } from "@rockit/shared/lib/sync/engine/syncClient";
 import type {
     SyncRejection,
     SyncStatus,
-} from "@rockit/shared/lib/sync/engine/syncTypes";
+} from "@rockit/shared/models/interfaces/syncEngine";
 import type { Vocabulary } from "@rockit/shared/models/types/vocabulary";
 import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { SyncBootstrapScreen } from "@rockit/ui/primitives/SyncBootstrapScreen";

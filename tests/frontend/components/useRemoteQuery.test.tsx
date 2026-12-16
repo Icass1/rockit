@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "../../../packages/shared/node_modules/zod";
 import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
 import { defineRemoteQuery } from "../../../packages/shared/src/lib/sync/engine/remoteQuery";
-import type { SyncSocket } from "../../../packages/shared/src/lib/sync/engine/syncTypes";
+import type { SyncSocket } from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 afterEach(cleanup);
 

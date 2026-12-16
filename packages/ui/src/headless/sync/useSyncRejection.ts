@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SyncRejection } from "@rockit/shared/lib/sync/engine/syncTypes";
+import type { SyncRejection } from "@rockit/shared/models/interfaces/syncEngine";
 import { useSyncAtom, useSyncClient } from "./useSyncClient";
 
 /** How long a rejection stays on screen unless dismissed, in milliseconds. */

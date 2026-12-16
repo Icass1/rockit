@@ -903,3 +903,25 @@ of setting up Rockit rather than the library.
 
 Checks: web typecheck, lint and unit tests; the gate's component tests; the
 frontend and React Native suites. Not yet checked in a browser.
+
+## Sync engine playlists and albums (S1 web)
+
+The playlist and album pages render `SyncCollectionClient`, which reads the
+synced copy through `useCollection`; the server sends only the frame (link
+preview metadata still comes from the server). A collection outside the
+library is subscribed while its page is open and stays cached on the device
+afterwards. `SyncCollectionPager` feeds the existing virtual list, nested lists
+and in-list search from the synced rows, so these pages no longer call
+`getCollectionItems`. The library playlists offered by the context menu, the
+download card and library drag and drop come from `useLibraryPlaylists`;
+`playlistManager` no longer fetches or holds them. Playlist writes still go
+through REST until they move to commands.
+
+Not carried over: the per-user expanded state of nested lists (the REST
+`expanded` flag is not in the synced rows yet, so nested lists start
+collapsed), and the not-found page for an unknown id (the page stays on its
+placeholder).
+
+Checks: workspace typecheck, web lint, unit tests, production build and the SSR
+smoke test; frontend unit and component suites. Not yet verified in a browser
+against a running backend, on the PWA or on the APK.

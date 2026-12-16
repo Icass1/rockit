@@ -42,7 +42,6 @@ from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.libraryMediaAddedMessage import LibraryMediaAddedMessage
-from core.responses.libraryMediaRemovedMessage import LibraryMediaRemovedMessage
 from core.responses.queueResponse import QueueResponse, QueueResponseItem
 from core.types.libraryMediaTypes import LibraryMediaItem, LibraryResponseItem
 from core.utils.timeIt import time_it
@@ -315,35 +314,6 @@ class User:
         )
 
         return Result(code=ResultCode.OK, message="OK", result=a_result_user_media.result())
-
-    @staticmethod
-    async def remove_media_from_library(
-        session: AsyncSession, user_id: int, media_public_id: str
-    ) -> Result[bool]:
-        """Remove media from user's library by public_id."""
-
-        a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
-            session=session,
-            public_id=media_public_id,
-            media_type_keys=None,
-        )
-        if a_result_media.is_not_ok():
-            logger.error(f"Error getting media. {a_result_media.info()}")
-            return Result(code=a_result_media.code(), message=a_result_media.message())
-
-        a_result_removed: Result[bool] = await UserAccess.remove_user_library_media(
-            session=session, user_id=user_id, media_id=a_result_media.result().id
-        )
-        if a_result_removed.is_not_ok():
-            logger.error(f"Error removing media from library. {a_result_removed.info()}")
-            return Result(code=a_result_removed.code(), message=a_result_removed.message())
-
-        await SendToUser.send_to_user(
-            user_id=user_id,
-            message=LibraryMediaRemovedMessage(publicId=media_public_id),
-        )
-
-        return Result(code=ResultCode.OK, message="OK", result=a_result_removed.result())
 
     @staticmethod
     async def unlike_media(

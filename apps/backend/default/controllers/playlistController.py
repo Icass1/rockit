@@ -15,16 +15,13 @@ from core.responses.basePlaylistWithMediasResponse import (
 from core.responses.okResponse import OkResponse
 from default.framework.default import Default
 from default.framework.models.playlist import (
-    PlaylistContributorAddModel,
     PlaylistMediaAddModel,
     PlaylistModel,
 )
 from default.framework.playlist import Playlist
 from default.framework.playlistImage import MAX_PLAYLIST_IMAGE_BYTES, PlaylistImage
-from default.requests.addContributorRequest import AddContributorRequest
 from default.requests.addMediaToPlaylistRequest import AddMediaToPlaylistRequest
 from default.requests.createPlaylistRequest import CreatePlaylistRequest
-from default.requests.updatePlaylistRequest import UpdatePlaylistRequest
 from default.responses.userPlaylistsResponse import UserPlaylistsResponse
 from logger import getLogger
 from result import Result, ResultCode
@@ -252,55 +249,6 @@ async def generate_playlist_image_async(request: Request, playlist_public_id: st
     return OkResponse()
 
 
-@router.patch("/{playlist_public_id}", response_model=BasePlaylistWithMediasResponse)
-async def update_playlist_async(
-    request: Request, playlist_public_id: str, update_request: UpdatePlaylistRequest
-) -> BasePlaylistWithMediasResponse:
-    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
-    user = AuthMiddleware.get_current_user(request)
-    if user.is_not_ok():
-        logger.error(f"Error getting user from session. {user.info()}")
-        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-
-    a_result: Result[PlaylistModel] = await Playlist.update_playlist_async(
-        session=session,
-        playlist_public_id=playlist_public_id,
-        user_id=user.result().id,
-        name=update_request.name,
-        description=update_request.description,
-        is_public=update_request.isPublic,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error updating playlist. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    result = await Playlist.get_paged_response_async(
-        session=session, public_id=playlist_public_id, user_id=user.result().id
-    )
-    if result.is_not_ok():
-        logger.error(f"Error loading updated playlist. {result.info()}")
-        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
-    return result.result()
-
-
-@router.delete("/{playlist_public_id}", response_model=OkResponse)
-async def delete_playlist_async(request: Request, playlist_public_id: str) -> OkResponse:
-    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
-    user = AuthMiddleware.get_current_user(request)
-    if user.is_not_ok():
-        logger.error(f"Error getting user from session. {user.info()}")
-        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-
-    a_result: Result[bool] = await Playlist.delete_playlist_async(
-        session=session, playlist_public_id=playlist_public_id, user_id=user.result().id
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error deleting playlist. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    return OkResponse()
-
-
 @router.post("/{playlist_public_id}/media", response_model=OkResponse)
 async def add_media_to_playlist_async(
     request: Request, playlist_public_id: str, media_request: AddMediaToPlaylistRequest
@@ -344,111 +292,6 @@ async def remove_media_from_playlist_async(
     )
     if a_result.is_not_ok():
         logger.error(f"Error removing media from playlist. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    return OkResponse()
-
-
-@router.post("/{playlist_public_id}/contributor")
-async def add_contributor_async(
-    request: Request,
-    playlist_public_id: str,
-    contributor_request: AddContributorRequest,
-) -> OkResponse:
-
-    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
-    user = AuthMiddleware.get_current_user(request)
-    if user.is_not_ok():
-        logger.error(f"Error getting user from session. {user.info()}")
-        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-
-    a_result: Result[PlaylistContributorAddModel] = await Playlist.add_contributor_async(
-        session=session,
-        playlist_public_id=playlist_public_id,
-        owner_id=user.result().id,
-        new_user_public_id=contributor_request.userPublicId,
-        role=contributor_request.role,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error adding contributor. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    return OkResponse()
-
-
-@router.delete(
-    "/{playlist_public_id}/contributor/{target_user_public_id}",
-    response_model=OkResponse,
-)
-async def remove_contributor_async(
-    request: Request, playlist_public_id: str, target_user_public_id: str
-) -> OkResponse:
-    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
-    user = AuthMiddleware.get_current_user(request)
-    if user.is_not_ok():
-        logger.error(f"Error getting user from session. {user.info()}")
-        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-
-    a_result: Result[bool] = await Playlist.remove_contributor_async(
-        session=session,
-        playlist_public_id=playlist_public_id,
-        owner_id=user.result().id,
-        target_user_public_id=target_user_public_id,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error removing contributor. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    return OkResponse()
-
-
-@router.get(
-    "/{playlist_public_id}/media/{playlist_media_public_id}/disable",
-    response_model=OkResponse,
-)
-async def disable_media_async(
-    request: Request, playlist_public_id: str, playlist_media_public_id: str
-) -> OkResponse:
-    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
-    user = AuthMiddleware.get_current_user(request)
-    if user.is_not_ok():
-        logger.error(f"Error getting user from session. {user.info()}")
-        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-
-    a_result: Result[bool] = await Playlist.disable_media_for_user_async(
-        session=session,
-        playlist_public_id=playlist_public_id,
-        user_id=user.result().id,
-        playlist_media_public_id=playlist_media_public_id,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error disabling media. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    return OkResponse()
-
-
-@router.get(
-    "/{playlist_public_id}/media/{playlist_media_public_id}/enable",
-    response_model=OkResponse,
-)
-async def enable_media_async(
-    request: Request, playlist_public_id: str, playlist_media_public_id: str
-) -> OkResponse:
-    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
-    user = AuthMiddleware.get_current_user(request)
-    if user.is_not_ok():
-        logger.error(f"Error getting user from session. {user.info()}")
-        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-
-    a_result: Result[bool] = await Playlist.enable_media_for_user_async(
-        session=session,
-        playlist_public_id=playlist_public_id,
-        user_id=user.result().id,
-        playlist_media_public_id=playlist_media_public_id,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error enabling media. {a_result.info()}")
         raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
 
     return OkResponse()

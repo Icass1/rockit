@@ -448,6 +448,169 @@ class SyncAccess:
 
     @staticmethod
     @safe_async
+    async def is_playlist_owner_async(
+        session: AsyncSession, playlist_id: int, user_id: int
+    ) -> Result[bool]:
+        """Return whether the user owns a playlist, by its owner column or an owner role."""
+        playlist = shared_metadata.tables["core.playlist"]
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        owner_role = exists(
+            select(contributors.c.playlist_id).where(
+                contributors.c.playlist_id == playlist.c.id,
+                contributors.c.user_id == user_id,
+                contributors.c.role_key == PlaylistContributorRoleEnum.OWNER.value,
+            )
+        )
+        found = (
+            await session.execute(
+                select(or_(playlist.c.owner_id == user_id, owner_role)).where(
+                    playlist.c.id == playlist_id
+                )
+            )
+        ).scalar_one_or_none()
+        return Result[bool].ok(bool(found))
+
+    @staticmethod
+    @safe_async
+    async def delete_playlist_async(session: AsyncSession, playlist_id: int) -> Result[bool]:
+        """Delete a playlist, its library entries and its entries in other playlists.
+
+        Its own entries, contributors and disabled flags go with it (ON DELETE
+        CASCADE). The media row stays, as other features still reference it.
+        """
+        playlist = shared_metadata.tables["core.playlist"]
+        members = shared_metadata.tables["core.playlist_media"]
+        library = shared_metadata.tables["core.user_library_media"]
+        await session.execute(delete(library).where(library.c.media_id == playlist_id))
+        await session.execute(delete(members).where(members.c.media_id == playlist_id))
+        await session.execute(delete(playlist).where(playlist.c.id == playlist_id))
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def playlist_entries_async(
+        session: AsyncSession, playlist_id: int
+    ) -> Result[list[tuple[int, int, int]]]:
+        """Return ``(entry id, media id, position)`` of every entry of a playlist, in order."""
+        members = shared_metadata.tables["core.playlist_media"]
+        rows = (
+            await session.execute(
+                select(members.c.id, members.c.media_id, members.c.position)
+                .where(members.c.playlist_id == playlist_id)
+                .order_by(members.c.position, members.c.media_id)
+            )
+        ).all()
+        return Result[list[tuple[int, int, int]]].ok([(row[0], row[1], row[2]) for row in rows])
+
+    @staticmethod
+    @safe_async
+    async def set_entry_positions_async(
+        session: AsyncSession, positions: dict[int, int]
+    ) -> Result[bool]:
+        """Give playlist entries new positions, keyed by entry id."""
+        if not positions:
+            return Result[bool].ok(True)
+        members = shared_metadata.tables["core.playlist_media"]
+        for entry_id, position in positions.items():
+            await session.execute(
+                update(members).where(members.c.id == entry_id).values(position=position)
+            )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def set_entries_disabled_async(
+        session: AsyncSession, user_id: int, entry_ids: list[int], disabled: bool
+    ) -> Result[bool]:
+        """Hide playlist entries from one user, or show them again."""
+        if not entry_ids:
+            return Result[bool].ok(True)
+        flags = shared_metadata.tables["core.playlist_media_disabled"]
+        if disabled:
+            await session.execute(
+                pg_insert(flags)
+                .values([dict(playlist_media_id=i, user_id=user_id) for i in entry_ids])
+                .on_conflict_do_nothing()
+            )
+        else:
+            await session.execute(
+                delete(flags).where(
+                    flags.c.user_id == user_id, _any_id(flags.c.playlist_media_id, entry_ids)
+                )
+            )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def user_id_async(session: AsyncSession, public_id: str) -> Result[int]:
+        """Return the internal id of a user by public id; NOT_FOUND if there is none."""
+        users = shared_metadata.tables["core.user"]
+        found = (
+            await session.execute(select(users.c.id).where(users.c.public_id == public_id))
+        ).scalar_one_or_none()
+        if found is None:
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+        return Result[int].ok(found)
+
+    @staticmethod
+    @safe_async
+    async def set_contributor_async(
+        session: AsyncSession, playlist_id: int, user_id: int, role_key: int
+    ) -> Result[bool]:
+        """Add a contributor to a playlist, or change the role of one already there."""
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        await session.execute(
+            pg_insert(contributors)
+            .values(playlist_id=playlist_id, user_id=user_id, role_key=role_key)
+            .on_conflict_do_update(
+                index_elements=[contributors.c.playlist_id, contributors.c.user_id],
+                set_={"role_key": role_key},
+            )
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def remove_contributor_async(
+        session: AsyncSession, playlist_id: int, user_id: int
+    ) -> Result[bool]:
+        """Remove a contributor from a playlist; removing one who is not there is fine."""
+        contributors = shared_metadata.tables["core.playlist_contributor"]
+        await session.execute(
+            delete(contributors).where(
+                contributors.c.playlist_id == playlist_id, contributors.c.user_id == user_id
+            )
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def add_library_media_async(
+        session: AsyncSession, user_id: int, media_id: int
+    ) -> Result[bool]:
+        """Put a media in the user's library; one already there keeps its date."""
+        library = shared_metadata.tables["core.user_library_media"]
+        await session.execute(
+            pg_insert(library)
+            .values(user_id=user_id, media_id=media_id)
+            .on_conflict_do_nothing(constraint="uq_user_library_media")
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def remove_library_media_async(
+        session: AsyncSession, user_id: int, media_id: int
+    ) -> Result[bool]:
+        """Take a media out of the user's library."""
+        library = shared_metadata.tables["core.user_library_media"]
+        await session.execute(
+            delete(library).where(library.c.user_id == user_id, library.c.media_id == media_id)
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
     async def claim_mutation_async(
         session: AsyncSession, mutation_id: str, user_id: int
     ) -> Result[bool]:

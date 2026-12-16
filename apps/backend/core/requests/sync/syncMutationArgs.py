@@ -1,5 +1,7 @@
 """Arguments of the mutations registered with the sync engine."""
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -25,4 +27,52 @@ class SyncPlaylistMediaArgs(BaseModel):
     """Arguments of ``playlist.addMedia`` and ``playlist.removeMedia``."""
 
     playlistPublicId: str
+    mediaPublicId: str
+
+
+class SyncPlaylistDeleteArgs(BaseModel):
+    """Arguments of ``playlist.delete``."""
+
+    publicId: str
+
+
+class SyncPlaylistReorderArgs(BaseModel):
+    """Arguments of ``playlist.reorder``.
+
+    The entry moves before another entry, or to the end when that is None. A
+    neighbor rather than an index keeps its meaning when other edits land first,
+    and when the user hides entries that other users still see.
+    """
+
+    playlistPublicId: str
+    mediaPublicId: str
+    beforeMediaPublicId: str | None
+
+
+class SyncPlaylistSetDisabledArgs(BaseModel):
+    """Arguments of ``playlist.setDisabled``: hide an entry from the user, or show it again."""
+
+    playlistPublicId: str
+    mediaPublicId: str
+    disabled: bool
+
+
+class SyncPlaylistAddContributorArgs(BaseModel):
+    """Arguments of ``playlist.addContributor``; a contributor already there gets the new role."""
+
+    playlistPublicId: str
+    userPublicId: str
+    role: Literal["EDITOR", "VIEWER"]
+
+
+class SyncPlaylistRemoveContributorArgs(BaseModel):
+    """Arguments of ``playlist.removeContributor``."""
+
+    playlistPublicId: str
+    userPublicId: str
+
+
+class SyncLibraryMediaArgs(BaseModel):
+    """Arguments of ``library.add`` and ``library.remove``."""
+
     mediaPublicId: str

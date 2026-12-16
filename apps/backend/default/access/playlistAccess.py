@@ -2,10 +2,9 @@ from datetime import UTC, datetime
 from logging import Logger
 
 from sqlalchemy import Result as DBResult
-from sqlalchemy import Select, delete
+from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy.sql.dml import Delete
 
 from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
 from core.access.db.ormModels.media import CoreMediaRow
@@ -142,37 +141,6 @@ class PlaylistAccess:
             return Result(
                 code=ResultCode.GENERAL_ERROR,
                 message=f"Failed to add media to playlist: {e}",
-            )
-
-    @staticmethod
-    async def remove_media_from_playlist_async(
-        session: AsyncSession, playlist_media_id: int
-    ) -> Result[bool]:
-        try:
-            playlist_media: CorePlaylistMediaRow | None = await session.get(
-                entity=CorePlaylistMediaRow, ident=playlist_media_id
-            )
-            if not playlist_media:
-                return Result(code=ResultCode.NOT_FOUND, message="Playlist media not found.")
-
-            stmt_expanded: Delete[tuple[CorePlaylistMediaExpandedRow]] = delete(
-                CorePlaylistMediaExpandedRow
-            ).where(CorePlaylistMediaExpandedRow.playlist_media_id == playlist_media_id)
-            await session.execute(statement=stmt_expanded)
-
-            stmt_disabled: Delete[tuple[CorePlaylistMediaDisabledRow]] = delete(
-                CorePlaylistMediaDisabledRow
-            ).where(CorePlaylistMediaDisabledRow.playlist_media_id == playlist_media_id)
-            await session.execute(statement=stmt_disabled)
-
-            await session.delete(instance=playlist_media)
-            await session.commit()
-            return Result(code=ResultCode.OK, message="OK", result=True)
-        except Exception as e:
-            logger.error(f"Error in remove_media_from_playlist_async: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to remove media from playlist: {e}",
             )
 
     @staticmethod

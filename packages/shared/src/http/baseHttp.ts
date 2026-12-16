@@ -395,26 +395,6 @@ export class BaseHttp {
         );
     }
 
-    static async getUserPlaylistsAsync(ownedOnly?: boolean) {
-        const queryParams = new URLSearchParams();
-        if (ownedOnly !== undefined)
-            queryParams.append("owned_only", `${ownedOnly}`);
-        const queryString = queryParams.toString();
-        return this.apiGetAsync(
-            `/default/playlist${queryString ? `?${queryString}` : ""}`,
-            dto.UserPlaylistsResponseSchema
-        );
-    }
-
-    static async createPlaylistAsync(payload: dto.CreatePlaylistRequest) {
-        return this.apiPostAsync(
-            `/default/playlist/create`,
-            dto.CreatePlaylistRequestSchema,
-            dto.BasePlaylistWithMediasResponseSchema,
-            payload
-        );
-    }
-
     static async getDefaultPlaylistAsync(
         playlistPublicId: string,
         offset?: number,
@@ -462,16 +442,6 @@ export class BaseHttp {
             dto.AddMediaToPlaylistRequestSchema,
             dto.OkResponseSchema,
             payload
-        );
-    }
-
-    static async removeMediaFromPlaylistAsync(
-        playlistPublicId: string,
-        playlistMediaPublicId: string
-    ) {
-        return this.apiDeleteAsync(
-            `/default/playlist/${encodeURIComponent(playlistPublicId)}/media/${encodeURIComponent(playlistMediaPublicId)}`,
-            dto.OkResponseSchema
         );
     }
 

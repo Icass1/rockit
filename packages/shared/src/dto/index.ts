@@ -209,10 +209,6 @@ export {
     type CreateBookmarkRequest,
 } from "./createBookmarkRequest";
 export {
-    CreatePlaylistRequestSchema,
-    type CreatePlaylistRequest,
-} from "./createPlaylistRequest";
-export {
     CreateUserRequestRequestSchema,
     type CreateUserRequestRequest,
 } from "./createUserRequestRequest";
@@ -497,10 +493,6 @@ export {
     MediaLoudnessInfoSchema,
     type MediaLoudnessInfo,
 } from "./mediaLoudnessInfo";
-export {
-    MediaRemovedFromPlaylistMessageSchema,
-    type MediaRemovedFromPlaylistMessage,
-} from "./mediaRemovedFromPlaylistMessage";
 export { MediaResponseSchema, type MediaResponse } from "./mediaResponse";
 export {
     MetadataResponseSchema,
@@ -575,10 +567,6 @@ export {
     PlaylistContributorSchema,
     type PlaylistContributor,
 } from "./playlistContributor";
-export {
-    PlaylistCreatedMessageSchema,
-    type PlaylistCreatedMessage,
-} from "./playlistCreatedMessage";
 export {
     PlaylistResponseItemSchema,
     type PlaylistResponseItem,
@@ -1025,10 +1013,6 @@ export {
     UserLevelResponseSchema,
     type UserLevelResponse,
 } from "./userLevelResponse";
-export {
-    UserPlaylistsResponseSchema,
-    type UserPlaylistsResponse,
-} from "./userPlaylistsResponse";
 export {
     UserRequestListResponseSchema,
     type UserRequestListResponse,

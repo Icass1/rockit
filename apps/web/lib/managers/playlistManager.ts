@@ -5,9 +5,7 @@ import {
     EEvent,
     EWebSocketMessage,
     type MediaAddedToPlaylistMessage,
-    type MediaRemovedFromPlaylistMessage,
     type MediaTypeName,
-    type PlaylistCreatedMessage,
 } from "@rockit/shared";
 import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
 import { isSyncPlaylistOwner } from "@rockit/shared/lib/sync/domain/selectors/playlistSelectors";
@@ -32,8 +30,8 @@ export class PlaylistManager {
     private _init = false;
 
     /**
-     * Relays playlist messages that REST writes from other clients still send
-     * as events. The playlists themselves come from the sync engine
+     * Relays the message that REST add-from-URL and download writes still
+     * send as an event. The playlists themselves come from the sync engine
      * (``useLibraryPlaylists``, ``useCollection``), and so do this client's
      * writes (``playlistCommands``).
      */
@@ -42,26 +40,10 @@ export class PlaylistManager {
         this._init = true;
 
         rockIt.webSocketManager.onMessage(
-            EWebSocketMessage.PlaylistCreated,
-            this.handlePlaylistCreated
-        );
-        rockIt.webSocketManager.onMessage(
             EWebSocketMessage.MediaAddedToPlaylist,
             this.handleMediaAddedToPlaylist
         );
-        rockIt.webSocketManager.onMessage(
-            EWebSocketMessage.MediaRemovedFromPlaylist,
-            this.handleMediaRemovedFromPlaylist
-        );
     }
-
-    private handlePlaylistCreated = async (
-        data: PlaylistCreatedMessage
-    ): Promise<void> => {
-        rockIt.eventManager.dispatchEvent(EEvent.PlaylistCreated, {
-            publicId: data.publicId,
-        });
-    };
 
     private handleMediaAddedToPlaylist = async (
         data: MediaAddedToPlaylistMessage
@@ -70,15 +52,6 @@ export class PlaylistManager {
             publicId: data.publicId,
             playlistPublicId: data.playlistPublicId,
             position: data.position,
-        });
-    };
-
-    private handleMediaRemovedFromPlaylist = async (
-        data: MediaRemovedFromPlaylistMessage
-    ): Promise<void> => {
-        rockIt.eventManager.dispatchEvent(EEvent.MediaRemovedFromPlaylist, {
-            publicId: data.publicId,
-            playlistPublicId: data.playlistPublicId,
         });
     };
 

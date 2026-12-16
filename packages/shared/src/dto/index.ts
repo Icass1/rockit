@@ -6,10 +6,6 @@ export {
     type ActionFriendRequest,
 } from "./actionFriendRequest";
 export {
-    AddContributorRequestSchema,
-    type AddContributorRequest,
-} from "./addContributorRequest";
-export {
     AddFromUrlRequestSchema,
     type AddFromUrlRequest,
 } from "./addFromUrlRequest";
@@ -392,10 +388,6 @@ export {
     type LibraryMediaAddedMessage,
 } from "./libraryMediaAddedMessage";
 export {
-    LibraryMediaRemovedMessageSchema,
-    type LibraryMediaRemovedMessage,
-} from "./libraryMediaRemovedMessage";
-export {
     LibraryMediasResponseSchema,
     type LibraryMediasResponse,
 } from "./libraryMediasResponse";
@@ -588,14 +580,6 @@ export {
     type PlaylistCreatedMessage,
 } from "./playlistCreatedMessage";
 export {
-    PlaylistDeletedMessageSchema,
-    type PlaylistDeletedMessage,
-} from "./playlistDeletedMessage";
-export {
-    PlaylistRenamedMessageSchema,
-    type PlaylistRenamedMessage,
-} from "./playlistRenamedMessage";
-export {
     PlaylistResponseItemSchema,
     type PlaylistResponseItem,
 } from "./playlistResponseItem";
@@ -635,10 +619,6 @@ export {
     RegisterResponseSchema,
     type RegisterResponse,
 } from "./registerResponse";
-export {
-    RemoveContributorRequestSchema,
-    type RemoveContributorRequest,
-} from "./removeContributorRequest";
 export {
     RequestLogCodeDistributionSchema,
     type RequestLogCodeDistribution,
@@ -992,10 +972,6 @@ export {
     UpdatePasswordRequestSchema,
     type UpdatePasswordRequest,
 } from "./updatePasswordRequest";
-export {
-    UpdatePlaylistRequestSchema,
-    type UpdatePlaylistRequest,
-} from "./updatePlaylistRequest";
 export {
     UpdateThemeRequestSchema,
     type UpdateThemeRequest,

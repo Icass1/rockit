@@ -623,21 +623,22 @@ verification items are listed so that none is skipped.
 
 **Backend**
 
-- [ ] `playlist.delete` mutation and handler test
-- [ ] `playlist.reorder` mutation and handler test
-- [ ] `playlist.setDisabled` mutation and handler test
-- [ ] `playlist.addContributor` mutation and handler test
-- [ ] `playlist.removeContributor` mutation and handler test
-- [ ] `playlist.setImage` mutation (image already uploaded through REST) and handler test
-- [ ] `library.add` mutation and handler test
-- [ ] `library.remove` mutation and handler test
+- [x] `playlist.delete` mutation and handler test (also removes the playlist from libraries and other playlists; the media source now sends a delete for collections removed from core, which clients kept before)
+- [x] `playlist.reorder` mutation and handler test (moves an entry before another entry, or to the end: a neighbor keeps its meaning across rebases and per-user disabled entries, where an index would not)
+- [x] `playlist.setDisabled` mutation and handler test
+- [x] `playlist.addContributor` mutation and handler test
+- [x] `playlist.removeContributor` mutation and handler test
+- [x] ~~`playlist.setImage` mutation~~ Dropped: the REST upload and generate endpoints write `core.playlist.image_id`, and the change log delivers the new image to every client; a mutation pointing at an uploaded image would add a second write for nothing
+- [x] `library.add` mutation and handler test
+- [x] `library.remove` mutation and handler test
 - [ ] Measure the fan-out of a catalog change (album rename) and keep it to one indexed query
-- [ ] Generate DTOs for the new mutation args
+- [x] Generate DTOs for the new mutation args
+- [x] Apply a connection's mutations in order, and lock the playlist row in playlist edits (found here: the controller ran mutations concurrently, so a burst such as create-then-add, or an outbox resent after a reconnect, could be rejected)
 
 **Domain**
 
-- [ ] Optimistic `apply` for each new mutation
-- [ ] Commands `playlists.*` and `library.*`
+- [x] Optimistic `apply` for each new mutation (`setDisabled` with `disabled: false` is not optimistic: the row holds no disabled entries to restore, so the server's row brings it back)
+- [x] Commands `playlists.*` and `library.*` (`playlistCommands`, `libraryCommands`)
 - [x] Selectors: library items by type, playlist with entries, album with tracks, user playlists for the sidebar (`selectLibraryItems` for `useLibrary`; `selectCollection` for albums and playlists with their entries in order, read by `useCollection` and `SyncCollectionPager`; `selectLibraryPlaylists` for `useLibraryPlaylists`)
 
 **Web**
@@ -646,9 +647,9 @@ verification items are listed so that none is skipped.
 - [x] Sidebar playlists read selectors (web has no sidebar list; the library playlists that the context menu, the download card and library drag and drop offer come from `useLibraryPlaylists`, and `playlistManager` no longer fetches or holds them)
 - [x] Playlist page reads selectors and subscribes to non-owned playlists (`SyncCollectionClient`; `useCollection` subscribes while a collection outside the library is open, and the rows stay cached afterwards; the list, nested lists and in-list search page through `SyncCollectionPager` from the synced copy; `generateMetadata` still asks the server for link previews)
 - [x] Album page reads selectors and subscribes to the album (same component and hook as the playlist page)
-- [ ] Add-to-playlist menu uses commands
-- [ ] Library drag and drop uses `playlist.addMedia` and `playlist.reorder`
-- [ ] Playlist rename, delete, image, contributors and disabled entries use commands
+- [x] Add-to-playlist menu uses commands (provider search results still go through REST, which adds them to Rockit first)
+- [x] Library drag and drop uses `playlist.addMedia` (it never reordered; drops are checked against the synced playlists the viewer owns)
+- [x] Playlist rename, delete, image, contributors and disabled entries use commands (web has rename, which uses its command, and image, which stays REST; it has no UI for delete, contributors or disabled entries)
 - [ ] Remove the server fetch from `(app)/page.tsx` for library data
 
 **Mobile**
@@ -661,19 +662,19 @@ verification items are listed so that none is skipped.
 
 **Delete**
 
-- [ ] `libraryManager`, `playlistManager`, `albumManager` (web) (`playlistManager`'s playlist list and its `getUserPlaylists` refreshes are gone; its writes go when they move to commands)
+- [ ] `libraryManager`, `playlistManager`, `albumManager` (web) (their reads and writes are gone; what remains is REST add-from-URL for provider results, the image upload, offline membership of downloaded songs, and relaying `/ws` messages that mobile's REST writes still send)
 - [ ] `useLibraryData` (mobile)
-- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders)
-- [ ] Their `eventManager` events if nothing else uses them
-- [ ] `Http` methods for playlist and library reads and writes no client uses
-- [ ] REST routes in `playlistController` that no client uses (keep image upload)
+- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders) (`playlist_renamed`, `playlist_deleted` and `library_media_removed` are deleted; the rest are sent by REST writes mobile still makes)
+- [ ] Their `eventManager` events if nothing else uses them (`PlaylistRenamed` and `PlaylistDeleted` are deleted; web views still read from REST refetch on the others, which the web now dispatches once the server's rows change)
+- [ ] `Http` methods for playlist and library reads and writes no client uses (update, delete, contributors, enable/disable entry and library remove are gone; mobile uses the rest)
+- [ ] REST routes in `playlistController` that no client uses (keep image upload) (the same routes are gone)
 
 **Verify**
 
-- [ ] Two-client test: create, rename, add, remove, reorder, delete, library add/remove
-- [ ] Offline edits replay on reconnect
+- [x] Two-client test: create, rename, add, remove, reorder, delete, library add/remove (plus setDisabled and contributors; each mutation's optimistic rows are compared with what the log delivers)
+- [x] Offline edits replay on reconnect (an offline burst of create, adds and reorder, in the two-client test)
 - [ ] §2 budgets on library, playlist and album screens on all three platforms
-- [ ] Update `docs/frontend/library-drag-drop.md`
+- [x] Update `docs/frontend/library-drag-drop.md`
 
 ### 12.6 S2 — likes
 

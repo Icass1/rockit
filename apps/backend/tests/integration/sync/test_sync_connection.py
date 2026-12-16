@@ -8,12 +8,10 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import delete, insert, text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.corePlaylistAccess import CorePlaylistAccess, NewCorePlaylistEntry
-from core.access.db import db_context
 from core.access.db.shared_metadata import shared_metadata
-from core.access.syncSchemaAccess import SyncSchemaAccess
 from core.framework.sync import syncConnection, syncRegistry
 from core.framework.sync.syncConnection import (
     PROTOCOL_UNSUPPORTED,
@@ -21,6 +19,7 @@ from core.framework.sync.syncConnection import (
     SyncConnection,
     is_supported_protocol,
 )
+from core.framework.sync.syncMetrics import sync_metrics
 from core.framework.sync.syncRegistry import SCHEMA_VERSION, SyncRegistry
 from core.framework.sync.userTableSource import UserTableSyncSource
 from core.requests.sync.syncClientMessages import (
@@ -29,16 +28,11 @@ from core.requests.sync.syncClientMessages import (
     SyncSubscribeRequest,
 )
 from result import Result
+from tests.integration.sync.conftest import use_sync_engine
 
 OWNER_ID = 1
 OTHER_ID = 2
 WAIT_SECONDS = 5.0
-
-
-def _engine(session: AsyncSession) -> AsyncEngine:
-    bind = session.bind
-    assert isinstance(bind, AsyncEngine)
-    return bind
 
 
 class _Client:
@@ -67,28 +61,6 @@ class _Client:
                 await self._arrived.wait()
 
         await asyncio.wait_for(wait(), timeout=WAIT_SECONDS)
-
-
-async def _use_database(database: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the engine's own sessions at the disposable database and install the log."""
-    engine = _engine(database)
-    monkeypatch.setattr(db_context, "engine", engine, raising=False)
-    monkeypatch.setattr(
-        db_context,
-        "SessionLocal",
-        async_sessionmaker(bind=engine, expire_on_commit=False),
-        raising=False,
-    )
-    installed = await SyncSchemaAccess.install_async(
-        engine=engine, watched_tables=SyncRegistry.watched_tables()
-    )
-    assert installed.is_ok(), installed.info()
-
-
-@pytest.fixture
-async def synced(database: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> AsyncSession:
-    await _use_database(database=database, monkeypatch=monkeypatch)
-    return database
 
 
 async def _playlist(session: AsyncSession, name: str) -> tuple[int, str]:
@@ -337,7 +309,7 @@ async def test_a_registered_user_table_syncs_without_engine_changes(
     )
     await database.commit()
     monkeypatch.setattr(syncRegistry, "_sources", [*SyncRegistry.sources(), _PinSyncSource()])
-    await _use_database(database=database, monkeypatch=monkeypatch)
+    await use_sync_engine(database=database, monkeypatch=monkeypatch)
 
     connection, client = await _connect(OWNER_ID)
     try:
@@ -361,3 +333,53 @@ async def test_a_registered_user_table_syncs_without_engine_changes(
         ]
     finally:
         await connection.close_async()
+
+
+async def test_connections_report_metrics(synced: AsyncSession) -> None:
+    sync_metrics.reset()
+    playlist_id, playlist = await _playlist(synced, name="Counted")
+    library = shared_metadata.tables["core.user_library_media"]
+    await synced.execute(insert(library), dict(user_id=OWNER_ID, media_id=playlist_id))
+    await synced.commit()
+    connection, client = await _connect(OWNER_ID)
+    try:
+        await connection.mutate_async(
+            request=SyncMutateRequest(
+                mutationId="k1", name="playlist.rename", args={"publicId": playlist, "name": "A"}
+            )
+        )
+        await connection.mutate_async(
+            request=SyncMutateRequest(
+                mutationId="k2", name="playlist.rename", args={"publicId": playlist, "name": ""}
+            )
+        )
+        await client.wait_for(
+            lambda m: m["type"] == "changes" and any(op["value"] for op in m["ops"])
+        )
+    finally:
+        await connection.close_async()
+    cursor = max(m["cursor"] for m in client.messages if m["type"] == "changes")
+    # A change while the client is away, sent to it as catch-up.
+    await synced.execute(
+        text(
+            "UPDATE core.playlist SET name = 'Offline' "
+            "WHERE id = (SELECT id FROM core.media WHERE public_id = :p)"
+        ),
+        {"p": playlist},
+    )
+    await synced.commit()
+    again, _ = await _connect(OWNER_ID, cursor=cursor)
+    await again.close_async()
+
+    metrics = await sync_metrics.snapshot_async(session=synced, open_connections=0)
+    assert metrics.is_ok(), metrics.info()
+    snapshot = metrics.result()
+    assert snapshot.bootstrapSeconds.count == 1
+    assert snapshot.bootstrapRows.last == 2
+    assert snapshot.catchUpOps.count == 1
+    assert snapshot.catchUpOps.last >= 1
+    [rename] = snapshot.mutations
+    assert rename.name == "playlist.rename"
+    assert rename.latencyMs.count == 2
+    assert rename.rejections == {"SYNC_PLAYLIST_NAME_REQUIRED": 1}
+    assert snapshot.logLength > 0

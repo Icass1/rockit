@@ -89,7 +89,11 @@ let ids = 0;
 async function setup(
     storage = new MemorySyncStorage(),
     schemaVersion = ROCKIT_SYNC_SCHEMA_VERSION,
-    extra: { mutations?: SyncMutation[]; outboxIntervalMs?: number } = {}
+    extra: {
+        mutations?: SyncMutation[];
+        outboxIntervalMs?: number;
+        now?: () => number;
+    } = {}
 ) {
     const sockets: FakeSocket[] = [];
     const client = new SyncClient({
@@ -99,6 +103,7 @@ async function setup(
         tables: ROCKIT_SYNC_TABLES,
         mutations: [...rockitSyncMutations(VIEWER), ...(extra.mutations ?? [])],
         outboxIntervalMs: extra.outboxIntervalMs,
+        now: extra.now,
         createSocket: () => {
             const socket = new FakeSocket();
             sockets.push(socket);
@@ -256,6 +261,36 @@ describe("SyncClient", () => {
         expect(client.status.get().pendingMutations).toBe(0);
     });
 
+    it("reports diagnostics: phase, cursor, pending, round trip and rows", async () => {
+        let clock = 1000;
+        const { client, socket } = await setup(
+            new MemorySyncStorage(),
+            ROCKIT_SYNC_SCHEMA_VERSION,
+            { now: () => clock }
+        );
+        bootstrap(socket, 10);
+        expect(client.diagnostics()).toEqual({
+            phase: "live",
+            cursor: 10,
+            pendingMutations: 0,
+            roundTripMs: null,
+            rows: { library: 1, collections: 1, media: 0 },
+        });
+        const id = client.mutate("playlist.rename", {
+            publicId: "pl1",
+            name: "New",
+        });
+        expect(client.diagnostics().pendingMutations).toBe(1);
+        clock += 42;
+        socket.receive({
+            type: "mutation_result",
+            mutationId: id,
+            ok: true,
+            cursor: 11,
+        });
+        expect(client.diagnostics().roundTripMs).toBe(42);
+    });
+
     it("keeps an accepted mutation on top of older server data until its change arrives", async () => {
         const { client, socket } = await setup();
         bootstrap(socket, 10);
@@ -331,6 +366,27 @@ describe("SyncClient", () => {
             mode: "catchup",
         });
         expect(next.sentOfType("mutate")).toHaveLength(1);
+    });
+
+    it("keeps a mutation made while stopped when it starts again", async () => {
+        const { client, socket, sockets } = await setup();
+        bootstrap(socket);
+        client.stop();
+        client.mutate("playlist.rename", { publicId: "pl1", name: "Away" });
+        await client.start();
+        expect(nameOf(client)).toBe("Away");
+        expect(client.status.get().pendingMutations).toBe(1);
+        const next = sockets[sockets.length - 1];
+        next.open();
+        next.receive({
+            type: "welcome",
+            protocol: 1,
+            schemaVersion: 1,
+            mode: "catchup",
+        });
+        expect(next.sentOfType("mutate")).toMatchObject([
+            { name: "playlist.rename", args: { name: "Away" } },
+        ]);
     });
 
     it("fetches rows that new rows reference but the device lacks", async () => {
@@ -667,6 +723,8 @@ describe("crash recovery", () => {
         first.socket.receive(rename(13, "Also lost"));
         expect(nameOf(first.client)).toBe("Also lost");
         first.client.stop();
+        // Let the dead process's queued writes run (and hang) before the restart.
+        await new Promise((resolve) => setTimeout(resolve, 0));
 
         storage.alive = true;
         const second = await setup(storage);

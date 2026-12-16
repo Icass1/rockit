@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import (
     ARRAY,
@@ -55,21 +55,20 @@ class SyncChangeRecord:
     old_data: dict[str, Any] | None
 
 
-@dataclass(frozen=True)
-class SyncMediaRef:
+# Named tuples rather than dataclasses: a bootstrap holds one per synced media
+# while it runs, and tuples of plain values are left out of garbage collection.
+class SyncMediaRef(NamedTuple):
     id: int
     public_id: str
     media_type_key: int
 
 
-@dataclass(frozen=True)
-class SyncLibraryRecord:
+class SyncLibraryRecord(NamedTuple):
     media: SyncMediaRef
     added_at: datetime
 
 
-@dataclass(frozen=True)
-class SyncEdgeRecord:
+class SyncEdgeRecord(NamedTuple):
     parent_id: int
     child: SyncMediaRef
     position: int
@@ -96,6 +95,13 @@ class SyncAccess:
             )
         ).one()
         return Result[tuple[int, int]].ok((int(row[0]), int(row[1])))
+
+    @staticmethod
+    @safe_async
+    async def log_length_async(session: AsyncSession) -> Result[int]:
+        """Return how many rows the change log holds."""
+        count = (await session.execute(text("SELECT count(*) FROM sync.change"))).scalar_one()
+        return Result[int].ok(int(count))
 
     @staticmethod
     @safe_async
@@ -204,6 +210,24 @@ class SyncAccess:
         return Result[list[SyncMediaRef]].ok(
             [SyncMediaRef(id=row[0], public_id=row[1], media_type_key=row[2]) for row in rows]
         )
+
+    @staticmethod
+    @safe_async
+    async def song_albums_async(
+        session: AsyncSession, song_ids: list[int]
+    ) -> Result[dict[int, int]]:
+        """Return the album of each given song that has one."""
+        if not song_ids:
+            return Result[dict[int, int]].ok({})
+        song = shared_metadata.tables["core.song"]
+        rows = (
+            await session.execute(
+                select(song.c.id, song.c.album_id).where(
+                    _any_id(song.c.id, song_ids), song.c.album_id.is_not(None)
+                )
+            )
+        ).all()
+        return Result[dict[int, int]].ok({row[0]: row[1] for row in rows})
 
     @staticmethod
     @safe_async

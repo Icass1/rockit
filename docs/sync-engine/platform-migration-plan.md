@@ -44,6 +44,18 @@ large-library fixture (§6.2).
 | Offline | Every synced screen works; mutations queue and replay on reconnect |
 | Remote-only data (provider search, recommendations, stats) | Cached result first, refreshed in the background; a first-ever request may wait on the network, and this is the only exception |
 
+Measured so far on the large-library fixture (`large-library-fixture.md`).
+Only desktop-class Chromium on a development server has been measured; the
+mid-range Android phone and the iPhone PWA are still to be measured on devices.
+
+| Measurement | Budget | Desktop-class Chromium | Android APK | iPhone PWA |
+| --- | --- | --- | --- | --- |
+| Cold start from storage until it can render | 300 ms | 0.53 s (IndexedDB) | not measured | not measured |
+| Memory growth after bootstrap | none set yet | 77 MB | not measured | not measured |
+| First-login bootstrap, server build | none set yet (progress bar) | 11.5 s | same server | same server |
+| First-login bootstrap, client in memory / durable | none set yet (progress bar) | 0.82 s / 1.3 s | not measured | not measured |
+| Library selector over the whole library | within the first frame | 25 ms | not measured | not measured |
+
 The network is still involved in three places, and the plan does not hide that:
 provider search, the first time a catalog item outside the user's data is opened,
 and the start of audio that is neither downloaded nor prefetched. Each has a
@@ -266,6 +278,9 @@ depends on it.
 - If the in-memory model exceeds its budget at the fixture size, page `media`
   rows from storage on demand and keep only indexes plus visible rows in memory.
   Decide this from the measurements, not up front.
+- The browser adapter keeps its base as chunks of 1,000 rows stored as JSON,
+  with later changes as one record each on top, folded in once they pass
+  2,000. Reading one record per row made the cold start eight times over budget.
 
 ### 6.3 Shared React bindings
 
@@ -328,7 +343,8 @@ depends on it.
 - A development panel (modelled on the sync-lab `StatusBar`): phase, cursor,
   pending mutations, last round-trip time, rows per table.
 - Backend logs and counters: bootstrap duration, catch-up size, mutation
-  latency, rejections by name, log length.
+  latency, rejections by name, log length. They are kept per process and
+  served to admins at `GET /admin/sync/metrics`.
 
 ### 6.8 Tests that gate Phase 3
 
@@ -491,7 +507,7 @@ verification items are listed so that none is skipped.
 - [ ] Measure bootstrap time on desktop Chrome, the iPhone PWA and the APK (desktop-class Chromium done, see `large-library-fixture.md`; phones pending)
 - [ ] Measure memory use after bootstrap on the three platforms (desktop-class Chromium done; phones pending)
 - [ ] Measure cold-start load time from storage on the three platforms (desktop-class Chromium done; phones pending)
-- [ ] Record the budgets derived from the measurements in §2
+- [ ] Record the budgets derived from the measurements in §2 (desktop-class Chromium measurements are recorded there; the phone columns wait for the device runs)
 - [x] Publish touched `(table, key)` pairs from every applied batch instead of per-table versions
 - [x] Let a query declare the rows and indexes it reads, and re-run only when one is touched
 - [x] Add secondary index declarations to table definitions
@@ -500,9 +516,9 @@ verification items are listed so that none is skipped.
 - [x] Index library rows by media type
 - [x] Index media by album
 - [x] Return structurally shared results from selectors so unchanged rows keep their identity
-- [ ] Re-measure; if memory exceeds its budget, implement paging of `media` rows from storage (desktop: under 90 MB, paging not indicated; phones pending)
-- [ ] Bring the IndexedDB cold start within budget: 2.4 s measured at fixture size against 300 ms, nearly all of it in `getAll()`
-- [ ] Speed up the server bootstrap build: about 25 s for the fixture, 75 ms per 200-row batch
+- [ ] Re-measure; if memory exceeds its budget, implement paging of `media` rows from storage (re-measured on desktop after the chunked storage: 77 MB, paging not indicated; phones pending)
+- [ ] Bring the IndexedDB cold start within budget (the base is now stored in chunks of 1,000 JSON rows: 2.1 s → 0.53 s, and persisting a bootstrap 6.9 s → 1.3 s; the rest is parsing 91 MB of rows, 63 MB of them media rows that each repeat their album and artists, so the budget waits for normalized catalog rows, see §12.3)
+- [x] Speed up the server bootstrap build: about 25 s for the fixture, 75 ms per 200-row batch (now about 11.5 s: songs grouped by album, array lookups, 500-row batches built two ahead, and the start-up heap frozen out of garbage collection; see `large-library-fixture.md`)
 
 **Shared React bindings**
 
@@ -546,15 +562,15 @@ verification items are listed so that none is skipped.
 
 **Diagnostics**
 
-- [ ] Shared development panel (phase, cursor, pending mutations, round-trip time, rows per table)
-- [ ] Backend metrics: bootstrap duration, catch-up size, mutation latency, rejections by name, log length
+- [x] Shared development panel (phase, cursor, pending mutations, round-trip time, rows per table) (`SyncDiagnosticsPanel` and `useSyncDiagnostics`; S0 mounts it in development builds)
+- [x] Backend metrics: bootstrap duration, catch-up size, mutation latency, rejections by name, log length (`SyncMetrics`, logged and served at the admin-only `GET /admin/sync/metrics`)
 
 **Tests that gate Phase 3**
 
-- [ ] Rebase convergence property test (random mutations, server changes, rejections, reconnects)
-- [ ] Two-client test against a running backend: a mutation reaches the other client
-- [ ] Same test with one context offline, then reconnecting
-- [ ] Test that compares each mutation's optimistic rows with the rows the log delivers
+- [x] Rebase convergence property test (random mutations, server changes, rejections, reconnects) (`syncConvergence.test.ts`: 300 seeds against a model server)
+- [x] Two-client test against a running backend: a mutation reaches the other client (`test_sync_two_clients.py` serves `/sync/v1` and runs `tests/frontend/sync/twoClients.ts` in Node)
+- [x] Same test with one context offline, then reconnecting (it found and fixed a restart that dropped mutations made while stopped)
+- [x] Test that compares each mutation's optimistic rows with the rows the log delivers (create, rename, addMedia and removeMedia, in the two-client test)
 
 ### 12.3 Phase 2 — domain layer foundation
 
@@ -563,6 +579,7 @@ verification items are listed so that none is skipped.
 - [ ] Split `rockitSync.ts` into one file per table and one per feature
 - [ ] Move sync types to `models/` directories, as the repository rules require
 - [ ] Update imports in the tests (and the sync-lab only as far as it must still build); delete the old paths
+- [ ] Normalize catalog rows: songs point to album and `artists` rows instead of embedding them (bumps `SCHEMA_VERSION`), then re-measure the IndexedDB cold start against its 300 ms budget (§12.2)
 
 ### 12.4 S0 — shell
 

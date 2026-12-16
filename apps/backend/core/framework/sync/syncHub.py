@@ -52,6 +52,11 @@ class SyncHub:
             await connection.close_async()
         self._connections.clear()
 
+    @property
+    def connection_count(self) -> int:
+        """How many clients are connected to this process."""
+        return len(self._connections)
+
     def register(self, connection: SyncConnection) -> None:
         self._connections.add(connection)
 

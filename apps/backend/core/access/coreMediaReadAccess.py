@@ -5,7 +5,7 @@ Everything here reads core tables, so edits made in core are what users see.
 
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import ARRAY, Integer, String, any_, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.audioLoudnessAccess import STATUS_READY, is_current
@@ -138,7 +138,7 @@ class CoreMediaReadAccess:
                 & (AudioLoudnessRow.status == STATUS_READY)
                 & is_current(),
             )
-            .where(CoreMediaRow.public_id.in_(public_ids))
+            .where(CoreMediaRow.public_id == any_(literal(list(public_ids), ARRAY(String))))
         )
         songs = {
             media.id: CoreSongRecord(
@@ -159,7 +159,7 @@ class CoreMediaReadAccess:
             (
                 await session.execute(
                     select(CoreSongArtistRow)
-                    .where(CoreSongArtistRow.song_id.in_(songs))
+                    .where(CoreSongArtistRow.song_id == any_(literal(list(songs), ARRAY(Integer))))
                     .order_by(CoreSongArtistRow.song_id, CoreSongArtistRow.position)
                 )
             ).scalars()

@@ -925,3 +925,29 @@ placeholder).
 Checks: workspace typecheck, web lint, unit tests, production build and the SSR
 smoke test; frontend unit and component suites. Not yet verified in a browser
 against a running backend, on the PWA or on the APK.
+
+## Sync engine playlist and library writes (S1 web)
+
+Playlist rename and create, add to playlist (context menu, library drag and
+drop, similar songs), remove from playlist, and library add and remove
+(context menu, radio) call the sync domain commands through
+`playlistManager` and `libraryManager`, which also keep offline membership of
+downloaded songs in step. Changes show at once; a rejection is reported by the
+sync rejection toast. Provider search results still go through REST, which
+adds them to Rockit first, and the playlist image stays a REST upload.
+
+Library drag and drop takes drops only on playlists the viewer owns, checked
+against the synced playlists rather than a request at drop time, so the
+pending state on the target is gone. Views still read from REST (radio, library
+song search, featured lists) refetch through the old local events, which the
+web dispatches once the server's rows change after a command.
+
+The REST routes and `Http` methods no client calls any more are deleted:
+playlist update, delete, contributors and enable/disable entry, and library
+remove, with the `playlist_renamed`, `playlist_deleted` and
+`library_media_removed` WebSocket messages.
+
+Checks: workspace typecheck (web and mobile), web lint and unit tests;
+frontend unit tests; backend lint, types and tests, including the sync
+integration and two-client tests against a local PostgreSQL. Not yet verified
+in a browser against a running backend.

@@ -2,15 +2,13 @@
 
 En All, una canción o un álbum se puede arrastrar sobre una playlist propia, tanto en tarjetas como en filas. La operación añade una referencia y conserva el origen en Library. Los álbumes usan la operación existente de colección completa, sin descargar archivos ni enviar una petición por canción.
 
-El gesto se activa con ratón o trackpad después de recorrer ocho píxeles. Muestra mano cerrada, portada flotante y un círculo verde con un + blanco cuando el destino es válido. La playlist se resalta; durante el guardado muestra actividad y solo confirma el éxito tras la respuesta del servidor. Los errores se notifican y liberan el destino para reintentar.
+El gesto se activa con ratón o trackpad después de recorrer ocho píxeles. Muestra mano cerrada, portada flotante y un círculo verde con un + blanco cuando el destino es válido. La playlist se resalta y, al soltar, la entrada aparece al instante y el destino confirma el éxito. Si el servidor rechaza el cambio, el motor de sincronización lo deshace y lo notifica.
 
 Escape, pérdida de foco, cancelación del puntero y desmontaje cancelan el arrastre. Hay desplazamiento automático cerca de los bordes visibles. Un arrastre no dispara reproducción, navegación ni menú contextual al soltar. La selección múltiple para ZIP desactiva este gesto. En pantallas táctiles y para teclado se mantiene la acción existente del menú para añadir a una playlist; no se intercepta el desplazamiento táctil. Se respetan movimiento reducido y colores forzados, con anuncios accesibles del destino y guardado.
 
 ## Permisos y persistencia
 
-Los destinos proceden del listado de playlists propias del servidor. No se consulta la red durante el movimiento. Al soltar se vuelve a consultar ese listado y se comprueba la pertenencia antes de enviar la escritura; no se compara el nombre visible del propietario. El endpoint existente mantiene su autorización. Se bloquean escrituras simultáneas desde este gesto hacia la misma playlist. Las referencias de canciones descargadas en el almacenamiento offline se actualizan solo tras una respuesta satisfactoria.
-
-No se modifica backend funcional, migraciones, S3 ni objetos existentes. La búsqueda de canciones dentro de álbumes queda fuera de esta entrega.
+Los destinos son las playlists de la Library que el usuario posee (propietario o rol de propietario), leídas de la copia sincronizada; no se compara el nombre visible del propietario. Al soltar se vuelve a comprobar la propiedad sobre esa copia, sin consultar la red, y la escritura es la mutación `playlist.addMedia` del motor de sincronización. El servidor vuelve a comprobar el permiso y aplica las mutaciones de cada conexión en orden. Las referencias de canciones descargadas en el almacenamiento offline se actualizan junto con la entrada.
 
 ## Validación
 

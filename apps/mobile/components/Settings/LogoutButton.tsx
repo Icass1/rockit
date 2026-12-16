@@ -1,6 +1,7 @@
 import { confirmAction } from "@/platform/confirmAction";
 import { withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
+import { useSyncSignOut } from "@rockit/ui/headless/sync";
 import { LogOut } from "@rockit/ui/icons";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -13,6 +14,7 @@ export default function LogoutButton() {
     const styles = useThemedStyles(createStyles);
     const router = useRouter();
     const { vocabulary } = useVocabulary();
+    const wipeSyncedData = useSyncSignOut();
 
     async function handleLogout() {
         if (
@@ -24,7 +26,7 @@ export default function LogoutButton() {
             ))
         )
             return;
-        if (await logout()) router.replace("/(auth)/login");
+        if (await logout(wipeSyncedData)) router.replace("/(auth)/login");
         else toasterManager.notifyError(vocabulary.ERROR);
     }
 

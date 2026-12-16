@@ -3,10 +3,17 @@ import { clearSessionCookie } from "@/lib/api";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 
-/** Revoke the server cookie before leaving an authenticated browser shell. */
-export async function logout(): Promise<boolean> {
+/**
+ * Revoke the server cookie before leaving an authenticated browser shell.
+ * ``wipeSyncedData`` (``useSyncSignOut``) erases the account from this device
+ * once the server let go of the session and before the app ends it.
+ */
+export async function logout(
+    wipeSyncedData: () => Promise<void>
+): Promise<boolean> {
     const response = await Http.logoutUser();
     if (!response.isOk() && response.code !== 401) return false;
+    await wipeSyncedData();
     rockIt.stop();
     await clearSessionCookie();
     return true;

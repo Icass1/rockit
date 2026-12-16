@@ -9,6 +9,11 @@ export {
     SyncViewerContext,
 } from "./syncContext";
 export {
+    isSyncBootstrapping,
+    SyncBootstrapGate,
+    useSyncBootstrapping,
+} from "./SyncBootstrapGate";
+export {
     SyncProvider,
     type SyncAdapters,
     type SyncProviderProps,

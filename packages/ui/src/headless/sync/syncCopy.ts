@@ -3,6 +3,7 @@ import type {
     SyncStatus,
 } from "@rockit/shared/models/interfaces/syncEngine";
 import type { Vocabulary } from "@rockit/shared/models/types/vocabulary";
+import { isSyncBootstrapping } from "./SyncBootstrapGate";
 
 const lookup = (vocabulary: Vocabulary, key: string): string | undefined =>
     (vocabulary as unknown as Record<string, string | undefined>)[key];
@@ -38,14 +39,7 @@ export function syncBootstrapView(
     vocabulary: Vocabulary,
     locale: string
 ): SyncBootstrapView | null {
-    // While the device's copy is read from storage the client cannot tell yet
-    // whether it has one; showing the screen then would flash it on every start.
-    if (
-        status.hasData ||
-        status.phase === "signed-out" ||
-        status.phase === "loading"
-    )
-        return null;
+    if (!isSyncBootstrapping(status)) return null;
     const base = {
         title: vocabulary.SYNC_BOOTSTRAP_TITLE,
         description: vocabulary.SYNC_BOOTSTRAP_DESCRIPTION,

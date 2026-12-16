@@ -321,7 +321,12 @@ class SyncAccess:
     async def playlist_access_async(
         session: AsyncSession, public_id: str, user_id: int
     ) -> Result[SyncPlaylistAccessRecord]:
-        """Return a playlist's id and whether the user may edit it."""
+        """Return a playlist's id and whether the user may edit it.
+
+        Locks the playlist row until the transaction ends, so edits of one
+        playlist from several devices run one after another (appends read the
+        last position, reorders the whole order).
+        """
         media = shared_metadata.tables["core.media"]
         playlist = shared_metadata.tables["core.playlist"]
         contributors = shared_metadata.tables["core.playlist_contributor"]
@@ -342,6 +347,7 @@ class SyncAccess:
                 select(playlist.c.id, or_(playlist.c.owner_id == user_id, editor))
                 .join(media, media.c.id == playlist.c.id)
                 .where(media.c.public_id == public_id)
+                .with_for_update(of=playlist)
             )
         ).first()
         if row is None:

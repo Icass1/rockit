@@ -16,6 +16,10 @@ import {
 
 type CollectionSummary = SyncCollectionRow["summary"];
 type Media = SyncMediaRow["media"];
+type CollectionSummaryOf<K extends CollectionSummary["type"]> = Extract<
+    CollectionSummary,
+    { type: K }
+>;
 
 function newestFirst<T>(entries: SyncLibraryEntry<T>[]): SyncLibraryEntry<T>[] {
     return entries.sort((a, b) =>
@@ -84,4 +88,16 @@ export function selectLibraryItems(reader: SyncReader): SyncLibraryItems {
         videos: entriesOf(reader, "video", media(reader, "video")),
         stations: entriesOf(reader, "radio", media(reader, "station")),
     };
+}
+
+/**
+ * The playlists in the user's library, newest first: the lists a song can be
+ * added to. Reads only the library's playlist rows.
+ */
+export function selectLibraryPlaylists(
+    reader: SyncReader
+): CollectionSummaryOf<"playlist">[] {
+    return entriesOf(reader, "playlist", collection(reader, "playlist")).map(
+        (entry) => entry.item
+    );
 }

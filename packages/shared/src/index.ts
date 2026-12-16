@@ -62,6 +62,10 @@ export * from "@/managers/baseMediaPlayerManager";
 
 export { CollectionPager } from "@/managers/collectionPager";
 export { CollectionTree } from "@/managers/collectionTree";
+export {
+    SyncCollectionPager,
+    type SyncCollectionSource,
+} from "@/managers/syncCollectionPager";
 export { VirtualRowLayout } from "@/managers/virtualRowLayout";
 export type { CollectionTreeRow } from "@/models/interfaces/collectionTree";
 

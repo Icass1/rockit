@@ -15,11 +15,14 @@ export function libraryMutations(): SyncMutation[] {
         name: SYNC_MUTATIONS.libraryAdd,
         apply: (tx, args) => {
             if (tx.get(SYNC_TABLES.library, args.mediaPublicId)) return;
+            // Without a type the row cannot be listed: the server's row comes instead.
+            const type = syncMediaTypeOf(tx, args.mediaPublicId) ?? args.type;
+            if (!type) return;
             // The row points at the media; the engine fetches it if the
             // device does not hold it yet.
             tx.put<SyncLibraryRow>(SYNC_TABLES.library, args.mediaPublicId, {
                 publicId: args.mediaPublicId,
-                type: syncMediaTypeOf(tx, args.mediaPublicId) ?? args.type,
+                type,
                 addedAt: args.at,
             });
         },

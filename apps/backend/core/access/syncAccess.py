@@ -16,7 +16,9 @@ from sqlalchemy import (
     or_,
     select,
     text,
+    true,
     union,
+    union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -210,6 +212,51 @@ class SyncAccess:
         return Result[list[SyncMediaRef]].ok(
             [SyncMediaRef(id=row[0], public_id=row[1], media_type_key=row[2]) for row in rows]
         )
+
+    @staticmethod
+    @safe_async
+    async def holds_any_async(
+        session: AsyncSession, user_id: int, ids: list[int], subscriptions: list[str]
+    ) -> Result[bool]:
+        """Whether the user's library or subscriptions may reach any of ``ids``.
+
+        One query that walks up from the ids, through the albums of songs and the
+        playlists that list them, to a library entry or a subscribed collection.
+        It ignores visibility and disabled entries, so it may answer yes for media
+        the graph would leave out, never no for media it keeps.
+        """
+        if not ids:
+            return Result[bool].ok(False)
+        song = shared_metadata.tables["core.song"]
+        members = shared_metadata.tables["core.playlist_media"]
+        library = shared_metadata.tables["core.user_library_media"]
+        media = shared_metadata.tables["core.media"]
+        start = select(media.c.id).where(_any_id(media.c.id, ids))
+        up = start.cte("sync_up", recursive=True)
+        # LATERAL looks each media's parents up by index, rather than letting the
+        # planner scan every playlist entry at each step.
+        parents = union_all(
+            select(song.c.album_id.label("parent_id")).where(
+                song.c.id == up.c.id, song.c.album_id.is_not(None)
+            ),
+            select(members.c.playlist_id).where(members.c.media_id == up.c.id),
+        ).lateral("sync_parents")
+        # UNION (not UNION ALL) stops at media already seen, so cycles end.
+        up = up.union(select(parents.c.parent_id).select_from(up).join(parents, true()))
+        held = or_(
+            exists(
+                select(library.c.media_id).where(
+                    library.c.user_id == user_id, library.c.media_id == up.c.id
+                )
+            ),
+            up.c.id.in_(
+                select(media.c.id).where(
+                    media.c.public_id == any_(literal(list(subscriptions), ARRAY(String)))
+                )
+            ),
+        )
+        found = await session.execute(select(exists(select(up.c.id).where(held))))
+        return Result[bool].ok(bool(found.scalar()))
 
     @staticmethod
     @safe_async

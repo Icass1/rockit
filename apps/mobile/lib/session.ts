@@ -25,3 +25,12 @@ export async function getSession(): Promise<SessionResponse | null> {
     if (response.code === 401) return null;
     throw new Error(response.message);
 }
+
+/**
+ * Ends a session the server refused, once the device's synced copy is wiped:
+ * stops the app's managers and forgets the stored cookie.
+ */
+export async function endRefusedSession(): Promise<void> {
+    rockIt.stop();
+    await clearSessionCookie();
+}

@@ -18,7 +18,9 @@
             "@rockit/shared": ["packages/shared/src/index.ts"],
             "@rockit/theme": ["packages/theme/src/index.ts"],
             "@rockit/ui": ["packages/ui/src/index.ts"],
-            "@rockit/ui/headless/sync": ["packages/ui/src/headless/sync/index.ts"],
+            "@rockit/ui/headless/sync": [
+                "packages/ui/src/headless/sync/index.ts"
+            ],
             "@rockit/ui/*": ["packages/ui/src/*.ts"],
             "@mobile/*": ["apps/mobile/*"],
             "@rockit/ui/runtime": ["packages/ui/src/runtime.web.ts"],
@@ -39,5 +41,11 @@
         "types": ["node", "vitest/globals"],
         "allowImportingTsExtensions": true
     },
-    "include": ["unit/**/*", "components/**/*", "fixtures/**/*", "browser/**/*"]
+    "include": [
+        "unit/**/*",
+        "components/**/*",
+        "fixtures/**/*",
+        "browser/**/*",
+        "sync/**/*"
+    ]
 }

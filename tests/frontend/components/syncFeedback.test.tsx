@@ -6,6 +6,7 @@ import {
     syncRejectionMessage,
 } from "@rockit/ui/headless/sync";
 import { SyncBootstrapScreen } from "@rockit/ui/primitives/SyncBootstrapScreen";
+import { SyncDiagnosticsPanel } from "@rockit/ui/primitives/SyncDiagnosticsPanel";
 import { SyncRejectionToast } from "@rockit/ui/primitives/SyncRejectionToast";
 import {
     act,
@@ -18,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import english from "../../../packages/shared/src/i18n/en.json";
 import type { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
 import type {
+    SyncDiagnostics,
     SyncRejection,
     SyncStatus,
 } from "../../../packages/shared/src/lib/sync/syncTypes";
@@ -167,5 +169,48 @@ describe("SyncBootstrapScreen", () => {
             status.set({ ...STATUS, phase: "live", hasData: true, progress: 1 })
         );
         expect(screen.queryByTestId("sync-bootstrap-screen")).toBeNull();
+    });
+});
+
+describe("SyncDiagnosticsPanel", () => {
+    it("shows the client's diagnostics and refreshes them", () => {
+        vi.useFakeTimers();
+        try {
+            const { client } = stubClient();
+            let diagnostics: SyncDiagnostics = {
+                phase: "live",
+                cursor: 12,
+                pendingMutations: 2,
+                roundTripMs: null,
+                rows: { library: 3, media: 40 },
+            };
+            Object.assign(client, { diagnostics: () => diagnostics });
+            render(
+                <SyncClientContext.Provider value={client}>
+                    <SyncDiagnosticsPanel vocabulary={vocabulary} />
+                </SyncClientContext.Provider>
+            );
+            const panel = screen.getByTestId("sync-diagnostics-panel");
+            expect(panel.textContent).toContain(
+                vocabulary.SYNC_DIAGNOSTICS_TITLE
+            );
+            expect(panel.textContent).toContain(
+                `${vocabulary.SYNC_DIAGNOSTICS_PENDING}2`
+            );
+            expect(panel.textContent).toContain(
+                `${vocabulary.SYNC_DIAGNOSTICS_ROUND_TRIP}–`
+            );
+            expect(panel.textContent).toContain("media40");
+            diagnostics = { ...diagnostics, roundTripMs: 87.4, cursor: 13 };
+            act(() => vi.advanceTimersByTime(1000));
+            expect(panel.textContent).toContain(
+                `${vocabulary.SYNC_DIAGNOSTICS_ROUND_TRIP}87 ms`
+            );
+            expect(panel.textContent).toContain(
+                `${vocabulary.SYNC_DIAGNOSTICS_CURSOR}13`
+            );
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

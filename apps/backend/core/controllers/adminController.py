@@ -13,6 +13,8 @@ from core.framework.admin.build import AdminBuild
 from core.framework.admin.mediaSearch import AdminMediaSearch
 from core.framework.admin.requestLogStats import RequestLogStats
 from core.framework.admin.userRequest import UserRequest as UserRequestFramework
+from core.framework.sync.syncHub import sync_hub
+from core.framework.sync.syncMetrics import sync_metrics
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.addVersionRequest import AddVersionRequest
@@ -35,6 +37,7 @@ from core.responses.buildResponse import AllBuildsResponse, BuildResponse
 from core.responses.okResponse import OkResponse
 from core.responses.requestLogStatsResponse import RequestLogStatsResponse
 from core.responses.startChunkedUploadResponse import StartChunkedUploadResponse
+from core.responses.sync.syncMetricsResponse import SyncMetricsResponse
 from core.responses.uploadApkResponse import UploadApkResponse
 from core.responses.uploadChunkResponse import UploadChunkResponse
 from core.responses.userRequestResponse import (
@@ -248,6 +251,20 @@ async def get_request_log_stats(request: Request) -> RequestLogStatsResponse:
         logger.error(f"Error getting request log stats. {a_result.info()}")
         raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
 
+    return a_result.result()
+
+
+@router.get("/sync/metrics")
+async def get_sync_metrics(request: Request) -> SyncMetricsResponse:
+    """Sync engine counters of this server process, with the change log's length."""
+
+    session: AsyncSession = DBSessionMiddleware.get_session(request=request)
+    a_result = await sync_metrics.snapshot_async(
+        session=session, open_connections=sync_hub.connection_count
+    )
+    if a_result.is_not_ok():
+        logger.error(f"Error getting sync metrics. {a_result.info()}")
+        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
     return a_result.result()
 
 

@@ -290,6 +290,13 @@ export class BaseHttp {
         );
     }
 
+    static async getSyncMetrics() {
+        return this.apiGetAsync(
+            `/admin/sync/metrics`,
+            dto.SyncMetricsResponseSchema
+        );
+    }
+
     static async login(payload: dto.LoginRequest) {
         return this.apiPostAsync(
             `/auth/login`,

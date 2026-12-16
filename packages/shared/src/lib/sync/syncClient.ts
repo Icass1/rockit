@@ -12,6 +12,7 @@ import { atom, onMount, type ReadableAtom } from "nanostores";
 import { structuralShare } from "@/lib/sync/structuralShare";
 import { SyncReadSet, SyncStore } from "@/lib/sync/syncStore";
 import type {
+    SyncDiagnostics,
     SyncMeta,
     SyncMutation,
     SyncPendingMutation,
@@ -50,6 +51,8 @@ export interface SyncClientOptions {
     createId?: () => string;
     /** How often outbox events are sent while connected; defaults to 30 s. */
     outboxIntervalMs?: number;
+    /** Milliseconds clock for round-trip times; defaults to ``Date.now``. */
+    now?: () => number;
 }
 
 type IncomingOp = { table: string; key: string; value: unknown };
@@ -93,6 +96,9 @@ export class SyncClient {
     private outboxTimer: ReturnType<typeof setInterval> | null = null;
     /** Pending ids sent on the current connection, so a flush sends each once. */
     private readonly sent = new Set<string>();
+    /** When each unanswered mutation was sent, for the round-trip time. */
+    private readonly sentAt = new Map<string, number>();
+    private roundTripMs: number | null = null;
     private readonly resetHandlers = new Set<() => void | Promise<void>>();
     private readonly serverChangeListeners = new Set<
         (tables: ReadonlySet<string> | null) => void
@@ -126,6 +132,21 @@ export class SyncClient {
         return this.rejectionAtom;
     }
 
+    /** What a development panel shows: connection state and how much is held. */
+    diagnostics(): SyncDiagnostics {
+        const status = this.statusAtom.get();
+        const rows: Record<string, number> = {};
+        for (const table of this.tables.keys())
+            rows[table] = this.store.list(table).length;
+        return {
+            phase: status.phase,
+            cursor: status.cursor,
+            pendingMutations: status.pendingMutations,
+            roundTripMs: this.roundTripMs,
+            rows,
+        };
+    }
+
     /**
      * A store holding ``read``'s result. It records the rows and tables ``read``
      * touches and re-runs only when a batch changes one of them.
@@ -155,6 +176,9 @@ export class SyncClient {
         if (this.statusAtom.get().phase === "signed-out") return;
         this.stopped = false;
         this.requestPersistence();
+        // A restart reads what this instance wrote, such as mutations made while
+        // it was stopped, so queued writes land first.
+        await this.writeChain;
         const snapshot = await this.loadStorage();
         // Stopped or reset while loading: the snapshot may belong to a wiped account.
         if (this.stopped) return;
@@ -357,6 +381,7 @@ export class SyncClient {
             this.staged = null;
             this.fetching.clear();
             this.sent.clear();
+            this.sentAt.clear();
             if (this.stopped) return;
             if (event.code === UNAUTHORIZED_CLOSE_CODE) {
                 this.setStatus({ phase: "unauthorized", error: event.reason });
@@ -506,6 +531,11 @@ export class SyncClient {
             }
             case "mutation_result": {
                 const result = SyncMutationResultMessageSchema.parse(data);
+                const sentAt = this.sentAt.get(result.mutationId);
+                if (sentAt !== undefined) {
+                    this.sentAt.delete(result.mutationId);
+                    this.roundTripMs = this.clock() - sentAt;
+                }
                 const mutation = this.pending.find(
                     (item) => item.id === result.mutationId
                 );
@@ -617,12 +647,17 @@ export class SyncClient {
         if (this.statusAtom.get().phase !== "live") return;
         if (this.socket?.readyState !== SOCKET_OPEN) return;
         this.sent.add(mutation.id);
+        this.sentAt.set(mutation.id, this.clock());
         this.send({
             type: "mutate",
             mutationId: mutation.id,
             name: mutation.name,
             args: mutation.args,
         });
+    }
+
+    private clock(): number {
+        return (this.options.now ?? Date.now)();
     }
 
     private send(message: Record<string, unknown>): void {

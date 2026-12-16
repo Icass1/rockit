@@ -888,9 +888,21 @@ export {
 export { SyncLibraryRowSchema, type SyncLibraryRow } from "./syncLibraryRow";
 export { SyncMediaRowSchema, type SyncMediaRow } from "./syncMediaRow";
 export {
+    SyncMetricSummarySchema,
+    type SyncMetricSummary,
+} from "./syncMetricSummary";
+export {
+    SyncMetricsResponseSchema,
+    type SyncMetricsResponse,
+} from "./syncMetricsResponse";
+export {
     SyncMutateRequestSchema,
     type SyncMutateRequest,
 } from "./syncMutateRequest";
+export {
+    SyncMutationMetricsSchema,
+    type SyncMutationMetrics,
+} from "./syncMutationMetrics";
 export {
     SyncMutationResultMessageSchema,
     type SyncMutationResultMessage,

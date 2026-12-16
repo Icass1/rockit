@@ -96,7 +96,8 @@ export function playlistMutations(viewer: RockitSyncViewer): SyncMutation[] {
             if (!row) return;
             if (row.entries.some((e) => e.publicId === args.mediaPublicId))
                 return;
-            const type = syncMediaTypeOf(tx, args.mediaPublicId);
+            const type =
+                syncMediaTypeOf(tx, args.mediaPublicId) ?? args.type ?? null;
             if (!type || type === "artist") return;
             tx.put<SyncCollectionRow>(
                 SYNC_TABLES.collections,

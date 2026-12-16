@@ -5,6 +5,7 @@ import type {
 } from "@/models/types/syncMutations";
 import type { SyncMutator } from "@/lib/sync/domain/commands/playlistCommands";
 import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
+import { syncMediaTypeName } from "@/lib/sync/domain/selectors/mediaSelectors";
 
 /**
  * Library writes as the UI calls them. Each one applies at once and is sent
@@ -13,11 +14,11 @@ import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
 export const libraryCommands = {
     add(
         client: SyncMutator,
-        media: { publicId: string; type: MediaTypeName }
+        media: { publicId: string; type: MediaTypeName | "station" }
     ): void {
         client.mutate<SyncLibraryAddMutationArgs>(SYNC_MUTATIONS.libraryAdd, {
             mediaPublicId: media.publicId,
-            type: media.type,
+            type: syncMediaTypeName(media.type),
             at: new Date().toISOString(),
         });
     },

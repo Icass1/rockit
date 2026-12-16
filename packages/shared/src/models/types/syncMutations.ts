@@ -26,8 +26,13 @@ export type SyncPlaylistCreateMutationArgs = SyncPlaylistCreateArgs & {
     at: string;
 };
 
+/**
+ * ``type``, when the UI knows it, lets the entry show before the device holds
+ * the media; the server ignores it.
+ */
 export type SyncPlaylistAddMediaMutationArgs = SyncPlaylistMediaArgs & {
     at: string;
+    type?: MediaTypeName;
 };
 
 export type SyncPlaylistRemoveMediaMutationArgs = SyncPlaylistMediaArgs;

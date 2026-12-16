@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, useState, type JSX } from "react";
+import { useContext, useId, useState, type JSX } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
+import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { Plus } from "lucide-react";
-import { Http } from "@/lib/http";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import { Dialog } from "@/components/ui/Dialog";
 
@@ -16,38 +17,23 @@ export default function NewPlaylistButton({
     const [showModal, setShowModal] = useState(false);
     const [name, setName] = useState("");
     const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
+    const client = useContext(SyncClientContext);
     const router = useRouter();
     const nameId = useId();
 
     const $vocabulary = useVocabulary();
 
-    const handleCreate = async (): Promise<void> => {
-        if (loading) return;
+    const handleCreate = (): void => {
+        if (!client) return;
         if (!name.trim()) {
             setError($vocabulary.ENTER_NEW_PLAYLIST_NAME);
             return;
         }
-
-        setLoading(true);
-        try {
-            const res = await Http.createPlaylistAsync({
-                name: name.trim(),
-                description: null,
-                isPublic: true,
-            });
-
-            if (res.isOk()) {
-                router.push(`/playlist/${res.result.publicId}`);
-                closeModal();
-            } else {
-                setError($vocabulary.ERROR_CREATING_PLAYLIST);
-            }
-        } catch {
-            setError($vocabulary.ERROR_CREATING_PLAYLIST);
-        } finally {
-            setLoading(false);
-        }
+        // The playlist exists on this device at once; the server confirms it
+        // in the background and a rejection is reported by the sync toast.
+        const publicId = playlistCommands.create(client, name.trim());
+        router.push(`/playlist/${publicId}`);
+        closeModal();
     };
 
     const closeModal = (): void => {
@@ -128,7 +114,7 @@ export default function NewPlaylistButton({
                     className="flex flex-col gap-4"
                     onSubmit={(event): void => {
                         event.preventDefault();
-                        void handleCreate();
+                        handleCreate();
                     }}
                 >
                     <label htmlFor={nameId} className="text-sm font-medium">
@@ -172,11 +158,9 @@ export default function NewPlaylistButton({
                         <button
                             className="overlay-action overlay-primary"
                             type="submit"
-                            disabled={loading || !name.trim()}
+                            disabled={!client || !name.trim()}
                         >
-                            {loading
-                                ? $vocabulary.CREATING
-                                : $vocabulary.CREATE}
+                            {$vocabulary.CREATE}
                         </button>
                     </div>
                 </form>

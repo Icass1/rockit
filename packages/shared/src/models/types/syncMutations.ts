@@ -1,7 +1,14 @@
 import type {
+    MediaTypeName,
+    SyncLibraryMediaArgs,
+    SyncPlaylistAddContributorArgs,
     SyncPlaylistCreateArgs,
+    SyncPlaylistDeleteArgs,
     SyncPlaylistMediaArgs,
+    SyncPlaylistRemoveContributorArgs,
     SyncPlaylistRenameArgs,
+    SyncPlaylistReorderArgs,
+    SyncPlaylistSetDisabledArgs,
 } from "@/dto";
 
 /** The signed-in user, whose identity optimistic rows are built with. */
@@ -19,10 +26,43 @@ export type SyncPlaylistCreateMutationArgs = SyncPlaylistCreateArgs & {
     at: string;
 };
 
+/**
+ * ``type``, when the UI knows it, lets the entry show before the device holds
+ * the media; the server ignores it.
+ */
 export type SyncPlaylistAddMediaMutationArgs = SyncPlaylistMediaArgs & {
     at: string;
+    type?: MediaTypeName;
 };
 
 export type SyncPlaylistRemoveMediaMutationArgs = SyncPlaylistMediaArgs;
 
 export type SyncPlaylistRenameMutationArgs = SyncPlaylistRenameArgs;
+
+export type SyncPlaylistDeleteMutationArgs = SyncPlaylistDeleteArgs;
+
+export type SyncPlaylistReorderMutationArgs = SyncPlaylistReorderArgs;
+
+export type SyncPlaylistSetDisabledMutationArgs = SyncPlaylistSetDisabledArgs;
+
+/**
+ * ``username`` labels the contributor until the server's row arrives; the
+ * server ignores it and reads the name from the user.
+ */
+export type SyncPlaylistAddContributorMutationArgs =
+    SyncPlaylistAddContributorArgs & { username: string };
+
+export type SyncPlaylistRemoveContributorMutationArgs =
+    SyncPlaylistRemoveContributorArgs;
+
+/**
+ * ``type`` is the media type the UI already knows, so the library row can be
+ * shown before the device holds the media itself; the server checks the real
+ * type and ignores it.
+ */
+export type SyncLibraryAddMutationArgs = SyncLibraryMediaArgs & {
+    at: string;
+    type: MediaTypeName;
+};
+
+export type SyncLibraryRemoveMutationArgs = SyncLibraryMediaArgs;

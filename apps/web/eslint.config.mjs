@@ -22,6 +22,12 @@ const SYNC_MIGRATED = [
     "components/Library/hooks/useLibraryData.ts",
     "app/(protected)/(app)/(account)/library/page.tsx",
     "components/RenderList/SyncCollectionClient.tsx",
+    "components/Library/LibraryDragDrop.tsx",
+    "components/Library/NewPlaylistButton.tsx",
+    "components/Playlist/RenamePlaylistDialog.tsx",
+    "components/MediaContextMenu/MediaContextMenu.tsx",
+    "components/MediaContextMenu/actions/LibraryActions.tsx",
+    "components/MediaContextMenu/actions/RemoveFromPlaylistAction.tsx",
 ];
 
 const eslintConfig = defineConfig([

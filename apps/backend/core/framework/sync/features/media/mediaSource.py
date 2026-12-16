@@ -195,6 +195,23 @@ class MediaSyncSource(SyncSource):
             if table is not None:
                 ops.append(SyncRowOp(table=table, key=ref.public_id, value=None))
 
+        # Deleted albums and playlists the connection no longer holds. The client
+        # may still have them (in its library until now, or cached after opening
+        # them), so they are deleted everywhere; a client without them ignores it.
+        gone = await SyncAccess.media_refs_async(
+            session=session, ids=[media_id for media_id in impact.deleted if media_id not in held]
+        )
+        if gone.is_not_ok():
+            logger.error(f"Could not resolve deleted collections. {gone.info()}")
+            return Result[list[SyncRowOp]].from_result(gone)
+        deleted = {ref.public_id: ref.media_type_key for ref in gone.result()}
+        deleted.update(impact.deleted_media)
+        held_public_ids = {ref.public_id for ref in held.values()}
+        for public_id, type_key in deleted.items():
+            table = table_of(type_key)
+            if table is not None and public_id not in held_public_ids:
+                ops.append(SyncRowOp(table=table, key=public_id, value=None))
+
         built = await self._build_async(
             session=session, context=context, refs=list(to_build.values())
         )

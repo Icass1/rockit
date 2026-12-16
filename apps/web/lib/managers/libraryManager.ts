@@ -2,11 +2,14 @@ import {
     EEvent,
     EWebSocketMessage,
     isSearchResult,
-    TMedia,
     TMediaWithSearch,
+    type MediaTypeName,
 } from "@rockit/shared";
+import { libraryCommands } from "@rockit/shared/lib/sync/domain/commands/libraryCommands";
+import { SYNC_TABLES } from "@rockit/shared/lib/sync/domain/tables/syncTableNames";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { onNextServerChange, type SyncWriter } from "@/lib/sync/syncWriter";
 
 export class LibraryManager {
     static #instance: LibraryManager;
@@ -32,14 +35,17 @@ export class LibraryManager {
             EWebSocketMessage.LibraryMediaAdded,
             (data): void => this.libraryMediaAddedHandler(data.publicId)
         );
-
-        rockIt.webSocketManager.onMessage(
-            EWebSocketMessage.LibraryMediaRemoved,
-            (data): void => this.libraryMediaRemovedHandler(data.publicId)
-        );
     }
 
-    async addMediaToLibrary(media: TMediaWithSearch): Promise<void> {
+    /**
+     * Saves a media to the library. A provider search result is first added
+     * to Rockit through REST (server work); anything Rockit already has is
+     * saved through the sync engine at once.
+     */
+    async addMediaToLibrary(
+        client: SyncWriter,
+        media: TMediaWithSearch
+    ): Promise<void> {
         if (
             isSearchResult(media) &&
             (media.type !== "album" || !media.publicId)
@@ -65,16 +71,29 @@ export class LibraryManager {
                     `"${searchItem.name}" ${rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY}`
                 );
             }
-        } else if (media.publicId) {
-            const res = await Http.addMediaToLibrary(media.publicId);
-            if (!res.isOk()) {
-                rockIt.notificationManager.notifyError(res.message);
-            } else {
-                rockIt.notificationManager.notifySuccess(
-                    `"${media.name}" ${rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY}`
-                );
-            }
+        } else if (media.publicId && media.type !== "artist") {
+            this.saveToLibrary(client, {
+                publicId: media.publicId,
+                type: media.type,
+            });
+            rockIt.notificationManager.notifySuccess(
+                `"${media.name}" ${rockIt.vocabularyManager.vocabulary.ADDED_TO_LIBRARY}`
+            );
         }
+    }
+
+    /** Saves a media Rockit already has, through the sync engine. */
+    saveToLibrary(
+        client: SyncWriter,
+        media: { publicId: string; type: MediaTypeName | "station" }
+    ): void {
+        libraryCommands.add(client, media);
+        // Views still read from REST refetch once the server has the row.
+        onNextServerChange(client, SYNC_TABLES.library, () =>
+            rockIt.eventManager.dispatchEvent(EEvent.MediaAddedToLibrary, {
+                publicId: media.publicId,
+            })
+        );
     }
 
     async addUrlToLibraryAsync(url: string): Promise<void> {
@@ -105,21 +124,18 @@ export class LibraryManager {
         }
     }
 
-    async removeMediaFromLibrary(media: TMedia): Promise<void> {
-        const res = await Http.removeMediaFromLibrary(media.publicId);
-        if (res.isNotOk()) {
-            rockIt.notificationManager.notifyError(res.message);
-        }
+    /** Takes a media out of the library, through the sync engine. */
+    removeFromLibrary(client: SyncWriter, mediaPublicId: string): void {
+        libraryCommands.remove(client, mediaPublicId);
+        onNextServerChange(client, SYNC_TABLES.library, () =>
+            rockIt.eventManager.dispatchEvent(EEvent.MediaRemovedFromLibrary, {
+                publicId: mediaPublicId,
+            })
+        );
     }
 
     private libraryMediaAddedHandler(publicId: string): void {
         rockIt.eventManager.dispatchEvent(EEvent.MediaAddedToLibrary, {
-            publicId: publicId,
-        });
-    }
-
-    private libraryMediaRemovedHandler(publicId: string): void {
-        rockIt.eventManager.dispatchEvent(EEvent.MediaRemovedFromLibrary, {
             publicId: publicId,
         });
     }

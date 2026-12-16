@@ -385,11 +385,6 @@ export async function createFixtureBackend(port = 0) {
                 medias: [membership(playlistSong)],
                 total: 1,
             };
-            if (path === "/default/playlist")
-                return send(
-                    { playlists: [fullPlaylist] },
-                    dto.UserPlaylistsResponseSchema
-                );
             if (path === "/friends")
                 return send(
                     {

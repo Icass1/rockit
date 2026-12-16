@@ -3,7 +3,6 @@ import { PLACEHOLDER } from "@/constants/assets";
 import type {
     BaseArtistResponse,
     CollectionPager,
-    CollectionPageState,
     TMedia,
 } from "@rockit/shared";
 import {
@@ -24,7 +23,8 @@ import VirtualCollectionList from "@/components/RenderList/VirtualCollectionList
 
 interface RenderListProps {
     title: string;
-    collection: NonNullable<CollectionPageState["collection"]>;
+    /** The album or playlist itself, for its context menu. */
+    collection: TMedia;
     featuredKind?: string;
     subtitle?: string;
     imageUrl: string;

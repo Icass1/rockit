@@ -3,6 +3,26 @@ const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
 const path = require("path");
 
+const RELATIVE_IMPORTS = {
+    group: ["./", "../"],
+    message:
+        "Relative imports are not allowed. Use absolute imports instead (e.g., @/components/..., @/lib/...)",
+};
+
+const NETWORK_IN_UI =
+    "Screens of features on the sync engine read selectors and call domain commands; they never call the network.";
+
+/** Files of features moved to the sync engine: they may not import the HTTP client. */
+const SYNC_MIGRATED = [
+    "components/Sync/**",
+    "app/(app)/library.tsx",
+    "app/(app)/album/[publicId].tsx",
+    "app/(app)/playlist/[publicId].tsx",
+    "components/Library/LibraryScreen.tsx",
+    "components/RenderList/SyncCollectionScreen.tsx",
+    "components/Radio/RadioScreen.tsx",
+];
+
 module.exports = defineConfig([
     {
         ignores: [
@@ -46,13 +66,7 @@ module.exports = defineConfig([
             "no-restricted-imports": [
                 "error",
                 {
-                    patterns: [
-                        {
-                            group: ["./", "../"],
-                            message:
-                                "Relative imports are not allowed. Use absolute imports instead (e.g., @/components/..., @/lib/...)",
-                        },
-                    ],
+                    patterns: [RELATIVE_IMPORTS],
                 },
             ],
         },
@@ -90,6 +104,21 @@ module.exports = defineConfig([
                             ".mjs",
                         ],
                     },
+                },
+            ],
+        },
+    },
+    {
+        files: SYNC_MIGRATED,
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    paths: ["@/lib/http", "@/lib/api"].map((name) => ({
+                        name,
+                        message: NETWORK_IN_UI,
+                    })),
+                    patterns: [RELATIVE_IMPORTS],
                 },
             ],
         },

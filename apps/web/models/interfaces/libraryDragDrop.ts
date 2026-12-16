@@ -8,7 +8,6 @@ export interface LibraryDragDropState {
     source: LibraryDragMedia | null;
     targetId: string | null;
     ownedIds: ReadonlySet<string>;
-    pendingIds: ReadonlySet<string>;
     successIds: ReadonlySet<string>;
     start: (
         media: LibraryDragMedia,

@@ -37,6 +37,8 @@ import { useVocabulary } from "@/lib/vocabulary";
 import ShareMediaComposer from "@/components/Friends/ShareMediaComposer";
 import Header from "@/components/layout/Header";
 import { FullPlayer, MiniPlayer } from "@/components/Player";
+import MobileSyncProvider from "@/components/Sync/MobileSyncProvider";
+import SyncShell from "@/components/Sync/SyncShell";
 
 function StandaloneTabBar({ onTabPress }: { onTabPress?: () => void }) {
     const { bottom: safeBottom } = useSafeAreaInsets();
@@ -217,7 +219,11 @@ function AppLayoutContent() {
             </View>
         );
 
-    return <AppLayoutInner safeBottom={safeBottom} vocabulary={vocabulary} />;
+    return (
+        <MobileSyncProvider>
+            <AppLayoutInner safeBottom={safeBottom} vocabulary={vocabulary} />
+        </MobileSyncProvider>
+    );
 }
 
 // Inner component that runs inside PlayerProvider so usePlayer works correctly
@@ -310,6 +316,7 @@ function AppLayoutInner({
                         }}
                     />
                 </Tabs>
+                <SyncShell />
             </View>
 
             <ShareMediaComposer />

@@ -223,4 +223,22 @@ export interface SyncClientOptions {
     outboxIntervalMs?: number;
     /** Milliseconds clock for round-trip times; defaults to ``Date.now``. */
     now?: () => number;
+    /** Receives what the client does, for debugging; nothing is logged without it. */
+    logger?: SyncLogger;
+}
+
+/**
+ * Receives what the sync engine does: connections, messages in and out, phase
+ * changes and how long each step took. Platforms decide where it goes.
+ */
+export interface SyncLogger {
+    /**
+     * ``event`` names what happened, ``details`` holds its counts and
+     * durations (in milliseconds), ``payload`` the raw message, if any.
+     */
+    log(
+        event: string,
+        details?: Record<string, unknown>,
+        payload?: unknown
+    ): void;
 }

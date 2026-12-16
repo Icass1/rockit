@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import type { SyncStorage } from "@/models/interfaces/syncEngine";
+import type { SyncLogger, SyncStorage } from "@/models/interfaces/syncEngine";
 
 /**
  * Data the engine cannot sync (provider search, stats, recommendations…),
@@ -61,4 +61,6 @@ export interface RemoteQueryClientOptions {
     /** Entries kept on the device; the least recently updated go first. */
     maxEntries?: number;
     now?: () => number;
+    /** Receives fetches and their durations, for debugging. */
+    logger?: SyncLogger;
 }

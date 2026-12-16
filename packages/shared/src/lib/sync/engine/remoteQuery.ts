@@ -71,10 +71,15 @@ export class RemoteQueryClient {
 
     /** Read the stored cache once; queries opened before it finishes get it then. */
     load(): Promise<void> {
+        const loadStartedAt = elapsedNow();
         this.loaded ??= this.options.storage
             .loadCache()
             .then((stored) => {
                 if (this.closed) return;
+                this.options.logger?.log("remote cache loaded", {
+                    ms: since(loadStartedAt),
+                    entries: stored.length,
+                });
                 for (const item of stored) this.restore(item);
                 for (const slot of this.slots.values()) this.refreshSlot(slot);
             })
@@ -196,17 +201,38 @@ export class RemoteQueryClient {
         const controller = new AbortController();
         slot.controller = controller;
         this.setState(slot, { ...slot.state, fetching: true });
+        const logger = this.options.logger;
+        const fetchStartedAt = elapsedNow();
+        const logFetch = (outcome: string, error?: string) =>
+            logger?.log(`remote query ${outcome}`, {
+                name: slot.definition.name,
+                key: slot.key,
+                ms: since(fetchStartedAt),
+                cached: slot.state.data !== undefined,
+                ...(error ? { error } : {}),
+            });
+        logger?.log("remote query fetch", {
+            name: slot.definition.name,
+            key: slot.key,
+        });
         void slot.definition
             .fetch(slot.params, controller.signal)
             .then(
                 (value) => {
-                    if (controller.signal.aborted || this.closed) return;
+                    if (controller.signal.aborted || this.closed)
+                        return logFetch("aborted");
                     const parsed = slot.definition.schema.safeParse(value);
-                    if (!parsed.success) return this.fail(slot, INVALID);
+                    if (!parsed.success) {
+                        logFetch("invalid", INVALID);
+                        return this.fail(slot, INVALID);
+                    }
+                    logFetch("done");
                     this.store(slot, parsed.data);
                 },
                 (error: unknown) => {
-                    if (controller.signal.aborted || this.closed) return;
+                    if (controller.signal.aborted || this.closed)
+                        return logFetch("aborted");
+                    logFetch("failed", errorCode(error));
                     this.fail(slot, errorCode(error));
                 }
             )
@@ -341,4 +367,13 @@ function stableStringify(value: unknown): string {
 
 function errorCode(error: unknown): string {
     return error instanceof Error && error.message ? error.message : FAILED;
+}
+
+/** A monotonic milliseconds clock for debug durations. */
+function elapsedNow(): number {
+    return globalThis.performance?.now() ?? Date.now();
+}
+
+function since(startedAt: number): number {
+    return Math.round((elapsedNow() - startedAt) * 10) / 10;
 }

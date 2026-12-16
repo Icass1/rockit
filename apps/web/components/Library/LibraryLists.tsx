@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useMemo, useState, type JSX } from "react";
+import { ReactNode, useContext, useMemo, useState, type JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -11,6 +11,11 @@ import {
     BaseStationResponse,
     BaseVideoResponse,
 } from "@/dto";
+import {
+    SyncClientContext,
+    useRemoteQuery,
+    useSyncStatus,
+} from "@rockit/ui/headless/sync";
 import { Play } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import { EViewMode } from "@/models/enums/viewMode";
@@ -18,6 +23,7 @@ import { ILibraryListsProps } from "@/models/interfaces/library";
 import { useIncrementalList } from "@/hooks/useIncrementalList";
 import { useInView } from "@/hooks/useInView";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { libraryTopAlbumsQuery } from "@/lib/runtime/libraryQueries";
 import {
     expandAlbumsToPlayable,
     expandPlaylistsToPlayable,
@@ -44,7 +50,6 @@ import NewPlaylistButton from "@/components/Library/NewPlaylistButton";
 import PlayLibraryButton from "@/components/Library/PlayLibraryButton";
 import RockitFeaturedLists from "@/components/Library/RockitFeaturedLists";
 import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
-import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 /* ------------------------------------------------------- */
@@ -439,18 +444,55 @@ function OfflineMix({
 /* MAIN EXPORT                                             */
 /* ------------------------------------------------------- */
 
-export function LibraryLists({
-    initialData,
+/** Shown until the device's copy of the library is readable. */
+function LibraryListsPlaceholder(): JSX.Element {
+    return (
+        <section aria-busy="true" className="px-4 py-4">
+            <div className="skeleton mb-4 h-8 w-48 rounded-md" aria-hidden />
+            <div className={GRID_CLASS} aria-hidden>
+                {Array.from({ length: 8 }, (_, index) => (
+                    <div
+                        key={index}
+                        className="skeleton aspect-square w-full rounded-md"
+                    />
+                ))}
+            </div>
+        </section>
+    );
+}
+
+function SyncedLibraryLists(props: ILibraryListsProps): JSX.Element {
+    const { hasData } = useSyncStatus();
+    return hasData ? (
+        <LibraryListsContent {...props} />
+    ) : (
+        <LibraryListsPlaceholder />
+    );
+}
+
+/**
+ * The library's lists, read from the synced copy on this device. The server
+ * and the first client render show the placeholder; the lists replace it as
+ * soon as the sync client has read its storage, without waiting for the
+ * network.
+ */
+export function LibraryLists(props: ILibraryListsProps): JSX.Element {
+    const client = useContext(SyncClientContext);
+    return client ? (
+        <SyncedLibraryLists {...props} />
+    ) : (
+        <LibraryListsPlaceholder />
+    );
+}
+
+function LibraryListsContent({
     filterMode,
     searchQuery,
     activeType,
     viewMode,
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
-    const session = useSession();
     const { filtered, librarySongIds } = useLibraryData({
-        data: initialData.library,
-        username: initialData.username,
         filterMode,
         searchQuery,
     });
@@ -492,8 +534,7 @@ export function LibraryLists({
     );
 
     const TOP_LIMIT = 5;
-    const topAlbums =
-        session?.username === initialData.username ? initialData.topAlbums : [];
+    const topAlbums = useRemoteQuery(libraryTopAlbumsQuery, null).data ?? [];
 
     const showAll = activeType === EContentType.All;
     const hasGeneralMatches = [

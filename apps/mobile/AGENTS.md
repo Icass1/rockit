@@ -32,6 +32,17 @@ shared Zod DTOs. Inspect installed dependencies before selecting native APIs.
   the root with `uv run --project apps/backend python -m apps.backend models`
   and check both frontend applications.
 
+## Sync engine
+
+- Synced user data comes from the shared `SyncProvider`: SQLite storage on the
+  APK, IndexedDB on the PWA (`platform/sync.native.ts`, `platform/sync.web.ts`).
+- Screens of migrated features read domain selectors with `useSyncQuery` and
+  write through domain commands. They never fetch user data in hooks or
+  components, and they render from the local copy without waiting for the
+  network.
+- An explicit sign-out calls `useSyncSignOut()` before ending the session; a
+  4001 close from the sync server reaches the app through `onUnauthorized`.
+
 ## Native UI and platform integrations
 
 - Use native `View`, `Text`, image, pressable, and list components. Follow existing

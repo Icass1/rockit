@@ -8,9 +8,9 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // The tests resolve zod through the shared package, which owns the dependency.
 import { z } from "../../../packages/shared/node_modules/zod";
-import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
-import { defineRemoteQuery } from "../../../packages/shared/src/lib/sync/remoteQuery";
-import type { SyncSocket } from "../../../packages/shared/src/lib/sync/syncTypes";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
+import { defineRemoteQuery } from "../../../packages/shared/src/lib/sync/engine/remoteQuery";
+import type { SyncSocket } from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 afterEach(cleanup);
 
@@ -104,7 +104,7 @@ describe("SyncProvider outbox", () => {
         const background = new Set<() => void>();
         const resume = new Set<() => void>();
         const { SyncClient } =
-            await import("../../../packages/shared/src/lib/sync/syncClient");
+            await import("../../../packages/shared/src/lib/sync/engine/syncClient");
         const flush = vi.spyOn(SyncClient.prototype, "flushOutbox");
         render(
             <SyncProvider

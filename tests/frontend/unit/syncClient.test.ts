@@ -1,22 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncCollectionRowSchema } from "../../../packages/shared/src/dto";
-import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/memorySyncStorage";
+import { rockitSyncMutations } from "../../../packages/shared/src/lib/sync/domain/mutations/rockitSyncMutations";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
-    rockitSyncMutations,
-} from "../../../packages/shared/src/lib/sync/rockitSync";
-import { SyncClient } from "../../../packages/shared/src/lib/sync/syncClient";
+} from "../../../packages/shared/src/lib/sync/domain/rockitSyncSchema";
 import {
     collectionMatchesSearch,
     syncSearchTerms,
-} from "../../../packages/shared/src/lib/sync/syncSearch";
-import {
-    defineSyncEvent,
-    type SyncMutation,
-    type SyncSocket,
-    type SyncStorageWrite,
-} from "../../../packages/shared/src/lib/sync/syncTypes";
+} from "../../../packages/shared/src/lib/sync/domain/selectors/librarySearch";
+import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
+import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
+import { defineSyncEvent } from "../../../packages/shared/src/lib/sync/engine/syncDefinitions";
+import type {
+    SyncMutation,
+    SyncSocket,
+    SyncStorageWrite,
+} from "../../../packages/shared/src/models/interfaces/syncEngine";
 
 class FakeSocket implements SyncSocket {
     readyState = 0;

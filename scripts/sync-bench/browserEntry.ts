@@ -1,5 +1,5 @@
 import { IndexedDbSyncStorage } from "@rockit/platform-browser/sync/indexedDbSyncStorage";
-import { MemorySyncStorage } from "@/lib/sync/memorySyncStorage";
+import { MemorySyncStorage } from "@/lib/sync/engine/memorySyncStorage";
 import {
     parseSyncBenchDump,
     runSyncBench,

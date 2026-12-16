@@ -1,7 +1,7 @@
 import type {
     SyncRejection,
     SyncStatus,
-} from "@rockit/shared/lib/sync/syncTypes";
+} from "@rockit/shared/models/interfaces/syncEngine";
 import type { Vocabulary } from "@rockit/shared/models/types/vocabulary";
 
 const lookup = (vocabulary: Vocabulary, key: string): string | undefined =>

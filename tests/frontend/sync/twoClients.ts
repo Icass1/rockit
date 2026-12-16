@@ -16,7 +16,10 @@ import { SyncClient } from "@/lib/sync/engine/syncClient";
  * Real ``SyncClient``s against a running ``/sync/v1``, driven by the backend's
  * ``test_sync_two_clients.py``, which starts the server and passes:
  *
- *   twoClients.ts <scenario> <sync url> <viewer public id> <playlist> <song,song>
+ *   twoClients.ts <scenario> <sync url> <viewer> <friend> <playlist> <song,song>
+ *
+ * (public ids of the signed-in user, another user, a library playlist and
+ * library songs).
  *
  * Both clients belong to the same user, like a desktop and a phone. Exits
  * non-zero, with the reason on stderr, when a check fails.
@@ -29,6 +32,8 @@ const WAIT_MS = 10_000;
 interface Setup {
     url: string;
     viewer: { publicId: string; username: string };
+    /** Another user, to add as a contributor. */
+    friend: string;
     playlist: string;
     songs: string[];
 }
@@ -221,6 +226,66 @@ async function optimistic(setup: Setup, a: SyncClient, b: SyncClient) {
             },
             rows: [[SYNC_TABLES.collections, created]],
         },
+        ...setup.songs.map((song) => ({
+            name: SYNC_MUTATIONS.playlistAddMedia,
+            args: { playlistPublicId: created, mediaPublicId: song, at },
+            rows: [[SYNC_TABLES.collections, created]] as Array<
+                [string, string]
+            >,
+        })),
+        {
+            name: SYNC_MUTATIONS.playlistReorder,
+            args: {
+                playlistPublicId: created,
+                mediaPublicId: setup.songs[1],
+                beforeMediaPublicId: setup.songs[0],
+            },
+            rows: [[SYNC_TABLES.collections, created]],
+        },
+        {
+            // Showing it again is not optimistic (the row has no disabled
+            // entries to restore), so only hiding is compared.
+            name: SYNC_MUTATIONS.playlistSetDisabled,
+            args: {
+                playlistPublicId: created,
+                mediaPublicId: setup.songs[0],
+                disabled: true,
+            },
+            rows: [[SYNC_TABLES.collections, created]],
+        },
+        {
+            name: SYNC_MUTATIONS.playlistAddContributor,
+            args: {
+                playlistPublicId: created,
+                userPublicId: setup.friend,
+                username: setup.friend,
+                role: "EDITOR",
+            },
+            rows: [[SYNC_TABLES.collections, created]],
+        },
+        {
+            name: SYNC_MUTATIONS.playlistRemoveContributor,
+            args: { playlistPublicId: created, userPublicId: setup.friend },
+            rows: [[SYNC_TABLES.collections, created]],
+        },
+        {
+            name: SYNC_MUTATIONS.libraryRemove,
+            args: { mediaPublicId: setup.songs[1] },
+            rows: [[SYNC_TABLES.library, setup.songs[1]]],
+        },
+        {
+            name: SYNC_MUTATIONS.libraryAdd,
+            args: { mediaPublicId: setup.songs[1], type: "song", at },
+            rows: [[SYNC_TABLES.library, setup.songs[1]]],
+        },
+        {
+            name: SYNC_MUTATIONS.playlistDelete,
+            args: { publicId: created },
+            rows: [
+                [SYNC_TABLES.collections, created],
+                [SYNC_TABLES.library, created],
+            ],
+        },
     ];
     for (const { name, args, rows } of cases) {
         a.mutate(name, args);
@@ -249,14 +314,23 @@ const SCENARIOS: Record<
 > = { live, offline, optimistic };
 
 async function main(): Promise<void> {
-    const [scenario, url, viewer, playlist, songs] = process.argv.slice(2);
-    if (!(scenario in SCENARIOS) || !url || !viewer || !playlist || !songs)
+    const [scenario, url, viewer, friend, playlist, songs] =
+        process.argv.slice(2);
+    if (
+        !(scenario in SCENARIOS) ||
+        !url ||
+        !viewer ||
+        !friend ||
+        !playlist ||
+        !songs
+    )
         throw new Error(
-            "Usage: twoClients.ts <live|offline|optimistic> <url> <viewer> <playlist> <songs>"
+            "Usage: twoClients.ts <live|offline|optimistic> <url> <viewer> <friend> <playlist> <songs>"
         );
     const setup: Setup = {
         url,
         viewer: { publicId: viewer, username: viewer },
+        friend,
         playlist,
         songs: songs.split(","),
     };

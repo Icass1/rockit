@@ -28,6 +28,7 @@ from result import Result
 
 USER_ID = 1
 VIEWER = "user-1"
+FRIEND = "user-2"
 ROOT = Path(__file__).resolve().parents[5]
 SCRIPT = ROOT / "tests/frontend/sync/twoClients.ts"
 TSX = ROOT / "node_modules/tsx/dist/cli.mjs"
@@ -105,6 +106,7 @@ async def test_two_clients(
             scenario,
             f"ws://127.0.0.1:{port}/sync/v1?user={USER_ID}",
             VIEWER,
+            FRIEND,
             playlist,
             ",".join(songs[:2]),
             cwd=ROOT,

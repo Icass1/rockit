@@ -470,31 +470,6 @@ async def add_media_to_library(request: Request, media_public_id: str) -> OkResp
     return OkResponse()
 
 
-@router.delete(path="/library/media/{media_public_id}")
-async def remove_media_from_library(request: Request, media_public_id: str) -> OkResponse:
-    """Remove media from the user's library."""
-
-    session: AsyncSession = DBSessionMiddleware.get_session(request)
-
-    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
-    if a_result_user.is_not_ok():
-        logger.error(f"Error getting current user. {a_result_user.info()}")
-        raise HTTPException(
-            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
-        )
-
-    a_result: Result[bool] = await User.remove_media_from_library(
-        session=session,
-        user_id=a_result_user.result().id,
-        media_public_id=media_public_id,
-    )
-    if a_result.is_not_ok():
-        logger.error(f"Error removing media from library. {a_result.info()}")
-        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
-
-    return OkResponse()
-
-
 @router.get("/liked-media")
 async def get_liked_media(request: Request) -> LikedMediaResponse:
     """Get all liked media public IDs for the current user."""

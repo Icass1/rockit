@@ -1,6 +1,8 @@
-import type { JSX } from "react";
+import { useContext, type JSX } from "react";
 import { useRouter } from "next/navigation";
 import { isSearchResult, type TMedia } from "@rockit/shared";
+import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
+import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { Radio } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -20,6 +22,7 @@ export default function SimilarSongsAction({
     setLoading,
 }: ActionComponentProps): JSX.Element | null {
     const router = useRouter();
+    const client = useContext(SyncClientContext);
 
     if (isSearchResult(media) || (media as TMedia).type !== "song") return null;
 
@@ -30,6 +33,7 @@ export default function SimilarSongsAction({
     };
 
     const handleClick = async (): Promise<void> => {
+        if (!client) return;
         setLoading(true);
         try {
             const relatedRes = await Http.getRelatedSongs(
@@ -43,33 +47,19 @@ export default function SimilarSongsAction({
                 return;
             }
 
-            const playlistRes = await Http.createPlaylistAsync({
-                name: `${vocabulary.SIMILAR_TO_SONG_PLAYLIST_PREFIX} ${songMedia.name}`,
-                description: null,
-                isPublic: true,
-            });
-            if (!playlistRes.isOk()) {
-                rockIt.notificationManager.notifyError(
-                    vocabulary.ERROR_CREATING_PLAYLIST
-                );
-                return;
-            }
-
-            const playlistPublicId = playlistRes.result.publicId;
-            // Each insertion allocates the next position on the server.
-            // Wait for it to finish before adding the following song.
-            for (const song of relatedRes.result.songs) {
-                const added = await Http.addMediaToPlaylistAsync(
+            // The playlist and its songs exist on this device at once; the
+            // server applies the mutations in order.
+            const playlistPublicId = playlistCommands.create(
+                client,
+                `${vocabulary.SIMILAR_TO_SONG_PLAYLIST_PREFIX} ${songMedia.name}`
+            );
+            for (const song of relatedRes.result.songs)
+                playlistCommands.addMedia(
+                    client,
                     playlistPublicId,
-                    { mediaPublicId: song.publicId }
+                    song.publicId,
+                    "song"
                 );
-                if (!added.isOk()) {
-                    rockIt.notificationManager.notifyError(
-                        added.message || vocabulary.ERROR_CREATING_PLAYLIST
-                    );
-                    return;
-                }
-            }
 
             rockIt.notificationManager.notifySuccess(
                 vocabulary.SIMILAR_SONGS_PLAYLIST_CREATED

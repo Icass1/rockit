@@ -7,7 +7,9 @@ import {
     type BaseSearchResultsItem,
     type BaseStationResponse,
 } from "@rockit/shared";
+import { libraryCommands } from "@rockit/shared/lib/sync/domain/commands/libraryCommands";
 import { IconButton, MediaIdentity, useDesignTheme } from "@rockit/ui";
+import { useLibrary, useSyncClient } from "@rockit/ui/headless/sync";
 import { useAsyncResource } from "@rockit/ui/headless/useAsyncResource";
 import { Library, ListPlus, Play, Search, X } from "@rockit/ui/icons";
 import {
@@ -17,7 +19,6 @@ import {
     View,
     type ListRenderItemInfo,
 } from "react-native";
-import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { toasterManager } from "@/lib/toasterManager";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -25,6 +26,7 @@ import MapViewport from "@/components/Radio/MapViewport";
 import RadioMap from "@/components/Radio/RadioMap";
 
 type Station = BaseStationResponse | BaseSearchResultsItem;
+const NO_STATIONS: Station[] = [];
 export default function RadioScreen() {
     const { vocabulary: v } = useVocabulary();
     const theme = useDesignTheme();
@@ -33,21 +35,32 @@ export default function RadioScreen() {
     const [country, setCountry] = useState("");
     const [busy, setBusy] = useState<string>();
     const [selected, setSelected] = useState<BaseStationResponse>();
-    const resource = useAsyncResource(async () => {
+    const syncClient = useSyncClient();
+    // Without a search or a country, the list is the library's stations.
+    const resource = useAsyncResource(async (): Promise<Station[] | null> => {
         if (submitted) return rockIt.stationManager.search(submitted);
         if (country) return rockIt.stationManager.getByCountry(country);
-        const response = await Http.getUserLibraryMedias();
-        if (!response.isOk()) throw new Error(response.message);
-        return response.result.stations.map((entry) => entry.item);
+        return null;
     }, `${submitted}|${country}`);
+    const library = useLibrary();
+    const libraryStations = useMemo(
+        () => library.stations.map((entry) => entry.item),
+        [library]
+    );
+    const searching = Boolean(submitted || country);
+    const stations = useMemo(
+        (): Station[] =>
+            searching ? (resource.data ?? NO_STATIONS) : libraryStations,
+        [searching, resource.data, libraryStations]
+    );
     const mapStations = useMemo(
         () =>
             locatedRadioStations(
-                (resource.data ?? []).filter(
+                stations.filter(
                     (item): item is BaseStationResponse => !isSearchResult(item)
                 )
             ),
-        [resource.data]
+        [stations]
     );
     const chooseCountry = useCallback((name: string) => {
         setCountry(name);
@@ -69,8 +82,7 @@ export default function RadioScreen() {
             else if (action === "queue")
                 rockIt.queueManager.addMediaToEnd(station);
             else {
-                const result = await Http.addMediaToLibrary(station.publicId);
-                if (!result.isOk()) throw new Error(result.message);
+                libraryCommands.add(syncClient, station);
                 toasterManager.notifySuccess(v.ADDED_TO_LIBRARY);
             }
         } catch {
@@ -206,7 +218,7 @@ export default function RadioScreen() {
                                     }}
                                 >
                                     {country || submitted || v.RADIO_SAVED} ·{" "}
-                                    {resource.data?.length ?? 0}
+                                    {stations.length}
                                 </Text>
                                 {(country || submitted) && (
                                     <IconButton
@@ -286,7 +298,7 @@ export default function RadioScreen() {
                             )}
                         </View>
                     }
-                    data={resource.data ?? []}
+                    data={stations}
                     keyExtractor={(item: Station) =>
                         isSearchResult(item) ? item.providerUrl : item.publicId
                     }

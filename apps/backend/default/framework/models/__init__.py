@@ -1,6 +1,5 @@
 from default.framework.models.playlist import (
     MediaInfoModel,
-    PlaylistContributorAddModel,
     PlaylistContributorModel,
     PlaylistMediaAddModel,
     PlaylistMediaModel,
@@ -15,5 +14,4 @@ __all__ = [
     "PlaylistWithDetailsModel",
     "MediaInfoModel",
     "PlaylistMediaAddModel",
-    "PlaylistContributorAddModel",
 ]

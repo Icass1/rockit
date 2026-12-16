@@ -5,39 +5,16 @@ import { build } from "esbuild";
 
 const web = fileURLToPath(new URL("..", import.meta.url));
 const state = {
-    owned: [],
     calls: [],
     refs: [],
     errors: [],
     success: [],
     status: {},
-    failOwner: false,
-    failWrite: false,
-    wait: null,
 };
-const response = (ok, result = {}) => ({
-    result,
-    isOk: () => ok,
-    isNotOk: () => !ok,
-});
 globalThis.__libraryDndTest = {
-    Http: {
-        async getUserPlaylistsAsync(ownedOnly) {
-            if (ownedOnly !== undefined) assert.equal(ownedOnly, true);
-            state.calls.push("owner");
-            if (state.wait) await state.wait;
-            if (state.failOwner) throw Error("Offline");
-            return response(true, { playlists: state.owned });
-        },
-        async addMediaToPlaylistAsync(id, body) {
-            state.calls.push({ id, body });
-            return response(!state.failWrite);
-        },
-    },
     rockIt: {
         vocabularyManager: {
             vocabulary: {
-                LIBRARY_DROP_ERROR: "error",
                 LIBRARY_DROP_OWNER_ONLY: "owner only",
                 LIBRARY_DROP_SUCCESS: "{media} to {playlist}",
             },
@@ -46,11 +23,12 @@ globalThis.__libraryDndTest = {
             notifyError: (message) => state.errors.push(message),
             notifySuccess: (message) => state.success.push(message),
         },
+        eventManager: { dispatchEvent: () => {} },
     },
     state,
 };
 const fixtures = {
-    "@/lib/http": "export const Http = globalThis.__libraryDndTest.Http;",
+    "@/lib/http": "export const Http = {};",
     "@/lib/rockit/rockIt":
         "export const rockIt = globalThis.__libraryDndTest.rockIt;",
     "@/lib/offline/store": `const state=globalThis.__libraryDndTest.state;
@@ -97,18 +75,27 @@ const { PlaylistManager } = await load("lib/managers/playlistManager.ts");
 const { isLibraryDragSource, dragThresholdReached, dragScrollSpeed } =
     await load("lib/utils/libraryDragDrop.ts");
 const media = { type: "song", publicId: "song-1", name: "Song" };
-const own = { publicId: "own", name: "My playlist" };
+const viewer = "me";
+const playlist = (publicId, ownerPublicId, contributors = []) => ({
+    publicId,
+    name: `Playlist ${publicId}`,
+    owner: { publicId: ownerPublicId },
+    contributors,
+});
+const client = {
+    mutate(name, args) {
+        state.calls.push({ name, args });
+        return String(state.calls.length);
+    },
+    onServerChanges: () => () => {},
+};
 function reset() {
     Object.assign(state, {
-        owned: [own],
         calls: [],
         refs: [],
         errors: [],
         success: [],
         status: { "song-1": "downloaded" },
-        failOwner: false,
-        failWrite: false,
-        wait: null,
     });
 }
 
@@ -131,88 +118,67 @@ test("small movement preserves clicks and scrolling stops outside the visible co
     assert(dragScrollSpeed(590, 0, 600) > 0);
 });
 
-test("a cached or display-name match cannot authorize a drop", async () => {
+test("a playlist the viewer does not own, or a missing one, takes no drop", () => {
     reset();
     const manager = new PlaylistManager();
-    state.owned = [];
-    assert.equal(
-        await manager.addLibraryMediaToOwnedPlaylist(media, "own"),
-        false
-    );
-    assert.deepEqual(state.calls, ["owner"]);
+    const others = [
+        playlist("theirs", "someone", [
+            { userPublicId: viewer, role: "EDITOR" },
+        ]),
+    ];
+    for (const id of ["theirs", "missing"])
+        assert.equal(
+            manager.dropLibraryMedia(client, viewer, others, media, id),
+            false
+        );
+    assert.deepEqual(state.calls, []);
     assert.deepEqual(state.refs, []);
-    assert.deepEqual(state.success, []);
+    assert.deepEqual(state.errors, ["owner only", "owner only"]);
 });
 
-test("album uses one media write and success is confirmed only afterwards", async () => {
+test("an album drop is one addMedia mutation, owned by role or owner", () => {
     reset();
     const manager = new PlaylistManager();
+    const owned = [
+        playlist("own", viewer),
+        playlist("shared", "someone", [
+            { userPublicId: viewer, role: "OWNER" },
+        ]),
+    ];
+    const album = { ...media, type: "album", publicId: "album-1" };
     assert.equal(
-        await manager.addLibraryMediaToOwnedPlaylist(
-            { ...media, type: "album", publicId: "album-1" },
-            "own"
-        ),
+        manager.dropLibraryMedia(client, viewer, owned, album, "own"),
         true
     );
-    assert.deepEqual(state.calls, [
-        "owner",
-        { id: "own", body: { mediaPublicId: "album-1" } },
-    ]);
-    assert.equal(state.success.length, 1);
+    assert.equal(
+        manager.dropLibraryMedia(client, viewer, owned, album, "shared"),
+        true
+    );
+    assert.deepEqual(
+        state.calls.map(({ name, args }) => [
+            name,
+            args.playlistPublicId,
+            args.mediaPublicId,
+            args.type,
+        ]),
+        [
+            ["playlist.addMedia", "own", "album-1", "album"],
+            ["playlist.addMedia", "shared", "album-1", "album"],
+        ]
+    );
+    assert.equal(state.success.length, 2);
     assert.equal(state.refs.length, 0);
 });
 
-test("failed server write never updates offline membership or claims success", async () => {
+test("a downloaded song keeps its offline playlist membership", () => {
     reset();
-    state.failWrite = true;
     const manager = new PlaylistManager();
-    assert.equal(
-        await manager.addLibraryMediaToOwnedPlaylist(media, "own"),
-        false
+    manager.dropLibraryMedia(
+        client,
+        viewer,
+        [playlist("own", viewer)],
+        media,
+        "own"
     );
-    assert.equal(state.refs.length, 0);
-    assert.equal(state.success.length, 0);
-    assert.equal(state.errors.length, 1);
-    state.failWrite = false;
-    assert.equal(
-        await manager.addLibraryMediaToOwnedPlaylist(media, "own"),
-        true
-    );
-    assert.equal(state.refs.length, 1);
-});
-
-test("offline owner lookup cannot authorize a write and releases the pending lock", async () => {
-    reset();
-    state.failOwner = true;
-    const manager = new PlaylistManager();
-    assert.equal(
-        await manager.addLibraryMediaToOwnedPlaylist(media, "own"),
-        false
-    );
-    assert.deepEqual(state.calls, ["owner"]);
-    state.failOwner = false;
-    assert.equal(
-        await manager.addLibraryMediaToOwnedPlaylist(media, "own"),
-        true
-    );
-});
-
-test("repeated drops while a target is saving issue only one write", async () => {
-    reset();
-    let release;
-    state.wait = new Promise((resolve) => {
-        release = resolve;
-    });
-    const manager = new PlaylistManager();
-    const first = manager.addLibraryMediaToOwnedPlaylist(media, "own");
-    assert.equal(
-        await manager.addLibraryMediaToOwnedPlaylist(media, "own"),
-        false
-    );
-    release();
-    assert.equal(await first, true);
-    assert.equal(
-        state.calls.filter((call) => typeof call === "object").length,
-        1
-    );
+    assert.deepEqual(state.refs, [{ id: "song-1", playlist: "own" }]);
 });

@@ -1,4 +1,5 @@
 import type { SyncCollectionRow, SyncMediaRow } from "@/dto";
+import type { TMedia } from "@/models/types/media";
 
 /** Lowercase and without accents, so "beyonce" finds "Beyoncé". */
 export function normalizeSyncSearch(text: string): string {
@@ -45,6 +46,26 @@ export function mediaMatchesSearch(
             media.name,
             ...("artists" in media ? media.artists.map((a) => a.name) : []),
             "album" in media ? media.album.name : undefined,
+        ],
+        terms
+    );
+}
+
+/** Search a listed entry of any kind by its name and the names around it. */
+export function listedMediaMatchesSearch(
+    media: TMedia,
+    terms: string[]
+): boolean {
+    return matches(
+        [
+            media.name,
+            ...("artists" in media ? media.artists.map((a) => a.name) : []),
+            "album" in media && typeof media.album === "object"
+                ? media.album.name
+                : undefined,
+            "owner" in media && typeof media.owner === "object"
+                ? media.owner.name
+                : undefined,
         ],
         terms
     );

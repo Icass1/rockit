@@ -44,6 +44,21 @@ These instructions apply to `apps/web/` in addition to the root `AGENTS.md`.
   vocabulary manager remains a runtime-notification compatibility adapter. Add
   feature-prefixed keys in the backend rather than hardcoding UI strings.
 
+## Sync engine
+
+- `WebSyncProvider` in the app layout runs the shared `SyncProvider` for the
+  signed-in user with IndexedDB storage. Before the client exists (server
+  render, first client render, signed out) the same tree renders with null
+  sync contexts, so components that read synced data check
+  `useContext(SyncClientContext)` and render their placeholder until it is set
+  and `status.hasData` is true.
+- Pages of migrated features do not fetch user data on the server. They render
+  the frame and read selectors with `useSyncQuery` on the client.
+- Sign out through `useSignOut()`, which wipes the account's synced copy after
+  the server ends the session.
+- Add each migrated folder or file to `SYNC_MIGRATED` in `eslint.config.mjs`;
+  the rule there forbids the HTTP client in them.
+
 ## Rendering, styling, and accessibility
 
 - Keep server and initial client markup consistent. Do not return `null` based on

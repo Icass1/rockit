@@ -58,6 +58,36 @@ Application instructions supplement this file within their application directory
   and vocabulary Context; mobile uses its vocabulary manager/provider. Add
   feature-prefixed keys to the backend vocabulary and update all relevant languages.
 
+## Sync engine data flow
+
+User data is moving, one feature at a time, from REST fetches and WebSocket
+messages onto the local-first sync engine (`/sync/v1`). In features that have
+moved, and in all new code for them:
+
+1. UI never calls the network. Components and screen hooks read synced rows
+   through domain selectors, remote-only data through `RemoteQuery`, and live
+   state (playback, presence, download progress) through atoms fed by `/ws`.
+   The HTTP client is imported only by the sync engine, domain commands and
+   platform adapters.
+2. Every write to user-owned state is a named mutation defined once in
+   `packages/shared/src/lib/sync/domain/`: an optimistic `apply` on the client
+   and a `@sync_mutation` handler on the server sharing the generated args DTO.
+   UI calls the domain command, never `client.mutate` with a literal name.
+3. Server mutation handlers only write `core` tables; the change log delivers
+   the resulting rows. A non-OK result rejects the mutation, which the client
+   drops and reports.
+4. Synced rows have one owner, the client's `SyncStore`. Managers do not mirror
+   them into atoms; a manager that only mirrored server state is deleted.
+5. Ephemeral state never enters the change log; it travels on `/ws`.
+6. Binary and credential operations stay on REST (audio, images, uploads, zip
+   export, password, login). Rows they create reach clients through the log.
+7. Every row and message is validated with the generated Zod schemas.
+
+The engine lives in `packages/shared/src/lib/sync/engine/`, the Rockit tables,
+mutations, selectors and commands in `packages/shared/src/lib/sync/domain/`,
+the engine types in `packages/shared/src/models/{interfaces,types}/syncEngine.ts`
+and the React bindings in `packages/ui/src/headless/sync/`.
+
 ## Development and verification
 
 Use Python 3.12 and the pnpm version pinned in `package.json`. From the root:

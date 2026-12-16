@@ -349,6 +349,9 @@ export function getAllPlayableMedia(medias: TMedia[]): TPlayableMedia[] {
             mediaList.push(...getAllPlayableMedia(media.songs));
         } else if (isPlayable(media)) {
             mediaList.push(media);
+        } else if (isList(media)) {
+            // A list whose contents are not loaded (a nested album or playlist
+            // in a synced collection) contributes nothing until they are.
         } else {
             console.error(
                 "Unkown media type in getAllPlayableMedia",

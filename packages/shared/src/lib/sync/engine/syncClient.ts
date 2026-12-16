@@ -12,6 +12,7 @@ import { atom, onMount, type ReadableAtom } from "nanostores";
 import type {
     SyncClientOptions,
     SyncDiagnostics,
+    SyncLogger,
     SyncMeta,
     SyncMutation,
     SyncPendingMutation,
@@ -87,6 +88,14 @@ export class SyncClient {
     private readonly serverChangeListeners = new Set<
         (tables: ReadonlySet<string> | null) => void
     >();
+    private readonly logger: SyncLogger | null;
+    /** Debug timings, kept only while a logger is set. */
+    private startedAt = 0;
+    private connectedAt = 0;
+    private connectAttempts = 0;
+    private bootstrapStartedAt = 0;
+    private bootstrapBatches = 0;
+    private readyLogged = false;
 
     constructor(private readonly options: SyncClientOptions) {
         this.tables = new Map(
@@ -100,6 +109,7 @@ export class SyncClient {
             options.createSocket ??
             ((url) => new WebSocket(url) as unknown as SyncSocket);
         this.createId = options.createId ?? defaultId;
+        this.logger = options.logger ?? null;
         this.meta = {
             cursor: null,
             schemaVersion: options.schemaVersion,
@@ -159,22 +169,48 @@ export class SyncClient {
     async start(): Promise<void> {
         if (this.statusAtom.get().phase === "signed-out") return;
         this.stopped = false;
+        this.startedAt = elapsedNow();
+        this.readyLogged = false;
+        this.log("start", { url: this.options.url });
         this.requestPersistence();
         // A restart reads what this instance wrote, such as mutations made while
         // it was stopped, so queued writes land first.
         await this.writeChain;
+        const loadStartedAt = elapsedNow();
         const snapshot = await this.loadStorage();
+        if (this.logger)
+            this.log("storage loaded", {
+                ms: since(loadStartedAt),
+                rows: snapshot.rows.length,
+                byTable: countByTable(snapshot.rows),
+                pending: snapshot.pending.length,
+                cursor: snapshot.meta?.cursor ?? null,
+                schemaVersion: snapshot.meta?.schemaVersion ?? null,
+                evicted: snapshot.evicted === true,
+            });
         // Stopped or reset while loading: the snapshot may belong to a wiped account.
         if (this.stopped) return;
         const usable =
             snapshot.meta !== null &&
             snapshot.meta.schemaVersion === this.options.schemaVersion;
+        const applyStartedAt = elapsedNow();
         if (usable && snapshot.meta) {
             this.meta = snapshot.meta;
             this.store.replaceConfirmed(snapshot.rows);
+        } else if (snapshot.meta !== null) {
+            this.log("storage discarded", {
+                reason: "schema version changed",
+                stored: snapshot.meta.schemaVersion,
+                expected: this.options.schemaVersion,
+            });
         }
         this.pending = snapshot.pending;
         this.store.replay(this.pending);
+        this.log("local copy ready", {
+            ms: since(applyStartedAt),
+            sinceStartMs: since(this.startedAt),
+            hasData: usable && snapshot.meta?.cursor !== null,
+        });
         this.setStatus({
             phase: "connecting",
             hasData: usable && snapshot.meta?.cursor !== null,
@@ -203,6 +239,7 @@ export class SyncClient {
     }
 
     stop(): void {
+        if (!this.stopped) this.log("stop");
         this.stopped = true;
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
@@ -253,6 +290,7 @@ export class SyncClient {
      * run every ``onReset`` handler. The client cannot be started again.
      */
     async reset(): Promise<void> {
+        this.log("reset", { reason: "account wiped from this device" });
         this.stop();
         this.pending = [];
         this.staged = null;
@@ -303,11 +341,24 @@ export class SyncClient {
             args,
             ackCursor: null,
         };
+        const appliedAt = elapsedNow();
         this.pending = [...this.pending, mutation];
         this.store.replay(this.pending);
+        const deferred = this.mutations.get(name)?.deferred === true;
+        this.log(
+            "mutation applied",
+            {
+                name,
+                id: mutation.id,
+                applyMs: since(appliedAt),
+                deferred,
+                pending: this.pending.length,
+            },
+            args
+        );
         this.persist({ puts: [], deletes: [], pending: this.pending });
         this.setStatus({ pendingMutations: this.pending.length });
-        if (!this.mutations.get(name)?.deferred) this.sendMutation(mutation);
+        if (!deferred) this.sendMutation(mutation);
         return mutation.id;
     }
 
@@ -338,21 +389,27 @@ export class SyncClient {
 
     private connect(): void {
         if (this.stopped) return;
+        this.connectAttempts += 1;
+        const openingAt = elapsedNow();
+        this.log("socket connecting", { attempt: this.connectAttempts });
         const socket = this.createSocket(this.options.url);
         this.socket = socket;
         socket.onopen = () => {
+            this.connectedAt = elapsedNow();
+            this.log("socket open", {
+                ms: since(openingAt),
+                attempt: this.connectAttempts,
+            });
+            this.connectAttempts = 0;
             this.reconnectDelay = RECONNECT_MIN_MS;
-            socket.send(
-                JSON.stringify({
-                    type: "hello",
-                    protocol: SYNC_PROTOCOL_VERSION,
-                    schemaVersion:
-                        this.meta.serverSchemaVersion ??
-                        this.options.schemaVersion,
-                    cursor: this.meta.cursor,
-                    subscriptions: this.meta.subscriptions,
-                })
-            );
+            this.sendOn(socket, {
+                type: "hello",
+                protocol: SYNC_PROTOCOL_VERSION,
+                schemaVersion:
+                    this.meta.serverSchemaVersion ?? this.options.schemaVersion,
+                cursor: this.meta.cursor,
+                subscriptions: this.meta.subscriptions,
+            });
         };
         socket.onmessage = (event) => {
             if (socket !== this.socket || typeof event.data !== "string")
@@ -361,6 +418,15 @@ export class SyncClient {
         };
         socket.onclose = (event) => {
             if (socket !== this.socket) return;
+            this.log("socket closed", {
+                code: event.code,
+                reason: event.reason || null,
+                connectedMs: this.connectedAt ? since(this.connectedAt) : null,
+                stopped: this.stopped,
+                unanswered: this.sentAt.size,
+                bootstrapInterrupted: this.staged !== null,
+            });
+            this.connectedAt = 0;
             this.socket = null;
             this.staged = null;
             this.fetching.clear();
@@ -380,6 +446,7 @@ export class SyncClient {
                 return;
             }
             this.setStatus({ phase: "offline" });
+            this.log("reconnect scheduled", { inMs: this.reconnectDelay });
             this.reconnectTimer = setTimeout(() => {
                 this.reconnectTimer = null;
                 this.connect();
@@ -389,20 +456,47 @@ export class SyncClient {
                 RECONNECT_MAX_MS
             );
         };
-        socket.onerror = () => undefined;
+        socket.onerror = () => this.log("socket error");
     }
 
     private handleMessage(raw: string): void {
+        const receivedAt = elapsedNow();
         let data: { type?: unknown };
         try {
             data = JSON.parse(raw) as { type?: unknown };
         } catch {
+            this.log("← unparsable message", { bytes: raw.length });
             return;
         }
+        const parseMs = since(receivedAt);
+        let summary: Record<string, unknown> = {};
+        try {
+            summary = this.handleParsed(data);
+        } finally {
+            if (this.logger)
+                this.log(
+                    `← ${String(data.type)}`,
+                    {
+                        bytes: raw.length,
+                        parseMs,
+                        handleMs: since(receivedAt) - parseMs,
+                        ...summary,
+                    },
+                    data
+                );
+        }
+    }
+
+    /** Apply one message; returns what the debug log shows about it. */
+    private handleParsed(data: { type?: unknown }): Record<string, unknown> {
         switch (data.type) {
             case "welcome": {
                 const welcome = SyncWelcomeMessageSchema.parse(data);
                 this.stagedSchemaVersion = welcome.schemaVersion;
+                if (welcome.mode === "bootstrap") {
+                    this.bootstrapStartedAt = elapsedNow();
+                    this.bootstrapBatches = 0;
+                }
                 this.setStatus({
                     phase:
                         welcome.mode === "bootstrap"
@@ -420,8 +514,12 @@ export class SyncClient {
                             (key) => !this.holds(key)
                         )
                     );
+                    this.logReady("catchup");
                 }
-                break;
+                return {
+                    mode: welcome.mode,
+                    schemaVersion: welcome.schemaVersion,
+                };
             }
             case "bootstrap_begin": {
                 const begin = SyncBootstrapBeginMessageSchema.parse(data);
@@ -430,12 +528,13 @@ export class SyncClient {
                     (sum, count) => sum + count,
                     0
                 );
-                break;
+                return { total: this.stagedTotal, totals: begin.totals };
             }
             case "bootstrap_rows": {
                 const rows = SyncBootstrapRowsMessageSchema.parse(data);
                 const staged = this.staged;
-                if (!staged) break;
+                if (!staged) return { ignored: "no bootstrap in progress" };
+                this.bootstrapBatches += 1;
                 for (const op of this.validated(rows.ops)) {
                     if (op.value === null) continue;
                     let table = staged.get(op.table);
@@ -447,19 +546,26 @@ export class SyncClient {
                         ? Math.min(1, rows.sent / this.stagedTotal)
                         : 1,
                 });
-                break;
+                return {
+                    ops: rows.ops.length,
+                    sent: rows.sent,
+                    of: this.stagedTotal,
+                    progress: Math.round(this.statusAtom.get().progress * 100),
+                };
             }
             case "bootstrap_end": {
                 const end = SyncBootstrapEndMessageSchema.parse(data);
                 const staged = this.staged;
                 this.staged = null;
-                if (!staged) break;
+                if (!staged) return { ignored: "no bootstrap in progress" };
                 const rows: Array<[string, string, unknown]> = [];
                 for (const [table, values] of staged) {
                     for (const [key, value] of values)
                         rows.push([table, key, value]);
                 }
+                const replaceStartedAt = elapsedNow();
                 this.store.replaceConfirmed(rows);
+                const replaceMs = since(replaceStartedAt);
                 this.meta = {
                     ...this.meta,
                     cursor: end.cursor,
@@ -483,7 +589,24 @@ export class SyncClient {
                 this.resendPending();
                 this.fetchMissing(rows.map(([table, key]) => ({ table, key })));
                 this.emitServerChanges(null);
-                break;
+                const bootstrapMs = this.bootstrapStartedAt
+                    ? since(this.bootstrapStartedAt)
+                    : null;
+                if (this.logger)
+                    this.log("bootstrap complete", {
+                        ms: bootstrapMs,
+                        rows: rows.length,
+                        byTable: countByTable(rows),
+                        batches: this.bootstrapBatches,
+                        rowsPerSecond: bootstrapMs
+                            ? Math.round((rows.length / bootstrapMs) * 1000)
+                            : null,
+                        storeReplaceMs: replaceMs,
+                        cursor: end.cursor,
+                    });
+                this.bootstrapStartedAt = 0;
+                this.logReady("bootstrap");
+                return { rows: rows.length, cursor: end.cursor, replaceMs };
             }
             case "changes": {
                 const changes = SyncChangesMessageSchema.parse(data);
@@ -511,19 +634,32 @@ export class SyncClient {
                         .filter((op) => op.value !== null)
                         .map((op) => ({ table: op.table, key: op.key }))
                 );
-                break;
+                return {
+                    ops: ops.length,
+                    deletes: ops.filter((op) => op.value === null).length,
+                    byTable: countOpsByTable(ops),
+                    cursor,
+                    pending: this.pending.length,
+                };
             }
             case "mutation_result": {
                 const result = SyncMutationResultMessageSchema.parse(data);
                 const sentAt = this.sentAt.get(result.mutationId);
+                let roundTripMs: number | null = null;
                 if (sentAt !== undefined) {
                     this.sentAt.delete(result.mutationId);
-                    this.roundTripMs = this.clock() - sentAt;
+                    this.roundTripMs = roundTripMs = this.clock() - sentAt;
                 }
                 const mutation = this.pending.find(
                     (item) => item.id === result.mutationId
                 );
-                if (!mutation) break;
+                const answer = {
+                    id: result.mutationId,
+                    ok: result.ok,
+                    error: result.error ?? null,
+                    roundTripMs,
+                };
+                if (!mutation) return { ...answer, unknown: true };
                 if (result.ok) {
                     mutation.ackCursor = result.cursor ?? this.meta.cursor ?? 0;
                 } else {
@@ -540,16 +676,41 @@ export class SyncClient {
                 }
                 this.settlePending();
                 this.persist({ puts: [], deletes: [], pending: this.pending });
-                break;
+                return {
+                    ...answer,
+                    name: mutation.name,
+                    pending: this.pending.length,
+                };
             }
             case "error": {
                 const error = SyncErrorMessageSchema.parse(data);
                 this.setStatus({ phase: "error", error: error.code });
-                break;
+                return { code: error.code };
             }
             default:
-                break;
+                return { ignored: "unknown type" };
         }
+    }
+
+    /** Log, once per start, how long it took until the app had live data. */
+    private logReady(mode: "bootstrap" | "catchup"): void {
+        if (this.readyLogged || !this.logger) return;
+        this.readyLogged = true;
+        this.log("live", {
+            mode,
+            sinceStartMs: since(this.startedAt),
+            rows: this.diagnostics().rows,
+            pending: this.pending.length,
+            cursor: this.meta.cursor,
+        });
+    }
+
+    private log(
+        event: string,
+        details?: Record<string, unknown>,
+        payload?: unknown
+    ): void {
+        this.logger?.log(event, details, payload);
     }
 
     /** Drop pending mutations the server answered and whose effect has arrived. */
@@ -578,7 +739,16 @@ export class SyncClient {
                     key: op.key,
                     value: parsed.data,
                 });
-            else this.setStatus({ error: `SYNC_INVALID_ROW:${op.table}` });
+            else {
+                this.log("invalid row dropped", {
+                    table: op.table,
+                    key: op.key,
+                    issues: parsed.error.issues.map(
+                        (issue) => `${issue.path.join(".")}: ${issue.message}`
+                    ),
+                });
+                this.setStatus({ error: `SYNC_INVALID_ROW:${op.table}` });
+            }
         }
         return valid;
     }
@@ -646,7 +816,18 @@ export class SyncClient {
 
     private send(message: Record<string, unknown>): void {
         if (this.socket?.readyState === SOCKET_OPEN)
-            this.socket.send(JSON.stringify(message));
+            this.sendOn(this.socket, message);
+    }
+
+    private sendOn(socket: SyncSocket, message: Record<string, unknown>): void {
+        const raw = JSON.stringify(message);
+        socket.send(raw);
+        if (this.logger)
+            this.log(
+                `→ ${String(message.type)}`,
+                { bytes: raw.length, ...outgoingSummary(message) },
+                message
+            );
     }
 
     /** Ask once per start; the answer is only recorded, never awaited. */
@@ -658,17 +839,34 @@ export class SyncClient {
         }
         void persist
             .call(this.options.storage)
-            .then((storagePersisted) => this.setStatus({ storagePersisted }))
+            .then((storagePersisted) => {
+                this.log("storage persistence", { granted: storagePersisted });
+                this.setStatus({ storagePersisted });
+            })
             .catch(() => this.setStatus({ storagePersisted: false }));
     }
 
     /** Writes run one after another so the stored copy follows memory in order. */
     private persist(change: SyncStorageWrite): void {
+        const queuedAt = elapsedNow();
         this.writeChain = this.writeChain
-            .then(() => this.options.storage.write(change))
-            .catch(() =>
-                this.setStatus({ error: "SYNC_STORAGE_WRITE_FAILED" })
-            );
+            .then(async () => {
+                const writeStartedAt = elapsedNow();
+                await this.options.storage.write(change);
+                if (this.logger)
+                    this.log("storage write", {
+                        ms: since(writeStartedAt),
+                        queuedMs: writeStartedAt - queuedAt,
+                        puts: change.puts.length,
+                        deletes: change.deletes.length,
+                        replaceAll: change.replaceAll === true,
+                        pending: change.pending?.length ?? null,
+                    });
+            })
+            .catch((error: unknown) => {
+                this.log("storage write failed", { error: String(error) });
+                this.setStatus({ error: "SYNC_STORAGE_WRITE_FAILED" });
+            });
     }
 
     private emitServerChanges(tables: ReadonlySet<string> | null): void {
@@ -677,7 +875,61 @@ export class SyncClient {
     }
 
     private setStatus(patch: Partial<SyncStatus>): void {
-        this.statusAtom.set({ ...this.statusAtom.get(), ...patch });
+        const previous = this.statusAtom.get();
+        this.statusAtom.set({ ...previous, ...patch });
+        if (!this.logger) return;
+        if (patch.phase !== undefined && patch.phase !== previous.phase)
+            this.log(`phase ${previous.phase} → ${patch.phase}`, {
+                sinceStartMs: this.startedAt ? since(this.startedAt) : null,
+                error: patch.error ?? null,
+            });
+        else if (patch.error && patch.error !== previous.error)
+            this.log("error", { error: patch.error });
+    }
+}
+
+/** A monotonic milliseconds clock for debug durations. */
+function elapsedNow(): number {
+    return globalThis.performance?.now() ?? Date.now();
+}
+
+function since(startedAt: number): number {
+    return Math.round((elapsedNow() - startedAt) * 10) / 10;
+}
+
+function countByTable(
+    rows: ReadonlyArray<readonly [string, ...unknown[]]>
+): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const [table] of rows) counts[table] = (counts[table] ?? 0) + 1;
+    return counts;
+}
+
+function countOpsByTable(ops: IncomingOp[]): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const op of ops) counts[op.table] = (counts[op.table] ?? 0) + 1;
+    return counts;
+}
+
+/** What the debug log shows about an outgoing message besides its type. */
+function outgoingSummary(
+    message: Record<string, unknown>
+): Record<string, unknown> {
+    switch (message.type) {
+        case "hello":
+            return {
+                cursor: message.cursor,
+                schemaVersion: message.schemaVersion,
+                subscriptions: (message.subscriptions as unknown[]).length,
+            };
+        case "mutate":
+            return { name: message.name, id: message.mutationId };
+        case "fetch":
+        case "subscribe":
+        case "unsubscribe":
+            return { publicIds: (message.publicIds as unknown[]).length };
+        default:
+            return {};
     }
 }
 

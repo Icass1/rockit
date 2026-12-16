@@ -4,8 +4,8 @@ import { useStore } from "@nanostores/react";
 import { BACKEND_URL } from "@rockit/shared";
 import { SyncBootstrapGate, SyncProvider } from "@rockit/ui/headless/sync";
 import { useRouter } from "expo-router";
-import { clearSessionCookie } from "@/lib/api";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { endRefusedSession } from "@/lib/session";
 import SyncBootstrapFullScreen from "@/components/Sync/SyncBootstrapFullScreen";
 
 /** ``ws(s)://<backend>/sync/v1`` */
@@ -31,10 +31,7 @@ export default function MobileSyncProvider({
     );
     // The server refused the session and the device's copy is already wiped.
     const onUnauthorized = useCallback(() => {
-        rockIt.stop();
-        void clearSessionCookie().finally(() =>
-            router.replace("/(auth)/login")
-        );
+        void endRefusedSession().finally(() => router.replace("/(auth)/login"));
     }, [router]);
     return (
         <SyncProvider

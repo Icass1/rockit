@@ -21,7 +21,11 @@ import {
     redownloadMedia,
     TMedia,
 } from "@rockit/shared";
+import { libraryCommands } from "@rockit/shared/lib/sync/domain/commands/libraryCommands";
+import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
+import { selectLibraryPlaylists } from "@rockit/shared/lib/sync/domain/selectors/librarySelectors";
 import { useDesignTheme } from "@rockit/ui";
+import { useSyncClient } from "@rockit/ui/headless/sync";
 import {
     Check,
     CheckSquare,
@@ -102,6 +106,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const { vocabulary } = useVocabulary();
     const router = useTypedRouter();
     const handlePlay = useHandlePlay();
+    const syncClient = useSyncClient();
     const pendingSearchDownloads = useRef(new Set<string>());
     const selectedSource = useRef<string>(undefined);
     const [editMetadataMedia, setEditMetadataMedia] = useState<TMedia | null>(
@@ -123,31 +128,24 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                 return;
             }
 
-            const playlistRes = await Http.createPlaylistAsync({
-                name: `${vocabulary.SIMILAR_TO_SONG_PLAYLIST_PREFIX} ${song.name}`,
-                description: null,
-                isPublic: true,
-            });
-            if (!playlistRes.isOk()) {
-                toasterManager.notifyError(vocabulary.ERROR_CREATING_PLAYLIST);
-                return;
-            }
-
-            const playlistPublicId = playlistRes.result.publicId;
-            await Promise.all(
-                playable.map((s) =>
-                    Http.addMediaToPlaylistAsync(playlistPublicId, {
-                        mediaPublicId: s.publicId,
-                    })
-                )
+            const playlistPublicId = playlistCommands.create(
+                syncClient,
+                `${vocabulary.SIMILAR_TO_SONG_PLAYLIST_PREFIX} ${song.name}`
             );
+            for (const s of playable)
+                playlistCommands.addMedia(
+                    syncClient,
+                    playlistPublicId,
+                    s.publicId,
+                    s.type
+                );
 
             toasterManager.notifySuccess(
                 vocabulary.SIMILAR_SONGS_PLAYLIST_CREATED
             );
             router.push(`/playlist/${playlistPublicId}`);
         },
-        [vocabulary, router]
+        [vocabulary, router, syncClient]
     );
 
     const buildMainMenu = useCallback(
@@ -321,17 +319,13 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                     onPress: async () => {
                         hide();
                         try {
-                            let publicId = media.publicId;
-                            if (publicId) {
-                                const response =
-                                    await Http.addMediaToLibrary(publicId);
-                                if (!response.isOk()) {
-                                    toasterManager.notifyError(
-                                        vocabulary.FAILED_TO_ADD_MEDIA_TO_LIBRARY
-                                    );
-                                    return;
-                                }
+                            if (media.publicId) {
+                                libraryCommands.add(syncClient, {
+                                    publicId: media.publicId,
+                                    type: media.type,
+                                });
                             } else {
+                                // Not in Rockit yet: the server adds it from the provider.
                                 const response = await Http.addFromUrlAsync({
                                     url: media.providerUrl,
                                     addToLibrary: true,
@@ -344,14 +338,9 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                                     );
                                     return;
                                 }
-                                publicId = response.result.data.publicId;
                             }
                             toasterManager.notifySuccess(
                                 vocabulary.MEDIA_ADDED_TO_LIBRARY
-                            );
-                            EventManager.getInstance().dispatchEvent(
-                                EEvent.MediaAddedToLibrary,
-                                { publicId }
                             );
                         } catch {
                             toasterManager.notifyError(
@@ -608,21 +597,16 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                     label: vocabulary.REMOVE_FROM_PLAYLIST,
                     icon: ListMinus,
                     destructive: true,
-                    onPress: async () => {
+                    onPress: () => {
                         hide();
-                        const response =
-                            await Http.removeMediaFromPlaylistAsync(
-                                listPublicId,
-                                media.publicId
-                            );
-
-                        if (response.isOk()) {
-                            toasterManager.notifySuccess(
-                                `${media.name} ${vocabulary.REMOVE_FROM_PLAYLIST}`
-                            );
-                        } else {
-                            toasterManager.notifyError(response.message);
-                        }
+                        playlistCommands.removeMedia(
+                            syncClient,
+                            listPublicId,
+                            media.publicId
+                        );
+                        toasterManager.notifySuccess(
+                            `${media.name} ${vocabulary.REMOVE_FROM_PLAYLIST}`
+                        );
                     },
                 });
             }
@@ -735,25 +719,13 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             exportDownload,
             router,
             sources,
+            syncClient,
         ]
     );
 
     const showPlaylistPicker = useCallback(
         async (item: TMedia | BaseSearchResultsItem, download = false) => {
-            let playlists: {
-                publicId: string;
-                name: string;
-                imageUrl: string;
-            }[] = [];
-            const res = await Http.getUserPlaylistsAsync();
-
-            if (res.isOk()) playlists = res.result.playlists;
-            else {
-                toasterManager.notifyError(
-                    vocabulary.FAILED_TO_FETCH_PLAYLISTS
-                );
-                return;
-            }
+            const playlists = syncClient.query(selectLibraryPlaylists).get();
 
             show({
                 imageUrl: item.imageUrl,
@@ -794,33 +766,23 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                                     : [publicId];
                                 if (!ids.length)
                                     throw new Error("Empty collection");
-                                for (const mediaPublicId of ids) {
-                                    if (
-                                        rockIt.userManager.sessionAtom.get() !==
-                                        session
-                                    )
-                                        return;
-                                    const result =
-                                        await Http.addMediaToPlaylistAsync(
-                                            pl.publicId,
-                                            { mediaPublicId }
-                                        );
-                                    if (!result.isOk())
-                                        throw new Error(result.message);
-                                }
                                 if (
                                     rockIt.userManager.sessionAtom.get() !==
                                     session
                                 )
                                     return;
-                                EventManager.getInstance().dispatchEvent(
-                                    EEvent.MediaAddedToPlaylist,
-                                    {
-                                        publicId: ids[0] ?? publicId,
-                                        playlistPublicId: pl.publicId,
-                                        position: 0,
-                                    }
-                                );
+                                // A Rockit list resolves to its songs; anything else is one entry.
+                                const type =
+                                    ids.length === 1 && ids[0] === publicId
+                                        ? item.type
+                                        : undefined;
+                                for (const mediaPublicId of ids)
+                                    playlistCommands.addMedia(
+                                        syncClient,
+                                        pl.publicId,
+                                        mediaPublicId,
+                                        type
+                                    );
                                 toasterManager.notifySuccess(
                                     vocabulary.ADDED_TO_PLAYLIST
                                 );
@@ -855,22 +817,12 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                             toasterManager.notifyError(
                                 vocabulary.FAILED_TO_ADD_MEDIA_TO_PLAYLIST
                             );
-                            return;
                         }
-
-                        EventManager.getInstance().dispatchEvent(
-                            EEvent.MediaAddedToPlaylist,
-                            {
-                                publicId: response.result.data.publicId,
-                                playlistPublicId: pl.publicId,
-                                position: 0,
-                            }
-                        );
                     },
                 })),
             });
         },
-        [vocabulary, show, hide, buildMainMenu]
+        [vocabulary, show, hide, buildMainMenu, syncClient]
     );
 
     const handleLongPress = useCallback(() => {

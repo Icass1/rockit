@@ -50,6 +50,7 @@ test("desktop circle opens a focused, dismissible listening passport and the ori
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(open).toBeFocused();
+    await page.locator("#social-circle summary").click();
     await page
         .locator("#social-circle")
         .getByRole("button", { name: "View Sam's profile" })

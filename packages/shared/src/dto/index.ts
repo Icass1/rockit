@@ -305,6 +305,18 @@ export {
     type FriendListResponse,
 } from "./friendListResponse";
 export {
+    FriendListeningComparisonResponseSchema,
+    type FriendListeningComparisonResponse,
+} from "./friendListeningComparisonResponse";
+export {
+    FriendListeningPointSchema,
+    type FriendListeningPoint,
+} from "./friendListeningPoint";
+export {
+    FriendListeningSummarySchema,
+    type FriendListeningSummary,
+} from "./friendListeningSummary";
+export {
     FriendRequestListResponseSchema,
     type FriendRequestListResponse,
 } from "./friendRequestListResponse";

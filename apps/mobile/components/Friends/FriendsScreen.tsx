@@ -39,6 +39,7 @@ import { useContextMenu } from "@/lib/ContextMenuContext";
 import { usePlayerServices } from "@/lib/PlayerContext";
 import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
+import FriendsListeningComparison from "@/components/Friends/FriendsListeningComparison";
 import ListeningProfileModal from "@/components/Friends/ListeningProfileModal";
 
 export default function FriendsScreen() {
@@ -338,6 +339,11 @@ export default function FriendsScreen() {
                         </>
                     )}
                 </View>
+            }
+            ListFooterComponent={
+                tab === "friends" ? (
+                    <FriendsListeningComparison key={scope} friends={friends} />
+                ) : null
             }
             ListEmptyComponent={
                 tab !== "friends" && !loading && !ranks.loading ? (

@@ -5,6 +5,7 @@ import { setActiveSync } from "../../../packages/shared/src/lib/sync/engine/acti
 import { SyncStore } from "../../../packages/shared/src/lib/sync/engine/syncStore";
 import { BaseQueueManager } from "../../../packages/shared/src/managers/baseQueueManager";
 import { EQueueType } from "../../../packages/shared/src/models/enums/queueType";
+import type { TMedia } from "../../../packages/shared/src/models/types/media";
 import { setRockIt } from "../../../packages/shared/src/rockit/rockitRef";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -164,7 +165,7 @@ describe("startQueue for every source", () => {
         );
         cleanup = clear;
         const media = ["s1", "s2", "s3"].map(
-            (publicId) => song(publicId).value.media
+            (publicId) => song(publicId).value.media as unknown as TMedia
         );
         await queueManager.startQueue({
             source: "media",
@@ -182,7 +183,7 @@ describe("startQueue for every source", () => {
         cleanup = clear;
         await queueManager.startQueue({
             source: "media",
-            media: [song("s1").value.media],
+            media: [song("s1").value.media as unknown as TMedia],
             startPublicId: "s1",
             persist: false,
             autoplay: false,

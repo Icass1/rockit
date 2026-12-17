@@ -163,10 +163,7 @@ export type {
     AnnualRecapSlide,
 } from "@/models/interfaces/annualRecap";
 
-export {
-    getCollectionSongIds,
-    setCollectionSongsLiked,
-} from "@/utils/collectionLikes";
+export { getCollectionSongIds } from "@/utils/collectionLikes";
 
 export { CollectionHttp, isFeaturedCollectionId } from "@/http/collectionHttp";
 export { parseLyricsSourceId } from "@/utils/lyricsSource";

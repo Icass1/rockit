@@ -392,14 +392,6 @@ export {
     type LibrarySongSearchResponse,
 } from "./librarySongSearchResponse";
 export {
-    LikeMediaRequestSchema,
-    type LikeMediaRequest,
-} from "./likeMediaRequest";
-export {
-    LikedMediaResponseSchema,
-    type LikedMediaResponse,
-} from "./likedMediaResponse";
-export {
     ListenTogetherInviteRequestSchema,
     type ListenTogetherInviteRequest,
 } from "./listenTogetherInviteRequest";

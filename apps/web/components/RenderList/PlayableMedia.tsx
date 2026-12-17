@@ -66,10 +66,11 @@ export function PlayableMedia({
                 $media.name
             );
         } else if (listPublicId) {
-            void rockIt.queueManager.playCollection(
-                listPublicId,
-                $media.publicId
-            );
+            void rockIt.queueManager.startQueue({
+                source: "list",
+                publicId: listPublicId,
+                startPublicId: $media.publicId,
+            });
         }
     }, [$media, listPublicId]);
 

@@ -125,9 +125,11 @@ export class SharingManager {
             if (!result.isOk()) throw new Error(String(result.detail));
             const media = result.result.media;
             if (isQueueable(media)) {
-                this.services.queueManager.setMedia([media], "");
-                this.services.queueManager.moveToMedia(publicId);
-                this.services.mediaPlayerManager.play();
+                await this.services.queueManager.startQueue({
+                    source: "media",
+                    media: [media],
+                    startPublicId: publicId,
+                });
             }
         } catch {
             if (this.isCurrent(generation)) this.actionError();

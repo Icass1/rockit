@@ -321,8 +321,14 @@ export class ListenTogetherManager {
             const player = this.services.mediaPlayerManager;
             if (queue.currentMedia?.publicId !== media.publicId) {
                 player.pause();
-                queue.setMedia([media], "", false);
-                queue.moveToMedia(media.publicId);
+                // Mirror the remote session: neither saved nor started here.
+                await queue.startQueue({
+                    source: "media",
+                    media: [media],
+                    startPublicId: media.publicId,
+                    persist: false,
+                    autoplay: false,
+                });
                 await player.setMedia();
             }
             if (

@@ -5,9 +5,6 @@ import type { QueueManager } from "@/lib/managers/queueManager";
 
 export interface SharingServices extends FriendServices {
     mediaManager: Pick<MediaManager, "getMedia">;
-    queueManager: Pick<
-        QueueManager,
-        "addMediaToEnd" | "setMedia" | "moveToMedia"
-    >;
+    queueManager: Pick<QueueManager, "addMediaToEnd" | "startQueue">;
     mediaPlayerManager: Pick<MediaPlayerManager, "play">;
 }

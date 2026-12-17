@@ -196,7 +196,10 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                         icon: Play,
                         onPress: () => {
                             hide();
-                            void rockIt.queueManager.playCollection(publicId);
+                            void rockIt.queueManager.startQueue({
+                                source: "list",
+                                publicId,
+                            });
                         },
                     });
                 }
@@ -363,11 +366,12 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                     icon: Play,
                     onPress: () => {
                         if (listPublicId)
-                            void rockIt.queueManager.playCollection(
-                                listPublicId,
-                                media.publicId,
-                                media
-                            );
+                            void rockIt.queueManager.startQueue({
+                                source: "list",
+                                publicId: listPublicId,
+                                startPublicId: media.publicId,
+                                preview: media,
+                            });
                         else handlePlay(media, getAllPlayableMedia(allMedia));
                         hide();
                     },
@@ -418,7 +422,10 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                     icon: Play,
                     onPress: () => {
                         hide();
-                        void rockIt.queueManager.playCollection(media.publicId);
+                        void rockIt.queueManager.startQueue({
+                            source: "list",
+                            publicId: media.publicId,
+                        });
                     },
                 });
                 options.push({
@@ -871,11 +878,12 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             show(buildMainMenu(active));
         } else if (isPlayable(media)) {
             if (listPublicId)
-                void rockIt.queueManager.playCollection(
-                    listPublicId,
-                    media.publicId,
-                    media
-                );
+                void rockIt.queueManager.startQueue({
+                    source: "list",
+                    publicId: listPublicId,
+                    startPublicId: media.publicId,
+                    preview: media,
+                });
             else handlePlay(media, getAllPlayableMedia(allMedia));
         } else if (isList(media) || media.type === "artist") {
             router.push(media.url);

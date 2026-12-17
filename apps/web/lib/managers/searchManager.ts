@@ -275,9 +275,12 @@ export class SearchManager {
                 return;
             }
             const song = response.result;
-            rockIt.queueManager.setMedia([song], song.publicId);
-            rockIt.queueManager.moveToMedia(song.publicId);
-            rockIt.mediaPlayerManager.play();
+            void rockIt.queueManager.startQueue({
+                source: "media",
+                media: [song],
+                listPublicId: song.publicId,
+                startPublicId: song.publicId,
+            });
         } catch (error) {
             console.error("Error playing downloaded search song", error);
             rockIt.notificationManager.notifyError(

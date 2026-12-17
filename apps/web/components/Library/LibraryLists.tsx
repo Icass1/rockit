@@ -543,31 +543,37 @@ function LibraryListsContent({
     const handlePlaySongs = async (): Promise<void> => {
         const songs = filtered.songs;
         if (songs.length === 0) return;
-        rockIt.queueManager.setMedia(songs, "library-songs");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
+        void rockIt.queueManager.startQueue({
+            source: "media",
+            media: songs,
+            listPublicId: "library-songs",
+        });
     };
 
     const handlePlayVideos = async (): Promise<void> => {
         const videos = filtered.videos;
         if (videos.length === 0) return;
-        rockIt.queueManager.setMedia(videos, "library-videos");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
+        void rockIt.queueManager.startQueue({
+            source: "media",
+            media: videos,
+            listPublicId: "library-videos",
+        });
     };
 
     const handlePlayAlbums = (): void => {
-        void rockIt.queueManager.playCollectionsAsync(
-            filtered.albums.map((album) => album.publicId),
-            "library-albums"
-        );
+        void rockIt.queueManager.startQueue({
+            source: "lists",
+            publicIds: filtered.albums.map((album) => album.publicId),
+            listPublicId: "library-albums",
+        });
     };
 
     const handlePlayPlaylists = (): void => {
-        void rockIt.queueManager.playCollectionsAsync(
-            filtered.playlists.map((playlist) => playlist.publicId),
-            "library-playlists"
-        );
+        void rockIt.queueManager.startQueue({
+            source: "lists",
+            publicIds: filtered.playlists.map((playlist) => playlist.publicId),
+            listPublicId: "library-playlists",
+        });
     };
 
     return (

@@ -27,9 +27,12 @@ export default function RecentlyPlayedSong({
         // Set the queue with all songs
         const playableSongs = songs.filter(isSongWithAlbum);
         if (playableSongs.length > 0) {
-            rockIt.queueManager.setMedia(playableSongs, "");
-            rockIt.queueManager.moveToMedia($song.publicId);
-            rockIt.mediaPlayerManager.play();
+            void rockIt.queueManager.startQueue({
+                source: "media",
+                media: playableSongs,
+                listPublicId: "",
+                startPublicId: $song.publicId,
+            });
         }
     };
 

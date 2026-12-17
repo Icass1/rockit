@@ -51,7 +51,11 @@ export default function RenderList({
     const $vocabulary = useVocabulary();
 
     const handlePlay = useCallback((): void => {
-        if (listPublicId) void rockIt.queueManager.playCollection(listPublicId);
+        if (listPublicId)
+            void rockIt.queueManager.startQueue({
+                source: "list",
+                publicId: listPublicId,
+            });
     }, [listPublicId]);
 
     return (

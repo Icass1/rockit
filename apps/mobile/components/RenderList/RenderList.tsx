@@ -89,8 +89,11 @@ export default memo(function RenderList({
                                         key={pager.publicId}
                                         onLongPress={showMenu}
                                         onPlay={() =>
-                                            void services.queueManager.playCollection(
-                                                pager.publicId
+                                            void services.queueManager.startQueue(
+                                                {
+                                                    source: "list",
+                                                    publicId: pager.publicId,
+                                                }
                                             )
                                         }
                                     >

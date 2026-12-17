@@ -36,9 +36,12 @@ export default function QuickAccessCard({
         e.stopPropagation();
         const playableSongs = queue.filter(isSongWithAlbum);
         if (playableSongs.length > 0) {
-            rockIt.queueManager.setMedia(playableSongs, "home");
-            rockIt.queueManager.moveToMedia(song.publicId);
-            rockIt.mediaPlayerManager.play();
+            void rockIt.queueManager.startQueue({
+                source: "media",
+                media: playableSongs,
+                listPublicId: "home",
+                startPublicId: song.publicId,
+            });
         }
     }
 

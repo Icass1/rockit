@@ -93,11 +93,17 @@ function DownloadCoverCard({
         const media = await fetchMediaAsync();
         if (!media) return;
         if (isPlayable(media)) {
-            rockIt.queueManager.setMedia([media], media.publicId);
-            rockIt.queueManager.moveToMedia(media.publicId);
-            rockIt.mediaPlayerManager.play();
+            void rockIt.queueManager.startQueue({
+                source: "media",
+                media: [media],
+                listPublicId: media.publicId,
+                startPublicId: media.publicId,
+            });
         } else if (isAlbum(media)) {
-            rockIt.queueManager.playList(media);
+            void rockIt.queueManager.startQueue({
+                source: "list",
+                publicId: media.publicId,
+            });
         }
     }, [fetchMediaAsync]);
 

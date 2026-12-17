@@ -90,8 +90,13 @@ export async function openPublicMediaLink(
         return;
     }
     rockIt.mediaPlayerManager.pause();
-    rockIt.queueManager.setMedia([response.result.media], "");
-    rockIt.queueManager.moveToMedia(publicId);
+    await rockIt.queueManager.startQueue({
+        source: "media",
+        media: [response.result.media],
+        startPublicId: publicId,
+        autoplay: false,
+    });
+    if (!isCurrent()) return;
     rockIt.playerUIManager.show();
     if (
         timestamp === undefined ||

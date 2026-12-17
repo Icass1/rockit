@@ -8,6 +8,7 @@ export const SYNC_TABLES = {
     likes: "likes",
     albums: "albums",
     artists: "artists",
+    bookmarks: "bookmarks",
 } as const;
 
 /** Secondary indexes of the synced tables, by full name. */
@@ -18,6 +19,8 @@ export const SYNC_INDEXES = {
     collectionsByEntry: syncIndexName(SYNC_TABLES.collections, "byEntry"),
     /** Songs by their album's public id. */
     mediaByAlbum: syncIndexName(SYNC_TABLES.media, "byAlbum"),
+    /** Bookmarks by their media's public id. */
+    bookmarksByMedia: syncIndexName(SYNC_TABLES.bookmarks, "byMedia"),
 } as const;
 
 /** The table that holds media of a given type. */

@@ -1,5 +1,8 @@
 import type {
     MediaTypeName,
+    SyncBookmarkAddArgs,
+    SyncBookmarkRemoveArgs,
+    SyncBookmarkUpdateArgs,
     SyncLibraryMediaArgs,
     SyncLikeMediaArgs,
     SyncPlaylistAddContributorArgs,
@@ -73,3 +76,10 @@ export type SyncLibraryRemoveMutationArgs = SyncLibraryMediaArgs;
 export type SyncLikeAddMutationArgs = SyncLikeMediaArgs & { at: string };
 
 export type SyncLikeRemoveMutationArgs = SyncLikeMediaArgs;
+
+/** ``at`` dates the optimistic bookmark row; the server records its own time. */
+export type SyncBookmarkAddMutationArgs = SyncBookmarkAddArgs & { at: string };
+
+export type SyncBookmarkUpdateMutationArgs = SyncBookmarkUpdateArgs;
+
+export type SyncBookmarkRemoveMutationArgs = SyncBookmarkRemoveArgs;

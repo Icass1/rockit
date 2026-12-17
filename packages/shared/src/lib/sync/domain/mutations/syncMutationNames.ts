@@ -13,4 +13,7 @@ export const SYNC_MUTATIONS = {
     libraryRemove: "library.remove",
     likeAdd: "like.add",
     likeRemove: "like.remove",
+    bookmarkAdd: "bookmark.add",
+    bookmarkUpdate: "bookmark.update",
+    bookmarkRemove: "bookmark.remove",
 } as const;

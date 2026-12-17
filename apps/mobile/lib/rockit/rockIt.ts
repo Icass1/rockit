@@ -94,7 +94,7 @@ class RockIt {
             this.listenTogetherManager.start();
             void this.webSocketManager.init();
             this.mediaPlayerManager.init();
-            this.bookmarkManager.init();
+            this.bookmarkManager.start();
             await this.userManager.init();
             if (generation !== this._generation) return;
             await this.queueManager.init();

@@ -174,10 +174,8 @@ async def test_bulk_library_save_is_one_batch_and_preserves_playlist(
     )
     assert result.is_ok()
     save.assert_awaited_once_with(session=session, user_id=7, media_ids=[1, 2])
-    assert [call.kwargs["message"].publicId for call in notify.await_args_list] == [
-        "playlist",
-        "song",
-    ]
+    # The change log tells old clients, whatever wrote the rows (legacyMessages.py).
+    notify.assert_not_awaited()
 
 
 async def test_download_response_uses_download_id_for_websocket_matching(

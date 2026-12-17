@@ -32,6 +32,25 @@ class SyncLikeRow(BaseModel):
     addedAt: datetime
 
 
+BookmarkModeName = Literal["NOTHING", "AUTOSKIP", "REPEAT_FROM_BEGINNING", "PREVIOUS_BOOKMARK"]
+
+
+class SyncBookmarkRow(BaseModel):
+    """One of the user's bookmarks: a labelled point in a song or video.
+
+    Bookmarks in ``NOTHING`` mode split their media into queue sections, so clients
+    build queues from these rows without asking the server.
+    """
+
+    publicId: str
+    mediaPublicId: str
+    # Seconds from the start of the media.
+    timestamp: float
+    description: str | None
+    mode: BookmarkModeName
+    addedAt: datetime
+
+
 class SyncCollectionEntry(BaseModel):
     """A direct child of an album or playlist, in order."""
 

@@ -1,7 +1,7 @@
 import { CollectionPager } from "@/managers/collectionPager";
 import type { ReadableAtom } from "nanostores";
-import type { SyncCollectionView } from "@/models/interfaces/syncCollection";
 import type { SyncReader } from "@/models/interfaces/syncEngine";
+import type { TMedia } from "@/models/types/media";
 import { selectCollection } from "@/lib/sync/domain/selectors/collectionSelectors";
 import {
     listedMediaMatchesSearch,
@@ -18,19 +18,22 @@ export interface SyncCollectionSource {
  * synced copy instead of the network. The whole collection is local, so it
  * is one page; searching filters it at once. Its state is derived from the
  * synced rows and follows them while started.
+ *
+ * ``read`` lists the entries, or null while the device does not hold them;
+ * it defaults to the collection's own entries. The liked songs pass theirs.
  */
 export class SyncCollectionPager extends CollectionPager {
-    private readonly view: ReadableAtom<SyncCollectionView | null>;
+    private readonly view: ReadableAtom<TMedia[] | null>;
     private stopListening?: () => void;
 
     constructor(
         publicId: string,
-        private readonly source: SyncCollectionSource
+        private readonly source: SyncCollectionSource,
+        read: (reader: SyncReader) => TMedia[] | null = (reader) =>
+            selectCollection(reader, publicId)?.media ?? null
     ) {
         super(publicId);
-        this.view = source.query((reader) =>
-            selectCollection(reader, publicId)
-        );
+        this.view = source.query(read);
         this.publish();
     }
 
@@ -71,7 +74,7 @@ export class SyncCollectionPager extends CollectionPager {
         const view = this.view.get();
         const state = this.state.get();
         const terms = syncSearchTerms(state.query);
-        const all = view?.media ?? [];
+        const all = view ?? [];
         const media = terms.length
             ? all.filter((item) => listedMediaMatchesSearch(item, terms))
             : all;

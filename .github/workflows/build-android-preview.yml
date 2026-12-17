@@ -2,6 +2,12 @@ name: Build Android preview APK
 
 on:
     workflow_dispatch:
+        inputs:
+            backend_url:
+                description: Backend the APK talks to (https). Point a sync-engine build at a backend running the same branch.
+                required: true
+                default: https://api-rockit.rockhosting.org
+                type: string
 
 permissions:
     contents: read
@@ -53,6 +59,20 @@ jobs:
                   EAS_BUILD_PLATFORM: android
               run: node scripts/check-hermes.cjs
 
+            - name: Check backend URL
+              env:
+                  BACKEND_URL_INPUT: ${{ inputs.backend_url }}
+              shell: bash
+              run: |
+                  # Release builds block cleartext traffic, so only https works.
+                  url="${BACKEND_URL_INPUT%/}"
+                  if [[ ! "${url}" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]]; then
+                      echo "::error::backend_url must be an https URL, got '${BACKEND_URL_INPUT}'."
+                      exit 1
+                  fi
+                  echo "EXPO_PUBLIC_BACKEND_URL=${url}" >> "$GITHUB_ENV"
+                  echo "Backend: \`${url}\`" >> "$GITHUB_STEP_SUMMARY"
+
             - name: Assign Android version code
               run: |
                   echo "EXPO_PUBLIC_ANDROID_APK_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
@@ -61,7 +81,6 @@ jobs:
               working-directory: apps/mobile/android
               env:
                   NODE_ENV: production
-                  EXPO_PUBLIC_BACKEND_URL: https://api-rockit.rockhosting.org
                   EXPO_PUBLIC_PLATFORM: android
               shell: bash
               run: |

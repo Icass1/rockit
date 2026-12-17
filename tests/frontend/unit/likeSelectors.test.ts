@@ -21,7 +21,8 @@ const media = (publicId: string) => ({
             type: "song",
             publicId,
             name: publicId,
-            album: { publicId: "a1" },
+            albumPublicId: null,
+            artistPublicIds: [],
         },
     },
 });

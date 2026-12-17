@@ -85,7 +85,7 @@ describe("Rockit sync indexes", () => {
             key: publicId,
             value: {
                 publicId,
-                media: { type: "song", album: { publicId: album } },
+                media: { type: "song", albumPublicId: album },
             },
         });
         store.applyConfirmed([

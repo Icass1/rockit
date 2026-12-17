@@ -2,8 +2,8 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import type {
     SyncCollectionRow,
     SyncLibraryRow,
-    SyncMediaRow,
 } from "../../../packages/shared/src/dto/index";
+import type { FixtureMediaRow } from "../fixtures/syncCatalogRows";
 import type { FixtureSyncSeed } from "../fixtures/syncFixture";
 
 const backend = "http://127.0.0.1:18899";
@@ -15,7 +15,8 @@ const SYNC_DATABASE = "rockit-sync-fixture-user";
 export interface FixtureSyncRows {
     library: SyncLibraryRow[];
     collections: SyncCollectionRow[];
-    media: SyncMediaRow[];
+    /** Whole songs, videos and stations, as seeded. */
+    media: FixtureMediaRow[];
 }
 
 /** Read the fixture's synced rows, to build a seed from the defaults. */

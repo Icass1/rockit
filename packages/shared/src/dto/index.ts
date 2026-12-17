@@ -850,7 +850,19 @@ export {
 } from "./streakBattleChallengeRequest";
 export { StreakResponseSchema, type StreakResponse } from "./streakResponse";
 export { SyncAlbumRowSchema, type SyncAlbumRow } from "./syncAlbumRow";
+export {
+    SyncBookmarkAddArgsSchema,
+    type SyncBookmarkAddArgs,
+} from "./syncBookmarkAddArgs";
+export {
+    SyncBookmarkRemoveArgsSchema,
+    type SyncBookmarkRemoveArgs,
+} from "./syncBookmarkRemoveArgs";
 export { SyncBookmarkRowSchema, type SyncBookmarkRow } from "./syncBookmarkRow";
+export {
+    SyncBookmarkUpdateArgsSchema,
+    type SyncBookmarkUpdateArgs,
+} from "./syncBookmarkUpdateArgs";
 export {
     SyncBootstrapBeginMessageSchema,
     type SyncBootstrapBeginMessage,

@@ -49,8 +49,9 @@ class Bookmark:
         timestamp: float,
         mode: BookmarkModeEnum,
         description: str | None,
+        public_id: str | None = None,
     ) -> Result[BookmarkRow]:
-        """Create a bookmark for a media item."""
+        """Create a bookmark for a media item, under ``public_id`` when given."""
 
         a_result_media = await BookmarkAccess.get_media_by_public_id_async(
             session=session, media_public_id=media_public_id
@@ -66,12 +67,22 @@ class Bookmark:
             timestamp=timestamp,
             mode_key=mode.value,
             description=description,
+            public_id=public_id,
         )
         if a_result.is_not_ok():
             logger.error(f"Error creating bookmark. {a_result.info()}")
             return Result(code=a_result.code(), message=a_result.message())
 
         return Result(code=ResultCode.OK, message="OK", result=a_result.result())
+
+    @staticmethod
+    async def bookmark_owner_async(session: AsyncSession, public_id: str) -> Result[int | None]:
+        """The id of the user who owns a bookmark, or None when there is none."""
+
+        a_result = await BookmarkAccess.bookmark_owner_async(session=session, public_id=public_id)
+        if a_result.is_not_ok():
+            logger.error(f"Error reading bookmark owner {public_id}. {a_result.info()}")
+        return a_result
 
     @staticmethod
     async def update_bookmark_async(

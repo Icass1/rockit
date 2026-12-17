@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type JSX } from "react";
 import { useStore } from "@nanostores/react";
+import { useIsLiked, useLikeCommands } from "@rockit/ui/headless/sync";
 import {
     Disc3,
     DiscAlbum,
@@ -58,7 +59,8 @@ export function PiPControls({
     const repeat = useStore(rockIt.userManager.repeatModeAtom);
     const queueType = useStore(rockIt.userManager.queueTypeAtom);
     const media = useStore(rockIt.queueManager.currentMediaAtom);
-    const liked = useStore(rockIt.mediaManager.likedMediaAtom);
+    const isLiked = useIsLiked(media?.publicId ?? "");
+    const likes = useLikeCommands();
     const vinyl = useStore(rockIt.playerUIManager.vinylModeAtom);
     const menuRef = useRef<HTMLDetailsElement>(null);
     useEffect((): (() => void) | undefined => {
@@ -84,7 +86,6 @@ export function PiPControls({
             : repeat === ERepeatMode.ALL
               ? labels.repeatAll
               : labels.repeatOff;
-    const isLiked = !!media && liked.includes(media.publicId);
     const secondary = layout === "full" || layout === "sidebar";
     const action = (callback: () => void): void => {
         callback();
@@ -229,11 +230,9 @@ export function PiPControls({
                             aria-label={isLiked ? labels.unlike : labels.like}
                             aria-pressed={isLiked}
                             onClick={(): void =>
-                                action(() => {
-                                    void rockIt.mediaManager.toggleLikeMedia(
-                                        media.publicId
-                                    );
-                                })
+                                action(() =>
+                                    likes.toggle(media.publicId, isLiked)
+                                )
                             }
                         >
                             <Heart fill={isLiked ? "currentColor" : "none"} />{" "}

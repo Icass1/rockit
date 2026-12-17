@@ -1,5 +1,5 @@
-import FeaturedScreen from "@/components/Featured/FeaturedScreen";
+import SyncLikedScreen from "@/components/RenderList/SyncLikedScreen";
 
-export default function FeaturedPage() {
-    return <FeaturedScreen kind="liked" />;
+export default function LikedPage() {
+    return <SyncLikedScreen />;
 }

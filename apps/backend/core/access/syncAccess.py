@@ -182,18 +182,23 @@ class SyncAccess:
     @staticmethod
     @safe_async
     async def graph_async(
-        session: AsyncSession, user_id: int, root_ids: list[int]
+        session: AsyncSession, user_id: int, root_ids: list[int], with_likes: bool = False
     ) -> Result[list[SyncMediaRef]]:
-        """Return the roots and every media reachable from them that the user may see."""
-        if not root_ids:
+        """Return the roots and every media reachable from them that the user may see.
+
+        ``with_likes`` adds the media the user likes to the roots, in the same query.
+        """
+        if not root_ids and not with_likes:
             return Result[list[SyncMediaRef]].ok([])
         _, edges, visible = CollectionAccess.search_sources(user_id=user_id)
         media = shared_metadata.tables["core.media"]
-        reachable = (
-            select(media.c.id)
-            .where(_any_id(media.c.id, root_ids), visible)
-            .cte("sync_reachable", recursive=True)
-        )
+        roots = _any_id(media.c.id, root_ids)
+        if with_likes:
+            likes = shared_metadata.tables["core.user_liked_media"]
+            roots = or_(
+                roots, media.c.id.in_(select(likes.c.media_id).where(likes.c.user_id == user_id))
+            )
+        reachable = select(media.c.id).where(roots, visible).cte("sync_reachable", recursive=True)
         # UNION (not UNION ALL) keeps each media once, which also stops cycles.
         reachable = reachable.union(
             select(media.c.id)
@@ -218,10 +223,10 @@ class SyncAccess:
     async def holds_any_async(
         session: AsyncSession, user_id: int, ids: list[int], subscriptions: list[str]
     ) -> Result[bool]:
-        """Whether the user's library or subscriptions may reach any of ``ids``.
+        """Whether the user's library, likes or subscriptions may reach any of ``ids``.
 
         One query that walks up from the ids, through the albums of songs and the
-        playlists that list them, to a library entry or a subscribed collection.
+        playlists that list them, to a library entry, a like or a subscribed collection.
         It ignores visibility and disabled entries, so it may answer yes for media
         the graph would leave out, never no for media it keeps.
         """
@@ -230,6 +235,7 @@ class SyncAccess:
         song = shared_metadata.tables["core.song"]
         members = shared_metadata.tables["core.playlist_media"]
         library = shared_metadata.tables["core.user_library_media"]
+        likes = shared_metadata.tables["core.user_liked_media"]
         media = shared_metadata.tables["core.media"]
         start = select(media.c.id).where(_any_id(media.c.id, ids))
         up = start.cte("sync_up", recursive=True)
@@ -247,6 +253,11 @@ class SyncAccess:
             exists(
                 select(library.c.media_id).where(
                     library.c.user_id == user_id, library.c.media_id == up.c.id
+                )
+            ),
+            exists(
+                select(likes.c.media_id).where(
+                    likes.c.user_id == user_id, likes.c.media_id == up.c.id
                 )
             ),
             up.c.id.in_(
@@ -659,6 +670,72 @@ class SyncAccess:
         library = shared_metadata.tables["core.user_library_media"]
         await session.execute(
             delete(library).where(library.c.user_id == user_id, library.c.media_id == media_id)
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def liked_media_async(
+        session: AsyncSession, user_id: int, media_ids: list[int] | None = None
+    ) -> Result[list[SyncLibraryRecord]]:
+        """Return the user's likes with the date of each: those of ``media_ids``, or all."""
+        likes = shared_metadata.tables["core.user_liked_media"]
+        media = shared_metadata.tables["core.media"]
+        statement = (
+            select(media.c.id, media.c.public_id, media.c.media_type_key, likes.c.date_added)
+            .join(media, media.c.id == likes.c.media_id)
+            .where(likes.c.user_id == user_id)
+        )
+        if media_ids is not None:
+            if not media_ids:
+                return Result[list[SyncLibraryRecord]].ok([])
+            statement = statement.where(_any_id(likes.c.media_id, media_ids))
+        rows = (await session.execute(statement)).all()
+        return Result[list[SyncLibraryRecord]].ok(
+            [
+                SyncLibraryRecord(
+                    media=SyncMediaRef(id=row[0], public_id=row[1], media_type_key=row[2]),
+                    added_at=row[3],
+                )
+                for row in rows
+            ]
+        )
+
+    @staticmethod
+    @safe_async
+    async def liked_media_ids_async(session: AsyncSession, user_id: int) -> Result[list[int]]:
+        """Return the ids of every media the user likes."""
+        likes = shared_metadata.tables["core.user_liked_media"]
+        rows = await session.scalars(select(likes.c.media_id).where(likes.c.user_id == user_id))
+        return Result[list[int]].ok(list(rows.all()))
+
+    @staticmethod
+    @safe_async
+    async def add_likes_async(
+        session: AsyncSession, user_id: int, media_ids: list[int]
+    ) -> Result[bool]:
+        """Like media; one already liked keeps its date."""
+        if not media_ids:
+            return Result[bool].ok(True)
+        likes = shared_metadata.tables["core.user_liked_media"]
+        await session.execute(
+            pg_insert(likes)
+            .values([{"user_id": user_id, "media_id": media_id} for media_id in media_ids])
+            .on_conflict_do_nothing(constraint="uq_user_liked_media")
+        )
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def remove_likes_async(
+        session: AsyncSession, user_id: int, media_ids: list[int]
+    ) -> Result[bool]:
+        """Stop liking media."""
+        if not media_ids:
+            return Result[bool].ok(True)
+        likes = shared_metadata.tables["core.user_liked_media"]
+        await session.execute(
+            delete(likes).where(likes.c.user_id == user_id, _any_id(likes.c.media_id, media_ids))
         )
         return Result[bool].ok(True)
 

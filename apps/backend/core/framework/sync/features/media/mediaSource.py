@@ -2,8 +2,8 @@
 
 Three client tables: ``library`` (what the user saved), ``collections`` (albums and
 playlists with their ordered entries) and ``media`` (songs, videos, stations). The
-rows cover the library and the client's subscriptions, followed through every
-collection they contain.
+rows cover the library, the media the user likes and the client's subscriptions,
+followed through every collection they contain.
 """
 
 from collections.abc import Sequence
@@ -48,6 +48,7 @@ class MediaSyncSource(SyncSource):
     tables: ClassVar[tuple[str, ...]] = (LIBRARY_TABLE, COLLECTIONS_TABLE, MEDIA_TABLE)
     watched_tables: ClassVar[tuple[str, ...]] = (
         "user_library_media",
+        "user_liked_media",
         "playlist",
         "playlist_media",
         "playlist_media_disabled",
@@ -145,7 +146,8 @@ class MediaSyncSource(SyncSource):
         # nothing it touches: one indexed query rules them out before the
         # library and graph reads below. Library changes and deletions skip
         # it: they concern this user, or every client that may cache the row.
-        if not (impact.library or impact.deleted or impact.deleted_media):
+        # Likes too: a new like brings its media row, held or not.
+        if not (impact.library or impact.liked or impact.deleted or impact.deleted_media):
             reach = await SyncAccess.holds_any_async(
                 session=session,
                 user_id=context.user_id,
@@ -286,7 +288,7 @@ class MediaSyncSource(SyncSource):
     async def _graph_async(
         session: AsyncSession, context: SyncContext, root_ids: list[int]
     ) -> Result[list[SyncMediaRef]]:
-        """Everything the connection keeps: the library and subscriptions, deeply."""
+        """Everything the connection keeps: library, likes and subscriptions, deeply."""
         roots = set(root_ids)
         if context.subscriptions:
             subscribed = await SyncAccess.media_refs_async(
@@ -297,7 +299,7 @@ class MediaSyncSource(SyncSource):
                 return Result[list[SyncMediaRef]].from_result(subscribed)
             roots.update(ref.id for ref in subscribed.result())
         return await SyncAccess.graph_async(
-            session=session, user_id=context.user_id, root_ids=list(roots)
+            session=session, user_id=context.user_id, root_ids=list(roots), with_likes=True
         )
 
 

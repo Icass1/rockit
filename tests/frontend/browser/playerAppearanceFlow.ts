@@ -20,9 +20,6 @@ export async function inspectPlayerAppearance(
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
     if (mobile) await syncMobileDevice(page);
-    await request.post(backend + "/__fixture/fault", {
-        data: { path: "/user/like/media", body: { status: "OK" } },
-    });
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`http://127.0.0.1:${mobile ? 13001 : 13000}/library`);
     const presence = page.getByTestId("header-online-users");

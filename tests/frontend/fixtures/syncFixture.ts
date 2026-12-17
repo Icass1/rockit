@@ -14,6 +14,8 @@ export interface FixtureSyncSeed {
     library?: dto.SyncLibraryRow[];
     collections?: dto.SyncCollectionRow[];
     media?: dto.SyncMediaRow[];
+    /** The user's likes; each media must be seeded in ``media``. */
+    likes?: dto.SyncLikeRow[];
     /** Rows to delete, from any table. */
     remove?: Array<{ table: string; key: string }>;
     /** Drop every library row before adding the seeded ones. */
@@ -38,6 +40,7 @@ const ROW_SCHEMAS: Record<string, Schema> = {
     [SYNC_TABLES.library]: dto.SyncLibraryRowSchema,
     [SYNC_TABLES.collections]: dto.SyncCollectionRowSchema,
     [SYNC_TABLES.media]: dto.SyncMediaRowSchema,
+    [SYNC_TABLES.likes]: dto.SyncLikeRowSchema,
 };
 
 /** The args DTO the backend's ``@sync_mutation`` handler validates. */
@@ -55,6 +58,8 @@ const ARGS_SCHEMAS: Record<string, Schema> = {
         dto.SyncPlaylistRemoveContributorArgsSchema,
     [SYNC_MUTATIONS.libraryAdd]: dto.SyncLibraryMediaArgsSchema,
     [SYNC_MUTATIONS.libraryRemove]: dto.SyncLibraryMediaArgsSchema,
+    [SYNC_MUTATIONS.likeAdd]: dto.SyncLikeMediaArgsSchema,
+    [SYNC_MUTATIONS.likeRemove]: dto.SyncLikeMediaArgsSchema,
 };
 
 const UNAUTHORIZED_CLOSE_CODE = 4001;
@@ -84,7 +89,7 @@ function parseRow(table: string, value: unknown): unknown {
 
 /**
  * A minimal ``/sync/v1`` that speaks the engine's protocol over an in-memory
- * copy of the ``library``, ``collections`` and ``media`` tables. Every hello is
+ * copy of the ``library``, ``collections``, ``media`` and ``likes`` tables. Every hello is
  * answered with a bootstrap; mutations run the client's own domain ``apply``
  * against the copy, so the rows they deliver are the optimistic ones, and each
  * change reaches every connection as the diff of the rows it reaches.
@@ -113,13 +118,18 @@ export function createFixtureSync(options: {
         return null;
     }
 
-    /** The library and the subscriptions, followed through every entry. */
+    /** The library, likes and subscriptions, followed through every entry. */
     function reach(subscriptions: Iterable<string>): Map<string, unknown> {
         const rows = new Map<string, unknown>();
         const queue: Array<{ table: string; key: string }> = [];
         for (const [key, row] of tables.get(SYNC_TABLES.library)!) {
             rows.set(slot(SYNC_TABLES.library, key), row);
             queue.push(...syncMediaRef((row as dto.SyncLibraryRow).type, key));
+        }
+        // Liked media are on the device too, as the backend's media source sends them.
+        for (const [key, row] of tables.get(SYNC_TABLES.likes)!) {
+            rows.set(slot(SYNC_TABLES.likes, key), row);
+            queue.push({ table: SYNC_TABLES.media, key });
         }
         for (const key of subscriptions) {
             const found = find(key);
@@ -363,6 +373,7 @@ export function createFixtureSync(options: {
             [SYNC_TABLES.collections, input.collections],
             [SYNC_TABLES.media, input.media],
             [SYNC_TABLES.library, input.library],
+            [SYNC_TABLES.likes, input.likes],
         ];
         for (const [table, rows] of puts)
             for (const row of rows ?? [])

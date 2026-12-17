@@ -4,6 +4,7 @@ import type {
     SyncLibraryRow,
 } from "../../../packages/shared/src/dto";
 import { libraryCommands } from "../../../packages/shared/src/lib/sync/domain/commands/libraryCommands";
+import { likeCommands } from "../../../packages/shared/src/lib/sync/domain/commands/likeCommands";
 import { playlistCommands } from "../../../packages/shared/src/lib/sync/domain/commands/playlistCommands";
 import { rockitSyncMutations } from "../../../packages/shared/src/lib/sync/domain/mutations/rockitSyncMutations";
 import { SYNC_MUTATIONS } from "../../../packages/shared/src/lib/sync/domain/mutations/syncMutationNames";
@@ -216,5 +217,41 @@ describe("library mutations", () => {
                 args: { mediaPublicId: "s1" },
             },
         ]);
+    });
+});
+
+describe("like mutations", () => {
+    it("likes several media at once, keeps the first date and unlikes", () => {
+        const s = store({});
+        likeCommands.like(s, ["s1", "s2"]);
+        const likes = s.rows[SYNC_TABLES.likes] as Record<
+            string,
+            { publicId: string; addedAt: string }
+        >;
+        expect(Object.keys(likes)).toEqual(["s1", "s2"]);
+        expect(likes.s1.publicId).toBe("s1");
+        const first = likes.s1.addedAt;
+        likeCommands.toggle(s, "s3", false);
+        likeCommands.like(s, ["s1"]);
+        expect(
+            (s.rows[SYNC_TABLES.likes].s1 as { addedAt: string }).addedAt
+        ).toBe(first);
+        likeCommands.unlike(s, ["s1", "s3"]);
+        likeCommands.toggle(s, "s2", true);
+        expect(s.rows[SYNC_TABLES.likes]).toEqual({});
+    });
+
+    it("sends nothing for an empty list", () => {
+        const calls: string[] = [];
+        const client = {
+            mutate<A>(name: string, _args: A): string {
+                calls.push(name);
+                return name;
+            },
+        };
+        likeCommands.like(client, []);
+        likeCommands.unlike(client, []);
+        likeCommands.like(client, ["s1"]);
+        expect(calls).toEqual([SYNC_MUTATIONS.likeAdd]);
     });
 });

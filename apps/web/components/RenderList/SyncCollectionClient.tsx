@@ -19,7 +19,7 @@ import RenderList from "@/components/RenderList/RenderList";
 type CollectionType = EMediaType.Album | EMediaType.Playlist;
 
 /** Shown until the device holds the collection. */
-function SyncCollectionPlaceholder(): JSX.Element {
+export function SyncCollectionPlaceholder(): JSX.Element {
     return (
         <div
             aria-busy="true"

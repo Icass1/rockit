@@ -2,15 +2,17 @@
 
 import { useEffect, useState, type FormEvent, type JSX } from "react";
 import Link from "next/link";
-import type { SyncCollectionRow, SyncMediaRow } from "@/dto";
+import type { SyncCollectionRow } from "@/dto";
 import {
     useSyncClient,
     useSyncQuery,
     useSyncStatus,
     useViewer,
 } from "@rockit/ui/headless/sync";
+import type { SyncPlayable } from "@/models/types/syncCatalog";
 import type { SyncPlaylistRemoveMediaMutationArgs } from "@/models/types/syncMutations";
 import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
+import { selectPlayable } from "@/lib/sync/domain/selectors/catalogSelectors";
 import { canEditSyncPlaylist } from "@/lib/sync/domain/selectors/playlistSelectors";
 import { SYNC_TABLES } from "@/lib/sync/domain/tables/syncTableNames";
 import { AddToPlaylist } from "@/components/AddToPlaylist";
@@ -19,7 +21,7 @@ import { TextInput } from "@/components/TextInput";
 import { TrackRow } from "@/components/TrackRow";
 
 type Entry =
-    | { kind: "media"; key: string; publicId: string; row: SyncMediaRow }
+    | { kind: "media"; key: string; publicId: string; media: SyncPlayable }
     | {
           kind: "collection";
           key: string;
@@ -48,12 +50,8 @@ export function CollectionClient({
                 (entry, i) => {
                     const key = `${i}:${entry.publicId}`;
                     const publicId = entry.publicId;
-                    const media = store.get<SyncMediaRow>(
-                        SYNC_TABLES.media,
-                        entry.publicId
-                    );
-                    if (media)
-                        return { kind: "media", key, publicId, row: media };
+                    const media = selectPlayable(store, entry.publicId);
+                    if (media) return { kind: "media", key, publicId, media };
                     const nested = store.get<SyncCollectionRow>(
                         SYNC_TABLES.collections,
                         entry.publicId
@@ -156,7 +154,7 @@ export function CollectionClient({
                                 entry.kind === "missing"
                                     ? "this item"
                                     : entry.kind === "media"
-                                      ? entry.row.media.name
+                                      ? entry.media.name
                                       : entry.row.summary.name
                             }
                             onRemove={() => remove(entry.publicId)}
@@ -166,13 +164,13 @@ export function CollectionClient({
                         return (
                             <TrackRow
                                 key={entry.key}
-                                row={entry.row}
+                                media={entry.media}
                                 index={index + 1}
                                 actions={
                                     <>
                                         <AddToPlaylist
                                             mediaPublicId={entry.publicId}
-                                            label={entry.row.media.name}
+                                            label={entry.media.name}
                                         />
                                         {removeButton}
                                     </>

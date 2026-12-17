@@ -2,15 +2,15 @@
 // Do not modify this file manually.
 
 import { z } from "zod";
-import { BaseSongWithAlbumResponseSchema } from "./baseSongWithAlbumResponse";
 import { BaseStationResponseSchema } from "./baseStationResponse";
-import { BaseVideoResponseSchema } from "./baseVideoResponse";
+import { SyncSongMediaSchema } from "./syncSongMedia";
+import { SyncVideoMediaSchema } from "./syncVideoMedia";
 
 export const SyncMediaRowSchema = z.object({
     publicId: z.string(),
     media: z.union([
-        z.lazy(() => BaseSongWithAlbumResponseSchema),
-        z.lazy(() => BaseVideoResponseSchema),
+        z.lazy(() => SyncSongMediaSchema),
+        z.lazy(() => SyncVideoMediaSchema),
         z.lazy(() => BaseStationResponseSchema),
     ]),
 });

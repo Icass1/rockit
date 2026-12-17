@@ -3,10 +3,12 @@
 import { useDeferredValue, useState, type FormEvent, type JSX } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { SyncCollectionRow, SyncLibraryRow, SyncMediaRow } from "@/dto";
+import type { SyncCollectionRow, SyncLibraryRow } from "@/dto";
 import { useSyncClient, useSyncQuery } from "@rockit/ui/headless/sync";
+import type { SyncPlayable } from "@/models/types/syncCatalog";
 import type { SyncPlaylistCreateMutationArgs } from "@/models/types/syncMutations";
 import { SYNC_MUTATIONS } from "@/lib/sync/domain/mutations/syncMutationNames";
+import { selectPlayable } from "@/lib/sync/domain/selectors/catalogSelectors";
 import {
     collectionMatchesSearch,
     mediaMatchesSearch,
@@ -30,7 +32,7 @@ export function LibraryClient(): JSX.Element {
                 ...store.list<SyncLibraryRow>(SYNC_TABLES.library),
             ].sort((a, b) => b.addedAt.localeCompare(a.addedAt));
             const collections: SyncCollectionRow[] = [];
-            const songs: SyncMediaRow[] = [];
+            const songs: SyncPlayable[] = [];
             for (const item of library) {
                 const collection = store.get<SyncCollectionRow>(
                     SYNC_TABLES.collections,
@@ -41,10 +43,7 @@ export function LibraryClient(): JSX.Element {
                         collections.push(collection);
                     continue;
                 }
-                const media = store.get<SyncMediaRow>(
-                    SYNC_TABLES.media,
-                    item.publicId
-                );
+                const media = selectPlayable(store, item.publicId);
                 if (media && mediaMatchesSearch(media, terms))
                     songs.push(media);
             }
@@ -134,15 +133,15 @@ export function LibraryClient(): JSX.Element {
                         Songs
                     </h2>
                     <ol>
-                        {songs.map((row, index) => (
+                        {songs.map((media, index) => (
                             <TrackRow
-                                key={row.publicId}
-                                row={row}
+                                key={media.publicId}
+                                media={media}
                                 index={index + 1}
                                 actions={
                                     <AddToPlaylist
-                                        mediaPublicId={row.publicId}
-                                        label={row.media.name}
+                                        mediaPublicId={media.publicId}
+                                        label={media.name}
                                     />
                                 }
                             />

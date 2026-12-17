@@ -1,7 +1,8 @@
-import type { SyncCollectionRow, SyncLikeRow, SyncMediaRow } from "@/dto";
+import type { SyncCollectionRow, SyncLikeRow } from "@/dto";
 import type { SyncReader } from "@/models/interfaces/syncEngine";
 import type { SyncCollectionLikes } from "@/models/interfaces/syncLikes";
 import type { TMedia } from "@/models/types/media";
+import { selectPlayable } from "@/lib/sync/domain/selectors/catalogSelectors";
 import {
     SYNC_TABLES,
     syncTableOf,
@@ -22,8 +23,8 @@ export function selectLikedMedia(reader: SyncReader): TMedia[] {
     );
     const media: TMedia[] = [];
     for (const like of likes) {
-        const row = reader.get<SyncMediaRow>(SYNC_TABLES.media, like.publicId);
-        if (row) media.push(row.media);
+        const item = selectPlayable(reader, like.publicId);
+        if (item) media.push(item);
     }
     return media;
 }

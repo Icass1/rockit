@@ -4,6 +4,7 @@ import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
 } from "@/lib/sync/domain/rockitSyncSchema";
+import { selectLibraryItems } from "@/lib/sync/domain/selectors/librarySelectors";
 import {
     SYNC_INDEXES,
     SYNC_TABLES,
@@ -31,6 +32,13 @@ export interface SyncBenchResult {
     coldStartMs: number;
     /** The sync-lab library screen's selector: list, sort and join the whole library. */
     libraryQueryMs: number;
+    /**
+     * The apps' library selector (``selectLibraryItems``) over the whole
+     * library, songs rebuilt with their album and artists: first run, then a
+     * second run that reuses the rebuilt rows.
+     */
+    librarySelectorMs: number;
+    librarySelectorRepeatMs: number;
     /** The user's playlists through ``library.byType``. */
     playlistIndexMs: number;
     /** Whether one media row change re-runs a query reading a different row. */
@@ -138,6 +146,8 @@ export async function runSyncBench(
                 store.get(SYNC_TABLES.media, item.publicId);
         }
     });
+    const librarySelectorMs = time(() => selectLibraryItems(store));
+    const librarySelectorRepeatMs = time(() => selectLibraryItems(store));
     const playlistIndexMs = time(() => {
         for (const key of store.index(SYNC_INDEXES.libraryByType, "playlist"))
             store.get(SYNC_TABLES.collections, key);
@@ -180,6 +190,8 @@ export async function runSyncBench(
         heapMb: heap,
         coldStartMs,
         libraryQueryMs,
+        librarySelectorMs,
+        librarySelectorRepeatMs,
         playlistIndexMs,
         unrelatedRerun: reruns > 0,
     };

@@ -221,16 +221,21 @@ class SyncAccess:
     @staticmethod
     @safe_async
     async def holds_any_async(
-        session: AsyncSession, user_id: int, ids: list[int], subscriptions: list[str]
+        session: AsyncSession,
+        user_id: int,
+        ids: list[int],
+        subscriptions: list[str],
+        album_ids: list[int] | None = None,
     ) -> Result[bool]:
         """Whether the user's library, likes or subscriptions may reach any of ``ids``.
 
         One query that walks up from the ids, through the albums of songs and the
         playlists that list them, to a library entry, a like or a subscribed collection.
-        It ignores visibility and disabled entries, so it may answer yes for media
-        the graph would leave out, never no for media it keeps.
+        It also starts from the songs of ``album_ids``, whose rows point at their
+        album's catalog row. It ignores visibility and disabled entries, so it may
+        answer yes for media the graph would leave out, never no for media it keeps.
         """
-        if not ids:
+        if not ids and not album_ids:
             return Result[bool].ok(False)
         song = shared_metadata.tables["core.song"]
         members = shared_metadata.tables["core.playlist_media"]
@@ -238,6 +243,11 @@ class SyncAccess:
         likes = shared_metadata.tables["core.user_liked_media"]
         media = shared_metadata.tables["core.media"]
         start = select(media.c.id).where(_any_id(media.c.id, ids))
+        if album_ids:
+            seeds = union(
+                start, select(song.c.id).where(_any_id(song.c.album_id, album_ids))
+            ).subquery("sync_seeds")
+            start = select(seeds.c.id)
         up = start.cte("sync_up", recursive=True)
         # LATERAL looks each media's parents up by index, rather than letting the
         # planner scan every playlist entry at each step.
@@ -286,6 +296,18 @@ class SyncAccess:
             )
         ).all()
         return Result[dict[int, int]].ok({row[0]: row[1] for row in rows})
+
+    @staticmethod
+    @safe_async
+    async def album_songs_async(session: AsyncSession, album_ids: list[int]) -> Result[list[int]]:
+        """Return the songs of the given albums; ids that are no album have none."""
+        if not album_ids:
+            return Result[list[int]].ok([])
+        song = shared_metadata.tables["core.song"]
+        rows = (
+            await session.execute(select(song.c.id).where(_any_id(song.c.album_id, album_ids)))
+        ).all()
+        return Result[list[int]].ok([row[0] for row in rows])
 
     @staticmethod
     @safe_async

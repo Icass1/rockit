@@ -1,5 +1,6 @@
-import type { SyncCollectionRow, SyncMediaRow } from "@/dto";
+import type { SyncCollectionRow } from "@/dto";
 import type { TMedia } from "@/models/types/media";
+import type { SyncPlayable } from "@/models/types/syncCatalog";
 
 /** Lowercase and without accents, so "beyonce" finds "Beyoncé". */
 export function normalizeSyncSearch(text: string): string {
@@ -35,12 +36,11 @@ export function collectionMatchesSearch(
     );
 }
 
-/** Search a song, video or station by its name, artists and album. */
+/** Search a song, video or station (see ``selectPlayable``) by its name, artists and album. */
 export function mediaMatchesSearch(
-    row: SyncMediaRow,
+    media: SyncPlayable,
     terms: string[]
 ): boolean {
-    const media = row.media;
     return matches(
         [
             media.name,

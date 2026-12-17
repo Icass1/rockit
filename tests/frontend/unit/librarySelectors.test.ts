@@ -22,7 +22,13 @@ const media = (publicId: string, type: string) => ({
     key: publicId,
     value: {
         publicId,
-        media: { type, publicId, name: publicId, album: { publicId: "a1" } },
+        media: {
+            type,
+            publicId,
+            name: publicId,
+            albumPublicId: null,
+            artistPublicIds: [],
+        },
     },
 });
 

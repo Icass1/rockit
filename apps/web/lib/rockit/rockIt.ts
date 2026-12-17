@@ -4,7 +4,6 @@ import {
     setRockIt,
 } from "@rockit/shared";
 import { Http } from "@/lib/http";
-import { AlbumManager } from "@/lib/managers/albumManager";
 import { AuthManager } from "@/lib/managers/authManager";
 import { BookmarkManager } from "@/lib/managers/bookmarkManager";
 import { DownloaderManager } from "@/lib/managers/downloaderManager";
@@ -54,7 +53,6 @@ export class RockIt {
     downloaderManager = new DownloaderManager();
     playlistManager = new PlaylistManager();
     navigationPinsManager = new NavigationPinsManager();
-    albumManager = new AlbumManager();
     authManager = new AuthManager();
     mediaPlayerManager = new MediaPlayerManager();
     queueManager = new QueueManager();

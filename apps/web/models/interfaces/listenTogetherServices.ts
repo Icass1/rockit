@@ -9,8 +9,7 @@ export interface ListenTogetherServices extends FriendServices {
         | "currentMedia"
         | "captureListeningQueue"
         | "restoreListeningQueue"
-        | "setMedia"
-        | "moveToMedia"
+        | "startQueue"
     >;
     mediaPlayerManager: Pick<
         MediaPlayerManager,

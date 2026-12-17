@@ -155,21 +155,21 @@ export function usePlayer(): PlayerContextType {
 
         playMedia: async (media, newQueue) => {
             if (!isPlayableSource(media, services)) return;
-            services.queueManager.setMedia(newQueue, media.publicId);
-            const idx = newQueue.findIndex(
-                (m) => m.publicId === media.publicId
-            );
-            services.queueManager.setQueueMediaId(idx >= 0 ? idx : 0);
-            services.mediaPlayerManager.play();
+            void services.queueManager.startQueue({
+                source: "media",
+                media: newQueue,
+                listPublicId: media.publicId,
+                startPublicId: media.publicId,
+            });
         },
         playNext: async (media, newQueue) => {
             if (!isPlayableSource(media, services)) return;
-            services.queueManager.setMedia(newQueue, media.publicId);
-            const idx = newQueue.findIndex(
-                (m) => m.publicId === media.publicId
-            );
-            services.queueManager.setQueueMediaId(idx >= 0 ? idx : 0);
-            services.mediaPlayerManager.play();
+            void services.queueManager.startQueue({
+                source: "media",
+                media: newQueue,
+                listPublicId: media.publicId,
+                startPublicId: media.publicId,
+            });
         },
         pause: async () => {
             services.mediaPlayerManager.pause();

@@ -11,6 +11,7 @@ import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
 } from "@rockit/shared/lib/sync/domain/rockitSyncSchema";
+import { setActiveSync } from "@rockit/shared/lib/sync/engine/activeSync";
 import { RemoteQueryClient } from "@rockit/shared/lib/sync/engine/remoteQuery";
 import { SyncClient } from "@rockit/shared/lib/sync/engine/syncClient";
 import type {
@@ -116,6 +117,8 @@ export function SyncProvider({
             logger: adapters.logger,
         });
         setSession({ client: next, remote, publicId });
+        // Managers outside React (the queue) read the same account's copy.
+        const clearActive = setActiveSync({ client: next, remote });
         void remote.load();
         void next.start();
         const unsubscribe = adapters.subscribeToResume?.(() => {
@@ -131,6 +134,7 @@ export function SyncProvider({
             void next.reset().then(() => onUnauthorizedRef.current?.());
         });
         return () => {
+            clearActive();
             stopWatching();
             unsubscribe?.();
             stopBackground?.();

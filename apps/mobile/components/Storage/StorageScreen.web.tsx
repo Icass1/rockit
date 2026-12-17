@@ -102,12 +102,12 @@ export default function StorageScreen() {
                     ? [byId.get(record.publicId)!]
                     : []
             );
-            rockIt.queueManager.setMedia(
-                [selected, ...rest],
-                "offline-storage"
-            );
-            rockIt.queueManager.setQueueMediaId(0);
-            rockIt.mediaPlayerManager.play();
+            await rockIt.queueManager.startQueue({
+                source: "media",
+                media: [selected, ...rest],
+                listPublicId: "offline-storage",
+                startPublicId: selected.publicId,
+            });
         } catch {
             if (request === playRequest.current)
                 toasterManager.notifyError(vocabulary.ERROR);

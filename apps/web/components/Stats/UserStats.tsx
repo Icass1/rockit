@@ -41,9 +41,12 @@ export default function UserStats({
 
             if (playable.length === 0) return;
 
-            rockIt.queueManager.setMedia(playable, listKey);
-            rockIt.queueManager.moveToMedia(item.publicId);
-            rockIt.mediaPlayerManager.play();
+            void rockIt.queueManager.startQueue({
+                source: "media",
+                media: playable,
+                listPublicId: listKey,
+                startPublicId: item.publicId,
+            });
         },
         [data.topSongMedias, data.topVideoMedias]
     );

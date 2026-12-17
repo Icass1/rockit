@@ -27,8 +27,7 @@ export interface ListenTogetherServices extends FriendServices {
         | "currentMedia"
         | "captureListeningQueue"
         | "restoreListeningQueue"
-        | "setMedia"
-        | "moveToMedia"
+        | "startQueue"
     >;
     mediaPlayerManager: Pick<
         BaseMediaPlayerManager,
@@ -48,10 +47,7 @@ export interface SharingServices extends FriendServices {
     mediaManager: {
         getMedia(publicId: string): Promise<HttpResult<MediaResponse>>;
     };
-    queueManager: Pick<
-        BaseQueueManager,
-        "addMediaToEnd" | "setMedia" | "moveToMedia"
-    >;
+    queueManager: Pick<BaseQueueManager, "addMediaToEnd" | "startQueue">;
     mediaPlayerManager: Pick<BaseMediaPlayerManager, "play">;
 }
 

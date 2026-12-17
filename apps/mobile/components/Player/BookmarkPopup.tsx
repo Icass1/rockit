@@ -4,7 +4,7 @@ import {
     BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
 import { useStore } from "@nanostores/react";
-import type { BookmarkResponse } from "@rockit/shared";
+import type { BookmarkResponse, EBookmarkMode } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import {
@@ -108,7 +108,7 @@ export default function BookmarkPopup({
     );
     const [editTimestamp, setEditTimestamp] = useState("");
     const [editDescription, setEditDescription] = useState("");
-    const [editMode, setEditMode] = useState("NOTHING");
+    const [editMode, setEditMode] = useState<EBookmarkMode>("NOTHING");
     const [showModeDropdown, setShowModeDropdown] = useState(false);
 
     const startEdit = useCallback(
@@ -134,10 +134,10 @@ export default function BookmarkPopup({
             );
         } else if (mediaPublicId) {
             await rockIt.bookmarkManager.createBookmarkAsync(
-                mediaPublicId,
                 ts,
                 editDescription || null,
-                editMode
+                editMode,
+                mediaPublicId
             );
         }
         setMode("list");

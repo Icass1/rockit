@@ -68,6 +68,16 @@ export interface IVocabularyManager {
     readonly vocabulary: Vocabulary;
 }
 
+/**
+ * What queue generation asks the platform. The rules of which queue to build
+ * live in shared code; a platform only says whether it is offline and which
+ * media it holds on the device.
+ */
+export interface IQueuePlatform {
+    isOffline(): boolean;
+    isSavedOffline(publicId: string): Promise<boolean>;
+}
+
 export interface IRockItContainer {
     queueManager: BaseQueueManager;
     mediaPlayerManager: BaseMediaPlayerManager;
@@ -77,6 +87,8 @@ export interface IRockItContainer {
     notificationManager: INotificationManager;
     vocabularyManager: IVocabularyManager;
     http: typeof BaseHttp;
+    /** Platforms with offline playback provide it; others are always online. */
+    queuePlatform?: IQueuePlatform;
 }
 
 // ─────────────────────────────────────────────

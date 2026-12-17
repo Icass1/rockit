@@ -142,6 +142,15 @@ export class SyncClient {
     }
 
     /**
+     * ``read``'s result over the visible rows, once and without subscribing:
+     * for code outside React that acts on the device's copy, such as starting
+     * a queue. Use ``query`` to follow changes.
+     */
+    read<T>(read: (reader: SyncReader) => T): T {
+        return read(this.store);
+    }
+
+    /**
      * A store holding ``read``'s result. It records the rows and tables ``read``
      * touches and re-runs only when a batch changes one of them.
      */

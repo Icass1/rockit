@@ -35,15 +35,19 @@ export default function PlayAction({
         }
         if (!isSearchResult(media) && isQueueable(media)) {
             if (listPublicId) {
-                void rockIt.queueManager.playCollection(
-                    listPublicId,
-                    media.publicId
-                );
+                void rockIt.queueManager.startQueue({
+                    source: "list",
+                    publicId: listPublicId,
+                    startPublicId: media.publicId,
+                });
                 return;
             }
-            rockIt.queueManager.setMedia([media], media.publicId);
-            rockIt.queueManager.moveToMedia(media.publicId);
-            rockIt.mediaPlayerManager.play();
+            void rockIt.queueManager.startQueue({
+                source: "media",
+                media: [media],
+                listPublicId: media.publicId,
+                startPublicId: media.publicId,
+            });
         }
     };
 

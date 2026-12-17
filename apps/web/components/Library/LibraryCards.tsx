@@ -365,9 +365,12 @@ export function VideoCard({
             openMenuRef.current?.(e.clientX, e.clientY);
             return;
         }
-        rockIt.queueManager.setMedia([$video], $video.publicId);
-        rockIt.queueManager.moveToMedia($video.publicId);
-        rockIt.mediaPlayerManager.play();
+        void rockIt.queueManager.startQueue({
+            source: "media",
+            media: [$video],
+            listPublicId: $video.publicId,
+            startPublicId: $video.publicId,
+        });
     };
 
     return (
@@ -409,9 +412,12 @@ export function SongCard({
             openMenuRef.current?.(e.clientX, e.clientY);
             return;
         }
-        rockIt.queueManager.setMedia([$song], $song.publicId);
-        rockIt.queueManager.moveToMedia($song.publicId);
-        rockIt.mediaPlayerManager.play();
+        void rockIt.queueManager.startQueue({
+            source: "media",
+            media: [$song],
+            listPublicId: $song.publicId,
+            startPublicId: $song.publicId,
+        });
     };
 
     return (
@@ -466,9 +472,12 @@ export function StationCard({
     const $station = useMedia(_station);
 
     const handlePlay = (): void => {
-        rockIt.queueManager.setMedia([$station], $station.publicId);
-        rockIt.queueManager.moveToMedia($station.publicId);
-        rockIt.mediaPlayerManager.play();
+        void rockIt.queueManager.startQueue({
+            source: "media",
+            media: [$station],
+            listPublicId: $station.publicId,
+            startPublicId: $station.publicId,
+        });
     };
 
     return (

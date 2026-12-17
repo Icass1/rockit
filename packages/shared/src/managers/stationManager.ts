@@ -114,12 +114,12 @@ export class StationManager {
         }
         const cleanStation = trimImageUrl(station);
         this._currentStationAtom.set(cleanStation);
-        this.services.queueManager.setMedia(
-            [cleanStation],
-            cleanStation.publicId
-        );
-        this.services.queueManager.moveToMedia(cleanStation.publicId);
-        this.services.mediaPlayerManager.play();
+        void this.services.queueManager.startQueue({
+            source: "media",
+            media: [cleanStation],
+            listPublicId: cleanStation.publicId,
+            startPublicId: cleanStation.publicId,
+        });
     }
 
     async playStationByPublicId(publicId: string): Promise<void> {

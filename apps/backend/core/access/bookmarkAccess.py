@@ -1,4 +1,6 @@
 from collections.abc import Sequence
+from datetime import datetime
+from typing import NamedTuple
 
 from sqlalchemy import Result as DBResult
 from sqlalchemy import Select, select
@@ -14,7 +16,57 @@ from result import Result, ResultCode
 logger = getLogger(__name__)
 
 
+class BookmarkSyncRecord(NamedTuple):
+    """A bookmark with its media's public id, as the sync source sends it."""
+
+    public_id: str
+    media_public_id: str
+    timestamp: float
+    description: str | None
+    mode_key: int
+    date_added: datetime
+
+
 class BookmarkAccess:
+    @staticmethod
+    @safe_async
+    async def sync_records_async(
+        session: AsyncSession, user_id: int, public_ids: list[str] | None
+    ) -> Result[list[BookmarkSyncRecord]]:
+        """The user's bookmarks with their media's public id: those in ``public_ids``, or all."""
+
+        stmt = (
+            select(
+                BookmarkRow.public_id,
+                CoreMediaRow.public_id,
+                BookmarkRow.timestamp,
+                BookmarkRow.description,
+                BookmarkRow.mode_key,
+                BookmarkRow.date_added,
+            )
+            .join(CoreMediaRow, CoreMediaRow.id == BookmarkRow.media_id)
+            .where(BookmarkRow.user_id == user_id)
+            .order_by(BookmarkRow.id)
+        )
+        if public_ids is not None:
+            stmt = stmt.where(BookmarkRow.public_id.in_(public_ids))
+        rows = (await session.execute(stmt)).all()
+        return Result(
+            code=ResultCode.OK,
+            message="OK",
+            result=[
+                BookmarkSyncRecord(
+                    public_id=row[0],
+                    media_public_id=row[1],
+                    timestamp=row[2],
+                    description=row[3],
+                    mode_key=row[4],
+                    date_added=row[5],
+                )
+                for row in rows
+            ],
+        )
+
     @staticmethod
     @safe_async
     async def get_bookmarks_by_user_async(
@@ -72,6 +124,15 @@ class BookmarkAccess:
 
     @staticmethod
     @safe_async
+    async def bookmark_owner_async(session: AsyncSession, public_id: str) -> Result[int | None]:
+        """The id of the user who owns a bookmark, or None when there is none."""
+
+        stmt = select(BookmarkRow.user_id).where(BookmarkRow.public_id == public_id)
+        owner = (await session.execute(stmt)).scalar_one_or_none()
+        return Result(code=ResultCode.OK, message="OK", result=owner)
+
+    @staticmethod
+    @safe_async
     async def get_bookmark_by_public_id_async(
         session: AsyncSession, public_id: str, user_id: int
     ) -> Result[BookmarkRow]:
@@ -96,11 +157,12 @@ class BookmarkAccess:
         timestamp: float,
         mode_key: int,
         description: str | None,
+        public_id: str | None = None,
     ) -> Result[BookmarkRow]:
-        """Create a new bookmark."""
+        """Create a new bookmark, under ``public_id`` when the client chose one."""
 
         row = BookmarkRow(
-            public_id=create_id(32),
+            public_id=public_id or create_id(32),
             user_id=user_id,
             media_id=media_id,
             timestamp=timestamp,

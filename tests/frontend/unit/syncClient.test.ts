@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncCollectionRowSchema } from "../../../packages/shared/src/dto";
+import { bookmarkCommands } from "../../../packages/shared/src/lib/sync/domain/commands/bookmarkCommands";
 import { rockitSyncMutations } from "../../../packages/shared/src/lib/sync/domain/mutations/rockitSyncMutations";
 import {
     ROCKIT_SYNC_SCHEMA_VERSION,
     ROCKIT_SYNC_TABLES,
 } from "../../../packages/shared/src/lib/sync/domain/rockitSyncSchema";
+import { selectMediaBookmarks } from "../../../packages/shared/src/lib/sync/domain/selectors/bookmarkSelectors";
 import {
     collectionMatchesSearch,
     syncSearchTerms,
@@ -284,6 +286,7 @@ describe("SyncClient", () => {
                 likes: 0,
                 albums: 0,
                 artists: 0,
+                bookmarks: 0,
             },
         });
         const id = client.mutate("playlist.rename", {
@@ -599,6 +602,78 @@ describe("SyncClient playlist mutations", () => {
             ["s2", "song"],
             ["s1", "song"],
         ]);
+    });
+});
+
+describe("SyncClient bookmark mutations", () => {
+    beforeEach(() => {
+        ids = 0;
+    });
+
+    const bookmarksOf = (client: SyncClient, media = "s1") =>
+        client.read((reader) => selectMediaBookmarks(reader, media));
+
+    it("adds, edits and removes a bookmark at once, in time order", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket);
+        const late = bookmarkCommands.add(client, {
+            mediaPublicId: "s1",
+            timestamp: 90,
+            description: "Outro",
+        });
+        const early = bookmarkCommands.add(client, {
+            mediaPublicId: "s1",
+            timestamp: 10,
+            mode: "AUTOSKIP",
+        });
+        bookmarkCommands.add(client, { mediaPublicId: "s2", timestamp: 5 });
+        expect(late).toMatch(/^[A-Za-z0-9]{32}$/);
+        expect(
+            bookmarksOf(client).map((b) => [b.timestamp, b.mode, b.description])
+        ).toEqual([
+            [10, "AUTOSKIP", null],
+            [90, "NOTHING", "Outro"],
+        ]);
+        expect(socket.sentOfType("mutate")[0]).toMatchObject({
+            name: "bookmark.add",
+            args: { publicId: late, mediaPublicId: "s1", timestamp: 90 },
+        });
+
+        bookmarkCommands.update(client, late, { timestamp: 5 });
+        expect(
+            bookmarksOf(client).map((b) => [b.publicId, b.description])
+        ).toEqual([
+            [late, "Outro"],
+            [early, null],
+        ]);
+        expect(socket.sentOfType("mutate")[3]).toMatchObject({
+            name: "bookmark.update",
+            args: {
+                publicId: late,
+                timestamp: 5,
+                description: null,
+                mode: null,
+            },
+        });
+
+        bookmarkCommands.remove(client, early);
+        expect(bookmarksOf(client).map((b) => b.publicId)).toEqual([late]);
+        expect(bookmarksOf(client, "s2")).toHaveLength(1);
+    });
+
+    it("drops a bookmark the server refuses", async () => {
+        const { client, socket } = await setup();
+        bootstrap(socket);
+        bookmarkCommands.add(client, { mediaPublicId: "gone", timestamp: 1 });
+        expect(bookmarksOf(client, "gone")).toHaveLength(1);
+        const [sent] = socket.sentOfType("mutate");
+        socket.receive({
+            type: "mutation_result",
+            mutationId: sent.mutationId,
+            ok: false,
+            error: "SYNC_MEDIA_NOT_FOUND",
+        });
+        expect(bookmarksOf(client, "gone")).toEqual([]);
     });
 });
 

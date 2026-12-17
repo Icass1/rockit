@@ -725,9 +725,12 @@ export class DownloaderManager {
                 const song = mediaResult.result.media;
                 if (!isQueueable(song) || !isPlayable(song)) return;
 
-                rockIt.queueManager.setMedia([song], song.publicId);
-                rockIt.queueManager.moveToMedia(song.publicId);
-                rockIt.mediaPlayerManager.play();
+                void rockIt.queueManager.startQueue({
+                    source: "media",
+                    media: [song],
+                    listPublicId: song.publicId,
+                    startPublicId: song.publicId,
+                });
             });
         };
 

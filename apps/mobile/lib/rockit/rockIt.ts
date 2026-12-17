@@ -22,6 +22,8 @@ import { PlayerUIManager } from "@/lib/managers/playerUIManager";
 import { QueueManager } from "@/lib/managers/queueManager";
 import { userManager } from "@/lib/managers/userManager";
 import { vocabularyManager } from "@/lib/managers/vocabularyManager";
+import { mediaStorage } from "@/lib/storage/mediaStorage";
+import { syncManager } from "@/lib/syncManager";
 import { toasterManager } from "@/lib/toasterManager";
 import { webSocketManager } from "@/lib/webSocketManager";
 
@@ -61,6 +63,12 @@ class RockIt {
     playerUIManager = new PlayerUIManager(playerArtworkPreference);
     lockScreenManager = new LockScreenManager();
     http = Http;
+    /** Offline playback: what the shared queue generation asks this platform. */
+    queuePlatform = {
+        isOffline: (): boolean => !syncManager.isOnline(),
+        isSavedOffline: (publicId: string): Promise<boolean> =>
+            mediaStorage.hasMedia(publicId),
+    };
 
     private _initialized = false;
     private _username?: string;
@@ -86,7 +94,7 @@ class RockIt {
             this.listenTogetherManager.start();
             void this.webSocketManager.init();
             this.mediaPlayerManager.init();
-            this.bookmarkManager.init();
+            this.bookmarkManager.start();
             await this.userManager.init();
             if (generation !== this._generation) return;
             await this.queueManager.init();

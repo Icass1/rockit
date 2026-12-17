@@ -851,6 +851,19 @@ export {
 export { StreakResponseSchema, type StreakResponse } from "./streakResponse";
 export { SyncAlbumRowSchema, type SyncAlbumRow } from "./syncAlbumRow";
 export {
+    SyncBookmarkAddArgsSchema,
+    type SyncBookmarkAddArgs,
+} from "./syncBookmarkAddArgs";
+export {
+    SyncBookmarkRemoveArgsSchema,
+    type SyncBookmarkRemoveArgs,
+} from "./syncBookmarkRemoveArgs";
+export { SyncBookmarkRowSchema, type SyncBookmarkRow } from "./syncBookmarkRow";
+export {
+    SyncBookmarkUpdateArgsSchema,
+    type SyncBookmarkUpdateArgs,
+} from "./syncBookmarkUpdateArgs";
+export {
     SyncBootstrapBeginMessageSchema,
     type SyncBootstrapBeginMessage,
 } from "./syncBootstrapBeginMessage";
@@ -1123,6 +1136,10 @@ export {
     YoutubeVideoResponseSchema,
     type YoutubeVideoResponse,
 } from "./youtubeVideoResponse";
+export {
+    BookmarkModeNameSchema,
+    type BookmarkModeName,
+} from "./bookmarkModeName";
 export { LibrarySongSortSchema, type LibrarySongSort } from "./librarySongSort";
 export {
     ListeningBadgeLeagueSchema,

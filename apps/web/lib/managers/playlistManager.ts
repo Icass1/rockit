@@ -1,7 +1,6 @@
 import {
     BasePlaylistWithoutMediasResponse,
     BaseSearchResultsItem,
-    BaseSongWithAlbumResponse,
     EEvent,
     EWebSocketMessage,
     type MediaAddedToPlaylistMessage,
@@ -88,17 +87,6 @@ export class PlaylistManager {
             );
             return false;
         }
-    }
-
-    async playPlaylist(
-        _songs: BaseSongWithAlbumResponse[],
-        listPublicId: string,
-        startSongPublicId?: string
-    ): Promise<void> {
-        await rockIt.queueManager.playCollection(
-            listPublicId,
-            startSongPublicId
-        );
     }
 
     /**

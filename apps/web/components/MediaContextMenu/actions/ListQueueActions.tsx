@@ -12,10 +12,16 @@ export function PlayListAction({
     const playList = async (): Promise<void> => {
         if (isSearchResult(media)) {
             if (media.type === "album" && media.publicId && media.downloaded) {
-                await rockIt.queueManager.playCollection(media.publicId);
+                await rockIt.queueManager.startQueue({
+                    source: "list",
+                    publicId: media.publicId,
+                });
             }
         } else if (isList(media)) {
-            await rockIt.queueManager.playList(media);
+            await rockIt.queueManager.startQueue({
+                source: "list",
+                publicId: media.publicId,
+            });
         }
     };
 

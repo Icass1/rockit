@@ -8,12 +8,14 @@ import {
 } from "@rockit/ui/headless/sync";
 import { Heart, HeartOff } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { featuredSongIds } from "@/lib/runtime/likeQueries";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
 import { useContextMenu } from "@/components/ui/ContextMenu/context";
 
 /**
  * Like or unlike every song of an album or playlist, from the synced copy.
- * One outside the library is subscribed while the menu is open.
+ * One outside the library is subscribed while the menu is open; a featured
+ * list's songs come from a remote query.
  */
 export default function CollectionLikeAction({
     media,
@@ -23,7 +25,8 @@ export default function CollectionLikeAction({
     const session = useStore(rockIt.userManager.sessionAtom);
     const state = useCollectionLikeState(
         media.publicId ?? "",
-        !!_contextMenuOpen && !!media.publicId
+        !!_contextMenuOpen && !!media.publicId,
+        featuredSongIds
     );
     const likes = useLikeCommands();
     if (!session || !state || state.ids.length === 0) return null;

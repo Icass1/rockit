@@ -8,12 +8,18 @@ import { ROCKIT_SYNC_SCHEMA_VERSION } from "../../../packages/shared/src/lib/syn
 import { syncMediaRef } from "../../../packages/shared/src/lib/sync/domain/tables/syncRowRefs";
 import { SYNC_TABLES } from "../../../packages/shared/src/lib/sync/domain/tables/syncTableNames";
 import { SYNC_PROTOCOL_VERSION } from "../../../packages/shared/src/lib/sync/engine/syncClient";
+import {
+    FixtureMediaRowSchema,
+    syncRowsOfPlayable,
+    type FixtureMediaRow,
+} from "./syncCatalogRows";
 
 /** What a spec seeds: library rows are the user's, the others the catalog's. */
 export interface FixtureSyncSeed {
     library?: dto.SyncLibraryRow[];
     collections?: dto.SyncCollectionRow[];
-    media?: dto.SyncMediaRow[];
+    /** Whole songs, videos and stations; clients get them split as the backend sends them. */
+    media?: FixtureMediaRow[];
     /** The user's likes; each media must be seeded in ``media``. */
     likes?: dto.SyncLikeRow[];
     /** Rows to delete, from any table. */
@@ -39,9 +45,16 @@ type Schema = {
 const ROW_SCHEMAS: Record<string, Schema> = {
     [SYNC_TABLES.library]: dto.SyncLibraryRowSchema,
     [SYNC_TABLES.collections]: dto.SyncCollectionRowSchema,
-    [SYNC_TABLES.media]: dto.SyncMediaRowSchema,
+    [SYNC_TABLES.media]: FixtureMediaRowSchema,
     [SYNC_TABLES.likes]: dto.SyncLikeRowSchema,
 };
+
+/** The tables clients hold: the seeded ones, plus the catalog rows media point at. */
+const CLIENT_TABLES = [
+    ...Object.keys(ROW_SCHEMAS),
+    SYNC_TABLES.albums,
+    SYNC_TABLES.artists,
+];
 
 /** The args DTO the backend's ``@sync_mutation`` handler validates. */
 const ARGS_SCHEMAS: Record<string, Schema> = {
@@ -144,7 +157,23 @@ export function createFixtureSync(options: {
                 for (const entry of (value as dto.SyncCollectionRow).entries)
                     queue.push(...syncMediaRef(entry.type, entry.publicId));
         }
-        return rows;
+        return clientRows(rows);
+    }
+
+    /** Media as the backend sends them: split into media, album and artist rows. */
+    function clientRows(rows: Map<string, unknown>): Map<string, unknown> {
+        const split = new Map<string, unknown>();
+        for (const [id, value] of rows) {
+            if (!id.startsWith(slot(SYNC_TABLES.media, ""))) {
+                split.set(id, value);
+                continue;
+            }
+            for (const op of syncRowsOfPlayable(
+                (value as FixtureMediaRow).media
+            ))
+                split.set(slot(op.table, op.key), op.value);
+        }
+        return split;
     }
 
     function opOf(id: string, value: unknown): dto.SyncRowOp {
@@ -194,7 +223,7 @@ export function createFixtureSync(options: {
     function bootstrap(connection: Connection): void {
         const rows = reach(connection.subscriptions);
         const totals = Object.fromEntries(
-            Object.keys(ROW_SCHEMAS).map((table) => [table, 0])
+            CLIENT_TABLES.map((table) => [table, 0])
         );
         connection.held.clear();
         const ops: dto.SyncRowOp[] = [];
@@ -277,10 +306,12 @@ export function createFixtureSync(options: {
 
     function answerRows(connection: Connection, publicIds: string[]): void {
         const ops: dto.SyncRowOp[] = [];
+        const rows = new Map<string, unknown>();
         for (const key of publicIds) {
             const found = find(key);
-            if (found) ops.push(opOf(slot(found[0], key), found[1]));
+            if (found) rows.set(slot(found[0], key), found[1]);
         }
+        for (const [id, value] of clientRows(rows)) ops.push(opOf(id, value));
         send(connection, dto.SyncChangesMessageSchema.parse({ cursor, ops }));
     }
 

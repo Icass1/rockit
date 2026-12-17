@@ -18,6 +18,8 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.framework.sync.features.media.mediaRows import (
+    ALBUMS_TABLE,
+    ARTISTS_TABLE,
     COLLECTIONS_TABLE,
     LIBRARY_TABLE,
     MEDIA_TABLE,
@@ -61,6 +63,7 @@ async def test_bootstrap_over_the_large_library_fixture(
         MEDIA_TABLE: counts.media,
     }
     rows: dict[str, int] = {}
+    catalog: dict[str, set[str]] = {ALBUMS_TABLE: set(), ARTISTS_TABLE: set()}
     largest = 0
     dump_path = os.environ.get("ROCKIT_SYNC_FIXTURE_DUMP")
     dump = Path(dump_path).open("w", encoding="utf-8") if dump_path else None
@@ -73,6 +76,8 @@ async def test_bootstrap_over_the_large_library_fixture(
             dump.write(json.dumps([op.model_dump(mode="json") for op in ops.result()]) + "\n")
         for op in ops.result():
             rows[op.table] = rows.get(op.table, 0) + 1
+            if op.table in catalog:
+                catalog[op.table].add(op.key)
             if op.table == COLLECTIONS_TABLE and op.value is not None:
                 entries = op.value["entries"]
                 assert isinstance(entries, list)
@@ -81,7 +86,10 @@ async def test_bootstrap_over_the_large_library_fixture(
     if dump:
         dump.close()
 
-    assert rows == snapshot.result().totals
+    # Songs point at shared album and artist rows, each sent once.
+    assert {table: rows[table] for table in snapshot.result().totals} == snapshot.result().totals
+    assert rows[ALBUMS_TABLE] == len(catalog[ALBUMS_TABLE]) == shape.albums
+    assert rows[ARTISTS_TABLE] == len(catalog[ARTISTS_TABLE]) == shape.artists
     assert largest == shape.large_playlist_entries
 
     # The same bootstrap through a connection: one session per batch, built ahead.

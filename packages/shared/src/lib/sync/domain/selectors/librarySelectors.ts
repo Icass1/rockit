@@ -1,21 +1,18 @@
-import type {
-    MediaTypeName,
-    SyncCollectionRow,
-    SyncLibraryRow,
-    SyncMediaRow,
-} from "@/dto";
+import type { MediaTypeName, SyncCollectionRow, SyncLibraryRow } from "@/dto";
 import type { SyncReader } from "@/models/interfaces/syncEngine";
 import type {
     SyncLibraryEntry,
     SyncLibraryItems,
 } from "@/models/interfaces/syncLibrary";
+import type { SyncPlayable } from "@/models/types/syncCatalog";
+import { selectPlayable } from "@/lib/sync/domain/selectors/catalogSelectors";
 import {
     SYNC_INDEXES,
     SYNC_TABLES,
 } from "@/lib/sync/domain/tables/syncTableNames";
 
 type CollectionSummary = SyncCollectionRow["summary"];
-type Media = SyncMediaRow["media"];
+type Media = SyncPlayable;
 type CollectionSummaryOf<K extends CollectionSummary["type"]> = Extract<
     CollectionSummary,
     { type: K }
@@ -62,10 +59,7 @@ function media<K extends Media["type"]>(
     type: K
 ): (publicId: string) => Extract<Media, { type: K }> | null {
     return (publicId) => {
-        const item = reader.get<SyncMediaRow>(
-            SYNC_TABLES.media,
-            publicId
-        )?.media;
+        const item = selectPlayable(reader, publicId);
         return item?.type === type
             ? (item as Extract<Media, { type: K }>)
             : null;

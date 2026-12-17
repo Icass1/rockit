@@ -38,7 +38,13 @@ const song = {
     key: "s1",
     value: {
         publicId: "s1",
-        media: { type: "song", publicId: "s1", name: "Song", album: {} },
+        media: {
+            type: "song",
+            publicId: "s1",
+            name: "Song",
+            albumPublicId: null,
+            artistPublicIds: [],
+        },
     },
 };
 

@@ -6,6 +6,10 @@ export {
     type ActionFriendRequest,
 } from "./actionFriendRequest";
 export {
+    AddContributorRequestSchema,
+    type AddContributorRequest,
+} from "./addContributorRequest";
+export {
     AddFromUrlRequestSchema,
     type AddFromUrlRequest,
 } from "./addFromUrlRequest";
@@ -13,6 +17,10 @@ export {
     AddFromUrlResponseSchema,
     type AddFromUrlResponse,
 } from "./addFromUrlResponse";
+export {
+    AddMediaToPlaylistRequestSchema,
+    type AddMediaToPlaylistRequest,
+} from "./addMediaToPlaylistRequest";
 export {
     AddVersionRequestSchema,
     type AddVersionRequest,
@@ -205,6 +213,10 @@ export {
     type CreateBookmarkRequest,
 } from "./createBookmarkRequest";
 export {
+    CreatePlaylistRequestSchema,
+    type CreatePlaylistRequest,
+} from "./createPlaylistRequest";
+export {
     CreateUserRequestRequestSchema,
     type CreateUserRequestRequest,
 } from "./createUserRequestRequest";
@@ -380,6 +392,10 @@ export {
     type LibraryMediaAddedMessage,
 } from "./libraryMediaAddedMessage";
 export {
+    LibraryMediaRemovedMessageSchema,
+    type LibraryMediaRemovedMessage,
+} from "./libraryMediaRemovedMessage";
+export {
     LibraryMediasResponseSchema,
     type LibraryMediasResponse,
 } from "./libraryMediasResponse";
@@ -391,6 +407,14 @@ export {
     LibrarySongSearchResponseSchema,
     type LibrarySongSearchResponse,
 } from "./librarySongSearchResponse";
+export {
+    LikeMediaRequestSchema,
+    type LikeMediaRequest,
+} from "./likeMediaRequest";
+export {
+    LikedMediaResponseSchema,
+    type LikedMediaResponse,
+} from "./likedMediaResponse";
 export {
     ListenTogetherInviteRequestSchema,
     type ListenTogetherInviteRequest,
@@ -481,6 +505,10 @@ export {
     MediaLoudnessInfoSchema,
     type MediaLoudnessInfo,
 } from "./mediaLoudnessInfo";
+export {
+    MediaRemovedFromPlaylistMessageSchema,
+    type MediaRemovedFromPlaylistMessage,
+} from "./mediaRemovedFromPlaylistMessage";
 export { MediaResponseSchema, type MediaResponse } from "./mediaResponse";
 export {
     MetadataResponseSchema,
@@ -556,6 +584,18 @@ export {
     type PlaylistContributor,
 } from "./playlistContributor";
 export {
+    PlaylistCreatedMessageSchema,
+    type PlaylistCreatedMessage,
+} from "./playlistCreatedMessage";
+export {
+    PlaylistDeletedMessageSchema,
+    type PlaylistDeletedMessage,
+} from "./playlistDeletedMessage";
+export {
+    PlaylistRenamedMessageSchema,
+    type PlaylistRenamedMessage,
+} from "./playlistRenamedMessage";
+export {
     PlaylistResponseItemSchema,
     type PlaylistResponseItem,
 } from "./playlistResponseItem";
@@ -595,6 +635,10 @@ export {
     RegisterResponseSchema,
     type RegisterResponse,
 } from "./registerResponse";
+export {
+    RemoveContributorRequestSchema,
+    type RemoveContributorRequest,
+} from "./removeContributorRequest";
 export {
     RequestLogCodeDistributionSchema,
     type RequestLogCodeDistribution,
@@ -957,6 +1001,10 @@ export {
     type UpdatePasswordRequest,
 } from "./updatePasswordRequest";
 export {
+    UpdatePlaylistRequestSchema,
+    type UpdatePlaylistRequest,
+} from "./updatePlaylistRequest";
+export {
     UpdateThemeRequestSchema,
     type UpdateThemeRequest,
 } from "./updateThemeRequest";
@@ -1009,6 +1057,10 @@ export {
     UserLevelResponseSchema,
     type UserLevelResponse,
 } from "./userLevelResponse";
+export {
+    UserPlaylistsResponseSchema,
+    type UserPlaylistsResponse,
+} from "./userPlaylistsResponse";
 export {
     UserRequestListResponseSchema,
     type UserRequestListResponse,

@@ -5,6 +5,7 @@ from typing import Any
 
 from core.access.db import db_context
 from core.access.syncSchemaAccess import SYNC_NOTIFY_CHANNEL, SyncSchemaAccess
+from core.framework.sync.legacyMessages import legacy_message_relay
 from core.framework.sync.syncConnection import SyncConnection
 from core.framework.sync.syncRegistry import SyncRegistry
 from logger import getLogger
@@ -34,9 +35,15 @@ class SyncHub:
             return
         SyncRegistry.mark_installed()
         self.ready = True
+        # Clients from before the sync engine still learn of library and playlist
+        # changes over /ws; the relay makes those messages from the change log.
+        relay_started = await legacy_message_relay.start_async()
+        if relay_started.is_not_ok():
+            logger.error(f"Legacy /ws messages start late. {relay_started.message()}")
         self._tasks = [
             asyncio.create_task(self._listen_async(), name="Sync listener"),
             asyncio.create_task(self._prune_async(), name="Sync log pruning"),
+            asyncio.create_task(legacy_message_relay.run_async(), name="Legacy /ws messages"),
         ]
 
     async def stop_async(self) -> None:
@@ -66,6 +73,7 @@ class SyncHub:
     def _wake_all(self) -> None:
         for connection in self._connections:
             connection.wake()
+        legacy_message_relay.wake()
 
     def _on_notify(self, *_args: object) -> None:
         self._wake_all()

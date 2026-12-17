@@ -13,6 +13,7 @@ from sqlalchemy.sql.selectable import CTE
 
 from core.access import collectionAccess
 from core.access.collectionAccess import CollectionAccess
+from core.access.userLikedMediaAccess import UserLikedMediaAccess
 
 pytestmark = pytest.mark.integration
 
@@ -136,3 +137,19 @@ async def test_counts_include_nested_playable_occurrences_and_respect_visibility
     # Two copies of a two-song album, one direct song, one nested video and station.
     # A cycle back to the root, an artist and another user's private media add nothing.
     assert result.result() == {"1": 7, "2": 2, "4": 0}
+
+
+async def test_bulk_likes_skip_missing_ids_and_are_idempotent(
+    collection_database: AsyncEngine,
+) -> None:
+    async with AsyncSession(collection_database, expire_on_commit=False) as session:
+        first = await UserLikedMediaAccess.add_likes_by_public_ids_async(
+            session=session, user_id=42, public_ids=["5", "missing", "5", "6"]
+        )
+        repeated = await UserLikedMediaAccess.add_likes_by_public_ids_async(
+            session=session, user_id=42, public_ids=["5", "6"]
+        )
+    assert first.is_ok(), first.info()
+    assert {row.media_id for row in first.result()} == {5, 6}
+    assert repeated.is_ok(), repeated.info()
+    assert repeated.result() == []

@@ -38,6 +38,7 @@ import ShareMediaComposer from "@/components/Friends/ShareMediaComposer";
 import Header from "@/components/layout/Header";
 import { FullPlayer, MiniPlayer } from "@/components/Player";
 import MobileSyncProvider from "@/components/Sync/MobileSyncProvider";
+import { SyncContextSource } from "@/components/Sync/SyncContextBridge";
 import SyncShell from "@/components/Sync/SyncShell";
 
 function StandaloneTabBar({ onTabPress }: { onTabPress?: () => void }) {
@@ -317,6 +318,7 @@ function AppLayoutInner({
                     />
                 </Tabs>
                 <SyncShell />
+                <SyncContextSource />
             </View>
 
             <ShareMediaComposer />

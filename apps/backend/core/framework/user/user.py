@@ -6,11 +6,13 @@ from typing import Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.bookmarkAccess import BookmarkAccess
+from core.access.coreSongAccess import CoreSongAccess
 from core.access.db.ormModels.language import LanguageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.provider import ProviderRow
 from core.access.db.ormModels.user import UserRow
 from core.access.db.ormModels.user_library_media import UserLibraryMediaRow
+from core.access.db.ormModels.user_liked_media import UserLikedMediaRow
 from core.access.db.ormModels.user_media_clicked import UserMediaClickedRow
 from core.access.db.ormModels.user_media_listen_interval import (
     UserMediaListenIntervalRow,
@@ -30,7 +32,6 @@ from core.enums.skipDirectionEnum import SkipDirectionEnum
 from core.framework.contentRating import ContentRatings
 from core.framework.media.coreMedia import CoreMedia
 from core.framework.models.queue import QueueItem
-from core.framework.websocket.sendToUser import SendToUser
 from core.models.queueTimeBounds import QueueTimeBounds
 from core.models.themePreference import ThemePreference
 from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
@@ -39,7 +40,6 @@ from core.responses.basePlaylistWithoutMediasResponse import BasePlaylistWithout
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
-from core.responses.libraryMediaAddedMessage import LibraryMediaAddedMessage
 from core.responses.queueResponse import QueueResponse, QueueResponseItem
 from core.types.libraryMediaTypes import LibraryMediaItem, LibraryResponseItem
 from core.utils.timeIt import time_it
@@ -277,11 +277,6 @@ class User:
         if saved.is_not_ok():
             logger.error(f"Error saving library media. {saved.info()}")
             return Result(code=saved.code(), message=saved.message())
-        for media in medias:
-            await SendToUser.send_to_user(
-                user_id=user_id,
-                message=LibraryMediaAddedMessage(publicId=media.public_id),
-            )
         return Result(code=ResultCode.OK, message="OK", result=True)
 
     @staticmethod
@@ -306,12 +301,157 @@ class User:
             logger.error(f"Error adding media to library. {a_result_user_media.info()}")
             return Result(code=a_result_user_media.code(), message=a_result_user_media.message())
 
-        await SendToUser.send_to_user(
-            user_id=user_id,
-            message=LibraryMediaAddedMessage(publicId=media_public_id),
+        return Result(code=ResultCode.OK, message="OK", result=a_result_user_media.result())
+
+    @staticmethod
+    async def remove_media_from_library(
+        session: AsyncSession, user_id: int, media_public_id: str
+    ) -> Result[bool]:
+        """Remove media from user's library by public_id."""
+
+        a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
+            session=session,
+            public_id=media_public_id,
+            media_type_keys=None,
+        )
+        if a_result_media.is_not_ok():
+            logger.error(f"Error getting media. {a_result_media.info()}")
+            return Result(code=a_result_media.code(), message=a_result_media.message())
+
+        a_result_removed: Result[bool] = await UserAccess.remove_user_library_media(
+            session=session, user_id=user_id, media_id=a_result_media.result().id
+        )
+        if a_result_removed.is_not_ok():
+            logger.error(f"Error removing media from library. {a_result_removed.info()}")
+            return Result(code=a_result_removed.code(), message=a_result_removed.message())
+
+        return Result(code=ResultCode.OK, message="OK", result=a_result_removed.result())
+
+    @staticmethod
+    async def unlike_media(
+        session: AsyncSession, user_id: int, media_public_id: str
+    ) -> Result[bool]:
+        """Unlike a single song by public_id."""
+
+        a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
+            session=session,
+            public_id=media_public_id,
+            media_type_keys=[MediaTypeEnum.SONG],
+        )
+        if a_result_media.is_not_ok():
+            logger.error(f"Error getting song media. {a_result_media.info()}")
+            return Result(code=a_result_media.code(), message=a_result_media.message())
+
+        media: CoreMediaRow = a_result_media.result()
+
+        a_result: Result[bool] = await UserLikedMediaAccess.remove_like_async(
+            session=session, user_id=user_id, media_id=media.id
+        )
+        if a_result.is_not_ok():
+            logger.error(f"Error unliking song. {a_result.info()}")
+            return Result(code=a_result.code(), message=a_result.message())
+
+        return Result(code=ResultCode.OK, message="OK", result=a_result.result())
+
+    @staticmethod
+    async def _album_song_ids_async(
+        session: AsyncSession, album_public_id: str
+    ) -> Result[list[int]]:
+        """The core ids of an album's songs."""
+        a_result_album_media: Result[
+            CoreMediaRow
+        ] = await MediaAccess.get_media_from_public_id_async(
+            session=session,
+            public_id=album_public_id,
+            media_type_keys=[MediaTypeEnum.ALBUM],
+        )
+        if a_result_album_media.is_not_ok():
+            logger.error(f"Error getting album media. {a_result_album_media.info()}")
+            return Result(code=a_result_album_media.code(), message=a_result_album_media.message())
+        song_ids = await CoreSongAccess.get_album_song_ids_async(
+            session=session, album_id=a_result_album_media.result().id
+        )
+        if song_ids.is_not_ok():
+            logger.error(f"Error getting album songs. {song_ids.info()}")
+        return song_ids
+
+    @staticmethod
+    async def like_album(
+        session: AsyncSession, user_id: int, album_public_id: str
+    ) -> Result[list[UserLikedMediaRow]]:
+        """Like all songs in an album by public_id."""
+
+        song_ids = await User._album_song_ids_async(
+            session=session, album_public_id=album_public_id
+        )
+        if song_ids.is_not_ok():
+            return Result(code=song_ids.code(), message=song_ids.message())
+        liked_songs: list[UserLikedMediaRow] = []
+        for song_id in song_ids.result():
+            a_result_like: Result[UserLikedMediaRow] = await UserLikedMediaAccess.add_like_async(
+                session=session, user_id=user_id, media_id=song_id
+            )
+            if a_result_like.is_ok():
+                liked_songs.append(a_result_like.result())
+        return Result(code=ResultCode.OK, message="OK", result=liked_songs)
+
+    @staticmethod
+    async def unlike_album(
+        session: AsyncSession, user_id: int, album_public_id: str
+    ) -> Result[int]:
+        """Unlike all songs in an album by public_id."""
+
+        song_ids = await User._album_song_ids_async(
+            session=session, album_public_id=album_public_id
+        )
+        if song_ids.is_not_ok():
+            return Result(code=song_ids.code(), message=song_ids.message())
+        unliked_count: int = 0
+        for song_id in song_ids.result():
+            a_result_unlike: Result[bool] = await UserLikedMediaAccess.remove_like_async(
+                session=session, user_id=user_id, media_id=song_id
+            )
+            if a_result_unlike.is_ok():
+                unliked_count += 1
+        return Result(code=ResultCode.OK, message="OK", result=unliked_count)
+
+    @staticmethod
+    async def like_media_async(
+        session: AsyncSession, user_id: int, public_ids: list[str]
+    ) -> Result[list[UserLikedMediaRow]]:
+        """Like multiple songs by public_ids."""
+
+        return await UserLikedMediaAccess.add_likes_by_public_ids_async(
+            session=session, user_id=user_id, public_ids=public_ids
         )
 
-        return Result(code=ResultCode.OK, message="OK", result=a_result_user_media.result())
+    @staticmethod
+    async def unlike_songs(
+        session: AsyncSession, user_id: int, song_public_ids: list[str]
+    ) -> Result[int]:
+        """Unlike multiple songs by public_ids."""
+
+        unliked_count: int = 0
+
+        for song_public_id in song_public_ids:
+            a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
+                session=session,
+                public_id=song_public_id,
+                media_type_keys=[MediaTypeEnum.SONG],
+            )
+            if a_result_media.is_not_ok():
+                logger.warning(f"Could not find media for song {song_public_id}. Skipping.")
+                continue
+
+            media: CoreMediaRow = a_result_media.result()
+
+            a_result: Result[bool] = await UserLikedMediaAccess.remove_like_async(
+                session=session, user_id=user_id, media_id=media.id
+            )
+            if a_result.is_ok():
+                unliked_count += 1
+
+        return Result(code=ResultCode.OK, message="OK", result=unliked_count)
 
     @staticmethod
     async def get_user_liked_media_public_ids(

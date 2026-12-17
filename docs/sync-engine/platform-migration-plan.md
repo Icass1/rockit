@@ -55,6 +55,8 @@ mid-range Android phone and the iPhone PWA are still to be measured on devices.
 | First-login bootstrap, server build | none set yet (progress bar) | 11.5 s | same server | same server |
 | First-login bootstrap, client in memory / durable | none set yet (progress bar) | 0.82 s / 1.3 s | not measured | not measured |
 | Library selector over the whole library | within the first frame | 25 ms | not measured | not measured |
+| Build the queue of a 5,000-entry playlist (`selectCollectionQueue`) | within the first frame | 10 ms | not measured | not measured |
+| Build "play library" over the whole library and 300 playlists (`selectLibraryPlayback`) | within the first frame | 66 ms (was about 75 rounds of `/playable` requests) | not measured | not measured |
 
 The network is still involved in three places, and the plan does not hide that:
 provider search, the first time a catalog item outside the user's data is opened,
@@ -77,6 +79,9 @@ On `refactor/sync-engine`:
   `LikesSyncSource`, with the client table `likes` and `like.add` /
   `like.remove`. Liked media are roots of the media source's graph, so their
   rows are on the device whether or not they are in the library.
+  `BookmarksSyncSource` adds the client table `bookmarks` (read only so far:
+  bookmarks are still written through REST), which queues need for their
+  sections.
 - Change log: `sync.change` written by triggers, commit sequence, `NOTIFY
   rockit_sync`, `sync.applied_mutation` for idempotency, 30-day pruning. A client
   whose cursor is older than the log re-bootstraps.
@@ -237,6 +242,7 @@ library results shown immediately while provider results load.
 | Navigation pins | Synced | `pins` | pin, unpin, reorder | `navigation_pins_changed` WS, `navigationPinsManager` fetches |
 | Bookmarks | Synced | `bookmarks` | add, update, remove | `/bookmark/*`, both `bookmarkManager` fetch paths |
 | Library song search | Local | selector over `library` + `collections` + `media` | — | `/user/library/songs/search`, `usePagedSearch` for the library |
+| Queue generation | Local | Selectors over `collections`, `media`, `likes`, `bookmarks` (`queueSelectors.ts`); featured lists the server computes read their cached song ids | — | `POST /media/collection/{id}/queue`, `POST /featured/{id}/queue` and the `/playable` fan-out when a list is started, added to the queue or played from the library (kept as a fallback for lists not on the device, and for clients from before the sync engine) |
 | Queue contents | Synced | `queue` (items + queue type) | set, insert, move, remove, setType | `current_queue`, `queue_type` WS; queue loading in `baseQueueManager` |
 | Playback | Live | `/ws` (protocol in `docs/backend/playback-synchronization.md`, unchanged) | — | Nothing; the playback socket keeps its ownership model |
 | Downloads | Synced + live | `downloads`, `download_groups` + `/ws` progress | start, retry, cancel, delete, markSeen | `/downloader/downloads` polling, mobile `useDownloads`, `downloaderManager` list state |
@@ -716,8 +722,8 @@ verification items are listed so that none is skipped.
 ### 12.8 S4 — pins and bookmarks
 
 - [ ] Backend `pins` source and mutations pin, unpin, reorder, with tests
-- [ ] Backend `bookmarks` source and mutations add, update, remove, with tests
-- [ ] Domain tables, mutations, selectors and commands for both
+- [ ] Backend `bookmarks` source and mutations add, update, remove, with tests (the source is done, for queue sections: `BookmarksSyncSource`, a `UserTableSyncSource` over `core.bookmark`, schema 4, `test_sync_bookmarks.py`, not run here: it needs `ROCKIT_TEST_DATABASE_URL`; the mutations are still to do, and REST writes reach clients through the log meanwhile)
+- [ ] Domain tables, mutations, selectors and commands for both (the `bookmarks` table and its `byMedia` index are done)
 - [ ] Web navigation pins and bookmarks use selectors and commands
 - [ ] Mobile bookmarks use selectors and commands
 - [ ] Delete `navigation_pins_changed` WS message
@@ -737,6 +743,20 @@ verification items are listed so that none is skipped.
 - [ ] Verify: results on every keystroke within one frame, offline included
 
 ### 12.10 S6 — queue
+
+**Queue generation** (done ahead of the queue table: starting a list never waits for the network)
+
+- [x] Build queues on the device from synced rows, following the server's `Collection.queue_async`: `selectCollectionQueue` (nested lists expanded in place, repeats kept, cycles skipped, songs and videos only, bookmark sections from the `bookmarks` table), `selectLikedQueue`, `selectMediaQueue` and `selectLibraryPlayback` (`queueSelectors.test.ts`)
+- [x] `playCollection` builds the queue locally and plays in the same tick: the chosen item starts and leads the random order, as on the server; the queue reaches the server and the user's other devices through the existing `current_queue` message, so the playback protocol is unchanged (`localQueue.test.ts` fails on any request)
+- [x] Adding a list to the queue (top, random, end) reads the list from the device
+- [x] "Play library" reads the library from the device (`LibraryPlaybackManager`), and web's play albums and play playlists use `playCollectionsAsync`; `expandAlbumsToPlayable` and `expandPlaylistsToPlayable` are deleted
+- [x] Mobile offline playback builds the queue from the device's copy, bookmark sections included, and only walks the saved download pages for a list the device does not hold
+- [x] `SyncProvider` registers the account's client and remote-query cache (`activeSync.ts`), and `SyncClient.read` runs a selector once, for managers outside React
+- [ ] Featured lists the server computes (recent mix, most listened, last month, year recap, latest downloads) start locally only when their song ids are cached (`featuredSongIdsQuery`) and their rows are on the device; otherwise they still ask the server once. S10 moves them onto `RemoteQuery` with their rows
+- [ ] Measure the §2 budgets for starting a list on the phones (desktop-class Chromium: 10 ms for a 5,000-entry playlist, 66 ms for "play library" at fixture size)
+- [ ] Verify in the running apps (web, PWA, APK) that a synced list starts instantly, with bookmark sections, online and offline
+
+**Queue contents**
 
 - [ ] Decide rows vs one document for the queue (open decision 1), and record it here
 - [ ] Backend `queue` source watching `user_queue`
@@ -832,7 +852,7 @@ verification items are listed so that none is skipped.
 - [ ] Delete `useFetch` in web and mobile
 - [ ] Delete manager code left only mirroring server state
 - [ ] Delete `Http` methods with no caller
-- [ ] Delete REST routes with no caller
+- [ ] Delete REST routes with no caller (including `POST /media/collection/{id}/queue`, `POST /featured/{id}/queue` and `GET /media/collection/{id}/playable` once no client falls back to them)
 - [ ] Delete unused generated DTOs and their backend response models
 - [ ] Remove `eventManager` events with no listener
 - [ ] Confirm no `page.tsx` fetches user data on the server

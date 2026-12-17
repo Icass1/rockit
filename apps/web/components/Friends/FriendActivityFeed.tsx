@@ -2,9 +2,9 @@
 
 import { useId, useState, type JSX } from "react";
 import Image from "next/image";
+import { useLikeCommands } from "@rockit/ui/headless/sync";
 import { Heart, ListPlus, Music2, Play, Share2 } from "lucide-react";
 import type { FriendActivity } from "@/models/interfaces";
-import { rockIt } from "@/lib/rockit/rockIt";
 import styles from "@/components/Friends/Friends.module.css";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -26,6 +26,7 @@ function timeAgo(date: string, now: string, units: string[]): string {
 }
 
 function ActivitySleeve({ item }: { item: FriendActivity }): JSX.Element {
+    const likes = useLikeCommands();
     const { sharingManager } = useRuntimeServices();
     const v = useVocabulary();
     const [busy, setBusy] = useState(false);
@@ -98,10 +99,7 @@ function ActivitySleeve({ item }: { item: FriendActivity }): JSX.Element {
                         {
                             icon: Heart,
                             label: v.LIKE,
-                            action: () =>
-                                rockIt.mediaManager.toggleLikeMedia(
-                                    item.mediaPublicId
-                                ),
+                            action: () => likes.like([item.mediaPublicId]),
                         },
                         {
                             icon: ListPlus,

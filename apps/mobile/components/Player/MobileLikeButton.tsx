@@ -1,6 +1,5 @@
-import { useStore } from "@nanostores/react";
 import { RockitLikeButton } from "@rockit/ui";
-import { rockIt } from "@/lib/rockit/rockIt";
+import { useIsLiked, useLikeCommands } from "@rockit/ui/headless/sync";
 import { useVocabulary } from "@/lib/vocabulary";
 
 export default function MobileLikeButton({
@@ -8,18 +7,15 @@ export default function MobileLikeButton({
 }: {
     mediaPublicId: string;
 }) {
-    const liked = useStore(rockIt.mediaManager.likedMediaAtom).includes(
-        mediaPublicId
-    );
+    const liked = useIsLiked(mediaPublicId);
+    const likes = useLikeCommands();
     const { vocabulary } = useVocabulary();
     return (
         <RockitLikeButton
             key={mediaPublicId}
             liked={liked}
             label={liked ? vocabulary.PIP_UNLIKE : vocabulary.PIP_LIKE}
-            onPress={() =>
-                void rockIt.mediaManager.toggleLikeMedia(mediaPublicId)
-            }
+            onPress={() => likes.toggle(mediaPublicId, liked)}
         />
     );
 }

@@ -27,7 +27,6 @@ export const getArtistByName = cache(async (name: string) =>
 export const getFeaturedListAsync = cache(
     async (
         type:
-            | "liked"
             | "most-listened"
             | "recent-mix"
             | "last-month"
@@ -35,8 +34,6 @@ export const getFeaturedListAsync = cache(
             | "latest-downloads"
     ) => {
         switch (type) {
-            case "liked":
-                return requireResult(await ServerHttp.getFeaturedLiked());
             case "most-listened":
                 return requireResult(
                     await ServerHttp.getFeaturedMostListened()

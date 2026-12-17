@@ -26,6 +26,13 @@ export {
 export { useCollection } from "./useCollection";
 export { useLibrary } from "./useLibrary";
 export { useLibraryPlaylists } from "./useLibraryPlaylists";
+export {
+    useCollectionLikeState,
+    useIsLiked,
+    useLikeCommands,
+    useLikedMedia,
+} from "./useLikes";
+export { useOptionalSyncQuery } from "./useOptionalSyncQuery";
 export { useRemoteQuery, type RemoteQueryResult } from "./useRemoteQuery";
 export {
     SYNC_DIAGNOSTICS_REFRESH_MS,

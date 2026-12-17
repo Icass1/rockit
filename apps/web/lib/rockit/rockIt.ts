@@ -87,7 +87,6 @@ export class RockIt {
         await this.vocabularyManager.init();
         await this.webSocketManager.reconnectAsync();
         await this.queueManager.refreshAsync();
-        await this.mediaManager.fetchLikedMedia();
     }
 
     private async initializeAsync(): Promise<void> {

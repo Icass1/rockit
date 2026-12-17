@@ -28,6 +28,11 @@ const SYNC_MIGRATED = [
     "components/MediaContextMenu/MediaContextMenu.tsx",
     "components/MediaContextMenu/actions/LibraryActions.tsx",
     "components/MediaContextMenu/actions/RemoveFromPlaylistAction.tsx",
+    "components/LikeButton/LikeButton.tsx",
+    "components/MediaContextMenu/actions/SongLikeAction.tsx",
+    "components/MediaContextMenu/actions/CollectionLikeAction.tsx",
+    "components/RenderList/SyncLikedClient.tsx",
+    "app/(protected)/(app)/(account)/playlist/liked/page.tsx",
 ];
 
 const eslintConfig = defineConfig([

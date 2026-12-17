@@ -299,6 +299,33 @@ class SyncAccess:
 
     @staticmethod
     @safe_async
+    async def playlist_members_async(
+        session: AsyncSession, playlist_ids: list[int]
+    ) -> Result[dict[int, list[int]]]:
+        """Return the users who own or contribute to each given playlist."""
+        if not playlist_ids:
+            return Result[dict[int, list[int]]].ok({})
+        contributor = shared_metadata.tables["core.playlist_contributor"]
+        playlist = shared_metadata.tables["core.playlist"]
+        rows = (
+            await session.execute(
+                union(
+                    select(contributor.c.playlist_id, contributor.c.user_id).where(
+                        _any_id(contributor.c.playlist_id, playlist_ids)
+                    ),
+                    select(playlist.c.id, playlist.c.owner_id).where(
+                        _any_id(playlist.c.id, playlist_ids), playlist.c.owner_id.is_not(None)
+                    ),
+                )
+            )
+        ).all()
+        members: dict[int, list[int]] = {}
+        for playlist_id, user_id in rows:
+            members.setdefault(playlist_id, []).append(user_id)
+        return Result[dict[int, list[int]]].ok(members)
+
+    @staticmethod
+    @safe_async
     async def album_songs_async(session: AsyncSession, album_ids: list[int]) -> Result[list[int]]:
         """Return the songs of the given albums; ids that are no album have none."""
         if not album_ids:

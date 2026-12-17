@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio.session import AsyncSession
 
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.user import UserRow
+from core.access.db.ormModels.user_library_media import UserLibraryMediaRow
+from core.access.db.ormModels.user_liked_media import UserLikedMediaRow
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.enums.repeatModeEnum import RepeatModeEnum
 from core.framework.media.image import Image
@@ -19,6 +21,7 @@ from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.insertQueueItemsRequest import InsertQueueItemsRequest
+from core.requests.likeMediaRequest import LikeMediaRequest
 from core.requests.moveQueueItemRequest import MoveQueueItemRequest
 from core.requests.notificationRequests import UpdateNotificationSubscriptionsRequest
 from core.requests.updateCrossfadeRequest import UpdateCrossfadeRequest
@@ -44,6 +47,7 @@ from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.libraryMediasResponse import (
     LibraryMediasResponse,
 )
+from core.responses.likedMediaResponse import LikedMediaResponse
 from core.responses.notificationResponses import (
     NotificationEventResponse,
     NotificationSubscriptionsResponse,
@@ -439,6 +443,129 @@ async def get_user_library_medias(
         stations=stations,
         shared=[],
     )
+
+
+@router.get(path="/library/media/{media_public_id}")
+async def add_media_to_library(request: Request, media_public_id: str) -> OkResponse:
+    """Add media to the user's library."""
+
+    session: AsyncSession = DBSessionMiddleware.get_session(request)
+
+    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
+    if a_result_user.is_not_ok():
+        logger.error(f"Error getting current user. {a_result_user.info()}")
+        raise HTTPException(
+            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
+        )
+
+    a_result: Result[UserLibraryMediaRow] = await User.add_media_to_library(
+        session=session,
+        user_id=a_result_user.result().id,
+        media_public_id=media_public_id,
+    )
+    if a_result.is_not_ok():
+        logger.error(f"Error adding media to library. {a_result.info()}")
+        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
+
+    return OkResponse()
+
+
+@router.delete(path="/library/media/{media_public_id}")
+async def remove_media_from_library(request: Request, media_public_id: str) -> OkResponse:
+    """Remove media from the user's library."""
+
+    session: AsyncSession = DBSessionMiddleware.get_session(request)
+
+    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
+    if a_result_user.is_not_ok():
+        logger.error(f"Error getting current user. {a_result_user.info()}")
+        raise HTTPException(
+            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
+        )
+
+    a_result: Result[bool] = await User.remove_media_from_library(
+        session=session,
+        user_id=a_result_user.result().id,
+        media_public_id=media_public_id,
+    )
+    if a_result.is_not_ok():
+        logger.error(f"Error removing media from library. {a_result.info()}")
+        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
+
+    return OkResponse()
+
+
+@router.get("/liked-media")
+async def get_liked_media(request: Request) -> LikedMediaResponse:
+    """Get all liked media public IDs for the current user."""
+
+    session: AsyncSession = DBSessionMiddleware.get_session(request)
+
+    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
+    if a_result_user.is_not_ok():
+        logger.error(f"Error getting current user. {a_result_user.info()}")
+        raise HTTPException(
+            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
+        )
+
+    a_result: Result[list[str]] = await User.get_user_liked_media_public_ids(
+        session=session, user_id=a_result_user.result().id
+    )
+    if a_result.is_not_ok():
+        logger.error(f"Error getting liked media. {a_result.info()}")
+        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
+
+    return LikedMediaResponse(media=a_result.result())
+
+
+@router.delete("/like/media/{media_public_id}")
+async def unlike_media(request: Request, media_public_id: str) -> OkResponse:
+    """Unlike a single media by public_id."""
+
+    session: AsyncSession = DBSessionMiddleware.get_session(request)
+
+    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
+    if a_result_user.is_not_ok():
+        logger.error(f"Error getting current user. {a_result_user.info()}")
+        raise HTTPException(
+            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
+        )
+
+    a_result = await User.unlike_media(
+        session=session,
+        user_id=a_result_user.result().id,
+        media_public_id=media_public_id,
+    )
+    if a_result.is_not_ok():
+        logger.error(f"Error unliking media. {a_result.info()}")
+        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
+
+    return OkResponse()
+
+
+@router.post("/like/media")
+async def like_media_async(request: Request, payload: LikeMediaRequest) -> OkResponse:
+    """Like multiple media by public_ids."""
+
+    session: AsyncSession = DBSessionMiddleware.get_session(request)
+
+    a_result_user: Result[UserRow] = AuthMiddleware.get_current_user(request)
+    if a_result_user.is_not_ok():
+        logger.error(f"Error getting current user. {a_result_user.info()}")
+        raise HTTPException(
+            status_code=a_result_user.get_http_code(), detail=a_result_user.message()
+        )
+
+    a_result: Result[list[UserLikedMediaRow]] = await User.like_media_async(
+        session=session,
+        user_id=a_result_user.result().id,
+        public_ids=payload.publicIds,
+    )
+    if a_result.is_not_ok():
+        logger.error(f"Error liking media. {a_result.info()}")
+        raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
+
+    return OkResponse()
 
 
 @router.post("/lang")

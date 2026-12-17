@@ -23,6 +23,8 @@ class SyncImpact:
     linked: set[int] = field(default_factory=lambda: set[int]())
     # The user's library entry of these media was added or removed.
     library: set[int] = field(default_factory=lambda: set[int]())
+    # The user liked these media: they join the synced graph.
+    liked: set[int] = field(default_factory=lambda: set[int]())
     # Albums and playlists deleted from core; their media row may remain.
     deleted: set[int] = field(default_factory=lambda: set[int]())
     # Media rows deleted from core: public id to media type key.
@@ -30,7 +32,12 @@ class SyncImpact:
 
     def is_empty(self) -> bool:
         return not (
-            self.entities or self.linked or self.library or self.deleted or self.deleted_media
+            self.entities
+            or self.linked
+            or self.library
+            or self.liked
+            or self.deleted
+            or self.deleted_media
         )
 
 
@@ -59,6 +66,14 @@ class SyncImpactResolver:
                             impact.library.add(media_id)
                             if change.op != "D":
                                 impact.linked.add(media_id)
+                case "user_liked_media":
+                    # An unlike leaves the media row on the client, as a library
+                    # removal does; the likes source deletes the like itself.
+                    if change.op != "D" and _int(new, "user_id") == user_id:
+                        media_id = _int(new, "media_id")
+                        if media_id is not None:
+                            impact.liked.add(media_id)
+                            impact.linked.add(media_id)
                 case "playlist_media":
                     for row in rows:
                         impact.entities.update(

@@ -42,9 +42,19 @@ export function selectCollectionLikes(
         publicId
     );
     if (!row) return null;
-    const ids = row.entries
-        .filter((entry) => syncTableOf(entry.type) === SYNC_TABLES.media)
-        .map((entry) => entry.publicId);
+    return selectLikesOf(
+        reader,
+        row.entries
+            .filter((entry) => syncTableOf(entry.type) === SYNC_TABLES.media)
+            .map((entry) => entry.publicId)
+    );
+}
+
+/** Which of the given media the user likes. Reads one like row per media. */
+export function selectLikesOf(
+    reader: SyncReader,
+    ids: string[]
+): SyncCollectionLikes {
     const liked = ids.filter((id) => reader.has(SYNC_TABLES.likes, id));
     return {
         ids,

@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import { useDesignTheme } from "@rockit/ui";
+import { useIsLiked, useLikeCommands } from "@rockit/ui/headless/sync";
 import { Heart, HeartOff } from "@rockit/ui/icons";
 import { Pressable, Text } from "react-native";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -9,9 +10,8 @@ export default function SongLikeAction({ publicId }: { publicId: string }) {
     const { vocabulary } = useVocabulary();
     const theme = useDesignTheme();
     const session = useStore(rockIt.userManager.sessionAtom);
-    const liked = useStore(rockIt.mediaManager.likedMediaAtom).includes(
-        publicId
-    );
+    const liked = useIsLiked(publicId);
+    const likes = useLikeCommands();
     if (!session) return null;
     const label = liked ? vocabulary.REMOVE_FROM_LIKED : vocabulary.LIKE;
     const Icon = liked ? HeartOff : Heart;
@@ -26,7 +26,7 @@ export default function SongLikeAction({ publicId }: { publicId: string }) {
                 paddingHorizontal: theme.spacing.xl,
                 gap: theme.spacing.lg,
             }}
-            onPress={() => void rockIt.mediaManager.toggleLikeMedia(publicId)}
+            onPress={() => likes.toggle(publicId, liked)}
         >
             <Icon size={20} color={theme.colors.foreground} />
             <Text

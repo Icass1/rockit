@@ -7,6 +7,7 @@ import {
     type HomeMixPeriod,
     type SongListResponse,
 } from "@rockit/shared";
+import { withAlpha } from "@rockit/theme";
 import {
     ResolvedMediaArtwork,
     useDesignTheme,
@@ -197,6 +198,6 @@ const createStyles = (theme: DesignTheme) =>
             borderRadius: 13,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "rgba(0,0,0,0.75)",
+            backgroundColor: withAlpha(theme.colors.backdrop, 0.75),
         },
     });

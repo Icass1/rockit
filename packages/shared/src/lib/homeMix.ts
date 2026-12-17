@@ -1,6 +1,9 @@
-import type { BaseSongWithAlbumResponse, SongListResponse } from "@/dto";
+import type {
+    BaseSongWithAlbumResponse,
+    HomeMixPeriod,
+    SongListResponse,
+} from "@/dto";
 import type { AutoplayRecommendation } from "@/models/types/autoplayRecommendation";
-import type { HomeMixPeriod } from "@/models/types/homeMixPeriod";
 
 const MIX_LENGTH = 8;
 

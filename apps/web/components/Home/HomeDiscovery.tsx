@@ -1,8 +1,7 @@
 import "server-only";
 import { Suspense, type JSX } from "react";
-import type { BaseSongWithAlbumResponse } from "@/dto";
+import type { BaseSongWithAlbumResponse, HomeMixPeriod } from "@/dto";
 import { buildHomeMix } from "@rockit/shared/lib/homeMix";
-import type { HomeMixPeriod } from "@rockit/shared/models/types/homeMixPeriod";
 import { ServerHttp } from "@/lib/api/server";
 import { getUserInServer } from "@/lib/getUserInServer";
 import { getRequestVocabulary } from "@/lib/server/vocabulary";

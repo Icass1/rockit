@@ -176,4 +176,3 @@ export { exportFilename, resolveExportIds } from "@/utils/downloadExport";
 
 export * from "@/lib/friendListeningComparison";
 export * from "@/lib/homeMix";
-export type { HomeMixPeriod } from "@/models/types/homeMixPeriod";

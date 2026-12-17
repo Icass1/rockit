@@ -19,7 +19,6 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOfflineArtwork } from "@/hooks/useOfflineArtwork";
 import { usePlayer } from "@/lib/PlayerContext";
-import { rockIt } from "@/lib/rockit/rockIt";
 import FullscreenMediaPlayer from "@/components/Player/FullscreenMediaPlayer";
 import PlayerMediaInfo from "@/components/Player/PlayerMediaInfo";
 import PlayerTabsBar from "@/components/Player/PlayerTabsBar";
@@ -107,13 +106,8 @@ export default function FullPlayer() {
     }, [isPlayerVisible, translateY, isHiding, onHideComplete, OFFSET_Y]);
 
     const handleBookmarkPress = useCallback(() => {
-        if (currentMedia?.publicId) {
-            rockIt.bookmarkManager
-                .fetchBookmarksForMediaAsync(currentMedia.publicId)
-                .then(() => {
-                    setActiveTab("bookmarks");
-                });
-        }
+        // The current media's bookmarks are already on the device.
+        if (currentMedia?.publicId) setActiveTab("bookmarks");
     }, [currentMedia?.publicId]);
 
     const handleHide = useCallback(() => {

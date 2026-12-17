@@ -1,5 +1,6 @@
 import type { SyncMutation } from "@/models/interfaces/syncEngine";
 import type { RockitSyncViewer } from "@/models/types/syncMutations";
+import { bookmarkMutations } from "@/lib/sync/domain/mutations/bookmarkMutations";
 import { libraryMutations } from "@/lib/sync/domain/mutations/libraryMutations";
 import { likeMutations } from "@/lib/sync/domain/mutations/likeMutations";
 import { playlistMutations } from "@/lib/sync/domain/mutations/playlistMutations";
@@ -10,5 +11,6 @@ export function rockitSyncMutations(viewer: RockitSyncViewer): SyncMutation[] {
         ...playlistMutations(viewer),
         ...libraryMutations(),
         ...likeMutations(),
+        ...bookmarkMutations(),
     ];
 }

@@ -8,6 +8,11 @@ export interface ActiveSync {
 }
 
 let active: ActiveSync | null = null;
+const listeners = new Set<(sync: ActiveSync | null) => void>();
+
+function publish(): void {
+    for (const listener of listeners) listener(active);
+}
 
 /**
  * Make ``sync`` the account that code outside React reads, such as the queue
@@ -16,12 +21,26 @@ let active: ActiveSync | null = null;
  */
 export function setActiveSync(sync: ActiveSync): () => void {
     active = sync;
+    publish();
     return () => {
-        if (active === sync) active = null;
+        if (active !== sync) return;
+        active = null;
+        publish();
     };
 }
 
 /** The signed-in account's sync, or null while there is none. */
 export function getActiveSync(): ActiveSync | null {
     return active;
+}
+
+/** Call ``listener`` now and whenever the signed-in account's sync changes. */
+export function subscribeActiveSync(
+    listener: (sync: ActiveSync | null) => void
+): () => void {
+    listeners.add(listener);
+    listener(active);
+    return () => {
+        listeners.delete(listener);
+    };
 }

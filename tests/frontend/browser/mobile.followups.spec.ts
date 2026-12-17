@@ -1,13 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001",
     backend = "http://127.0.0.1:18899";
 const headers = { Cookie: "session_id=fixture" };
-test.beforeEach(async ({ context, request }) => {
+test.beforeEach(async ({ page, context, request }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
 });
 test("Home uses the current profile photo and keeps featured collections in Library", async ({
     page,

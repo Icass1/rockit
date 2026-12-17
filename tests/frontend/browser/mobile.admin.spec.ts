@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
 const backend = "http://127.0.0.1:18899";
@@ -9,9 +10,10 @@ const cookie = {
     httpOnly: true,
 };
 
-test.beforeEach(async ({ request, context }) => {
+test.beforeEach(async ({ page, request, context }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([cookie]);
+    await syncMobileDevice(page);
 });
 
 test("administration stays inside the mobile shell and handles a requests deep link", async ({

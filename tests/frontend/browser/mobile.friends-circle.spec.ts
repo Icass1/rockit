@@ -1,14 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { listeningProfile } from "../fixtures/listeningProfile";
 import { circleFriends } from "../fixtures/socialCircle";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001",
     backend = "http://127.0.0.1:18899";
-test.beforeEach(async ({ request, context }) => {
+test.beforeEach(async ({ page, request, context }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
 });
 test("the mobile listening circle opens profiles before inviting and retains social navigation", async ({
     page,

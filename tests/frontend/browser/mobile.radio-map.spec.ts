@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mapStation } from "../fixtures/radio";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001",
     backend = "http://127.0.0.1:18899";
@@ -17,6 +18,7 @@ test("radio map supports touch pan, pinch and a station preview before playing",
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await page.route("**/radio/stations/by-country/France", (route) =>
         route.fulfill({ json: [mapStation] })
     );

@@ -1,7 +1,6 @@
 import type { QueueResponse } from "@/dto";
-import { BACKEND_URL } from "@/environment";
 import { BaseQueueManager } from "@/managers/baseQueueManager";
-import type { TPlayableMedia } from "@/models/types/media";
+import type { QueueRequest } from "@/models/types/queueRequest";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
 
@@ -33,33 +32,13 @@ export class QueueManager extends BaseQueueManager {
         return super._refreshQueueAsync(updateCurrentMedia);
     }
 
-    override async playCollection(
-        publicId: string,
-        startPublicId?: string,
-        preview?: TPlayableMedia
-    ): Promise<void> {
+    /** A public page may start a queue before the app has started. */
+    override async startQueue(request: QueueRequest): Promise<void> {
         if (!this._init) {
             await rockIt.init();
             await this.init();
         }
-        if (rockIt.userManager.loggedInAtom.get())
-            return super.playCollection(publicId, startPublicId, preview);
-        const isCurrent = this._beginPlaybackSelection();
-        const response = await rockIt.http.resolveCollectionQueue(publicId);
-        if (!isCurrent()) return;
-        if (!response.isOk()) {
-            rockIt.notificationManager.notifyError(response.message);
-            return;
-        }
-        this.setMedia(
-            response.result.queue.map((item) => item.media),
-            publicId,
-            true,
-            response.result.queue
-        );
-        if (startPublicId) this.moveToMedia(startPublicId);
-        else this.setQueueMediaId();
-        rockIt.mediaPlayerManager.play();
+        return super.startQueue(request);
     }
 
     override async loadAutoplaySuggestionsAsync(): Promise<void> {
@@ -74,26 +53,6 @@ export class QueueManager extends BaseQueueManager {
         // The player deduplicates requests for an already prepared source.
         if (rockIt.mediaPlayerManager.playingAtom.get())
             void rockIt.mediaPlayerManager.preloadNextTrack();
-    }
-
-    protected override async cacheCollectionQueueAsync(
-        publicId: string,
-        queue: QueueResponse
-    ): Promise<void> {
-        if (typeof window === "undefined" || !("caches" in window)) return;
-        const generation = this._lifecycleGeneration;
-        try {
-            const cache = await caches.open("rockit-collections");
-            if (generation !== this._lifecycleGeneration) return;
-            await cache.put(
-                `${BACKEND_URL}/media/collection/${publicId}/playable`,
-                new Response(JSON.stringify(queue), {
-                    headers: { "Content-Type": "application/json" },
-                })
-            );
-        } catch {
-            // Offline caching is best-effort; playback should proceed.
-        }
     }
 
     override reset(): void {

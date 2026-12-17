@@ -47,12 +47,12 @@ function KnownSongCard({
             return;
         }
 
-        rockIt.queueManager.setMedia(
-            queue.filter(isQueueable),
-            RECOMMENDATIONS_QUEUE_ID
-        );
-        rockIt.queueManager.moveToMedia($song.publicId);
-        rockIt.mediaPlayerManager.play();
+        void rockIt.queueManager.startQueue({
+            source: "media",
+            media: queue.filter(isQueueable),
+            listPublicId: RECOMMENDATIONS_QUEUE_ID,
+            startPublicId: $song.publicId,
+        });
     }, [$song, queue, downloaded]);
 
     return (
@@ -95,12 +95,12 @@ function DiscoverCard({ item }: { item: BaseSearchResultsItem }): JSX.Element {
                     const song = mediaResult.result.media;
                     if (!isQueueable(song)) return;
 
-                    rockIt.queueManager.setMedia(
-                        [song],
-                        RECOMMENDATIONS_QUEUE_ID
-                    );
-                    rockIt.queueManager.moveToMedia(song.publicId);
-                    rockIt.mediaPlayerManager.play();
+                    void rockIt.queueManager.startQueue({
+                        source: "media",
+                        media: [song],
+                        listPublicId: RECOMMENDATIONS_QUEUE_ID,
+                        startPublicId: song.publicId,
+                    });
                 });
             return;
         }

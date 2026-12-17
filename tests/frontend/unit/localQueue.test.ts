@@ -26,7 +26,13 @@ const song = (publicId: string) => ({
     },
 });
 
-function setup(queueType: EQueueType = EQueueType.SORTED) {
+function setup(
+    queueType: EQueueType = EQueueType.SORTED,
+    queuePlatform?: {
+        isOffline(): boolean;
+        isSavedOffline(publicId: string): Promise<boolean>;
+    }
+) {
     const store = new SyncStore(new Map(), ROCKIT_SYNC_TABLES);
     store.applyConfirmed([
         {
@@ -45,6 +51,25 @@ function setup(queueType: EQueueType = EQueueType.SORTED) {
         song("s1"),
         song("s2"),
         song("s3"),
+        {
+            table: "collections",
+            key: "a1",
+            value: {
+                publicId: "a1",
+                summary: { type: "album", publicId: "a1", name: "a1" },
+                entries: [{ publicId: "s3", type: "song", addedAt: AT }],
+            },
+        },
+        {
+            table: "library",
+            key: "s1",
+            value: { publicId: "s1", type: "song", addedAt: AT },
+        },
+        {
+            table: "library",
+            key: "a1",
+            value: { publicId: "a1", type: "album", addedAt: AT },
+        },
     ]);
     const clear = setActiveSync({
         client: {
@@ -63,6 +88,7 @@ function setup(queueType: EQueueType = EQueueType.SORTED) {
         }
     );
     const sendCurrentQueue = vi.fn();
+    const sendMediaClicked = vi.fn();
     const play = vi.fn();
     const queueManager = new BaseQueueManager();
     setRockIt({
@@ -74,22 +100,27 @@ function setup(queueType: EQueueType = EQueueType.SORTED) {
             queueType,
             loggedInAtom: createAtom(true),
         },
-        webSocketManager: { sendCurrentQueue, sendMediaClicked: vi.fn() },
+        webSocketManager: { sendCurrentQueue, sendMediaClicked },
+        queuePlatform,
         notificationManager: { notifyError: vi.fn(), notifyWarn: vi.fn() },
         vocabularyManager: { vocabulary: {} },
         bookmarkManager: {},
     } as never);
-    return { queueManager, sendCurrentQueue, play, clear };
+    return { queueManager, sendCurrentQueue, sendMediaClicked, play, clear };
 }
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
 
-describe("playCollection from the device's copy", () => {
-    it("starts the chosen song in the same tick and saves the queue", () => {
+describe("startQueue from the device's copy", () => {
+    it("starts the chosen song without a request and saves the queue", async () => {
         const { queueManager, sendCurrentQueue, play, clear } = setup();
         cleanup = clear;
-        void queueManager.playCollection("p1", "s2");
+        await queueManager.startQueue({
+            source: "list",
+            publicId: "p1",
+            startPublicId: "s2",
+        });
         expect(queueManager.queue.map((item) => item.media.publicId)).toEqual([
             "s1",
             "s2",
@@ -110,11 +141,82 @@ describe("playCollection from the device's copy", () => {
         ).toBe(true);
     });
 
-    it("leads the random order with the chosen song", () => {
+    it("leads the random order with the chosen song", async () => {
         const { queueManager, clear } = setup(EQueueType.RANDOM);
         cleanup = clear;
-        void queueManager.playCollection("p1", "s3");
+        await queueManager.startQueue({
+            source: "list",
+            publicId: "p1",
+            startPublicId: "s3",
+        });
         expect(queueManager.queue[0].media.publicId).toBe("s3");
         expect(queueManager.currentMediaAtom.get()?.publicId).toBe("s3");
+    });
+});
+
+describe("startQueue for every source", () => {
+    const ids = (queueManager: BaseQueueManager) =>
+        queueManager.queue.map((item) => item.media.publicId);
+
+    it("plays a selection the caller holds, recording the chosen media", async () => {
+        const { queueManager, sendMediaClicked, play, clear } = setup(
+            EQueueType.RANDOM
+        );
+        cleanup = clear;
+        const media = ["s1", "s2", "s3"].map(
+            (publicId) => song(publicId).value.media
+        );
+        await queueManager.startQueue({
+            source: "media",
+            media,
+            listPublicId: "home",
+            startPublicId: "s2",
+        });
+        expect(queueManager.queue[0].media.publicId).toBe("s2");
+        expect(sendMediaClicked).toHaveBeenCalledWith({ mediaPublicId: "s2" });
+        expect(play).toHaveBeenCalledOnce();
+    });
+
+    it("mirrors a selection without saving or playing it", async () => {
+        const { queueManager, sendCurrentQueue, play, clear } = setup();
+        cleanup = clear;
+        await queueManager.startQueue({
+            source: "media",
+            media: [song("s1").value.media],
+            startPublicId: "s1",
+            persist: false,
+            autoplay: false,
+        });
+        expect(queueManager.currentMediaAtom.get()?.publicId).toBe("s1");
+        expect(sendCurrentQueue).not.toHaveBeenCalled();
+        expect(play).not.toHaveBeenCalled();
+    });
+
+    it("plays several lists one after another", async () => {
+        const { queueManager, clear } = setup();
+        cleanup = clear;
+        await queueManager.startQueue({
+            source: "lists",
+            publicIds: ["a1", "p1"],
+            listPublicId: "library-albums",
+        });
+        expect(ids(queueManager)).toEqual(["s3", "s1", "s2", "s3"]);
+    });
+
+    it("plays the library's media once each", async () => {
+        const { queueManager, clear } = setup();
+        cleanup = clear;
+        await queueManager.startQueue({ source: "library" });
+        expect(ids(queueManager).sort()).toEqual(["s1", "s3"]);
+    });
+
+    it("offline, plays only the media saved on the device", async () => {
+        const { queueManager, clear } = setup(EQueueType.SORTED, {
+            isOffline: () => true,
+            isSavedOffline: async (publicId) => publicId !== "s2",
+        });
+        cleanup = clear;
+        await queueManager.startQueue({ source: "list", publicId: "p1" });
+        expect(ids(queueManager)).toEqual(["s1", "s3"]);
     });
 });

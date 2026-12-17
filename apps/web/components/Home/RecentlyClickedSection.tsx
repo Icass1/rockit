@@ -105,9 +105,12 @@ export default function RecentlyClickedSection({
                                     mediaPublicId: media.publicId,
                                 });
                                 if (!isPlayable(media)) return;
-                                rockIt.queueManager.setMedia([media], "");
-                                rockIt.queueManager.moveToMedia(media.publicId);
-                                rockIt.mediaPlayerManager.play();
+                                void rockIt.queueManager.startQueue({
+                                    source: "media",
+                                    media: [media],
+                                    listPublicId: "",
+                                    startPublicId: media.publicId,
+                                });
                             }}
                         >
                             {content}

@@ -29,9 +29,12 @@ export function playArtistSongs(
     const playable = songs.filter((song) => song.downloaded && song.audioUrl);
     if (!playable.length) return;
     rockIt.queueManager.setCurrentList(undefined);
-    rockIt.queueManager.setMedia(playable, "");
-    rockIt.queueManager.moveToMedia(selected ?? playable[0].publicId);
-    rockIt.mediaPlayerManager.play();
+    void rockIt.queueManager.startQueue({
+        source: "media",
+        media: playable,
+        listPublicId: "",
+        startPublicId: selected ?? playable[0].publicId,
+    });
 }
 
 export function artistPageUrl(name: string, url?: string | null): string {

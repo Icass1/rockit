@@ -103,6 +103,8 @@ function visible(client: SyncClient, table: string, key: string): unknown {
             entries: row.entries.map((entry) => [entry.publicId, entry.type]),
         };
     }
+    if (table === SYNC_TABLES.likes)
+        return client.store.has(table, key) ? { publicId: key } : null;
     const row = client.store.get<SyncLibraryRow>(table, key);
     return row ? { publicId: row.publicId, type: row.type } : null;
 }
@@ -149,6 +151,13 @@ async function live(setup: Setup, a: SyncClient, b: SyncClient) {
     await waitFor("A sees B's added song", () =>
         entriesOf(a, setup.playlist).includes(setup.songs[0])
     );
+    a.mutate(SYNC_MUTATIONS.likeAdd, {
+        mediaPublicIds: [setup.songs[0]],
+        at: new Date().toISOString(),
+    });
+    await waitFor("B sees A's like", () =>
+        b.store.has(SYNC_TABLES.likes, setup.songs[0])
+    );
 }
 
 /** Changes made while one client is away meet once it reconnects. */
@@ -181,6 +190,19 @@ async function offline(setup: Setup, a: SyncClient, b: SyncClient) {
     deepStrictEqual(
         visible(a, SYNC_TABLES.collections, setup.playlist),
         visible(b, SYNC_TABLES.collections, setup.playlist)
+    );
+
+    // A like made offline reaches the other device once B is back.
+    b.stop();
+    b.mutate(SYNC_MUTATIONS.likeAdd, {
+        mediaPublicIds: [setup.songs[1]],
+        at: new Date().toISOString(),
+    });
+    if (!b.store.has(SYNC_TABLES.likes, setup.songs[1]))
+        throw new Error("B's offline like is not visible on B");
+    await started(b, "B with an offline like");
+    await waitFor("A sees B's offline like", () =>
+        a.store.has(SYNC_TABLES.likes, setup.songs[1])
     );
 
     // A burst made offline is resent at once on reconnect; the server must
@@ -309,6 +331,20 @@ async function optimistic(setup: Setup, a: SyncClient, b: SyncClient) {
             name: SYNC_MUTATIONS.libraryAdd,
             args: { mediaPublicId: setup.songs[1], type: "song", at },
             rows: [[SYNC_TABLES.library, setup.songs[1]]],
+        },
+        {
+            name: SYNC_MUTATIONS.likeAdd,
+            args: { mediaPublicIds: setup.songs, at },
+            rows: setup.songs.map(
+                (song) => [SYNC_TABLES.likes, song] as [string, string]
+            ),
+        },
+        {
+            name: SYNC_MUTATIONS.likeRemove,
+            args: { mediaPublicIds: [setup.songs[0]] },
+            rows: setup.songs.map(
+                (song) => [SYNC_TABLES.likes, song] as [string, string]
+            ),
         },
         {
             name: SYNC_MUTATIONS.playlistDelete,

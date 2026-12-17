@@ -850,6 +850,7 @@ export {
 } from "./streakBattleChallengeRequest";
 export { StreakResponseSchema, type StreakResponse } from "./streakResponse";
 export { SyncAlbumRowSchema, type SyncAlbumRow } from "./syncAlbumRow";
+export { SyncBookmarkRowSchema, type SyncBookmarkRow } from "./syncBookmarkRow";
 export {
     SyncBootstrapBeginMessageSchema,
     type SyncBootstrapBeginMessage,
@@ -1123,6 +1124,10 @@ export {
     YoutubeVideoResponseSchema,
     type YoutubeVideoResponse,
 } from "./youtubeVideoResponse";
+export {
+    BookmarkModeNameSchema,
+    type BookmarkModeName,
+} from "./bookmarkModeName";
 export { LibrarySongSortSchema, type LibrarySongSort } from "./librarySongSort";
 export {
     ListeningBadgeLeagueSchema,

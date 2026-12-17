@@ -11,12 +11,15 @@ import {
     type DownloadProgressMessage,
     type QueueResponse,
 } from "@/dto";
+import { isFeaturedCollectionId } from "@/http/collectionHttp";
 import { getRockIt } from "@/rockit/rockitRef";
 import { shuffle } from "@/utils/arrayTools";
 import { EQueueType } from "@/models/enums/queueType";
 import { ERepeatMode } from "@/models/enums/repeatMode";
 import type { ListenTogetherQueueSnapshot } from "@/models/interfaces/listeningQueueSnapshot";
 import { type QueueMediaItem } from "@/models/interfaces/queue";
+import type { RemoteQueryDefinition } from "@/models/interfaces/remoteQuery";
+import type { SyncQueueEntry } from "@/models/interfaces/syncQueue";
 import type { AutoplayRecommendation } from "@/models/types/autoplayRecommendation";
 import {
     isPlayable,
@@ -33,6 +36,17 @@ import {
     type ReadonlyArrayAtom,
     type ReadonlyAtom,
 } from "@/lib/store";
+import { LIKED_PLAYLIST_ID } from "@/lib/sync/domain/likedPlaylist";
+import {
+    featuredSongIdsQuery,
+    type FeaturedSongIdsParams,
+} from "@/lib/sync/domain/queries/featuredSongIdsQuery";
+import {
+    selectCollectionQueue,
+    selectLikedQueue,
+    selectMediaQueue,
+} from "@/lib/sync/domain/selectors/queueSelectors";
+import { getActiveSync } from "@/lib/sync/engine/activeSync";
 
 /**
  * Shared queue orchestration. Contains no direct audio/video API — it drives
@@ -765,7 +779,11 @@ export class BaseQueueManager {
         listPublicId: string,
         synchronize = true,
         items?: QueueMediaItem[],
-        options?: { preserveOrder: boolean }
+        options?: {
+            preserveOrder?: boolean;
+            /** The item the random order starts with, by queue media id. */
+            randomHead?: number;
+        }
     ): void {
         this._serverQueue = false;
         this._synchronizeLocalQueue = synchronize;
@@ -789,9 +807,17 @@ export class BaseQueueManager {
             };
         });
 
-        const randomOrder = options?.preserveOrder
+        let randomOrder = options?.preserveOrder
             ? this.sortedQueue
             : shuffle(this.sortedQueue);
+        const head = randomOrder.find(
+            (item) => item.queueMediaId === options?.randomHead
+        );
+        if (head)
+            randomOrder = [
+                head,
+                ...randomOrder.filter((item) => item !== head),
+            ];
         this.randomQueue = randomOrder.map((item, randomIndex) => ({
             ...item,
             randomIndex,
@@ -1073,6 +1099,9 @@ export class BaseQueueManager {
         startPublicId?: string,
         preview?: TPlayableMedia
     ): Promise<void> {
+        const local = this.localListQueue(publicId);
+        if (local && this.startLocalQueue(local, publicId, startPublicId))
+            return;
         const isCurrent = this._beginPlaybackSelection();
         this._pendingSelectionAtom.set(preview);
         try {
@@ -1125,6 +1154,159 @@ export class BaseQueueManager {
         }
     }
 
+    private _featuredSongIds?: RemoteQueryDefinition<
+        FeaturedSongIdsParams,
+        string[]
+    >;
+
+    /**
+     * The queue of a list built from the device's copy, or ``null`` when the
+     * device cannot build it yet: no complete copy, a list or media not
+     * synced, or a featured list the server computes and the device has not
+     * cached. Albums, playlists and the liked songs are synced; other featured
+     * lists use their cached songs.
+     */
+    protected localListQueue(publicId: string): SyncQueueEntry[] | null {
+        const sync = getActiveSync();
+        if (!sync?.client.status.get().hasData) return null;
+        if (publicId === LIKED_PLAYLIST_ID)
+            return sync.client.read(selectLikedQueue);
+        if (isFeaturedCollectionId(publicId)) {
+            this._featuredSongIds ??= featuredSongIdsQuery(getRockIt().http);
+            const ids = sync.remote
+                .query(this._featuredSongIds, publicId)
+                .get().data;
+            return ids
+                ? sync.client.read((reader) => selectMediaQueue(reader, ids))
+                : null;
+        }
+        return sync.client.read((reader) =>
+            selectCollectionQueue(reader, publicId)
+        );
+    }
+
+    /** Queue items for ``entries``, numbered in order, all from ``listPublicId``. */
+    protected localQueueItems(
+        entries: readonly SyncQueueEntry[],
+        listPublicId: string
+    ): QueueMediaItem[] {
+        return entries.map((entry, index): QueueMediaItem => ({
+            queueMediaId: index,
+            listPublicId,
+            media: entry.media,
+            sortedIndex: index,
+            bookmarkName: entry.bookmarkName,
+            startTimeMs: entry.startTimeMs,
+            endTimeMs: entry.endTimeMs,
+        }));
+    }
+
+    /**
+     * Replace the queue with ``entries`` and play, in this tick: nothing waits
+     * for the server, which receives the queue through ``current_queue``. The
+     * order matches the server's: the chosen item, or else the first in the
+     * current queue mode, starts, and leads the random order. Returns false,
+     * changing nothing, when ``startPublicId`` is not in the queue.
+     */
+    protected startLocalQueue(
+        entries: readonly SyncQueueEntry[],
+        listPublicId: string,
+        startPublicId?: string
+    ): boolean {
+        const { mediaPlayerManager, notificationManager, vocabularyManager } =
+            getRockIt();
+        if (!entries.length) {
+            this._beginPlaybackSelection();
+            notificationManager.notifyWarn(
+                vocabularyManager.vocabulary.NO_SONGS
+            );
+            return true;
+        }
+        const items = this.localQueueItems(entries, listPublicId);
+        const start = startPublicId
+            ? items.find((item) => item.media.publicId === startPublicId)
+            : undefined;
+        if (startPublicId && !start) return false;
+        this.setMedia(
+            items.map((item) => item.media),
+            listPublicId,
+            true,
+            items,
+            { randomHead: start?.queueMediaId }
+        );
+        const first =
+            start ??
+            (getRockIt().userManager.queueTypeAtom.get() === EQueueType.RANDOM
+                ? this.randomQueue[0]
+                : this.sortedQueue[0]);
+        this.setQueueMediaId(first.queueMediaId);
+        mediaPlayerManager.play();
+        return true;
+    }
+
+    /**
+     * Play the contents of several lists one after another, as the library's
+     * "play albums" and "play playlists" do. Lists on the device are read from
+     * it; only the others are asked of the server.
+     */
+    async playCollectionsAsync(
+        publicIds: readonly string[],
+        listPublicId: string
+    ): Promise<void> {
+        if (!publicIds.length) return;
+        const isCurrent = this._beginPlaybackSelection();
+        const parts = publicIds.map((publicId) =>
+            this.localListQueue(publicId)
+        );
+        let failed = false;
+        const missing = publicIds.filter((_, index) => parts[index] === null);
+        if (missing.length) {
+            const resolved = new Map<string, QueueMediaItem[]>();
+            for (let offset = 0; offset < missing.length; offset += 4) {
+                const results = await Promise.allSettled(
+                    missing
+                        .slice(offset, offset + 4)
+                        .map((publicId) =>
+                            getRockIt().http.resolveCollectionQueue(publicId)
+                        )
+                );
+                if (!isCurrent()) return;
+                results.forEach((result, index) => {
+                    if (result.status === "fulfilled" && result.value.isOk())
+                        resolved.set(
+                            missing[offset + index],
+                            result.value.result.queue
+                        );
+                    else failed = true;
+                });
+            }
+            publicIds.forEach((publicId, index) => {
+                parts[index] ??= (resolved.get(publicId) ?? []).map((item) => ({
+                    media: item.media,
+                    startTimeMs: item.startTimeMs ?? null,
+                    endTimeMs: item.endTimeMs ?? null,
+                    bookmarkName: item.bookmarkName ?? null,
+                }));
+            });
+        }
+        if (failed)
+            getRockIt().notificationManager.notifyWarn(
+                getRockIt().vocabularyManager.vocabulary.ERROR_GETTING_QUEUE
+            );
+        const entries = parts
+            .flatMap((part) => part ?? [])
+            .filter((entry) => isQueueable(entry.media));
+        if (!entries.length) return;
+        this.setMedia(
+            entries.map((entry) => entry.media),
+            listPublicId,
+            true,
+            this.localQueueItems(entries, listPublicId)
+        );
+        this.setQueueMediaId(0);
+        getRockIt().mediaPlayerManager.play();
+    }
+
     protected async cacheCollectionQueueAsync(
         _publicId: string,
         _queue: QueueResponse
@@ -1148,6 +1330,8 @@ export class BaseQueueManager {
     protected async getListQueueItemsAsync(
         media: TListMedia
     ): Promise<QueueMediaItem[]> {
+        const local = this.localListQueue(media.publicId);
+        if (local) return this.localQueueItems(local, media.publicId);
         const isCurrent = this._captureQueueWork();
         const response = await getRockIt().http.resolveCollectionQueue(
             media.publicId

@@ -1,6 +1,8 @@
 import { getRockIt } from "@/rockit/rockitRef";
 import { isStation, type TPlayableMedia } from "@/models/types/media";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
+import { selectLibraryPlayback } from "@/lib/sync/domain/selectors/queueSelectors";
+import { getActiveSync } from "@/lib/sync/engine/activeSync";
 
 export class LibraryPlaybackManager {
     private readonly loading = createAtom(false);
@@ -15,6 +17,27 @@ export class LibraryPlaybackManager {
         const { http, notificationManager, queueManager, vocabularyManager } =
             getRockIt();
         const vocabulary = vocabularyManager.vocabulary;
+        // The device's copy holds the whole library: play it in this tick.
+        const sync = getActiveSync();
+        if (sync?.client.status.get().hasData) {
+            const { media, hasItems } = sync.client.read(selectLibraryPlayback);
+            try {
+                if (!media.length)
+                    notificationManager.notifyWarn(
+                        hasItems
+                            ? vocabulary.MEDIA_NOT_DOWNLOADED
+                            : vocabulary.NO_SONGS
+                    );
+                else
+                    await queueManager.playShuffledSelectionAsync(
+                        "library",
+                        async () => media
+                    );
+            } finally {
+                this.loading.set(false);
+            }
+            return;
+        }
         try {
             await queueManager.playShuffledSelectionAsync(
                 "library",

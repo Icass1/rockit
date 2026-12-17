@@ -2,9 +2,11 @@ import {
     BaseQueueManager,
     downloadCollectionOffline,
     getRockIt,
+    isQueueable,
     isSong,
     type TPlayableMedia,
 } from "@rockit/shared";
+import type { SyncQueueEntry } from "@rockit/shared/models/interfaces/syncQueue";
 import { Http } from "@/lib/http";
 import { mediaStorage } from "@/lib/storage/mediaStorage";
 import { syncManager } from "@/lib/syncManager";
@@ -25,51 +27,51 @@ export class QueueManager extends BaseQueueManager {
         if (syncManager.isOnline())
             return super.playCollection(publicId, startPublicId, preview);
         const session = rockIt.userManager.sessionAtom.get();
-        const candidates: TPlayableMedia[] = [];
-        try {
-            // Reuse the same paged traversal used when saving the collection;
-            // these are the snapshots guaranteed to exist after a download.
-            await downloadCollectionOffline(Http, publicId, {
-                isCurrent: () =>
-                    request === this.offlineRequest &&
-                    rockIt.userManager.sessionAtom.get() === session,
-                save: async (song) => {
-                    candidates.push(song);
-                },
-            });
-        } catch {
-            if (
-                preview &&
-                !candidates.some((song) => song.publicId === preview.publicId)
-            )
-                candidates.push(preview);
+        const isCurrent = (): boolean =>
+            request === this.offlineRequest &&
+            rockIt.userManager.sessionAtom.get() === session;
+        // The device's copy names the list's songs, bookmark sections
+        // included, without the network; only a list it does not hold walks
+        // the pages saved with its download instead.
+        let entries: SyncQueueEntry[] | null = this.localListQueue(publicId);
+        if (!entries) {
+            const songs: TPlayableMedia[] = [];
+            try {
+                await downloadCollectionOffline(Http, publicId, {
+                    isCurrent,
+                    save: async (song) => {
+                        songs.push(song);
+                    },
+                });
+            } catch {
+                if (
+                    preview &&
+                    !songs.some((song) => song.publicId === preview.publicId)
+                )
+                    songs.push(preview);
+            }
+            entries = songs.filter(isQueueable).map((media) => ({
+                media,
+                startTimeMs: null,
+                endTimeMs: null,
+                bookmarkName: null,
+            }));
         }
         const saved = await Promise.all(
-            candidates.map((media) =>
-                isSong(media)
-                    ? mediaStorage.hasMedia(media.publicId)
+            entries.map((entry) =>
+                isSong(entry.media)
+                    ? mediaStorage.hasMedia(entry.media.publicId)
                     : Promise.resolve(false)
             )
         );
+        if (!isCurrent()) return;
+        const playable = entries.filter((_, index) => saved[index]);
         if (
-            request !== this.offlineRequest ||
-            rockIt.userManager.sessionAtom.get() !== session
+            !playable.length ||
+            !this.startLocalQueue(playable, publicId, startPublicId)
         )
-            return;
-        const songs = candidates.filter((_, index) => saved[index]);
-        if (
-            !songs.length ||
-            (startPublicId &&
-                !songs.some((song) => song.publicId === startPublicId))
-        ) {
             rockIt.notificationManager.notifyError(
                 rockIt.vocabularyManager.vocabulary.NO_OFFLINE_MEDIA
             );
-            return;
-        }
-        this.setMedia(songs, publicId);
-        if (startPublicId) this.moveToMedia(startPublicId);
-        else this.setQueueMediaId();
-        rockIt.mediaPlayerManager.play();
     }
 }

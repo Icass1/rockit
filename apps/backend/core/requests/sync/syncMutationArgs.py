@@ -76,3 +76,9 @@ class SyncLibraryMediaArgs(BaseModel):
     """Arguments of ``library.add`` and ``library.remove``."""
 
     mediaPublicId: str
+
+
+class SyncLikeMediaArgs(BaseModel):
+    """Arguments of ``like.add`` and ``like.remove``: one media, or every song of an album."""
+
+    mediaPublicIds: list[str]

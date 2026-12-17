@@ -1,4 +1,10 @@
-import { useContext, useEffect, useMemo } from "react";
+import {
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useSyncExternalStore,
+} from "react";
 import { isFeaturedCollectionId } from "@rockit/shared";
 import { likeCommands } from "@rockit/shared/lib/sync/domain/commands/likeCommands";
 import type { FeaturedSongIdsParams } from "@rockit/shared/lib/sync/domain/queries/featuredSongIdsQuery";
@@ -12,11 +18,29 @@ import { SYNC_TABLES } from "@rockit/shared/lib/sync/domain/tables/syncTableName
 import type { RemoteQueryDefinition } from "@rockit/shared/models/interfaces/remoteQuery";
 import type { SyncCollectionLikes } from "@rockit/shared/models/interfaces/syncLikes";
 import type { TMedia } from "@rockit/shared/models/types/media";
-import { SyncClientContext } from "./syncContext";
+import { RemoteQueryContext, SyncClientContext } from "./syncContext";
 import { useOptionalSyncQuery } from "./useOptionalSyncQuery";
-import { useRemoteQuery } from "./useRemoteQuery";
 
 const NO_MEDIA: TMedia[] = [];
+const noop = (): void => undefined;
+
+/** A featured list's song ids, or undefined until known or without a client. */
+function useFeaturedSongIds(
+    definition: RemoteQueryDefinition<FeaturedSongIdsParams, string[]>,
+    publicId: FeaturedSongIdsParams
+): string[] | undefined {
+    const client = useContext(RemoteQueryContext);
+    const handle = useMemo(
+        () => (client && publicId ? client.query(definition, publicId) : null),
+        [client, definition, publicId]
+    );
+    const subscribe = useCallback(
+        (onChange: () => void) => handle?.listen(onChange) ?? noop,
+        [handle]
+    );
+    const snapshot = useCallback(() => handle?.get().data, [handle]);
+    return useSyncExternalStore(subscribe, snapshot, () => undefined);
+}
 
 /**
  * Whether the signed-in user likes a media, from the local copy. False while
@@ -49,11 +73,10 @@ export function useCollectionLikeState(
 ): SyncCollectionLikes | null {
     const client = useContext(SyncClientContext);
     const featured = isFeaturedCollectionId(publicId);
-    const remote = useRemoteQuery(
+    const featuredIds = useFeaturedSongIds(
         featuredSongIds,
         featured && enabled ? publicId : null
     );
-    const featuredIds = featured ? remote.data : undefined;
     const collection = useOptionalSyncQuery(
         (reader) =>
             featuredIds

@@ -284,6 +284,7 @@ describe("SyncClient", () => {
                 likes: 0,
                 albums: 0,
                 artists: 0,
+                bookmarks: 0,
             },
         });
         const id = client.mutate("playlist.rename", {

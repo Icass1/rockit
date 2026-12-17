@@ -5,6 +5,7 @@ export const SYNC_TABLES = {
     library: "library",
     collections: "collections",
     media: "media",
+    likes: "likes",
 } as const;
 
 /** Secondary indexes of the synced tables, by full name. */

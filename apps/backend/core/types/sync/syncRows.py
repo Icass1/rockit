@@ -25,6 +25,13 @@ class SyncLibraryRow(BaseModel):
     addedAt: datetime
 
 
+class SyncLikeRow(BaseModel):
+    """One media the user likes; the media itself lives in the ``media`` table."""
+
+    publicId: str
+    addedAt: datetime
+
+
 class SyncCollectionEntry(BaseModel):
     """A direct child of an album or playlist, in order."""
 

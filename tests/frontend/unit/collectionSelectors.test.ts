@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROCKIT_SYNC_TABLES } from "../../../packages/shared/src/lib/sync/domain/rockitSyncSchema";
 import { selectCollection } from "../../../packages/shared/src/lib/sync/domain/selectors/collectionSelectors";
 import { selectLibraryPlaylists } from "../../../packages/shared/src/lib/sync/domain/selectors/librarySelectors";
+import { selectLikedMedia } from "../../../packages/shared/src/lib/sync/domain/selectors/likeSelectors";
 import { MemorySyncStorage } from "../../../packages/shared/src/lib/sync/engine/memorySyncStorage";
 import { SyncClient } from "../../../packages/shared/src/lib/sync/engine/syncClient";
 import { SyncStore } from "../../../packages/shared/src/lib/sync/engine/syncStore";
@@ -121,6 +122,43 @@ describe("selectLibraryPlaylists", () => {
 });
 
 describe("SyncCollectionPager", () => {
+    it("lists the liked songs, newest like first, and searches them locally", () => {
+        const client = newClient();
+        const like = (publicId: string, addedAt: string) => ({
+            table: "likes",
+            key: publicId,
+            value: { publicId, addedAt },
+        });
+        client.store.applyConfirmed([
+            song("s1", "First"),
+            song("s2", "Second"),
+            like("s1", "2026-01-01T00:00:00Z"),
+            like("s2", "2026-02-01T00:00:00Z"),
+        ]);
+        const pager = new SyncCollectionPager(
+            "liked",
+            client,
+            selectLikedMedia
+        );
+        pager.start();
+        expect(pager.state.get().media.map((item) => item.publicId)).toEqual([
+            "s2",
+            "s1",
+        ]);
+        pager.search("first");
+        expect(pager.state.get().media.map((item) => item.publicId)).toEqual([
+            "s1",
+        ]);
+        pager.search("");
+        client.store.applyConfirmed([
+            { table: "likes", key: "s2", value: null },
+        ]);
+        expect(pager.state.get().media.map((item) => item.publicId)).toEqual([
+            "s1",
+        ]);
+        pager.dispose();
+    });
+
     it("serves the whole collection as one page and follows changes while started", () => {
         const client = newClient();
         client.store.applyConfirmed([

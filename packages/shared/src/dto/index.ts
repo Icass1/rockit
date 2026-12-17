@@ -392,14 +392,6 @@ export {
     type LibrarySongSearchResponse,
 } from "./librarySongSearchResponse";
 export {
-    LikeMediaRequestSchema,
-    type LikeMediaRequest,
-} from "./likeMediaRequest";
-export {
-    LikedMediaResponseSchema,
-    type LikedMediaResponse,
-} from "./likedMediaResponse";
-export {
     ListenTogetherInviteRequestSchema,
     type ListenTogetherInviteRequest,
 } from "./listenTogetherInviteRequest";
@@ -854,6 +846,11 @@ export {
     type SyncLibraryMediaArgs,
 } from "./syncLibraryMediaArgs";
 export { SyncLibraryRowSchema, type SyncLibraryRow } from "./syncLibraryRow";
+export {
+    SyncLikeMediaArgsSchema,
+    type SyncLikeMediaArgs,
+} from "./syncLikeMediaArgs";
+export { SyncLikeRowSchema, type SyncLikeRow } from "./syncLikeRow";
 export { SyncMediaRowSchema, type SyncMediaRow } from "./syncMediaRow";
 export {
     SyncMetricSummarySchema,

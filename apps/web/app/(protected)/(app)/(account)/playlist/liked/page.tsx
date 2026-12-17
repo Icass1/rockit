@@ -1,60 +1,13 @@
-import { cache, JSX } from "react";
-import { notFound } from "next/navigation";
-import {
-    BasePlaylistWithMediasResponse,
-    EMediaType,
-    TMedia,
-} from "@rockit/shared";
-import { Heart } from "lucide-react";
-import { getUserInServer } from "@/lib/getUserInServer";
-import { getFeaturedListAsync } from "@/lib/server/resources";
+import { JSX } from "react";
 import { getRequestVocabulary } from "@/lib/server/vocabulary";
-import RenderListClient from "@/components/RenderList/RenderListClient";
-
-const getFeatured = cache(
-    async (): Promise<BasePlaylistWithMediasResponse | undefined> => {
-        if (!(await getUserInServer())) return undefined;
-        return getFeaturedListAsync("liked");
-    }
-);
+import SyncLikedClient from "@/components/RenderList/SyncLikedClient";
 
 export async function generateMetadata(): Promise<{ title: string }> {
-    const [playlist, { vocabulary }] = await Promise.all([
-        getFeatured(),
-        getRequestVocabulary(),
-    ]);
-    return {
-        title: playlist?.name ?? vocabulary.LIKED_SONGS,
-    };
+    const { vocabulary } = await getRequestVocabulary();
+    return { title: vocabulary.LIKED_SONGS };
 }
 
-export default async function LikedPage(): Promise<JSX.Element> {
-    if (!(await getUserInServer())) return <></>;
-    const playlistResponse = await getFeatured();
-
-    if (!playlistResponse) {
-        notFound();
-    }
-
-    const playlistMedia = playlistResponse.medias.map((m): TMedia => m.item);
-    const expandedByMediaId: Record<string, boolean> = {};
-    for (const m of playlistResponse.medias) {
-        expandedByMediaId[m.item.publicId] = m.expanded;
-    }
-
-    return (
-        <RenderListClient
-            publicId="liked"
-            type={EMediaType.Playlist}
-            title={playlistResponse.name}
-            artists={[playlistResponse.owner]}
-            media={playlistMedia}
-            listMedia={playlistResponse}
-            image={playlistResponse.imageUrl}
-            showMediaImage
-            showMediaIndex={false}
-            expandedByMediaId={expandedByMediaId}
-            coverOverlay={<Heart className="h-1/2 w-1/2" fill="white" />}
-        />
-    );
+/** The liked songs come from the synced copy; the server sends only the frame. */
+export default function LikedPage(): JSX.Element {
+    return <SyncLikedClient />;
 }

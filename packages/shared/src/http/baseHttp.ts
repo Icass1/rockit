@@ -1540,29 +1540,6 @@ export class BaseHttp {
         );
     }
 
-    static async likeMediaAsync(payload: dto.LikeMediaRequest) {
-        return this.apiPostAsync(
-            `/user/like/media`,
-            dto.LikeMediaRequestSchema,
-            dto.OkResponseSchema,
-            payload
-        );
-    }
-
-    static async unlikeMedia(mediaPublicId: string) {
-        return this.apiDeleteAsync(
-            `/user/like/media/${encodeURIComponent(mediaPublicId)}`,
-            dto.OkResponseSchema
-        );
-    }
-
-    static async getLikedMedia() {
-        return this.apiGetAsync(
-            `/user/liked-media`,
-            dto.LikedMediaResponseSchema
-        );
-    }
-
     static async updateListeningHeatmap(
         payload: dto.UpdateListeningHeatmapRequest
     ) {

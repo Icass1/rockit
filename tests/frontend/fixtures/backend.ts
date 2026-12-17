@@ -927,8 +927,6 @@ export async function createFixtureBackend(port = 0) {
                     },
                     dto.QueueResponseSchema
                 );
-            if (path === "/user/liked-media")
-                return send({ media: [] }, dto.LikedMediaResponseSchema);
             if (path === "/user/navigation/pins")
                 return send({ pins }, dto.NavigationPinsResponseSchema);
             if (path === "/stats/home")

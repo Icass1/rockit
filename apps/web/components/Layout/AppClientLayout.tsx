@@ -1,8 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, type JSX } from "react";
+import { Suspense, type JSX } from "react";
 import type { QueueResponse, SessionResponse } from "@/dto";
-import { rockIt } from "@/lib/rockit/rockIt";
 import Footer from "@/components/Footer/Footer";
 import ShareMediaDialog from "@/components/Friends/ShareMediaDialog";
 import Header from "@/components/Header/Header";
@@ -25,10 +24,6 @@ export default function AppClientLayout({
     queue?: QueueResponse;
     children: React.ReactNode;
 }): JSX.Element {
-    useEffect(() => {
-        void rockIt.mediaManager.fetchLikedMedia();
-    }, [session]);
-
     return (
         <RuntimeProvider initialSession={session}>
             <PlaybackProvider>

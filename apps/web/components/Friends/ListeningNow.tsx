@@ -3,8 +3,8 @@
 import type { JSX } from "react";
 import Image from "next/image";
 import { useStore } from "@nanostores/react";
-import type { Friend, FriendActivity } from "@rockit/shared";
 import { Headphones } from "lucide-react";
+import type { Friend, FriendActivity } from "@/models/interfaces";
 import styles from "@/components/Friends/Friends.module.css";
 import ListenTogetherPanel from "@/components/Friends/ListenTogetherPanel";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";

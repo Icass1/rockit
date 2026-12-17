@@ -1,7 +1,6 @@
 import { useCallback, type JSX } from "react";
 import Image from "next/image";
 import { BaseArtistResponse } from "@/dto";
-import { useStore } from "@nanostores/react";
 import { EMediaContextLocation } from "@rockit/shared";
 import {
     getMediaDuration,
@@ -11,6 +10,7 @@ import {
     TMedia,
     TPlayableMedia,
 } from "@rockit/shared/models/types/media";
+import { useIsLiked } from "@rockit/ui/headless/sync";
 import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { getTime } from "@/lib/utils/getTime";
@@ -52,8 +52,7 @@ export function PlayableMedia({
 }): JSX.Element {
     const $media = useMedia(_media);
     const $vocabulary = useVocabulary();
-    const $likedMedias = useStore(rockIt.mediaManager.likedMediaAtom);
-    const isLiked = $likedMedias.includes($media.publicId);
+    const isLiked = useIsLiked($media.publicId);
 
     const artists = getArtistNames($media, substractArtists);
 

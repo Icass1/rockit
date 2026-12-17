@@ -11,4 +11,6 @@ export const SYNC_MUTATIONS = {
     playlistRemoveContributor: "playlist.removeContributor",
     libraryAdd: "library.add",
     libraryRemove: "library.remove",
+    likeAdd: "like.add",
+    likeRemove: "like.remove",
 } as const;

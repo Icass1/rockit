@@ -1,6 +1,7 @@
 import type {
     MediaTypeName,
     SyncLibraryMediaArgs,
+    SyncLikeMediaArgs,
     SyncPlaylistAddContributorArgs,
     SyncPlaylistCreateArgs,
     SyncPlaylistDeleteArgs,
@@ -67,3 +68,8 @@ export type SyncLibraryAddMutationArgs = SyncLibraryMediaArgs & {
 };
 
 export type SyncLibraryRemoveMutationArgs = SyncLibraryMediaArgs;
+
+/** ``at`` dates the optimistic like rows; the server records its own time. */
+export type SyncLikeAddMutationArgs = SyncLikeMediaArgs & { at: string };
+
+export type SyncLikeRemoveMutationArgs = SyncLikeMediaArgs;

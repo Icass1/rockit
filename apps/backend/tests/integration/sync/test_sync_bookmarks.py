@@ -1,5 +1,7 @@
 """The bookmarks source against real PostgreSQL: snapshot, changes and deletes."""
 
+from collections.abc import Mapping
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -11,6 +13,7 @@ from core.framework.sync.features.bookmarks.bookmarksSource import (
     BookmarksSyncSource,
 )
 from core.framework.sync.syncFixture import SyncFixture
+from core.framework.sync.syncMutations import SyncMutations
 from core.framework.sync.syncRegistry import SyncRegistry
 from core.framework.sync.syncSource import SyncContext
 from core.responses.sync.syncServerMessages import SyncRowOp
@@ -110,3 +113,100 @@ async def test_bookmark_writes_reach_the_bookmarks_table(database: AsyncSession)
     await database.commit()
     deletes = await _ops(database, OWNER_ID, after=start)
     assert [(op.table, op.key, op.value) for op in deletes] == [(BOOKMARKS_TABLE, "bm-1", None)]
+
+
+async def _run(
+    session: AsyncSession, user_id: int, mutation_id: str, name: str, args: Mapping[str, object]
+) -> str | None:
+    """Run one mutation; None when accepted, else the rejection."""
+    result = await SyncMutations.run_async(
+        session=session, user_id=user_id, mutation_id=mutation_id, name=name, args=dict(args)
+    )
+    if result.is_ok():
+        await session.commit()
+        return None
+    await session.rollback()
+    return result.message()
+
+
+BOOKMARK_ID = "b" * 32
+
+
+async def test_bookmark_mutations_write_core_and_reach_the_log(database: AsyncSession) -> None:
+    await _install(database)
+    _, media_public_id = await _song(database)
+    add = {
+        "publicId": BOOKMARK_ID,
+        "mediaPublicId": media_public_id,
+        "timestamp": 42.0,
+        "description": "Bridge",
+        "mode": "NOTHING",
+    }
+
+    start = await _max_seq(database)
+    assert await _run(database, OWNER_ID, "m1", "bookmark.add", add) is None
+    puts = await _ops(database, OWNER_ID, after=start)
+    assert [(op.key, op.value["timestamp"] if op.value else None) for op in puts] == [
+        (BOOKMARK_ID, 42.0)
+    ]
+    # Adding it again (a resent outbox) changes nothing.
+    before = await _max_seq(database)
+    assert await _run(database, OWNER_ID, "m2", "bookmark.add", add) is None
+    assert await _max_seq(database) == before
+
+    # Another user can neither take the id nor edit or remove the bookmark.
+    assert await _run(database, OTHER_ID, "m3", "bookmark.add", add) == "SYNC_BOOKMARK_NOT_FOUND"
+    assert (
+        await _run(database, OTHER_ID, "m4", "bookmark.update", {"publicId": BOOKMARK_ID})
+        == "SYNC_BOOKMARK_NOT_FOUND"
+    )
+    assert (
+        await _run(database, OTHER_ID, "m5", "bookmark.remove", {"publicId": BOOKMARK_ID})
+        == "SYNC_BOOKMARK_NOT_FOUND"
+    )
+
+    start = await _max_seq(database)
+    update = {"publicId": BOOKMARK_ID, "timestamp": 50.5, "mode": "AUTOSKIP"}
+    assert await _run(database, OWNER_ID, "m6", "bookmark.update", update) is None
+    updated = await _ops(database, OWNER_ID, after=start)
+    value = updated[0].value
+    assert value is not None
+    assert (value["timestamp"], value["mode"], value["description"]) == (
+        50.5,
+        "AUTOSKIP",
+        "Bridge",
+    )
+
+    start = await _max_seq(database)
+    remove = {"publicId": BOOKMARK_ID}
+    assert await _run(database, OWNER_ID, "m7", "bookmark.remove", remove) is None
+    deletes = await _ops(database, OWNER_ID, after=start)
+    assert [(op.key, op.value) for op in deletes] == [(BOOKMARK_ID, None)]
+    # Removing it again is accepted.
+    assert await _run(database, OWNER_ID, "m8", "bookmark.remove", remove) is None
+
+
+async def test_bookmark_add_rejects_bad_arguments(database: AsyncSession) -> None:
+    await _install(database)
+    _, media_public_id = await _song(database)
+    base = {
+        "publicId": BOOKMARK_ID,
+        "mediaPublicId": media_public_id,
+        "timestamp": 1.0,
+        "description": None,
+        "mode": "NOTHING",
+    }
+    invalid = "SYNC_INVALID_ARGUMENTS"
+    assert await _run(database, OWNER_ID, "a1", "bookmark.add", {**base, "publicId": "x"}) == (
+        invalid
+    )
+    assert await _run(database, OWNER_ID, "a2", "bookmark.add", {**base, "timestamp": -1}) == (
+        invalid
+    )
+    assert await _run(
+        database, OWNER_ID, "a3", "bookmark.add", {**base, "mediaPublicId": "nope"}
+    ) == ("SYNC_MEDIA_NOT_FOUND")
+    assert (
+        await _run(database, OWNER_ID, "a4", "bookmark.update", {"publicId": BOOKMARK_ID})
+        == "SYNC_BOOKMARK_NOT_FOUND"
+    )

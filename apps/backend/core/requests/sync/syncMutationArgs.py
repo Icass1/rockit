@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from core.types.sync.syncRows import BookmarkModeName
+
 
 class SyncPlaylistRenameArgs(BaseModel):
     """Arguments of ``playlist.rename``."""
@@ -82,3 +84,33 @@ class SyncLikeMediaArgs(BaseModel):
     """Arguments of ``like.add`` and ``like.remove``: one media, or every song of an album."""
 
     mediaPublicIds: list[str]
+
+
+class SyncBookmarkAddArgs(BaseModel):
+    """Arguments of ``bookmark.add``.
+
+    The client picks the bookmark's public id, so the row it shows at once keeps its
+    key when the server confirms it.
+    """
+
+    publicId: str
+    mediaPublicId: str
+    # Seconds from the start of the media.
+    timestamp: float
+    description: str | None
+    mode: BookmarkModeName
+
+
+class SyncBookmarkUpdateArgs(BaseModel):
+    """Arguments of ``bookmark.update``; a field left None keeps its value."""
+
+    publicId: str
+    timestamp: float | None = None
+    description: str | None = None
+    mode: BookmarkModeName | None = None
+
+
+class SyncBookmarkRemoveArgs(BaseModel):
+    """Arguments of ``bookmark.remove``."""
+
+    publicId: str

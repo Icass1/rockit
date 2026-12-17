@@ -3,6 +3,7 @@
 
 import * as dto from "@/dto";
 import { IApiFetchOptions, TZodSchema } from "@/models/types/api";
+import type { HomeMixPeriod } from "@/models/types/homeMixPeriod";
 import { FastApiError, HttpResult } from "@/models/types/httpTypes";
 
 type Middleware = <T>(
@@ -1352,11 +1353,16 @@ export class BaseHttp {
         );
     }
 
-    static async getRecommendationsForYou(limit?: number, external?: boolean) {
+    static async getRecommendationsForYou(
+        limit?: number,
+        external?: boolean,
+        mix?: HomeMixPeriod
+    ) {
         const queryParams = new URLSearchParams();
         if (limit !== undefined) queryParams.append("limit", `${limit}`);
         if (external !== undefined)
             queryParams.append("external", `${external}`);
+        if (mix) queryParams.append("mix", mix);
         const queryString = queryParams.toString();
         return this.apiGetAsync(
             `/recommendation/for-you${queryString ? `?${queryString}` : ""}`,

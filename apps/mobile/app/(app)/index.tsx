@@ -19,11 +19,11 @@ import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
 import FeaturedCarousel from "@/components/Home/FeaturedCarousel";
 import HomeHeader from "@/components/Home/HomeHeader";
+import HomeMixes from "@/components/Home/HomeMixes";
 import HorizontalSongRow from "@/components/Home/HorizontalSongRow";
 import QuickSelectionsGrid from "@/components/Home/QuickSelectionsGrid";
 import HorizontalScrollList from "@/components/Media/HorizontalScrollList";
 import MediaCard from "@/components/Media/MediaCard";
-import AutoplayDiscovery from "@/components/Recommendations/AutoplayDiscovery";
 
 function useFadeIn(delay: number = 0) {
     const theme = useDesignTheme();
@@ -107,20 +107,6 @@ export default function HomeScreen() {
         );
     }
 
-    if (
-        data.isEmpty &&
-        !data.recommendations?.songs.length &&
-        !data.recommendations?.discover.length
-    ) {
-        return (
-            <SafeAreaView style={styles.container} edges={["top"]}>
-                <View style={styles.centerContainer}>
-                    <Text style={styles.emptyText}>{vocabulary.NO_SONGS}</Text>
-                </View>
-            </SafeAreaView>
-        );
-    }
-
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScrollView
@@ -146,6 +132,22 @@ export default function HomeScreen() {
                         />
                     </Animated.View>
                 )}
+
+                <HomeMixes
+                    familiar={data.songsByTimePlayed}
+                    daily={data.dailyMix}
+                    weekly={data.weeklyMix}
+                />
+
+                {data.isEmpty &&
+                    !data.mixesLoading &&
+                    !data.recommendations?.songs.length &&
+                    !data.dailyMix?.discover.length &&
+                    !data.weeklyMix?.discover.length && (
+                        <Text style={styles.emptyText}>
+                            {vocabulary.NO_SONGS}
+                        </Text>
+                    )}
 
                 {data.recentlyClickedMedia.length > 0 && (
                     <Animated.View style={section6}>
@@ -227,9 +229,6 @@ export default function HomeScreen() {
                             listKey="for-you"
                             onSongPress={handleSongPress}
                         />
-                        <AutoplayDiscovery
-                            items={data.recommendations.discover}
-                        />
                     </>
                 )}
 
@@ -261,6 +260,8 @@ const createStyles = (theme: DesignTheme) =>
             fontSize: theme.typography.label,
         },
         emptyText: {
+            textAlign: "center",
+            marginVertical: 28,
             color: theme.legacy.gray400,
             fontSize: theme.typography.label,
         },

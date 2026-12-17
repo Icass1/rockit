@@ -327,6 +327,12 @@ depends on it.
   versions are refused with close code `4400` and `SYNC_PROTOCOL_UNSUPPORTED`;
   the client then reports `unsupported` and stops reconnecting.
 - Document the deploy order: backend, then web and PWA, then the APK.
+- Clients from before the sync engine (the `develop` web app, PWA and installed
+  APKs) keep working against the new backend until S12. A slice that moves a
+  feature onto the engine keeps that feature's REST routes and durable `/ws`
+  messages; it does not delete them. The library and playlist messages are made
+  from the change log by `core/framework/sync/legacyMessages.py`, so writes from
+  REST routes, sync mutations, downloads and imports all reach old clients.
 
 ### 6.6 New primitives
 
@@ -666,10 +672,10 @@ verification items are listed so that none is skipped.
 
 - [ ] `libraryManager`, `playlistManager`, `albumManager` (web) (their reads and writes are gone; what remains is REST add-from-URL for provider results, the image upload, offline membership of downloaded songs, and relaying the `/ws` messages that REST add-from-URL and downloads still send)
 - [x] `useLibraryData` (mobile)
-- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders) (`playlist_renamed`, `playlist_deleted`, `library_media_removed`, `playlist_created` and `media_removed_from_playlist` are deleted; `library_media_added` and `media_added_to_playlist` are still sent by REST add-from-URL and downloads, and web views that read REST, such as library song search and the radio page, refresh on them)
+- [ ] WS messages `library_media_added`, `library_media_removed`, `playlist_created`, `playlist_renamed`, `playlist_deleted`, `media_added_to_playlist`, `media_removed_from_playlist` (enum, payload types, backend senders) (moved to S12 for clients from before the sync engine, §6.5: the backend sends all seven from the change log in `legacyMessages.py`, and no route sends them itself; the new clients' enum and payload types for five of them are deleted)
 - [ ] Their `eventManager` events if nothing else uses them (`PlaylistRenamed`, `PlaylistDeleted` and `PlaylistCreated` are deleted; web views still read from REST refetch on the others, which the web now dispatches once the server's rows change)
-- [x] `Http` methods for playlist and library reads and writes no client uses (update, delete, contributors, enable/disable entry, library add and remove, create, add and remove media and the user playlist list are gone)
-- [x] REST routes in `playlistController` that no client uses (keep image upload) (the same routes are gone; the web downloader adds through commands now)
+- [ ] `Http` methods for playlist and library reads and writes no client uses (moved to S12: the methods came back with the routes, as they are generated from them; new clients do not call them)
+- [ ] REST routes in `playlistController` that no client uses (keep image upload) (moved to S12: restored for clients from before the sync engine, §6.5, with the library add/remove, like/unlike and liked-list routes; the web downloader adds through commands now)
 
 **Verify**
 
@@ -688,7 +694,7 @@ verification items are listed so that none is skipped.
 - [x] Mobile like buttons use commands and selectors (player like button, song and collection menus)
 - [x] Mobile liked playlist screen reads selectors (`SyncLikedScreen` lists `selectLikedMedia` through `SyncCollectionPager`; web search on the liked page is local too)
 - [x] Delete like state in `mediaManager`, the liked-media fetches and their `Http` methods (web and mobile; `useCollectionLikes` and `setCollectionSongsLiked` too)
-- [x] Delete `/user/liked-media`, `/user/like/*` routes if unused (with their request and response models; `/featured/liked` stays for featured queues)
+- [ ] Delete `/user/liked-media`, `/user/like/*` routes if unused (moved to S12: restored for clients from before the sync engine, §6.5; `/featured/liked` stays for featured queues)
 - [ ] Verify: liking one song re-renders only that row (React profiler) (covered by `useLikes.test.tsx`, which counts renders of a second row; not profiled in the running app)
 - [ ] Verify: two-client test and §2 budgets (likes added to `twoClients.ts`, live, offline and optimistic-versus-log; not run here, it needs PostgreSQL; budgets not measured)
 
@@ -822,7 +828,7 @@ verification items are listed so that none is skipped.
 ### 12.16 S12 — cleanup
 
 - [ ] Enforce the `Http` lint rule in every UI folder
-- [ ] Remove every durable-state message from `/ws`; only playback, presence, progress and listen together remain
+- [ ] Remove every durable-state message from `/ws`; only playback, presence, progress and listen together remain (with `core/framework/sync/legacyMessages.py`, once no supported client from before the sync engine is left)
 - [ ] Delete `useFetch` in web and mobile
 - [ ] Delete manager code left only mirroring server state
 - [ ] Delete `Http` methods with no caller

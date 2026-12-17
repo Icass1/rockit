@@ -805,6 +805,7 @@ export {
     type StreakBattleChallengeRequest,
 } from "./streakBattleChallengeRequest";
 export { StreakResponseSchema, type StreakResponse } from "./streakResponse";
+export { SyncAlbumRowSchema, type SyncAlbumRow } from "./syncAlbumRow";
 export {
     SyncBootstrapBeginMessageSchema,
     type SyncBootstrapBeginMessage,
@@ -905,6 +906,7 @@ export {
     type SyncPlaylistSetDisabledArgs,
 } from "./syncPlaylistSetDisabledArgs";
 export { SyncRowOpSchema, type SyncRowOp } from "./syncRowOp";
+export { SyncSongMediaSchema, type SyncSongMedia } from "./syncSongMedia";
 export {
     SyncSubscribeRequestSchema,
     type SyncSubscribeRequest,
@@ -913,6 +915,7 @@ export {
     SyncUnsubscribeRequestSchema,
     type SyncUnsubscribeRequest,
 } from "./syncUnsubscribeRequest";
+export { SyncVideoMediaSchema, type SyncVideoMedia } from "./syncVideoMedia";
 export {
     SyncWelcomeMessageSchema,
     type SyncWelcomeMessage,

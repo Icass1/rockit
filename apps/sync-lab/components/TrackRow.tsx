@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import type { SyncMediaRow } from "@/dto";
+import type { SyncPlayable } from "@/models/types/syncCatalog";
 import { Artwork } from "@/components/Artwork";
 
 function duration(ms: number | null | undefined): string {
@@ -9,16 +9,15 @@ function duration(ms: number | null | undefined): string {
 }
 
 export function TrackRow({
-    row,
+    media,
     index,
     actions,
 }: {
-    row: SyncMediaRow;
+    media: SyncPlayable;
     index: number;
     /** Buttons shown at the end of the row. */
     actions?: ReactNode;
 }): JSX.Element {
-    const media = row.media;
     const artists =
         "artists" in media ? media.artists.map((a) => a.name).join(", ") : "";
     const length = "duration_ms" in media ? duration(media.duration_ms) : "";

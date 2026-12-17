@@ -1,7 +1,8 @@
-import type { SyncCollectionRow, SyncMediaRow } from "@/dto";
+import type { SyncCollectionRow } from "@/dto";
 import type { SyncCollectionView } from "@/models/interfaces/syncCollection";
 import type { SyncReader } from "@/models/interfaces/syncEngine";
 import type { TMedia } from "@/models/types/media";
+import { selectPlayable } from "@/lib/sync/domain/selectors/catalogSelectors";
 import {
     SYNC_TABLES,
     syncTableOf,
@@ -25,8 +26,8 @@ export function selectCollection(
     for (const entry of row.entries) {
         const table = syncTableOf(entry.type);
         if (table === SYNC_TABLES.media) {
-            const item = reader.get<SyncMediaRow>(table, entry.publicId);
-            if (item) media.push(item.media);
+            const item = selectPlayable(reader, entry.publicId);
+            if (item) media.push(item);
         } else if (table === SYNC_TABLES.collections) {
             const item = reader.get<SyncCollectionRow>(table, entry.publicId);
             if (item) media.push(item.summary);

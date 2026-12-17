@@ -1,9 +1,10 @@
 """The user's library and every album, playlist and playable media it reaches.
 
-Three client tables: ``library`` (what the user saved), ``collections`` (albums and
-playlists with their ordered entries) and ``media`` (songs, videos, stations). The
-rows cover the library, the media the user likes and the client's subscriptions,
-followed through every collection they contain.
+Five client tables: ``library`` (what the user saved), ``collections`` (albums and
+playlists with their ordered entries), ``media`` (songs, videos, stations), and
+``albums`` and ``artists``, the catalog rows songs and videos point at instead of
+repeating them. The rows cover the library, the media the user likes and the
+client's subscriptions, followed through every collection they contain.
 """
 
 from collections.abc import Sequence
@@ -20,6 +21,8 @@ from core.access.syncAccess import (
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.sync.features.media.mediaImpact import SyncImpactResolver
 from core.framework.sync.features.media.mediaRows import (
+    ALBUMS_TABLE,
+    ARTISTS_TABLE,
     COLLECTIONS_TABLE,
     LIBRARY_TABLE,
     MEDIA_TABLE,
@@ -45,7 +48,13 @@ LIBRARY_CHUNK_SIZE = 1000
 
 class MediaSyncSource(SyncSource):
     name: ClassVar[str] = "media"
-    tables: ClassVar[tuple[str, ...]] = (LIBRARY_TABLE, COLLECTIONS_TABLE, MEDIA_TABLE)
+    tables: ClassVar[tuple[str, ...]] = (
+        LIBRARY_TABLE,
+        COLLECTIONS_TABLE,
+        MEDIA_TABLE,
+        ALBUMS_TABLE,
+        ARTISTS_TABLE,
+    )
     watched_tables: ClassVar[tuple[str, ...]] = (
         "user_library_media",
         "user_liked_media",
@@ -108,8 +117,12 @@ class MediaSyncSource(SyncSource):
             self._library_batch(entries=entries[start : start + LIBRARY_CHUNK_SIZE])
             for start in range(0, len(entries), LIBRARY_CHUNK_SIZE)
         ]
+        # Album and artist rows go out with the first batch that needs them.
+        sent: set[tuple[str, str]] = set()
         batches.extend(
-            self._entity_batch(context=context, refs=refs[start : start + ROWS_CHUNK_SIZE])
+            self._entity_batch(
+                context=context, refs=refs[start : start + ROWS_CHUNK_SIZE], sent=sent
+            )
             for start in range(0, len(refs), ROWS_CHUNK_SIZE)
         )
         return Result[SyncSnapshot].ok(SyncSnapshot(totals=totals, batches=batches))
@@ -122,10 +135,12 @@ class MediaSyncSource(SyncSource):
         return SyncBatch(count=len(entries), build=build)
 
     @staticmethod
-    def _entity_batch(context: SyncContext, refs: list[SyncMediaRef]) -> SyncBatch:
+    def _entity_batch(
+        context: SyncContext, refs: list[SyncMediaRef], sent: set[tuple[str, str]]
+    ) -> SyncBatch:
         async def build(session: AsyncSession) -> Result[list[SyncRowOp]]:
             return await SyncRows.entity_ops_async(
-                session=session, user_id=context.user_id, refs=refs
+                session=session, user_id=context.user_id, refs=refs, sent=sent
             )
 
         return SyncBatch(count=len(refs), build=build)
@@ -153,12 +168,23 @@ class MediaSyncSource(SyncSource):
                 user_id=context.user_id,
                 ids=list(impact.entities),
                 subscriptions=list(context.subscriptions),
+                album_ids=list(impact.albums),
             )
             if reach.is_not_ok():
                 logger.error(f"Could not check what the change reaches. {reach.info()}")
                 return Result[list[SyncRowOp]].from_result(reach)
             if not reach.result():
                 return Result[list[SyncRowOp]].ok([])
+        # Songs point at their album's catalog row: rebuilding the held ones sends
+        # the changed album (and its artists) along with them.
+        if impact.albums:
+            songs = await SyncAccess.album_songs_async(
+                session=session, album_ids=list(impact.albums)
+            )
+            if songs.is_not_ok():
+                logger.error(f"Could not resolve the songs of changed albums. {songs.info()}")
+                return Result[list[SyncRowOp]].from_result(songs)
+            impact.entities.update(songs.result())
         library = await SyncAccess.library_async(session=session, user_id=context.user_id)
         if library.is_not_ok():
             logger.error(f"Could not read the library. {library.info()}")

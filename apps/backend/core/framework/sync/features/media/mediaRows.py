@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,8 @@ logger = getLogger(__name__)
 LIBRARY_TABLE = "library"
 COLLECTIONS_TABLE = "collections"
 MEDIA_TABLE = "media"
+ALBUMS_TABLE = "albums"
+ARTISTS_TABLE = "artists"
 
 COLLECTION_TYPES: frozenset[int] = frozenset(
     (MediaTypeEnum.ALBUM.value, MediaTypeEnum.PLAYLIST.value)
@@ -41,6 +44,38 @@ PLAYABLE_TYPES: frozenset[int] = frozenset(
 )
 
 _Playable = BaseSongWithAlbumResponse | BaseVideoResponse | BaseStationResponse
+
+
+def split_playable(data: dict[str, Any], catalog: dict[tuple[str, str], dict[str, Any]]) -> None:
+    """Turn a dumped song or video into its ``media`` row value, in place.
+
+    Its album and artists become ids, and their own rows go into ``catalog``,
+    keyed by table and public id, so a batch sends each of them once. Stations
+    have neither and stay as they are.
+    """
+    kind = data.get("type")
+    if kind not in ("song", "video"):
+        return
+    data["artistPublicIds"] = _take_artists(data, catalog)
+    if kind == "song":
+        album: dict[str, Any] = data.pop("album")
+        album_id: str = album["publicId"]
+        if album_id:
+            album["artistPublicIds"] = _take_artists(album, catalog)
+            catalog[(ALBUMS_TABLE, album_id)] = album
+            data["albumPublicId"] = album_id
+        else:
+            # A song without an album, such as a single upload.
+            data["albumPublicId"] = None
+
+
+def _take_artists(
+    data: dict[str, Any], catalog: dict[tuple[str, str], dict[str, Any]]
+) -> list[str]:
+    artists: list[dict[str, Any]] = data.pop("artists")
+    for artist in artists:
+        catalog[(ARTISTS_TABLE, artist["publicId"])] = artist
+    return [artist["publicId"] for artist in artists]
 
 
 def table_of(media_type_key: int) -> str | None:
@@ -68,9 +103,17 @@ class SyncRows:
 
     @staticmethod
     async def entity_ops_async(
-        session: AsyncSession, user_id: int, refs: Sequence[SyncMediaRef]
+        session: AsyncSession,
+        user_id: int,
+        refs: Sequence[SyncMediaRef],
+        sent: set[tuple[str, str]] | None = None,
     ) -> Result[list[SyncRowOp]]:
-        """Build the rows of the given media; media the user cannot see are deleted."""
+        """Build the rows of the given media; media the user cannot see are deleted.
+
+        Songs and videos come with the ``albums`` and ``artists`` rows they point
+        at. A bootstrap passes ``sent``, the album and artist rows earlier batches
+        built, so each goes out once.
+        """
         collections = [ref for ref in refs if ref.media_type_key in COLLECTION_TYPES]
         playable = [ref for ref in refs if ref.media_type_key in PLAYABLE_TYPES]
         ops: list[SyncRowOp] = []
@@ -83,7 +126,7 @@ class SyncRows:
                 return Result[list[SyncRowOp]].from_result(collection_ops)
             ops.extend(collection_ops.result())
         if playable:
-            media_ops = await SyncRows._media_ops_async(session=session, refs=playable)
+            media_ops = await SyncRows._media_ops_async(session=session, refs=playable, sent=sent)
             if media_ops.is_not_ok():
                 logger.error(f"Could not build media rows. {media_ops.info()}")
                 return Result[list[SyncRowOp]].from_result(media_ops)
@@ -182,12 +225,13 @@ class SyncRows:
 
     @staticmethod
     async def _media_ops_async(
-        session: AsyncSession, refs: list[SyncMediaRef]
+        session: AsyncSession, refs: list[SyncMediaRef], sent: set[tuple[str, str]] | None
     ) -> Result[list[SyncRowOp]]:
         by_type: defaultdict[int, list[str]] = defaultdict(list)
         for ref in refs:
             by_type[ref.media_type_key].append(ref.public_id)
-        ops: list[SyncRowOp] = []
+        media_ops: list[SyncRowOp] = []
+        catalog: dict[tuple[str, str], dict[str, Any]] = {}
         found: set[str] = set()
         for media_type_key, public_ids in by_type.items():
             built = await SyncRows._read_media_async(
@@ -199,14 +243,27 @@ class SyncRows:
             for item in built.result():
                 public_id = item.publicId
                 found.add(public_id)
-                ops.append(
+                data = item.model_dump(mode="json")
+                split_playable(data=data, catalog=catalog)
+                media_ops.append(
                     SyncRowOp(
                         table=MEDIA_TABLE,
                         key=public_id,
                         # Same shape as SyncMediaRow, without validating the media again.
-                        value={"publicId": public_id, "media": item.model_dump(mode="json")},
+                        value={"publicId": public_id, "media": data},
                     )
                 )
+        if sent is not None:
+            catalog = {key: value for key, value in catalog.items() if key not in sent}
+            sent.update(catalog)
+        # Artists and albums first, then the media pointing at them.
+        ops = [
+            SyncRowOp(table=table, key=key, value=value)
+            for (table, key), value in sorted(
+                catalog.items(), key=lambda item: item[0][0] != ARTISTS_TABLE
+            )
+        ]
+        ops.extend(media_ops)
         ops.extend(
             SyncRowOp(table=MEDIA_TABLE, key=ref.public_id, value=None)
             for ref in refs

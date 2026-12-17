@@ -24,10 +24,6 @@ import { useIncrementalList } from "@/hooks/useIncrementalList";
 import { useInView } from "@/hooks/useInView";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { libraryTopAlbumsQuery } from "@/lib/runtime/libraryQueries";
-import {
-    expandAlbumsToPlayable,
-    expandPlaylistsToPlayable,
-} from "@/lib/services/mediaService";
 import DownloadLibraryButton from "@/components/Library/DownloadLibraryButton";
 import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
 import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
@@ -560,39 +556,18 @@ function LibraryListsContent({
         rockIt.mediaPlayerManager.play();
     };
 
-    const handlePlayAlbums = async (): Promise<void> => {
-        if (filtered.albums.length === 0) return;
-        let hadFailures = false;
-        const albumSongs = await expandAlbumsToPlayable(filtered.albums, () => {
-            hadFailures = true;
-        });
-        if (hadFailures)
-            rockIt.notificationManager.notifyWarn(
-                $vocabulary.ERROR_GETTING_QUEUE
-            );
-        if (albumSongs.length === 0) return;
-        rockIt.queueManager.setMedia(albumSongs, "library-albums");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
+    const handlePlayAlbums = (): void => {
+        void rockIt.queueManager.playCollectionsAsync(
+            filtered.albums.map((album) => album.publicId),
+            "library-albums"
+        );
     };
 
-    const handlePlayPlaylists = async (): Promise<void> => {
-        if (filtered.playlists.length === 0) return;
-        let hadFailures = false;
-        const playlistSongs = await expandPlaylistsToPlayable(
-            filtered.playlists,
-            () => {
-                hadFailures = true;
-            }
+    const handlePlayPlaylists = (): void => {
+        void rockIt.queueManager.playCollectionsAsync(
+            filtered.playlists.map((playlist) => playlist.publicId),
+            "library-playlists"
         );
-        if (hadFailures)
-            rockIt.notificationManager.notifyWarn(
-                $vocabulary.ERROR_GETTING_QUEUE
-            );
-        if (playlistSongs.length === 0) return;
-        rockIt.queueManager.setMedia(playlistSongs, "library-playlists");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
     };
 
     return (

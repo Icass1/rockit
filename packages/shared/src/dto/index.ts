@@ -854,6 +854,11 @@ export {
     type SyncLibraryMediaArgs,
 } from "./syncLibraryMediaArgs";
 export { SyncLibraryRowSchema, type SyncLibraryRow } from "./syncLibraryRow";
+export {
+    SyncLikeMediaArgsSchema,
+    type SyncLikeMediaArgs,
+} from "./syncLikeMediaArgs";
+export { SyncLikeRowSchema, type SyncLikeRow } from "./syncLikeRow";
 export { SyncMediaRowSchema, type SyncMediaRow } from "./syncMediaRow";
 export {
     SyncMetricSummarySchema,

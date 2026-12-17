@@ -72,9 +72,11 @@ On `refactor/sync-engine`:
   for one user) and `rows_for_ids_async` (fetch and subscribe).
 - `register_sync_source` and `@sync_mutation` registry. Features register
   themselves, so the engine knows nothing about media.
-- One source so far, `MediaSyncSource`, with client tables `library`,
-  `collections` and `media`, plus the playlist mutations create, rename, add
-  media and remove media.
+- Two sources so far: `MediaSyncSource`, with client tables `library`,
+  `collections` and `media` and the playlist and library mutations, and
+  `LikesSyncSource`, with the client table `likes` and `like.add` /
+  `like.remove`. Liked media are roots of the media source's graph, so their
+  rows are on the device whether or not they are in the library.
 - Change log: `sync.change` written by triggers, commit sequence, `NOTIFY
   rockit_sync`, `sync.applied_mutation` for idempotency, 30-day pruning. A client
   whose cursor is older than the log re-bootstraps.
@@ -678,17 +680,17 @@ verification items are listed so that none is skipped.
 
 ### 12.6 S2 — likes
 
-- [ ] Backend `likes` source watching `user_liked_media`
-- [ ] Mutations `like.add` and `like.remove` with handler tests
-- [ ] Domain table, mutations, selectors (`isLiked`, liked list) and commands
-- [ ] Web like buttons use commands and selectors
-- [ ] Web liked playlist page reads selectors
-- [ ] Mobile like buttons use commands and selectors
-- [ ] Mobile liked playlist screen reads selectors
-- [ ] Delete like state in `mediaManager`, the liked-media fetches and their `Http` methods
-- [ ] Delete `/user/liked-media`, `/user/like/*` routes if unused
-- [ ] Verify: liking one song re-renders only that row (React profiler)
-- [ ] Verify: two-client test and §2 budgets
+- [x] Backend `likes` source watching `user_liked_media` (`LikesSyncSource`, one row per liked media keyed by its public id; the media source adds liked media to its graph roots in the same query, so a liked song outside the library has its row on the device and follows catalog edits; a new client table, so `SCHEMA_VERSION` is now 2)
+- [x] Mutations `like.add` and `like.remove` with handler tests (both take a list of media, so liking a whole album is one mutation; only songs, videos and stations can be liked; `test_sync_likes.py`, not run here: it needs `ROCKIT_TEST_DATABASE_URL`)
+- [x] Domain table, mutations, selectors (`isLiked`, liked list) and commands (`likesTable`, `likeMutations`, `selectIsLiked`, `selectLikedMedia`, `selectCollectionLikes`, `likeCommands`; headless `useIsLiked`, `useLikedMedia`, `useCollectionLikeState`, `useLikeCommands`)
+- [x] Web like buttons use commands and selectors (row, footer and PiP like buttons, the song and collection menus, friend activity; like-all on a featured list reads its songs through a `RemoteQuery`)
+- [x] Web liked playlist page reads selectors (`SyncLikedClient`; the server sends only the frame)
+- [x] Mobile like buttons use commands and selectors (player like button, song and collection menus)
+- [ ] Mobile liked playlist screen reads selectors (it still renders the REST featured list through `FeaturedScreen`)
+- [x] Delete like state in `mediaManager`, the liked-media fetches and their `Http` methods (web and mobile; `useCollectionLikes` and `setCollectionSongsLiked` too)
+- [x] Delete `/user/liked-media`, `/user/like/*` routes if unused (with their request and response models; `/featured/liked` stays for the mobile liked screen and featured queues)
+- [ ] Verify: liking one song re-renders only that row (React profiler) (covered by `useLikes.test.tsx`, which counts renders of a second row; not profiled in the running app)
+- [ ] Verify: two-client test and §2 budgets (likes added to `twoClients.ts`, live, offline and optimistic-versus-log; not run here, it needs PostgreSQL; budgets not measured)
 
 ### 12.7 S3 — settings
 

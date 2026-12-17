@@ -277,7 +277,7 @@ describe("SyncClient", () => {
             cursor: 10,
             pendingMutations: 0,
             roundTripMs: null,
-            rows: { library: 1, collections: 1, media: 0 },
+            rows: { library: 1, collections: 1, media: 0, likes: 0 },
         });
         const id = client.mutate("playlist.rename", {
             publicId: "pl1",

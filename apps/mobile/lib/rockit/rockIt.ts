@@ -14,7 +14,6 @@ import {
     StationManager,
     type SessionResponse,
 } from "@rockit/shared";
-import { atom } from "nanostores";
 import { Http } from "@/lib/http";
 import { BookmarkManager } from "@/lib/managers/bookmarkManager";
 import { LockScreenManager } from "@/lib/managers/lockScreenManager";
@@ -26,50 +25,10 @@ import { vocabularyManager } from "@/lib/managers/vocabularyManager";
 import { toasterManager } from "@/lib/toasterManager";
 import { webSocketManager } from "@/lib/webSocketManager";
 
+/** Likes live in the synced copy: read ``useIsLiked`` and write ``useLikeCommands``. */
 class MediaManager {
-    likedMediaAtom = atom<string[]>([]);
-
     getMedia(publicId: string): Promise<HttpResult<MediaResponse>> {
         return Http.getMediaAsync(publicId);
-    }
-
-    async fetchLikedMedia(): Promise<void> {
-        const session = userManager.sessionAtom.get();
-        if (!session) return;
-        const result = await Http.getLikedMedia();
-        if (userManager.sessionAtom.get() === session && result.isOk())
-            this.likedMediaAtom.set(result.result.media);
-    }
-    private readonly liking = new Set<string>();
-    async toggleLikeMedia(publicId: string): Promise<void> {
-        if (this.liking.has(publicId)) return;
-        const session = userManager.sessionAtom.get();
-        if (!session) return;
-        this.liking.add(publicId);
-        try {
-            const isLiked = this.likedMediaAtom.get().includes(publicId);
-            const response = isLiked
-                ? await Http.unlikeMedia(publicId)
-                : await Http.likeMediaAsync({ publicIds: [publicId] });
-            if (userManager.sessionAtom.get() !== session) return;
-            if (!response.isOk()) {
-                toasterManager.notifyError(vocabularyManager.vocabulary.ERROR);
-                return;
-            }
-            const current = this.likedMediaAtom.get();
-            this.likedMediaAtom.set(
-                isLiked
-                    ? current.filter((id) => id !== publicId)
-                    : current.includes(publicId)
-                      ? current
-                      : [...current, publicId]
-            );
-        } catch {
-            if (userManager.sessionAtom.get() === session)
-                toasterManager.notifyError(vocabularyManager.vocabulary.ERROR);
-        } finally {
-            this.liking.delete(publicId);
-        }
     }
 }
 
@@ -130,7 +89,6 @@ class RockIt {
             this.bookmarkManager.init();
             await this.userManager.init();
             if (generation !== this._generation) return;
-            void this.mediaManager.fetchLikedMedia();
             await this.queueManager.init();
             if (generation !== this._generation) return;
             this.lockScreenManager.init();
@@ -164,7 +122,6 @@ class RockIt {
         this.queueManager.reset();
         this.lockScreenManager.destroy();
         this.userManager.stop();
-        this.mediaManager.likedMediaAtom.set([]);
         this._initialized = false;
         this._username = undefined;
     }

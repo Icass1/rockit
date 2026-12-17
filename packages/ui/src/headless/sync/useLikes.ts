@@ -1,15 +1,20 @@
 import { useContext, useEffect, useMemo } from "react";
+import { isFeaturedCollectionId } from "@rockit/shared";
 import { likeCommands } from "@rockit/shared/lib/sync/domain/commands/likeCommands";
+import type { FeaturedSongIdsParams } from "@rockit/shared/lib/sync/domain/queries/featuredSongIdsQuery";
 import {
     selectCollectionLikes,
     selectIsLiked,
     selectLikedMedia,
+    selectLikesOf,
 } from "@rockit/shared/lib/sync/domain/selectors/likeSelectors";
 import { SYNC_TABLES } from "@rockit/shared/lib/sync/domain/tables/syncTableNames";
+import type { RemoteQueryDefinition } from "@rockit/shared/models/interfaces/remoteQuery";
 import type { SyncCollectionLikes } from "@rockit/shared/models/interfaces/syncLikes";
 import type { TMedia } from "@rockit/shared/models/types/media";
 import { SyncClientContext } from "./syncContext";
 import { useOptionalSyncQuery } from "./useOptionalSyncQuery";
+import { useRemoteQuery } from "./useRemoteQuery";
 
 const NO_MEDIA: TMedia[] = [];
 
@@ -31,18 +36,32 @@ export function useLikedMedia(): TMedia[] {
 }
 
 /**
- * How much of an album or playlist the user likes, or ``null`` while the
- * device does not hold it. While ``enabled``, one outside the library is
- * subscribed, so the server sends its entries.
+ * How much of an album, playlist or featured list the user likes, or ``null``
+ * while its songs are not known. While ``enabled``, an album or playlist
+ * outside the library is subscribed, so the server sends its entries; a
+ * featured list's songs come from ``featuredSongIds``, which each app builds
+ * once with ``featuredSongIdsQuery``.
  */
 export function useCollectionLikeState(
     publicId: string,
-    enabled = true
+    enabled: boolean,
+    featuredSongIds: RemoteQueryDefinition<FeaturedSongIdsParams, string[]>
 ): SyncCollectionLikes | null {
     const client = useContext(SyncClientContext);
-    const state = useOptionalSyncQuery(
-        (reader) => selectCollectionLikes(reader, publicId),
-        [publicId],
+    const featured = isFeaturedCollectionId(publicId);
+    const remote = useRemoteQuery(
+        featuredSongIds,
+        featured && enabled ? publicId : null
+    );
+    const featuredIds = featured ? remote.data : undefined;
+    const collection = useOptionalSyncQuery(
+        (reader) =>
+            featuredIds
+                ? selectLikesOf(reader, featuredIds)
+                : featured
+                  ? null
+                  : selectCollectionLikes(reader, publicId),
+        [publicId, featured, featuredIds],
         null
     );
     const inLibrary = useOptionalSyncQuery(
@@ -51,11 +70,11 @@ export function useCollectionLikeState(
         false
     );
     useEffect(() => {
-        if (!client || !enabled || inLibrary || !publicId) return;
+        if (!client || !enabled || featured || inLibrary || !publicId) return;
         client.subscribe([publicId]);
         return () => client.unsubscribe([publicId]);
-    }, [client, enabled, inLibrary, publicId]);
-    return state;
+    }, [client, enabled, featured, inLibrary, publicId]);
+    return collection;
 }
 
 /** Like commands bound to the signed-in user's client; no-ops without one. */

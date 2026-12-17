@@ -686,9 +686,9 @@ verification items are listed so that none is skipped.
 - [x] Web like buttons use commands and selectors (row, footer and PiP like buttons, the song and collection menus, friend activity; like-all on a featured list reads its songs through a `RemoteQuery`)
 - [x] Web liked playlist page reads selectors (`SyncLikedClient`; the server sends only the frame)
 - [x] Mobile like buttons use commands and selectors (player like button, song and collection menus)
-- [ ] Mobile liked playlist screen reads selectors (it still renders the REST featured list through `FeaturedScreen`)
+- [x] Mobile liked playlist screen reads selectors (`SyncLikedScreen` lists `selectLikedMedia` through `SyncCollectionPager`; web search on the liked page is local too)
 - [x] Delete like state in `mediaManager`, the liked-media fetches and their `Http` methods (web and mobile; `useCollectionLikes` and `setCollectionSongsLiked` too)
-- [x] Delete `/user/liked-media`, `/user/like/*` routes if unused (with their request and response models; `/featured/liked` stays for the mobile liked screen and featured queues)
+- [x] Delete `/user/liked-media`, `/user/like/*` routes if unused (with their request and response models; `/featured/liked` stays for featured queues)
 - [ ] Verify: liking one song re-renders only that row (React profiler) (covered by `useLikes.test.tsx`, which counts renders of a second row; not profiled in the running app)
 - [ ] Verify: two-client test and §2 budgets (likes added to `twoClients.ts`, live, offline and optimistic-versus-log; not run here, it needs PostgreSQL; budgets not measured)
 

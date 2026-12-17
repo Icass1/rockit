@@ -23,7 +23,7 @@ logger = getLogger(__name__)
 
 # Bump when a row shape changes, together with ``ROCKIT_SYNC_SCHEMA_VERSION`` in the
 # shared client: clients on another version re-bootstrap.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 MutationHandler = Callable[[AsyncSession, int, Any], Awaitable[Result[bool]]]
 

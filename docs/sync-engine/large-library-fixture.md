@@ -63,6 +63,9 @@ The browser run uses Playwright's Chromium with the IndexedDB adapter.
 - `heapMb`: heap growth across the bootstrap.
 - `coldStartMs`: a new client loading the stored copy until it can render.
 - `libraryQueryMs`: the sync-lab library selector over the whole library.
+- `librarySelectorMs`: the apps' `selectLibraryItems` over the whole library,
+  songs rebuilt with their album and artists rows; `librarySelectorRepeatMs`
+  runs it again, reusing the rebuilt rows.
 - `playlistIndexMs`: the user's playlists through `library.byType`.
 - `unrelatedRerun`: whether a change to one row re-ran a query that reads another.
 
@@ -119,3 +122,41 @@ What the numbers say:
   indicated by desktop numbers.
 - The first-login wait is dominated by the server's bootstrap build (about
   11.5 s, down from 25 s), not by the client (under 1 s in memory).
+
+### Normalized catalog rows (schema 3)
+
+Songs and videos now name their album and artists by id; `albums` and
+`artists` rows hold them once (`SCHEMA_VERSION` 3). Clients rebuild the API
+shape in `selectPlayable`, keeping one object per row until a row it points at
+changes.
+
+These runs could not use the backend test's dump (no PostgreSQL role for it
+here). Both dumps were written from the fixture's values with the backend's
+own response models and `split_playable`, in the bootstrap's order and
+batches. The old-shape dump's media rows average 1,214 bytes against 1,255
+measured from the real dump, so the shapes match within a few percent.
+
+| Rows | Library | Collections | Media | Albums | Artists | All |
+| --- | --- | --- | --- | --- | --- | --- |
+| Embedded (before) | 5.0 MB | 12.9 MB | 60.7 MB (1,214 B each) | — | — | 78.7 MB |
+| Normalized | 5.0 MB | 12.9 MB | 25.0 MB (499 B each) | 1.0 MB | 0.2 MB | 44.2 MB |
+
+Headless Chromium 158, IndexedDB, three runs each (2026-12-17):
+
+| Shape | Bootstrap in memory | Durable | Heap growth | Cold start | Library selector | Repeat |
+| --- | --- | --- | --- | --- | --- | --- |
+| Embedded (before) | 0.82–0.87 s | 1.30–1.35 s | 74 MB | 547–559 ms | 22–28 ms | 14–22 ms |
+| Normalized | 0.65–0.67 s | 0.90–0.92 s | 44 MB | 406–414 ms | 84–89 ms | 31–37 ms |
+
+- Cold start dropped by about 140 ms (28 %), persisting a bootstrap by 0.4 s
+  and the heap by 30 MB. It still misses the 300 ms budget; what remains is
+  mostly the 12.9 MB of collection rows and the 5 MB of library rows.
+- Rebuilding songs costs the library selector: the first run after a start
+  rebuilds all 50,000 (store reads and new objects, about 60 ms more). Later
+  runs reuse them and only check that no album or artist row changed (two
+  table lookups per song), about 15 ms more than before. A start until the
+  library can render still gets faster: cold start plus first run is about
+  500 ms against 570 ms.
+- An album or artist change makes every rebuilt song check its own rows once
+  (about the cost of the first run, without the new objects); songs whose
+  rows did not change keep their identity, so their rows do not re-render.

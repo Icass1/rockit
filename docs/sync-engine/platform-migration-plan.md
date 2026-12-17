@@ -230,7 +230,7 @@ library results shown immediately while provider results load.
 | --- | --- | --- | --- | --- |
 | Library | Synced | `library` (exists) | `library.add`, `library.remove` | `library_media_added/removed` WS, `libraryManager`, mobile `useLibraryData` |
 | Playlists | Synced | `collections`, `media` (exist) | create, rename, delete, addMedia, removeMedia, reorder, setDisabled, addContributor, removeContributor, setImage (image uploaded via REST, then the mutation points to it) | `playlist_created/renamed/deleted`, `media_added/removed_to_playlist` WS, `playlistManager`, `albumManager` |
-| Albums, songs, artists, videos | Cached catalog | `collections`, `media`, new `artists` | — | `/media/album`, `/media/song`, `/media/{id}` fetches in managers and mobile `useMedia` |
+| Albums, songs, artists, videos | Cached catalog | `collections`, `media`, `albums`, `artists` | — | `/media/album`, `/media/song`, `/media/{id}` fetches in managers and mobile `useMedia` |
 | Liked media | Synced | `likes` | `like.add`, `like.remove` | `/user/liked-media`, `/user/like/*`, `mediaManager` like state |
 | User settings | Synced | `settings` (one row) | lang, theme, crossfade, volume, repeat mode, random queue, loudness normalization, download settings, heatmap visibility | `/user/*` setters, `userManager` / `baseUserManager` mirrored atoms |
 | Profile, password, avatar | REST | `settings` / `profile` row reflects the result | — | Kept; mobile and web read the profile from sync |
@@ -540,7 +540,7 @@ verification items are listed so that none is skipped.
 - [x] Index media by album
 - [x] Return structurally shared results from selectors so unchanged rows keep their identity
 - [ ] Re-measure; if memory exceeds its budget, implement paging of `media` rows from storage (re-measured on desktop after the chunked storage: 77 MB, paging not indicated; phones pending)
-- [ ] Bring the IndexedDB cold start within budget (the base is now stored in chunks of 1,000 JSON rows: 2.1 s → 0.53 s, and persisting a bootstrap 6.9 s → 1.3 s; the rest is parsing 91 MB of rows, 63 MB of them media rows that each repeat their album and artists, so the budget waits for normalized catalog rows, see §12.3)
+- [ ] Bring the IndexedDB cold start within budget (the base is now stored in chunks of 1,000 JSON rows: 2.1 s → 0.53 s, and persisting a bootstrap 6.9 s → 1.3 s; normalized catalog rows (§12.3) then cut the rows from 79 MB to 44 MB and cold start to about 0.41 s on a dump of the same shape, see `large-library-fixture.md`; still over 300 ms, mostly collection and library rows)
 - [x] Speed up the server bootstrap build: about 25 s for the fixture, 75 ms per 200-row batch (now about 11.5 s: songs grouped by album, array lookups, 500-row batches built two ahead, and the start-up heap frozen out of garbage collection; see `large-library-fixture.md`)
 
 **Shared React bindings**
@@ -602,7 +602,7 @@ verification items are listed so that none is skipped.
 - [x] Split `rockitSync.ts` into one file per table and one per feature
 - [x] Move sync types to `models/` directories, as the repository rules require
 - [x] Update imports in the tests (and the sync-lab only as far as it must still build); delete the old paths
-- [ ] Normalize catalog rows: songs point to album and `artists` rows instead of embedding them (bumps `SCHEMA_VERSION`), then re-measure the IndexedDB cold start against its 300 ms budget (§12.2)
+- [ ] Normalize catalog rows: songs point to album and `artists` rows instead of embedding them (bumps `SCHEMA_VERSION`), then re-measure the IndexedDB cold start against its 300 ms budget (§12.2) (done: `albums` and `artists` tables, schema 3, `selectPlayable` rebuilds the API shape; measured on a dump written from the fixture's values, 0.55 s → 0.41 s; the first library read after a start costs about 60 ms more. Still to do: re-measure with the backend test's real dump, and run the PostgreSQL integration tests, which could not run here)
 
 ### 12.4 S0 — shell
 

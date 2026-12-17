@@ -29,6 +29,9 @@ class SyncImpact:
     deleted: set[int] = field(default_factory=lambda: set[int]())
     # Media rows deleted from core: public id to media type key.
     deleted_media: dict[str, int] = field(default_factory=lambda: dict[str, int]())
+    # Albums whose catalog row may have changed (ids that are no album are harmless).
+    # Songs point at that row, so whoever holds one of their songs gets it again.
+    albums: set[int] = field(default_factory=lambda: set[int]())
 
     def is_empty(self) -> bool:
         return not (
@@ -54,6 +57,7 @@ class SyncImpactResolver:
         """Map each changed core row to the media ids whose synced rows it alters."""
         impact = SyncImpact()
         artist_ids: set[int] = set()
+        albums = impact.albums
         disabled_entries: set[int] = set()
         for change in changes:
             new, old = change.row_data, change.old_data
@@ -91,9 +95,11 @@ class SyncImpactResolver:
                         i for row in rows for i in (_int(row, "playlist_id"),) if i is not None
                     )
                 case "album_artist":
-                    impact.entities.update(
+                    album_ids = [
                         i for row in rows for i in (_int(row, "album_id"),) if i is not None
-                    )
+                    ]
+                    impact.entities.update(album_ids)
+                    albums.update(album_ids)
                 case "song_artist":
                     impact.entities.update(
                         i for row in rows for i in (_int(row, "song_id"),) if i is not None
@@ -111,9 +117,11 @@ class SyncImpactResolver:
                         i for row in rows for i in (_int(row, "id"),) if i is not None
                     )
                 case "playlist" | "album" | "media":
-                    impact.entities.update(
-                        i for row in rows for i in (_int(row, "id"),) if i is not None
-                    )
+                    ids = [i for row in rows for i in (_int(row, "id"),) if i is not None]
+                    impact.entities.update(ids)
+                    if change.table_name != "playlist":
+                        # Only the ids that are albums have songs.
+                        albums.update(ids)
                     if change.op == "D" and change.table_name != "media":
                         impact.deleted.update(i for i in (_int(new, "id"),) if i is not None)
                     if change.op == "D" and change.table_name == "media":
@@ -131,6 +139,8 @@ class SyncImpactResolver:
                 logger.error(f"Could not resolve artist credits. {credited.info()}")
                 return Result[SyncImpact].from_result(credited)
             impact.entities.update(credited.result())
+            # A song without credits of its own shows its album's artists.
+            albums.update(credited.result())
         if disabled_entries:
             playlists = await SyncAccess.playlists_of_entries_async(
                 session=session, entry_ids=list(disabled_entries)

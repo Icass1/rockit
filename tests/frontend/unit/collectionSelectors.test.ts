@@ -45,8 +45,8 @@ const song = (publicId: string, name = `Song ${publicId}`) => ({
             type: "song",
             publicId,
             name,
-            artists: [{ name: "Artist" }],
-            album: { publicId: "a1", name: "Album a1" },
+            albumPublicId: null,
+            artistPublicIds: [],
         },
     },
 });

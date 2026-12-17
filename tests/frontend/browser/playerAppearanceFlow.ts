@@ -5,6 +5,7 @@ import {
     type Page,
     type TestInfo,
 } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 export async function inspectPlayerAppearance(
     page: Page,
@@ -18,6 +19,7 @@ export async function inspectPlayerAppearance(
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    if (mobile) await syncMobileDevice(page);
     await request.post(backend + "/__fixture/fault", {
         data: { path: "/user/like/media", body: { status: "OK" } },
     });

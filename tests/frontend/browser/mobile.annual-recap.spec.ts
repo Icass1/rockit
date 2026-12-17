@@ -1,12 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { inspectRecap, prepareRecap } from "./annualRecapFlow";
+import { syncMobileDevice } from "./syncSeed";
 
 const backend = "http://127.0.0.1:18899";
-test.beforeEach(async ({ request, context }) => {
+test.beforeEach(async ({ page, request, context }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await prepareRecap(request);
 });
 test("mobile recap reads each selected year once and fits its story states", async ({

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
 const backend = "http://127.0.0.1:18899";
@@ -34,6 +35,7 @@ test("likes individual songs and applies album likes across download states", as
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
     await page.goto(mobile + "/library");
     await openMenu(
         page,

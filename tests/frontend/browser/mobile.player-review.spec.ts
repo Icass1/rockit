@@ -1,15 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { WebSocket } from "ws";
+import { rowOf, seedSync, syncMobileDevice, syncRows } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
 const backend = "http://127.0.0.1:18899";
 const headers = { Cookie: "session_id=fixture" };
 
-test.beforeEach(async ({ context, request }) => {
+test.beforeEach(async ({ page, context, request }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
 });
 
 async function openPlayer(page: Page, pause = false) {
@@ -171,36 +173,46 @@ test("Library interleaves media by added date and keeps type filters and selecti
     page,
     request,
 }, info) => {
-    const library = await (
-        await request.get(backend + "/user/library/medias", { headers })
-    ).json();
-    const song = await (
-        await request.get(backend + "/media/song/song-1", { headers })
-    ).json();
-    const album = library.albums[0].item;
-    const playlist = library.playlists[0].item;
-    await request.post(backend + "/__fixture/fault", {
-        data: {
-            path: "/user/library/medias",
-            body: {
-                ...library,
-                albums: [
-                    { item: album, addedAt: "2026-01-03T00:00:00Z" },
-                    {
-                        item: {
-                            ...album,
-                            publicId: "album-older",
-                            name: "Older album",
-                        },
-                        addedAt: "2026-01-01T00:00:00Z",
-                    },
-                ],
-                playlists: [
-                    { item: playlist, addedAt: "2026-01-02T00:00:00Z" },
-                ],
-                songs: [{ item: song, addedAt: "2026-01-04T00:00:00Z" }],
+    const rows = await syncRows(request);
+    const song = rowOf(rows.media, "song-1").media;
+    const albumRow = rowOf(rows.collections, "album-1");
+    const album = albumRow.summary;
+    const playlist = rowOf(rows.collections, "playlist-1").summary;
+    await seedSync(request, {
+        replaceLibrary: true,
+        collections: [
+            {
+                ...albumRow,
+                publicId: "album-older",
+                summary: {
+                    ...album,
+                    publicId: "album-older",
+                    name: "Older album",
+                },
             },
-        },
+        ],
+        library: [
+            {
+                publicId: song.publicId,
+                type: "song",
+                addedAt: "2026-01-04T00:00:00Z",
+            },
+            {
+                publicId: album.publicId,
+                type: "album",
+                addedAt: "2026-01-03T00:00:00Z",
+            },
+            {
+                publicId: playlist.publicId,
+                type: "playlist",
+                addedAt: "2026-01-02T00:00:00Z",
+            },
+            {
+                publicId: "album-older",
+                type: "album",
+                addedAt: "2026-01-01T00:00:00Z",
+            },
+        ],
     });
     await page.goto(mobile + "/library");
     const names = [song.name, album.name, playlist.name, "Older album"];
@@ -555,29 +567,24 @@ test("Library keeps two phone columns and adapts to tablet width without a layou
     page,
     request,
 }, info) => {
-    const library = await (
-        await request.get(backend + "/user/library/medias", { headers })
-    ).json();
-    await request.post(backend + "/__fixture/fault", {
-        data: {
-            path: "/user/library/medias",
-            body: {
-                ...library,
-                albums: Array.from({ length: 7 }, (_, index) => ({
-                    ...library.albums[0],
-                    item: {
-                        ...library.albums[0].item,
-                        publicId: `grid-album-${index}`,
-                        name: `Grid album ${index}`,
-                    },
-                })),
-                playlists: [],
-                songs: [],
-                videos: [],
-                stations: [],
-                shared: [],
-            },
+    const albumRow = rowOf((await syncRows(request)).collections, "album-1");
+    const albums = Array.from({ length: 7 }, (_, index) => ({
+        ...albumRow,
+        publicId: `grid-album-${index}`,
+        summary: {
+            ...albumRow.summary,
+            publicId: `grid-album-${index}`,
+            name: `Grid album ${index}`,
         },
+    }));
+    await seedSync(request, {
+        replaceLibrary: true,
+        collections: albums,
+        library: albums.map((album) => ({
+            publicId: album.publicId,
+            type: "album" as const,
+            addedAt: "2026-01-01T00:00:00Z",
+        })),
     });
     await page.goto(mobile + "/library");
     const cards = page.getByTestId("library-grid-item");

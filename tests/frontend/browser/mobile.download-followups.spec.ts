@@ -1,12 +1,14 @@
 import { expect, test } from "@playwright/test";
+import { syncMobileDevice } from "./syncSeed";
 
 const backend = "http://127.0.0.1:18899",
     mobile = "http://127.0.0.1:13001";
-test.beforeEach(async ({ request, context }) => {
+test.beforeEach(async ({ page, request, context }) => {
     await request.post(backend + "/__fixture/reset");
     await context.addCookies([
         { name: "session_id", value: "fixture", url: backend, httpOnly: true },
     ]);
+    await syncMobileDevice(page);
 });
 
 test("a single song keeps the audio attachment name", async ({ page }) => {

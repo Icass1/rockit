@@ -79,9 +79,9 @@ On `refactor/sync-engine`:
   `LikesSyncSource`, with the client table `likes` and `like.add` /
   `like.remove`. Liked media are roots of the media source's graph, so their
   rows are on the device whether or not they are in the library.
-  `BookmarksSyncSource` adds the client table `bookmarks` (read only so far:
-  bookmarks are still written through REST), which queues need for their
-  sections.
+  `BookmarksSyncSource` adds the client table `bookmarks`, written by
+  `bookmark.add`, `bookmark.update` and `bookmark.remove` (the client picks a
+  new bookmark's id); queues read it for their sections.
 - Change log: `sync.change` written by triggers, commit sequence, `NOTIFY
   rockit_sync`, `sync.applied_mutation` for idempotency, 30-day pruning. A client
   whose cursor is older than the log re-bootstraps.
@@ -722,12 +722,13 @@ verification items are listed so that none is skipped.
 ### 12.8 S4 — pins and bookmarks
 
 - [ ] Backend `pins` source and mutations pin, unpin, reorder, with tests
-- [ ] Backend `bookmarks` source and mutations add, update, remove, with tests (the source is done, for queue sections: `BookmarksSyncSource`, a `UserTableSyncSource` over `core.bookmark`, schema 4, `test_sync_bookmarks.py`, not run here: it needs `ROCKIT_TEST_DATABASE_URL`; the mutations are still to do, and REST writes reach clients through the log meanwhile)
-- [ ] Domain tables, mutations, selectors and commands for both (the `bookmarks` table and its `byMedia` index are done)
-- [ ] Web navigation pins and bookmarks use selectors and commands
-- [ ] Mobile bookmarks use selectors and commands
+- [x] Backend `bookmarks` source and mutations add, update, remove, with tests: `BookmarksSyncSource` (a `UserTableSyncSource` over `core.bookmark`, schema 4) and `bookmarkMutations.py` (the client picks the id; another user's bookmark is refused; adding again or removing a missing one is accepted). `test_sync_bookmarks.py` was not run here: it needs `ROCKIT_TEST_DATABASE_URL`
+- [ ] Domain tables, mutations, selectors and commands for both (bookmarks done: `bookmarksTable`, `bookmarkMutations`, `selectMediaBookmarks`, `bookmarkCommands`)
+- [ ] Web navigation pins use selectors and commands
+- [x] Web bookmarks use selectors and commands: one shared `BaseBookmarkManager` follows the current media's rows and writes through `bookmarkCommands`, so an edit shows at once and reaches other devices
+- [x] Mobile bookmarks use selectors and commands (the same `BaseBookmarkManager`)
 - [ ] Delete `navigation_pins_changed` WS message
-- [ ] Delete the fetch paths in `navigationPinsManager` and both `bookmarkManager`s
+- [ ] Delete the fetch paths in `navigationPinsManager` (both `bookmarkManager`s no longer fetch)
 - [ ] Delete `/bookmark/*` and navigation pin routes no client uses
 - [ ] Verify: two-client test and §2 budgets
 
@@ -754,6 +755,7 @@ verification items are listed so that none is skipped.
 - [x] `SyncProvider` registers the account's client and remote-query cache (`activeSync.ts`), and `SyncClient.read` runs a selector once, for managers outside React
 - [ ] Featured lists the server computes (recent mix, most listened, last month, year recap, latest downloads) start locally only when their song ids are cached (`featuredSongIdsQuery`) and their rows are on the device; otherwise they still ask the server once. S10 moves them onto `RemoteQuery` with their rows
 - [ ] Measure the §2 budgets for starting a list on the phones (desktop-class Chromium: 10 ms for a 5,000-entry playlist, 66 ms for "play library" at fixture size)
+- [x] One queue generation for every frontend: `BaseQueueManager.startQueue(request)` with `QueueRequest` sources list, lists, library and media, resolved by `queueGeneration.ts`; mobile's `QueueManager` adds nothing, web only waits for its init, and platforms give offline state through `queuePlatform`. The backend queue routes stay until S12
 - [ ] Verify in the running apps (web, PWA, APK) that a synced list starts instantly, with bookmark sections, online and offline
 
 **Queue contents**

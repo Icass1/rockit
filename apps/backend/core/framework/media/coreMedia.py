@@ -156,7 +156,8 @@ class CoreMedia:
             audioUrl=None,
             imageUrl=images.url(record.video.image_id),
             dominantColor=images.color(record.video.image_id),
-            duration_ms=record.video.duration_ms,
+            # The duration measured from the downloaded file wins over the listed one.
+            duration_ms=record.video.real_duration_ms or record.video.duration_ms,
             artists=[CoreMedia._artist(artist, images) for artist in record.artists],
             downloaded=record.storage_object is not None,
             loudness=CoreMedia._loudness(record),

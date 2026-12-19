@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.bookmarkAccess import BookmarkAccess
@@ -12,7 +14,10 @@ from core.enums.playlistContributorRoleEnum import PlaylistContributorRoleEnum
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.framework.media.collection import Collection
 from core.framework.models.collection import CollectionEntry, CollectionRecord
+from core.framework.websocket.webSocketManager import ws_manager
+from core.requests.collectionQueueRequest import CollectionQueueRequest
 from core.responses.baseVideoResponse import BaseVideoResponse
+from featured.controllers import featuredController
 from result import Result, ResultCode
 
 pytestmark = pytest.mark.unit
@@ -160,7 +165,7 @@ async def test_empty_queue_does_not_replace_existing_queue(
 @pytest.mark.parametrize("mixed_modes", [False, True])
 @pytest.mark.parametrize("persist", [False, True])
 @pytest.mark.parametrize("queue_type", list(QueueTypeEnum))
-@pytest.mark.parametrize("start_public_id", [None, "track-1"])
+@pytest.mark.parametrize("start_public_id", [None, "track-0", "track-1"])
 async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     monkeypatch: pytest.MonkeyPatch,
     queue_type: QueueTypeEnum,
@@ -169,7 +174,10 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     mixed_modes: bool,
     persist: bool,
 ) -> None:
-    """Shuffle the initial selection unless a particular track was requested."""
+    """Shuffle the initial selection unless a particular track was requested.
+
+    The requested track plays whole; other tracks are split at NOTHING bookmarks.
+    """
     root = CollectionRecord(id=1, public_id="list", provider_id=1, media_type_key=3, name="List")
     tracks = [
         CollectionRecord(
@@ -282,14 +290,15 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
 
     assert result.is_ok(), result.info()
     response = result.result()
-    if bookmark_count:
+    split_first = bool(bookmark_count) and start_public_id != "track-0"
+    if split_first:
         assert response.queue[0].bookmarkName == "Section 0"
         assert response.queue[1].bookmarkName == ("Section 4" if mixed_modes else "Section 1")
-    first_count = (3 if mixed_modes else bookmark_count) if bookmark_count else 1
+    first_count = (3 if mixed_modes else bookmark_count) if split_first else 1
     count = first_count + 2
     expected_type = queue_type if persist else QueueTypeEnum.SORTED
     expected_start = (
-        first_count
+        {"track-0": 0, "track-1": first_count}[start_public_id]
         if start_public_id
         else (count - 1 if expected_type is QueueTypeEnum.RANDOM else 0)
     )
@@ -297,14 +306,14 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
     assert response.currentQueueMediaId == expected_start
     selected = response.queue[expected_start]
     assert selected.media.publicId == (
-        "track-1"
+        start_public_id
         if start_public_id
         else ("track-2" if expected_type is QueueTypeEnum.RANDOM else "track-0")
     )
     assert selected.sortedIndex == expected_start
     assert sorted(item.randomIndex for item in response.queue) == list(range(count))
     assert [item.sortedIndex for item in response.queue] == list(range(count))
-    if bookmark_count:
+    if split_first:
         assert [(item.startTimeMs, item.endTimeMs) for item in response.queue[:first_count]] == [
             (50 + i * 90, 50 + (i + 1) * 90 if i < 9 else None)
             for i in range(10)
@@ -337,3 +346,84 @@ async def test_collection_queue_selects_and_persists_start_for_queue_mode(
         (item.startTimeMs, item.endTimeMs) for item in response.queue
     ]
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("queue_type", "selected", "expected_start"),
+    [
+        (QueueTypeEnum.SORTED, None, 0),
+        (QueueTypeEnum.RANDOM, None, 2),
+        (QueueTypeEnum.RANDOM, "track-1", 1),
+    ],
+)
+async def test_featured_queue_respects_shuffle_and_the_selected_song(
+    monkeypatch: pytest.MonkeyPatch,
+    queue_type: QueueTypeEnum,
+    selected: str | None,
+    expected_start: int,
+) -> None:
+    medias = [
+        BaseVideoResponse(
+            provider="test",
+            publicId=f"track-{i}",
+            providerUrl="",
+            name=f"Track {i}",
+            imageUrl="",
+            dominantColor="",
+            duration_ms=1000,
+            artists=[],
+            downloaded=True,
+        )
+        for i in range(3)
+    ]
+    playlist = SimpleNamespace(medias=[SimpleNamespace(item=media) for media in medias])
+    media_rows = [SimpleNamespace(public_id=media.publicId, id=i) for i, media in enumerate(medias)]
+    session = AsyncMock(spec=AsyncSession)
+    monkeypatch.setattr(
+        featuredController.AuthMiddleware,
+        "get_current_user",
+        MagicMock(return_value=Result[SimpleNamespace].ok(SimpleNamespace(id=1))),
+    )
+    monkeypatch.setattr(
+        featuredController.DBSessionMiddleware, "get_session", MagicMock(return_value=session)
+    )
+    monkeypatch.setattr(
+        featuredController.featured,
+        "get_recent_mix_playlist_async",
+        AsyncMock(return_value=Result[SimpleNamespace].ok(playlist)),
+    )
+    monkeypatch.setattr(
+        featuredController.Media,
+        "get_medias_from_public_ids_async",
+        AsyncMock(return_value=Result[list[SimpleNamespace]].ok(media_rows)),
+    )
+    save = AsyncMock(return_value=Result[int].ok(queue_type.value))
+    monkeypatch.setattr(CollectionAccess, "save_queue_async", save)
+
+    def reverse_order(order: list[int]) -> None:
+        order.reverse()
+
+    monkeypatch.setattr("core.framework.media.collection.shuffle", reverse_order)
+    send = AsyncMock()
+    monkeypatch.setattr(ws_manager, "send_to_user_async", send)
+
+    response = await featuredController.create_featured_queue(
+        request=MagicMock(spec=Request),
+        public_id="recent-mix",
+        payload=CollectionQueueRequest(startPublicId=selected),
+    )
+
+    assert response.total == len(medias)
+    assert response.queueType is queue_type
+    assert response.currentQueueMediaId == expected_start
+    assert [item.sortedIndex for item in response.queue] == [0, 1, 2]
+    expected_order = [2, 1, 0] if selected is None else [1, 2, 0]
+    shuffled = sorted(response.queue, key=lambda item: item.randomIndex)
+    assert [item.queueMediaId for item in shuffled] == expected_order
+    assert save.await_args is not None
+    saved = save.await_args.kwargs
+    assert saved["start_by_queue_type"][queue_type.value] == expected_start
+    assert [item.random_index for item in saved["queue_items"]] == [
+        item.randomIndex for item in response.queue
+    ]
+    send.assert_awaited_once()

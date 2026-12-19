@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from core.access.db.ormModels.user import UserRow
 from core.enums.queueTypeEnum import QueueTypeEnum
+from core.framework.media.collection import Collection
 from core.framework.media.media import Media
 from core.framework.models.queue import QueueItem as FrameworkQueueItem
-from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.collectionQueueRequest import CollectionQueueRequest
@@ -198,12 +198,15 @@ async def create_featured_queue(
     )
     if payload.startPublicId and medias[start].publicId != payload.startPublicId:
         raise HTTPException(status_code=400, detail="Start media is not in the featured list")
+    random_indexes, start_by_queue_type = Collection.queue_order(
+        size=len(medias), selected_index=start if payload.startPublicId else None
+    )
     queue = [
         QueueResponseItem(
             queueMediaId=index,
             listPublicId=public_id,
             media=media,
-            randomIndex=index,
+            randomIndex=random_indexes[index],
             sortedIndex=index,
         )
         for index, media in enumerate(medias)
@@ -222,7 +225,7 @@ async def create_featured_queue(
         logger.error(f"Featured queue {public_id} contains unavailable media")
         raise HTTPException(status_code=404, detail="Featured queue media unavailable")
 
-    saved = await User.save_user_queue_async(
+    saved = await Collection.save_queue_async(
         session=session,
         user_id=a_result_user.result().id,
         queue_items=[
@@ -235,24 +238,19 @@ async def create_featured_queue(
             )
             for item in queue
         ],
+        start_by_queue_type=start_by_queue_type,
     )
     if saved.is_not_ok():
         logger.error(f"Featured queue save failed: {saved.info()}")
         raise HTTPException(status_code=saved.get_http_code(), detail=saved.message())
 
-    current_media = await User.update_user_current_media(
-        session=session,
-        user_id=a_result_user.result().id,
-        queue_id=start,
-        media_public_id=medias[start].publicId,
+    queue_type = QueueTypeEnum(saved.result())
+    response = QueueResponse(
+        currentQueueMediaId=start_by_queue_type[queue_type.value],
+        queue=queue,
+        queueType=queue_type,
+        total=len(queue),
     )
-    if current_media.is_not_ok():
-        logger.error(f"Featured current media update failed: {current_media.info()}")
-        raise HTTPException(
-            status_code=current_media.get_http_code(), detail=current_media.message()
-        )
-
-    response = QueueResponse(currentQueueMediaId=start, queue=queue, queueType=QueueTypeEnum.SORTED)
     from core.framework.websocket.webSocketManager import ws_manager
     from core.models.queueItem import QueueItem
     from core.responses.currentQueueMessage import CurrentQueueMessage

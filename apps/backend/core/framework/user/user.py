@@ -778,6 +778,14 @@ class User:
         )
 
     @staticmethod
+    async def change_queue_type_async(
+        session: AsyncSession, user_id: int, queue_type: QueueTypeEnum
+    ) -> Result[bool]:
+        return await UserQueueAccess.change_queue_type_async(
+            session=session, user_id=user_id, queue_type=queue_type
+        )
+
+    @staticmethod
     async def update_queue_type_async(
         session: AsyncSession, user_id: int, queue_type: QueueTypeEnum
     ) -> Result[bool]:

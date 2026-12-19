@@ -14,6 +14,7 @@ export class BaseUserManager {
     protected _init = false;
     protected _session = createAtom<SessionResponse | null | undefined>();
     private _sessionRevision = 0;
+    private _queueTypeRequest?: object;
 
     protected _queueTypeAtom = createAtom<EQueueType>(EQueueType.SORTED);
     protected _repeatModeAtom = createAtom<ERepeatMode>(ERepeatMode.OFF);
@@ -39,7 +40,8 @@ export class BaseUserManager {
         const newType =
             data.queueType === "RANDOM" ? EQueueType.RANDOM : EQueueType.SORTED;
         this._queueTypeAtom.set(newType);
-        getRockIt().queueManager.updateQueue();
+        if (data.refreshQueue) getRockIt().queueManager.refreshQueueOrder();
+        else getRockIt().queueManager.updateQueue();
     };
 
     seedSession(session: SessionResponse): void {
@@ -65,6 +67,7 @@ export class BaseUserManager {
     stop(): void {
         this._sessionRevision++;
         this._init = false;
+        this._queueTypeRequest = undefined;
         getRockIt().webSocketManager.offMessage(
             EWebSocketMessage.QueueType,
             this._handleQueueType
@@ -112,19 +115,45 @@ export class BaseUserManager {
     }
 
     toggleRandomQueue(): void {
-        const togglingToRandom =
-            this._queueTypeAtom.get() === EQueueType.SORTED;
+        const rockIt = getRockIt();
+        const queueType =
+            this._queueTypeAtom.get() === EQueueType.SORTED
+                ? EQueueType.RANDOM
+                : EQueueType.SORTED;
+        if (this._loggedIn.get() && rockIt.queueManager.usesServerQueue) {
+            void this.changeServerQueueTypeAsync(queueType);
+            return;
+        }
 
-        if (this._queueTypeAtom.get() === EQueueType.RANDOM)
-            this._queueTypeAtom.set(EQueueType.SORTED);
-        else if (this._queueTypeAtom.get() === EQueueType.SORTED)
-            this._queueTypeAtom.set(EQueueType.RANDOM);
+        this._queueTypeAtom.set(queueType);
+        rockIt.webSocketManager.sendQueueType({ queueType });
+        rockIt.queueManager.updateQueue(queueType === EQueueType.RANDOM);
+    }
 
-        getRockIt().webSocketManager.sendQueueType({
-            queueType: this.queueTypeAtom.get(),
-        });
-
-        getRockIt().queueManager.updateQueue(togglingToRandom);
+    private async changeServerQueueTypeAsync(
+        queueType: EQueueType
+    ): Promise<void> {
+        if (this._queueTypeRequest) return;
+        const request = {};
+        this._queueTypeRequest = request;
+        const rockIt = getRockIt();
+        try {
+            const response = await rockIt.http.changeQueueType({ queueType });
+            if (this._queueTypeRequest !== request) return;
+            if (response.isNotOk()) {
+                rockIt.notificationManager.notifyError(
+                    rockIt.vocabularyManager.vocabulary.ERROR_GETTING_QUEUE
+                );
+                return;
+            }
+            if (this._queueTypeAtom.get() !== queueType) {
+                this._queueTypeAtom.set(queueType);
+                rockIt.queueManager.refreshQueueOrder();
+            }
+        } finally {
+            if (this._queueTypeRequest === request)
+                this._queueTypeRequest = undefined;
+        }
     }
 
     cycleRepeatMode(): void {

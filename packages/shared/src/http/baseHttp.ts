@@ -1774,6 +1774,15 @@ export class BaseHttp {
         );
     }
 
+    static async changeQueueType(payload: dto.QueueTypeRequest) {
+        return this.apiPostAsync(
+            `/user/queue/type`,
+            dto.QueueTypeRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
     static async removeQueueItem(mediaPublicId: string, sortedIndex: string) {
         return this.apiDeleteAsync(
             `/user/queue/${encodeURIComponent(mediaPublicId)}/${encodeURIComponent(sortedIndex)}`,

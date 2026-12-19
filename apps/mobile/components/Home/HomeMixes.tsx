@@ -9,7 +9,7 @@ import {
 } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import {
-    ResolvedMediaArtwork,
+    MediaArtwork,
     useDesignTheme,
     useThemedStyles,
     type DesignTheme,
@@ -107,18 +107,9 @@ function Mix({
                             style={styles.card}
                         >
                             <View>
-                                <ResolvedMediaArtwork
-                                    resolver={
-                                        rockIt.recommendationArtworkManager
-                                    }
+                                <MediaArtwork
                                     uri={track.imageUrl}
-                                    provider={
-                                        entry.kind === "discover"
-                                            ? entry.item.provider
-                                            : ""
-                                    }
-                                    artist={track.artists[0]?.name ?? ""}
-                                    track={track.name}
+                                    label={track.name}
                                     size={108}
                                 />
                                 {!track.downloaded && (

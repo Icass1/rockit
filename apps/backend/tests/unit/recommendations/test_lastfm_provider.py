@@ -72,6 +72,39 @@ class LastfmProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(a_result.result()[0].recording_mbid)
         self.assertEqual(transport.requests[0].url.params["method"], "track.getsimilar")
 
+    async def test_concurrent_discovery_shares_a_provider_call(self) -> None:
+        provider, transport = self.make_provider(
+            lambda _: httpx.Response(
+                200,
+                json={
+                    "similartracks": {
+                        "track": [{"name": "Glory Box", "artist": {"name": "Portishead"}}]
+                    }
+                },
+            )
+        )
+        results = await asyncio.gather(
+            *(provider.get_suggestions_async(context=SEED_CONTEXT, limit=30) for _ in range(6))
+        )
+        self.assertTrue(
+            all(
+                result.is_ok() and result.result()[0].track_name == "Glory Box"
+                for result in results
+            )
+        )
+        self.assertTrue(
+            (await provider.get_suggestions_async(context=SEED_CONTEXT, limit=30)).is_ok()
+        )
+        self.assertEqual(len(transport.requests), 1)
+
+    async def test_http_429_is_not_retried_even_with_a_short_retry_after(self) -> None:
+        provider, transport = self.make_provider(
+            lambda _: httpx.Response(429, headers={"Retry-After": "1"})
+        )
+        result = await provider.get_suggestions_async(context=SEED_CONTEXT, limit=30)
+        self.assertEqual(result.code(), ResultCode.RATE_LIMITED)
+        self.assertEqual(len(transport.requests), 1)
+
     def test_supplied_artwork_ignores_empty_placeholders_and_unsafe_urls(self) -> None:
         for images, expected in [
             (None, None),

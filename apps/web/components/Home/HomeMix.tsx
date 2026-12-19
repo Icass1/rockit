@@ -83,13 +83,6 @@ export default function HomeMix({
                             <div className="relative">
                                 <RecommendationArtwork
                                     src={track.imageUrl}
-                                    provider={
-                                        entry.kind === "discover"
-                                            ? entry.item.provider
-                                            : ""
-                                    }
-                                    artist={track.artists[0]?.name}
-                                    track={track.name}
                                     size={160}
                                     className="aspect-square w-full rounded-md object-cover"
                                     alt=""

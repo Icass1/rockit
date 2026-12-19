@@ -1,5 +1,5 @@
+import re
 from typing import Any
-from urllib.parse import parse_qs, urlparse
 
 from sqlalchemy import Result as DBResult
 from sqlalchemy import Select, and_
@@ -24,16 +24,25 @@ from youtube.youtubeApiTypes.rawYoutubeApiVideo import RawYoutubeVideo
 logger = getLogger(__name__)
 
 
-def parse_duration_to_seconds(duration: str) -> int:
-    """Parse YouTube ISO 8601 duration to seconds."""
-    try:
-        parsed: dict[str, list[str]] = parse_qs(urlparse(f"?{duration}").query)
-        hours: int = int(parsed.get("H", ["0"])[0])
-        minutes: int = int(parsed.get("M", ["0"])[0])
-        seconds: int = int(parsed.get("S", ["0"])[0])
-        return hours * 3600 + minutes * 60 + seconds
-    except Exception:
+_ISO_DURATION = re.compile(
+    r"^P(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?"
+    r"(?:(?P<seconds>\d+(?:\.\d+)?)S)?)?$"
+)
+
+
+def parse_duration_to_ms(duration: str) -> int:
+    """Parse a YouTube ISO 8601 duration such as PT1H2M3S into milliseconds; 0 if unknown."""
+    match = _ISO_DURATION.match(duration or "")
+    if not match:
         return 0
+    parts = match.groupdict(default="0")
+    seconds = (
+        int(parts["days"]) * 86400
+        + int(parts["hours"]) * 3600
+        + int(parts["minutes"]) * 60
+        + float(parts["seconds"])
+    )
+    return round(seconds * 1000)
 
 
 class YouTubeAccess:
@@ -301,7 +310,7 @@ class YouTubeAccess:
                 )
 
             duration_str: str = content_details.get("duration", "PT0M0S")
-            duration: int = parse_duration_to_seconds(duration_str)
+            duration_ms: int = parse_duration_to_ms(duration_str)
 
             view_count: int = 0
             try:
@@ -326,9 +335,9 @@ class YouTubeAccess:
             if tags:
                 tags_str = ",".join(tags)
 
-            # The source value is kept as YouTube stores it until the downloaded file
-            # provides the measured duration.
-            source_duration: int | None = duration if duration != 0 else None
+            # YouTube's listed duration is used until the downloaded file provides the
+            # measured one.
+            source_duration: int | None = duration_ms or None
             youtube_url = f"https://www.youtube.com/watch?v={raw.id}"
             a_result_core = await CoreVideoAccess.create_video_async(
                 session=session,

@@ -65,4 +65,17 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=23,
+        name="backfill_missing_youtube_video_durations",
+        # YouTube's listed durations were never parsed, so videos were stored without one.
+        # Use the duration measured from the downloaded file where there is one.
+        statements=(
+            "UPDATE core.video c SET duration_ms = c.real_duration_ms "
+            "FROM youtube.video v WHERE v.id = c.id "
+            "AND (c.duration_ms IS NULL OR c.duration_ms = 0) AND c.real_duration_ms > 0",
+            "UPDATE youtube.video SET duration_ms = real_duration_ms "
+            "WHERE (duration_ms IS NULL OR duration_ms = 0) AND real_duration_ms > 0",
+        ),
+    ),
 )

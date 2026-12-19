@@ -1,9 +1,17 @@
 "use client";
 
-import { useId, useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 import Image from "next/image";
 import { useLikeCommands } from "@rockit/ui/headless/sync";
-import { Heart, ListPlus, Music2, Play, Share2 } from "lucide-react";
+import {
+    ChevronLeft,
+    ChevronRight,
+    Heart,
+    ListPlus,
+    Music2,
+    Play,
+    Share2,
+} from "lucide-react";
 import type { FriendActivity } from "@/models/interfaces";
 import styles from "@/components/Friends/Friends.module.css";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
@@ -47,8 +55,8 @@ function ActivitySleeve({ item }: { item: FriendActivity }): JSX.Element {
                     <Image
                         src={item.mediaImageUrl}
                         alt=""
-                        width={104}
-                        height={104}
+                        width={250}
+                        height={250}
                         className={styles.sleeveImage}
                         onError={() => setFailedImage(item.mediaImageUrl)}
                     />
@@ -140,41 +148,88 @@ export default function FriendActivityFeed({
     activities: FriendActivity[];
 }): JSX.Element {
     const v = useVocabulary();
-    const [expanded, setExpanded] = useState(false);
     const listId = useId();
-    const visibleActivities = expanded ? activities : activities.slice(0, 4);
-    if (activities.length === 0)
-        return (
-            <p className={styles.quietMessage}>
-                {v.FRIENDS_ACTIVITY_WILL_APPEAR}
-            </p>
-        );
+    const rail = useRef<HTMLDivElement>(null);
+    const [scroll, setScroll] = useState({ previous: false, next: false });
+    useEffect(() => {
+        const element = rail.current;
+        if (!element) return;
+        const update = (): void => {
+            setScroll({
+                previous: element.scrollLeft > 2,
+                next:
+                    element.scrollLeft + element.clientWidth <
+                    element.scrollWidth - 2,
+            });
+        };
+        const resize = new ResizeObserver(update);
+        resize.observe(element);
+        element.addEventListener("scroll", update, { passive: true });
+        update();
+        return () => {
+            resize.disconnect();
+            element.removeEventListener("scroll", update);
+        };
+    }, [activities.length]);
+
+    const page = (direction: number): void => {
+        const element = rail.current;
+        if (!element) return;
+        element.scrollBy({
+            left: direction * element.clientWidth * 0.8,
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+                .matches
+                ? "auto"
+                : "smooth",
+        });
+    };
     return (
-        <div>
-            <div id={listId} className={styles.listeningHistory}>
-                {visibleActivities.map((item, i) => (
-                    <ActivitySleeve
-                        key={`${item.userPublicId}-${item.mediaPublicId}-${i}`}
-                        item={item}
-                    />
-                ))}
+        <section
+            className={styles.friendsActivity}
+            aria-labelledby="social-recent-title"
+            id="social-recent"
+        >
+            <div className={styles.activityHeader}>
+                <h2 id="social-recent-title" className={styles.sectionTitle}>
+                    {v.FRIENDS_RECENT_LISTENS}
+                </h2>
+                {(scroll.previous || scroll.next) && (
+                    <div className={styles.railControls}>
+                        <button
+                            type="button"
+                            aria-label={v.FRIENDS_ACTIVITY_PREVIOUS}
+                            disabled={!scroll.previous}
+                            aria-controls={listId}
+                            onClick={() => page(-1)}
+                        >
+                            <ChevronLeft size={16} aria-hidden />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label={v.FRIENDS_ACTIVITY_NEXT}
+                            disabled={!scroll.next}
+                            aria-controls={listId}
+                            onClick={() => page(1)}
+                        >
+                            <ChevronRight size={16} aria-hidden />
+                        </button>
+                    </div>
+                )}
             </div>
-            {activities.length > 4 && (
-                <button
-                    type="button"
-                    className={styles.directoryExpand}
-                    aria-expanded={expanded}
-                    aria-controls={listId}
-                    onClick={() => setExpanded(!expanded)}
-                >
-                    {expanded
-                        ? v.FRIENDS_SHOW_LESS
-                        : v.FRIENDS_SHOW_ALL_RECENT.replace(
-                              "{count}",
-                              String(activities.length)
-                          )}
-                </button>
+            {activities.length === 0 ? (
+                <p className={styles.quietMessage}>
+                    {v.FRIENDS_ACTIVITY_WILL_APPEAR}
+                </p>
+            ) : (
+                <div id={listId} ref={rail} className={styles.activityRail}>
+                    {activities.map((item, i) => (
+                        <ActivitySleeve
+                            key={`${item.userPublicId}-${item.mediaPublicId}-${item.listenedAt}-${i}`}
+                            item={item}
+                        />
+                    ))}
+                </div>
             )}
-        </div>
+        </section>
     );
 }

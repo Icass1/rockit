@@ -464,9 +464,8 @@
     --social-secondary: var(--theme-muted-foreground);
     --social-tint: var(--theme-social-tint);
     width: 100%;
-    max-width: 80rem;
     container: friends / inline-size;
-    padding: 2rem clamp(1.5rem, 3vw, 3rem) 6rem;
+    padding: 1.25rem clamp(1rem, 2vw, 2.5rem) 6rem;
     caret-color: var(--social-tint);
 }
 
@@ -1706,4 +1705,445 @@
 }
 .emblemCollection[data-expanded="false"][data-compact="false"] > ul {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}
+
+/* Friends overview uses the available width, with independently sized panels. */
+.header .title {
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
+}
+.header .findFriends {
+    min-height: 44px;
+}
+.friendsDashboard {
+    display: grid;
+    gap: clamp(1rem, 1.5cqi, 1.75rem);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "orbit" "live" "activity" "shared";
+    align-items: start;
+}
+.friendsDashboard > * {
+    min-width: 0;
+}
+.friendsDashboard > .circleRegion {
+    grid-area: orbit;
+    padding: 0.875rem 1rem;
+}
+.liveRegion {
+    grid-area: live;
+}
+.friendsShared {
+    grid-area: shared;
+}
+.friendsActivity {
+    grid-area: activity;
+}
+@container friends (min-width: 690px) {
+    .friendsDashboard {
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+        grid-template-areas: "orbit live" "activity activity" "shared shared";
+    }
+}
+@container friends (min-width: 1120px) {
+    .friendsDashboard {
+        grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr) minmax(0, 0.9fr);
+        grid-template-areas: "orbit live shared" "activity activity activity";
+    }
+}
+.orbitHeader,
+.activityHeader,
+.comparisonHeader,
+.comparisonHeading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+}
+.orbitHeader h2 {
+    font-size: 1.0625rem;
+    font-weight: 650;
+    margin-right: auto;
+}
+.orbitOnline {
+    font-size: 0.75rem;
+    color: var(--theme-success);
+}
+.orbitToggle,
+.railControls button,
+.liveInvite {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid var(--theme-border-subtle);
+}
+.orbitToggle:hover,
+.railControls button:hover,
+.liveInvite:hover {
+    background: var(--social-raised);
+}
+.railControls button:disabled {
+    opacity: 0.35;
+}
+.orbitStage {
+    position: relative;
+    height: 235px;
+    width: min(100%, 45rem);
+    margin: auto;
+}
+.orbitRingOuter,
+.orbitRingInner {
+    position: absolute;
+    border: 1px solid color-mix(in srgb, var(--social-tint) 32%, transparent);
+    border-radius: 50%;
+    pointer-events: none;
+}
+.orbitRingOuter {
+    inset: 11% 7%;
+}
+.orbitRingInner {
+    inset: 29% 24%;
+    border-color: color-mix(in srgb, var(--social-tint) 21%, transparent);
+}
+.orbitCenter,
+.orbitNode {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    z-index: 1;
+}
+.orbitCenter {
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+}
+.orbitNode {
+    left: 0;
+    top: 0;
+    offset-path: ellipse(43% 39% at 50% 50%);
+    offset-distance: var(--orbit-phase);
+    offset-rotate: 0deg;
+    animation: friend-orbit 46s linear var(--orbit-delay) infinite;
+}
+.orbitNode[data-ring="1"] {
+    offset-path: ellipse(26% 21% at 50% 50%);
+    animation-duration: 34s;
+    animation-direction: reverse;
+}
+.orbitStage:is([data-paused="true"], :focus-within, :has(.orbitNode:hover))
+    .orbitNode {
+    animation-play-state: paused;
+}
+@keyframes friend-orbit {
+    from {
+        offset-distance: 0%;
+    }
+    to {
+        offset-distance: 100%;
+    }
+}
+.orbitAvatar {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--theme-border);
+    overflow: hidden;
+    background: var(--social-raised);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+.orbitAvatar img,
+.liveCover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.orbitNode[data-online="true"] .orbitAvatar {
+    border: 2px solid var(--social-tint);
+}
+@media (prefers-reduced-motion: reduce) {
+    .orbitNode {
+        animation: none;
+    }
+    .orbitToggle {
+        display: none;
+    }
+}
+.liveList {
+    display: grid;
+    gap: 0.375rem;
+    max-height: 16rem;
+    overflow: auto;
+    scrollbar-width: thin;
+    padding: 0.125rem;
+}
+.liveRow,
+.comparisonSong {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    background: color-mix(
+        in srgb,
+        var(--theme-foreground-strong) 4%,
+        transparent
+    );
+    padding: 0.375rem;
+}
+.liveIdentity {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 0.625rem;
+    text-align: left;
+}
+.liveCover {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 0.375rem;
+    background: var(--social-raised);
+}
+.liveCopy {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 0;
+}
+.liveCopy strong,
+.liveCopy small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.liveCopy strong {
+    font-weight: 650;
+    font-size: 0.8125rem;
+}
+.liveCopy small,
+.comparisonHeading small,
+.comparisonTotals small,
+.comparisonRecords dt {
+    color: var(--social-secondary);
+    font-size: 0.75rem;
+}
+.activityHeader {
+    margin-bottom: 0.65rem;
+    min-height: 2.25rem;
+}
+.activityHeader .sectionTitle,
+.comparisonHeader .sectionTitle {
+    margin: 0;
+}
+.railControls {
+    display: flex;
+    gap: 0.375rem;
+}
+.activityRail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: clamp(8.5rem, 12cqi, 15rem);
+    gap: clamp(0.625rem, 1cqi, 1rem);
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: 3px 3px 0.625rem;
+}
+.activityRail .listenRow {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.35rem;
+    padding: 0;
+    align-items: stretch;
+    scroll-snap-align: start;
+}
+.activityRail .sleeve {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 0.5rem;
+}
+.activityRail .sleeveImage {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.activityRail .listenCopy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+}
+.activityRail .attribution {
+    order: 2;
+    overflow: hidden;
+    flex-wrap: nowrap;
+}
+.activityRail .attribution > span:nth-child(2) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.activityRail .attribution time {
+    white-space: nowrap;
+    margin-left: auto;
+}
+.activityRail .trackTitle {
+    order: 1;
+    min-width: 0;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+.activityRail .trackActions {
+    order: 3;
+}
+.activityRail .sleevePlay {
+    right: 0.375rem;
+    bottom: 0.375rem;
+}
+.comparison {
+    margin-block: 1.75rem 1rem;
+    background: var(--theme-surface-raised);
+    border: 1px solid var(--theme-border-subtle);
+    padding: clamp(0.875rem, 1.4cqi, 1.5rem);
+    border-radius: 0.875rem;
+}
+.comparisonHeader {
+    flex-wrap: wrap;
+    margin-bottom: 1.25rem;
+}
+.comparisonFilters,
+.comparisonPeriods {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+.comparisonFilters > select,
+.comparisonPeriods > button {
+    background: var(--theme-secondary);
+    border-radius: 0.4rem;
+    padding: 0.375rem 0.625rem;
+    min-height: 38px;
+    font-size: 0.8125rem;
+}
+.comparisonPeriods > button[aria-pressed="true"] {
+    box-shadow: inset 0 -2px var(--social-tint);
+}
+.comparisonGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+}
+.comparisonHeading h3,
+.comparisonRankings h3 {
+    font-weight: 650;
+}
+.comparisonTotals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem clamp(1rem, 2.5cqi, 3rem);
+    margin-top: 0.65rem;
+}
+.comparisonTotals > div {
+    display: grid;
+}
+.comparisonTotals strong {
+    font-size: clamp(1.125rem, 2cqi, 2rem);
+    font-variant-numeric: tabular-nums;
+}
+.comparisonChart {
+    height: 230px;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0.5rem;
+}
+.comparisonTooltip {
+    display: grid;
+    gap: 0.25rem;
+    background: var(--theme-background);
+    border: 1px solid var(--theme-border);
+    border-radius: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    font-size: 0.75rem;
+}
+.comparisonRecords {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.625rem;
+    border-top: 1px solid var(--theme-border-subtle);
+    padding-top: 0.75rem;
+}
+.comparisonRecords dd {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+.comparisonTopGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+}
+.comparisonTop {
+    display: grid;
+    grid-auto-rows: min-content;
+    gap: 0.375rem;
+    min-width: 0;
+}
+.comparisonTop h4 {
+    margin: 0.625rem 0 0;
+    font-size: 0.8125rem;
+    font-weight: 650;
+}
+.comparisonSong {
+    justify-content: flex-start;
+}
+.comparisonSong:hover {
+    background: var(--social-raised);
+}
+@container friends (min-width: 990px) {
+    .comparisonGrid {
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    }
+    .comparisonRankings {
+        border-left: 1px solid var(--theme-border-subtle);
+        padding-left: 1.25rem;
+    }
+}
+.friendsDisclosure {
+    border-bottom: 1px solid var(--theme-border-subtle);
+    scroll-margin-top: 5rem;
+    padding: 0.375rem 0 0.75rem;
+}
+.friendsDisclosure summary {
+    cursor: pointer;
+    min-height: 44px;
+    padding-block: 0.65rem;
+    font-size: 0.875rem;
+    font-weight: 650;
+}
+@container friends (max-width: 395px) {
+    .orbitAvatar {
+        width: 35px;
+        height: 35px;
+    }
+    .orbitStage {
+        height: 222px;
+    }
+    .comparisonTopGrid {
+        grid-template-columns: 1fr;
+    }
 }

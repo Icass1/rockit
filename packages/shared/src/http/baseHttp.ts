@@ -745,6 +745,19 @@ export class BaseHttp {
         );
     }
 
+    static async getFriendListeningComparison(
+        userPublicId: string,
+        period?: string
+    ) {
+        const queryParams = new URLSearchParams();
+        if (period !== undefined) queryParams.append("period", `${period}`);
+        const queryString = queryParams.toString();
+        return this.apiGetAsync(
+            `/friends/compare/${encodeURIComponent(userPublicId)}/listening${queryString ? `?${queryString}` : ""}`,
+            dto.FriendListeningComparisonResponseSchema
+        );
+    }
+
     static async getLeaderboard() {
         return this.apiGetAsync(
             `/friends/leaderboard`,

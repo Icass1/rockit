@@ -50,7 +50,7 @@ test("desktop circle opens a focused, dismissible listening passport and the ori
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(open).toBeFocused();
-    await page.locator("#social-circle summary").click();
+    await page.locator("#social-circle > summary").click();
     await page
         .locator("#social-circle")
         .getByRole("button", { name: "View Sam's profile" })
@@ -82,5 +82,6 @@ test("emblem families and leagues filter the shared collection without spilling 
         },
     });
     await page.goto("http://127.0.0.1:13000/friends");
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await verifyEmblemCollection(page, info, "desktop-emblems");
 });

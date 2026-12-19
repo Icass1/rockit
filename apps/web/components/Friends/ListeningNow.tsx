@@ -34,7 +34,14 @@ export default function ListeningNow({
             aria-labelledby="friends-listening-now"
         >
             <h2 className={styles.sectionTitle} id="friends-listening-now">
-                {v.FRIENDS_LISTENING_NOW}
+                {v.FRIENDS_LISTENING_NOW.replace(
+                    "{count}",
+                    String(
+                        ordered.filter((friend) =>
+                            Boolean(friend.nowPlaying?.trim())
+                        ).length
+                    )
+                )}
             </h2>
             <div className={styles.liveList}>
                 {ordered.map((friend) => {

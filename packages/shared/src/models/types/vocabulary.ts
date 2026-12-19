@@ -2524,4 +2524,15 @@ export interface Vocabulary {
     FRIENDS_CHART_SIX_HOURS: string;
     FRIENDS_ACTIVITY_PREVIOUS: string;
     FRIENDS_ACTIVITY_NEXT: string;
+    HOME_MIX_DAILY: string;
+    HOME_MIX_WEEKLY: string;
+    HOME_MIX_PLAY_AVAILABLE: string;
+    HOME_CHARTS: string;
+    HOME_CHART_TOP_SPAIN: string;
+    HOME_CHART_TOP_GLOBAL: string;
+    HOME_CHART_NEW_MUSIC_SPAIN: string;
+    HOME_CHART_UNAVAILABLE: string;
+    HOME_CHART_OPEN_IN_SPOTIFY: string;
+    HOME_CHART_DOWNLOAD_FIRST: string;
+    HOME_CHART_LOADING: string;
 }

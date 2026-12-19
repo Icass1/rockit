@@ -6,6 +6,7 @@ them — whatever goes wrong externally.
 """
 
 import unittest
+from datetime import UTC, datetime
 from unittest import mock
 
 import tests  # noqa: F401  # pyright: ignore[reportUnusedImport]  (test env setup)
@@ -305,6 +306,33 @@ class RecommendationFrameworkTests(unittest.IsolatedAsyncioTestCase):
                     result.discover_status,
                     {EExternalStatus.UNAVAILABLE, EExternalStatus.EMPTY},
                 )
+
+    async def test_home_mixes_use_distinct_seeds_and_keep_weekly_seed_during_the_week(self) -> None:
+        self.recent = ["recent-one", "recent-two"]
+        self.liked = ["liked-one", "liked-two"]
+        self.use_providers()
+        resolve = mock.AsyncMock(return_value=SeedTrack(artist_name="Artist", track_name="Track"))
+
+        async def seed_for(mix: str, day: int) -> str:
+            with mock.patch(f"{MODULE}.datetime") as clock:
+                clock.now.return_value = datetime(2026, 12, day, tzinfo=UTC)
+                if mix == "daily":
+                    await Recommendation.get_recommendations_for_user_async(
+                        session=mock.MagicMock(), user_id=1, mix="daily"
+                    )
+                else:
+                    await Recommendation.get_recommendations_for_user_async(
+                        session=mock.MagicMock(), user_id=1, mix="weekly"
+                    )
+            return resolve.call_args.kwargs["public_id"]
+
+        with mock.patch.object(Recommendation, "_resolve_seed_track_async", resolve):
+            weekly = await seed_for("weekly", 14)
+            daily = await seed_for("daily", 14)
+            self.assertNotEqual(daily, weekly)
+            self.assertNotEqual(daily, await seed_for("daily", 15))
+            self.assertEqual(weekly, await seed_for("weekly", 15))
+            self.assertNotEqual(weekly, await seed_for("weekly", 21))
 
     async def test_lastfm_enabled_without_any_user_settings(self) -> None:
         provider = FakeProvider("lastfm", ok(("New Artist", "New Song")))

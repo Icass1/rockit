@@ -2,7 +2,7 @@ from logging import Logger
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from core.framework.models.recommendation import SeedTrack
+from core.framework.models.recommendation import HomeMixPeriod, SeedTrack
 from core.framework.recommendation import Recommendation, RecommendationResult
 from core.framework.recommendationPrefetch import RecommendationPrefetch
 from core.middlewares.authMiddleware import AuthMiddleware
@@ -28,6 +28,7 @@ async def get_recommendations_for_you(
     request: Request,
     limit: int = 20,
     external: bool = True,
+    mix: HomeMixPeriod | None = None,
 ) -> SongListResponse:
     """Personalized song recommendations from the current user's listening profile."""
 
@@ -44,6 +45,7 @@ async def get_recommendations_for_you(
         user_id=a_result_user.result().id,
         limit=limit,
         include_external=external,
+        mix=mix,
     )
     if a_result.is_not_ok():
         logger.error(f"Error getting recommendations for you. {a_result.info()}")

@@ -49,7 +49,7 @@ export default async function HomePage(): Promise<JSX.Element> {
                 initialHour={new Date().getUTCHours()}
                 discovery={
                     <Suspense fallback={null}>
-                        <HomeDiscovery />
+                        <HomeDiscovery familiar={data.songsByTimePlayed} />
                     </Suspense>
                 }
             />

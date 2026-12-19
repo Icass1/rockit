@@ -1,4 +1,9 @@
+from collections.abc import Awaitable, Callable, Sequence
+
 from spotify_scraper import AsyncSpotifyClient
+from spotify_scraper.batch import BatchItem
+from spotify_scraper.errors import RateLimitedError
+from spotify_scraper.http import AsyncHttpxTransport, RateLimit, RetryPolicy
 from spotify_scraper.models.album import Album as ScraperAlbum
 from spotify_scraper.models.artist import Artist as ScraperArtist
 from spotify_scraper.models.common import (
@@ -20,6 +25,7 @@ from spotify_scraper.models.search import SearchResults as ScraperSearchResults
 from spotify_scraper.models.track import Track as ScraperTrack
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.framework.externalRecommendation.rateLimiter import RateLimiter
 from core.utils.timeIt import time_it
 from logger import getLogger
 from result import Result, ResultCode
@@ -32,8 +38,13 @@ from spotifyScrapper.framework.models.spotifyScrapperApi import (
     ScrappedSearchResults,
     ScrappedTrack,
 )
+from spotifyScrapper.framework.spotifyScrapperTransport import SpotifyScrapperTransport
 
 logger = getLogger(__name__)
+
+SPOTIFY_MAX_OPERATIONS = 4
+SPOTIFY_BATCH_CONCURRENCY = 3
+SPOTIFY_REQUESTS_PER_SECOND = 2.0
 
 
 # ── Conversion helpers (SpotifyScraper models → Scrapped* types) ─────────
@@ -108,6 +119,7 @@ def _playlist_to_scrapped(p: ScraperPlaylist) -> ScrappedPlaylist:
         description=p.description or "",
         images=[_to_scrapped_image(img) for img in p.images],
         owner=p.owner.name if p.owner else "",
+        total_tracks=p.total_tracks,
         tracks=[_playlist_track_to_scrapped(t) for t in p.tracks],
     )
 
@@ -125,6 +137,89 @@ def _search_results_to_scrapped(sr: ScraperSearchResults) -> ScrappedSearchResul
 
 
 class SpotifyScrapperApi:
+    def __init__(self) -> None:
+        self._active_operations = 0
+        self._transport: SpotifyScrapperTransport | None = None
+        self._client: AsyncSpotifyClient | None = None
+
+    def _get_client(self) -> AsyncSpotifyClient:
+        if self._client is None:
+            self._transport = SpotifyScrapperTransport(
+                transport=AsyncHttpxTransport(
+                    timeout=15.0,
+                    rate_limit=RateLimit(per_second=SPOTIFY_REQUESTS_PER_SECOND, burst=2),
+                    retry=RetryPolicy(max_attempts=1),
+                ),
+                limiter=RateLimiter(
+                    min_interval_seconds=1 / SPOTIFY_REQUESTS_PER_SECOND,
+                    max_wait_seconds=3.0,
+                ),
+            )
+            self._client = AsyncSpotifyClient(
+                transport=self._transport,
+                max_concurrency=SPOTIFY_BATCH_CONCURRENCY,
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+        if self._transport is not None:
+            await self._transport.aclose()
+            self._transport = None
+
+    async def _run_async[T](
+        self,
+        operation: str,
+        fetch: Callable[[AsyncSpotifyClient], Awaitable[T]],
+        *,
+        background: bool = False,
+    ) -> Result[T]:
+        if background and self._active_operations:
+            return Result(code=ResultCode.RATE_LIMITED, message="Spotify scraper busy")
+        if self._active_operations >= SPOTIFY_MAX_OPERATIONS:
+            logger.warning("Spotify scraper busy. Skipping %s", operation)
+            return Result(code=ResultCode.RATE_LIMITED, message="Spotify scraper busy")
+        if self._transport is not None and self._transport.cooldown_active():
+            logger.debug("Spotify scraper cooldown. Skipping %s", operation)
+            return Result(code=ResultCode.RATE_LIMITED, message="Spotify scraper cooldown active")
+
+        self._active_operations += 1
+        try:
+            result = await fetch(self._get_client())
+            return Result(code=ResultCode.OK, message="OK", result=result)
+        except Exception as error:
+            # The SDK wraps transport errors during anonymous token bootstrap.
+            if isinstance(error, RateLimitedError) or isinstance(error.__cause__, RateLimitedError):
+                logger.warning("Spotify scraper rate limited %s", operation)
+                return Result(
+                    code=ResultCode.RATE_LIMITED, message="Spotify scraper rate limit active"
+                )
+            logger.warning("Spotify scraper %s failed: %s", operation, type(error).__name__)
+            return Result(
+                code=ResultCode.GENERAL_ERROR, message=f"Spotify scraper {operation} failed"
+            )
+        finally:
+            self._active_operations -= 1
+
+    @staticmethod
+    def _convert_batch[T, U](items: Sequence[BatchItem[T]], convert: Callable[[T], U]) -> list[U]:
+        converted: list[U] = []
+        rate_limited: RateLimitedError | None = None
+        for item in items:
+            if isinstance(item.error, RateLimitedError):
+                rate_limited = item.error
+            if item.result is None:
+                continue
+            try:
+                converted.append(convert(item.result))
+            except Exception as error:
+                logger.warning("Could not convert Spotify scraper item: %s", type(error).__name__)
+        if not converted and rate_limited is not None:
+            raise rate_limited
+        return converted
+
     @time_it
     async def get_albums_async(
         self, session: AsyncSession, ids: list[str]
@@ -132,24 +227,11 @@ class SpotifyScrapperApi:
         if not ids:
             return Result(code=ResultCode.OK, message="OK", result=[])
 
-        try:
-            async with AsyncSpotifyClient(timeout=15.0) as client:
-                results = await client.get_albums(ids)
-                albums: list[ScrappedAlbum] = []
-                for item in results:
-                    if not item.ok or item.result is None:
-                        continue
-                    try:
-                        albums.append(_album_to_scrapped(item.result))
-                    except Exception as e:
-                        logger.error(f"Error converting album: {e}")
-                return Result(code=ResultCode.OK, message="OK", result=albums)
-        except Exception as e:
-            logger.error(f"Failed to fetch albums from Spotify scraper: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to fetch albums from Spotify: {e}",
-            )
+        async def fetch(client: AsyncSpotifyClient) -> list[ScrappedAlbum]:
+            items = await client.get_albums(list(dict.fromkeys(ids)))
+            return self._convert_batch(items=items, convert=_album_to_scrapped)
+
+        return await self._run_async(operation="albums", fetch=fetch)
 
     @time_it
     async def get_tracks_async(
@@ -158,24 +240,11 @@ class SpotifyScrapperApi:
         if not ids:
             return Result(code=ResultCode.OK, message="OK", result=[])
 
-        try:
-            async with AsyncSpotifyClient(timeout=15.0) as client:
-                results = await client.get_tracks(ids)
-                tracks: list[ScrappedTrack] = []
-                for item in results:
-                    if not item.ok or item.result is None:
-                        continue
-                    try:
-                        tracks.append(_track_to_scrapped(item.result))
-                    except Exception as e:
-                        logger.error(f"Error converting track: {e}")
-                return Result(code=ResultCode.OK, message="OK", result=tracks)
-        except Exception as e:
-            logger.error(f"Failed to fetch tracks from Spotify scraper: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to fetch tracks from Spotify: {e}",
-            )
+        async def fetch(client: AsyncSpotifyClient) -> list[ScrappedTrack]:
+            items = await client.get_tracks(list(dict.fromkeys(ids)))
+            return self._convert_batch(items=items, convert=_track_to_scrapped)
+
+        return await self._run_async(operation="tracks", fetch=fetch)
 
     @time_it
     async def get_artists_async(
@@ -184,53 +253,34 @@ class SpotifyScrapperApi:
         if not ids:
             return Result(code=ResultCode.OK, message="OK", result=[])
 
-        try:
-            async with AsyncSpotifyClient(timeout=15.0) as client:
-                results = await client.get_artists(ids)
-                artists: list[ScrappedArtist] = []
-                for item in results:
-                    if not item.ok or item.result is None:
-                        continue
-                    try:
-                        artists.append(_artist_to_scrapped(item.result))
-                    except Exception as e:
-                        logger.error(f"Error converting artist: {e}")
-                return Result(code=ResultCode.OK, message="OK", result=artists)
-        except Exception as e:
-            logger.error(f"Failed to fetch artists from Spotify scraper: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Failed to fetch artists from Spotify: {e}",
-            )
+        async def fetch(client: AsyncSpotifyClient) -> list[ScrappedArtist]:
+            items = await client.get_artists(list(dict.fromkeys(ids)))
+            return self._convert_batch(items=items, convert=_artist_to_scrapped)
+
+        return await self._run_async(operation="artists", fetch=fetch)
 
     async def get_playlist_async(self, session: AsyncSession, id: str) -> Result[ScrappedPlaylist]:
-        try:
-            async with AsyncSpotifyClient(timeout=15.0) as client:
-                playlist = await client.get_playlist(id, max_tracks=None)
-                result = _playlist_to_scrapped(playlist)
-                return Result(code=ResultCode.OK, message="OK", result=result)
-        except Exception as e:
-            logger.error(f"Error fetching playlist {id}: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Error fetching playlist {id}: {e}",
-            )
+        async def fetch(client: AsyncSpotifyClient) -> ScrappedPlaylist:
+            playlist = await client.get_playlist(id, max_tracks=None)
+            return _playlist_to_scrapped(playlist)
+
+        return await self._run_async(operation="playlist", fetch=fetch)
+
+    async def get_chart_playlist_async(
+        self, playlist_id: str, limit: int
+    ) -> Result[ScrappedPlaylist]:
+        async def fetch(client: AsyncSpotifyClient) -> ScrappedPlaylist:
+            playlist = await client.get_playlist(playlist_id, max_tracks=limit)
+            return _playlist_to_scrapped(playlist)
+
+        return await self._run_async(operation="public chart", fetch=fetch, background=True)
 
     async def search_async(self, query: str, limit: int = 10) -> Result[ScrappedSearchResults]:
-        try:
-            async with AsyncSpotifyClient(timeout=15.0) as client:
-                results = await client.search(query, limit=limit)
-                return Result(
-                    code=ResultCode.OK,
-                    message="OK",
-                    result=_search_results_to_scrapped(results),
-                )
-        except Exception as e:
-            logger.error(f"Error searching Spotify: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Error searching Spotify: {e}",
-            )
+        async def fetch(client: AsyncSpotifyClient) -> ScrappedSearchResults:
+            results = await client.search(query, limit=limit)
+            return _search_results_to_scrapped(results)
+
+        return await self._run_async(operation="search", fetch=fetch)
 
 
 spotify_scrapper_api = SpotifyScrapperApi()

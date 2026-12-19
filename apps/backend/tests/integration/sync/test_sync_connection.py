@@ -124,7 +124,15 @@ async def test_bootstrap_live_changes_and_catch_up(synced: AsyncSession) -> None
         types = [message["type"] for message in client.messages]
         assert types[0] == "welcome" and client.messages[0]["mode"] == "bootstrap"
         assert types[1] == "bootstrap_begin"
-        assert client.messages[1]["totals"] == {"library": 1, "collections": 2, "media": 0}
+        assert client.messages[1]["totals"] == {
+            "library": 1,
+            "collections": 2,
+            "media": 0,
+            "albums": 0,
+            "artists": 0,
+            "likes": 0,
+            "bookmarks": 0,
+        }
         assert types[-1] == "bootstrap_end"
         rows = {(table, key): value for table, key, value in client.ops()}
         assert rows[("library", outer)]["type"] == "playlist"
@@ -172,7 +180,15 @@ async def test_subscribe_and_reject(synced: AsyncSession) -> None:
     _, playlist = await _playlist(synced, name="Shared")
     connection, client = await _connect(OTHER_ID)
     try:
-        assert client.messages[1]["totals"] == {"library": 0, "collections": 0, "media": 0}
+        assert client.messages[1]["totals"] == {
+            "library": 0,
+            "collections": 0,
+            "media": 0,
+            "albums": 0,
+            "artists": 0,
+            "likes": 0,
+            "bookmarks": 0,
+        }
         start = len(client.messages)
         subscribed = await connection.subscribe_async(
             request=SyncSubscribeRequest(publicIds=[playlist])

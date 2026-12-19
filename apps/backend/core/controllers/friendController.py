@@ -1,4 +1,5 @@
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,7 @@ from core.access.db.ormModels.user import UserRow
 from core.framework.friend.activity import FriendActivity
 from core.framework.friend.friend import Friend
 from core.framework.friend.levels import Levels
+from core.framework.friend.listeningComparison import ListeningComparison
 from core.framework.friend.listenTogether import ListenTogether
 from core.framework.friend.sharing import Sharing
 from core.framework.friend.streakBattle import StreakBattle
@@ -26,6 +28,9 @@ from core.requests.friend.friendRequests import (
 )
 from core.responses.friend.friendActivityResponse import (
     FriendActivityResponse,
+)
+from core.responses.friend.friendListeningComparisonResponse import (
+    FriendListeningComparisonResponse,
 )
 from core.responses.friend.friendRequestResponse import (
     FriendRequestListResponse,
@@ -652,6 +657,29 @@ async def get_friend_streak(request: Request, user_public_id: str) -> FriendStre
 
     streak = a_streak.result() if a_streak.is_ok() else 0
     return FriendStreakResponse(currentStreak=streak)
+
+
+@router.get("/compare/{user_public_id}/listening")
+async def get_friend_listening_comparison(
+    request: Request,
+    user_public_id: str,
+    period: Literal["7d", "30d", "1y"] = "7d",
+) -> FriendListeningComparisonResponse:
+    user = _get_user(request)
+    session = DBSessionMiddleware.get_session(request=request)
+    target = await Friend.get_user_by_public_id_async(session=session, public_id=user_public_id)
+    if target.is_not_ok():
+        logger.warning(f"Could not resolve comparison friend. {target.info()}")
+        raise HTTPException(status_code=target.get_http_code(), detail=target.message())
+    friend_id = target.result().id
+    await _require_friend(session=session, user_id=user.id, target_id=friend_id)
+    result = await ListeningComparison.get_async(
+        session=session, user_id=user.id, friend_id=friend_id, period=period
+    )
+    if result.is_not_ok():
+        logger.error(f"Could not compare listening history. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
 
 
 @router.get("/compare/{user_public_id}", response_model=CompareStatsResponse)

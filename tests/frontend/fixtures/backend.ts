@@ -450,6 +450,52 @@ export async function createFixtureBackend(port = 0) {
                     { incoming: [], sent: [] },
                     dto.FriendRequestListResponseSchema
                 );
+            if (/^\/friends\/compare\/[^/]+\/listening$/.test(path)) {
+                const period = url.searchParams.get("period");
+                const size = period === "1y" ? 100 : period === "30d" ? 30 : 28;
+                const step =
+                    period === "1y"
+                        ? 4 * 86400000
+                        : period === "30d"
+                          ? 86400000
+                          : 21600000;
+                const start = Date.UTC(2026, 0, 1);
+                const points = Array.from({ length: size }, (_, i) => ({
+                    start: new Date(start + step * i).toISOString(),
+                    end: new Date(
+                        start +
+                            step * i +
+                            (period === "7d" ? 21600000 : 86400000)
+                    ).toISOString(),
+                    myMinutes: (i * 13) % 66,
+                    friendMinutes: (i * 19 + 10) % 77,
+                }));
+                const summary = {
+                    minutes: 412,
+                    currentStreak: 6,
+                    longestStreak: 9,
+                    bestMonth: new Date(start).toISOString(),
+                    bestMonthMinutes: 962,
+                    topSongs: [
+                        {
+                            publicId: song.publicId,
+                            name: song.name,
+                            href: "/song/" + song.publicId,
+                            value: 420000,
+                            imageUrl: song.imageUrl,
+                            subtitle: artist.name,
+                        },
+                    ],
+                };
+                return send(
+                    {
+                        points,
+                        mine: summary,
+                        friend: { ...summary, minutes: 521 },
+                    },
+                    dto.FriendListeningComparisonResponseSchema
+                );
+            }
             if (path === "/friends/activity")
                 return send(
                     { activities: [] },

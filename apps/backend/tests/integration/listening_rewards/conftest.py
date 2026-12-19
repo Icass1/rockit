@@ -42,6 +42,7 @@ async def database(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSessio
                 "queue_type_enum",
                 "repeat_mode_enum",
                 "playlist_contributor_role_enum",
+                "bookmark_mode_enum",
             ]:
                 table = shared_metadata.tables[f"core.{enum}"]
                 await session.execute(

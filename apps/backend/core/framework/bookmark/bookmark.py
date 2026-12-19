@@ -109,7 +109,7 @@ class Bookmark:
         session: AsyncSession,
         user_id: int,
         public_id: str,
-    ) -> Result[None]:
+    ) -> Result[bool]:
         """Delete a bookmark."""
 
         a_result_bookmark = await BookmarkAccess.get_bookmark_by_public_id_async(
@@ -126,4 +126,4 @@ class Bookmark:
             logger.error(f"Error deleting bookmark {public_id}. {a_result.info()}")
             return Result(code=a_result.code(), message=a_result.message())
 
-        return Result(code=ResultCode.OK, message="OK")
+        return Result(code=ResultCode.OK, message="OK", result=True)

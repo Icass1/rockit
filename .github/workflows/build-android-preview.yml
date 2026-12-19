@@ -8,6 +8,16 @@ on:
                 required: true
                 default: https://api-rockit.rockhosting.org
                 type: string
+            app_id_suffix:
+                description: Package suffix, giving com.rockit.mobile.<suffix>. Keep 'preview' to update the usual preview app; use another (e.g. sync) to install a second app beside it.
+                required: true
+                default: preview
+                type: string
+            app_name:
+                description: Name shown under the launcher icon, to tell installed previews apart.
+                required: true
+                default: RockIt!
+                type: string
 
 permissions:
     contents: read
@@ -73,6 +83,31 @@ jobs:
                   echo "EXPO_PUBLIC_BACKEND_URL=${url}" >> "$GITHUB_ENV"
                   echo "Backend: \`${url}\`" >> "$GITHUB_STEP_SUMMARY"
 
+            - name: Check app identity
+              env:
+                  APP_ID_SUFFIX_INPUT: ${{ inputs.app_id_suffix }}
+                  APP_NAME_INPUT: ${{ inputs.app_name }}
+              shell: bash
+              run: |
+                  # Each suffix is its own Android package, so builds with
+                  # different suffixes install side by side with their own data.
+                  if [[ ! "${APP_ID_SUFFIX_INPUT}" =~ ^[a-z][a-z0-9_]{0,29}$ ]]; then
+                      echo "::error::app_id_suffix must be lowercase letters, digits or _, starting with a letter, got '${APP_ID_SUFFIX_INPUT}'."
+                      exit 1
+                  fi
+                  # The name becomes an Android string resource; this character
+                  # set needs no escaping there.
+                  if [[ ! "${APP_NAME_INPUT}" =~ ^[A-Za-z0-9][A-Za-z0-9\ \!\(\)._+-]{0,29}$ ]]; then
+                      echo "::error::app_name must be 1-30 letters, digits, spaces or !()._+- and start with a letter or digit, got '${APP_NAME_INPUT}'."
+                      exit 1
+                  fi
+                  {
+                      echo "APP_ID_SUFFIX=${APP_ID_SUFFIX_INPUT}"
+                      echo "APP_PACKAGE=com.rockit.mobile.${APP_ID_SUFFIX_INPUT}"
+                      echo "APP_NAME=${APP_NAME_INPUT}"
+                  } >> "$GITHUB_ENV"
+                  echo "App: \`${APP_NAME_INPUT}\` (\`com.rockit.mobile.${APP_ID_SUFFIX_INPUT}\`)" >> "$GITHUB_STEP_SUMMARY"
+
             - name: Assign Android version code
               run: |
                   echo "EXPO_PUBLIC_ANDROID_APK_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
@@ -88,7 +123,7 @@ jobs:
                   mkdir -p "${RUNNER_TEMP}/android-build-logs"
                   for attempt in 1 2 3; do
                       log="${RUNNER_TEMP}/android-build-logs/attempt-${attempt}.log"
-                      if ./gradlew --init-script ../scripts/maven-central-mirror.init.gradle :app:assembleRelease -Prockit.preview=true --build-cache --no-daemon 2>&1 | tee "${log}"; then
+                      if ./gradlew --init-script ../scripts/maven-central-mirror.init.gradle :app:assembleRelease -Prockit.preview=true -Prockit.previewId="${APP_ID_SUFFIX}" -Prockit.previewName="${APP_NAME}" --build-cache --no-daemon 2>&1 | tee "${log}"; then
                           exit 0
                       else
                           build_status=$?
@@ -113,13 +148,14 @@ jobs:
                   "${BUILD_TOOLS}/apksigner" verify --verbose "${APK_PATH}"
                   "${BUILD_TOOLS}/zipalign" -c -P 16 4 "${APK_PATH}"
                   "${BUILD_TOOLS}/aapt" dump badging "${APK_PATH}" | tee "${OUTPUT_DIR}/app-release.badging.txt"
-                  grep -q "package: name='com.rockit.mobile.preview' versionCode='${EXPO_PUBLIC_ANDROID_APK_VERSION_CODE}'" "${OUTPUT_DIR}/app-release.badging.txt"
+                  grep -q "package: name='${APP_PACKAGE}' versionCode='${EXPO_PUBLIC_ANDROID_APK_VERSION_CODE}'" "${OUTPUT_DIR}/app-release.badging.txt"
+                  grep -qxF "application-label:'${APP_NAME}'" "${OUTPUT_DIR}/app-release.badging.txt"
 
                   # Android packages AndroidManifest.xml as binary AXML by design.
                   # Export a human-readable copy so downloaded build artifacts can
                   # be inspected without mistaking the packaged manifest for damage.
                   "${ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer" manifest print "${APK_PATH}" > "${OUTPUT_DIR}/AndroidManifest.xml"
-                  grep -q 'package="com.rockit.mobile.preview"' "${OUTPUT_DIR}/AndroidManifest.xml"
+                  grep -qF "package=\"${APP_PACKAGE}\"" "${OUTPUT_DIR}/AndroidManifest.xml"
 
             - name: Enable Android emulator acceleration
               run: |
@@ -134,7 +170,7 @@ jobs:
                   arch: x86_64
                   target: default
                   disable-animations: true
-                  script: python3 apps/mobile/scripts/smoke-test-android.py apps/mobile/android/app/build/outputs/apk/release/app-release.apk --serial emulator-5554 --output android-smoke-test
+                  script: python3 apps/mobile/scripts/smoke-test-android.py apps/mobile/android/app/build/outputs/apk/release/app-release.apk --package ${{ env.APP_PACKAGE }} --serial emulator-5554 --output android-smoke-test
 
             - name: Upload Gradle build logs
               if: always()
@@ -158,7 +194,7 @@ jobs:
               run: |
                   mkdir -p preview-apk
                   cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
-                      "preview-apk/RockIt-Android-preview-${{ github.run_number }}-code-${EXPO_PUBLIC_ANDROID_APK_VERSION_CODE}.apk"
+                      "preview-apk/RockIt-Android-${APP_ID_SUFFIX}-${{ github.run_number }}-code-${EXPO_PUBLIC_ANDROID_APK_VERSION_CODE}.apk"
 
             # An unarchived artifact holds exactly one file and takes that
             # file's name, so the APK is uploaded alone and downloads as a
@@ -166,7 +202,7 @@ jobs:
             - name: Upload preview APK
               uses: actions/upload-artifact@v7
               with:
-                  path: preview-apk/RockIt-Android-preview-${{ github.run_number }}-code-${{ env.EXPO_PUBLIC_ANDROID_APK_VERSION_CODE }}.apk
+                  path: preview-apk/RockIt-Android-${{ env.APP_ID_SUFFIX }}-${{ github.run_number }}-code-${{ env.EXPO_PUBLIC_ANDROID_APK_VERSION_CODE }}.apk
                   archive: false
                   if-no-files-found: error
                   retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}

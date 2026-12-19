@@ -406,7 +406,14 @@ class Collection:
                     if mode_key == BookmarkModeEnum.NOTHING.value:
                         section_starts[bookmark_media_id].add(timestamp_ms)
         sections: list[tuple[int, int | None, int | None]] = []
+        # The media the user picked plays whole; every other media is split at its
+        # NOTHING bookmarks.
+        whole_media_pending = start_public_id is not None
         for media_id in ordered:
+            if whole_media_pending and ids[media_id] == start_public_id:
+                whole_media_pending = False
+                sections.append((media_id, None, None))
+                continue
             timestamps = sorted(markers[media_id])
             if not section_starts[media_id]:
                 sections.append((media_id, None, None))

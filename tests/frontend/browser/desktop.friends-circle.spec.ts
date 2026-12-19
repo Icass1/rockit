@@ -47,7 +47,7 @@ test("Friends uses a fluid dashboard with moving orbits, a full directory and li
     await expect(stage.locator('[data-ring="1"]')).toHaveCount(4);
     await expect(directory).not.toHaveAttribute("open", "");
     await expect(
-        circle.getByRole("button", { name: "View all 12 friends" })
+        circle.getByRole("button", { name: "Show all 12 friends" })
     ).toBeVisible();
 
     const left = (await circle.boundingBox())!.x;

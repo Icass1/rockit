@@ -2,6 +2,7 @@ import asyncio
 from unittest.mock import patch
 
 import httpx
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import tests  # noqa: F401  # pyright: ignore[reportUnusedImport]  (test env setup)
@@ -11,7 +12,10 @@ from spotifyScrapper.framework.spotifyScrapperApi import SPOTIFY_MAX_OPERATIONS,
 PLAYLIST_ID = "37i9dQZEVXbNFJfN1Vw8d9"
 
 
-async def test_real_sdk_does_not_retry_429_and_blocks_other_operations() -> None:
+@pytest.mark.parametrize("start_with_search", [False, True])
+async def test_real_sdk_does_not_retry_429_and_blocks_other_operations(
+    start_with_search: bool,
+) -> None:
     requests: list[httpx.Request] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -23,13 +27,17 @@ async def test_real_sdk_does_not_retry_429_and_blocks_other_operations() -> None
         with patch("spotify_scraper.http.transport.httpx.AsyncClient", return_value=client):
             try:
                 async with AsyncSession() as session:
-                    first = await api.get_playlist_async(session=session, id=PLAYLIST_ID)
-                second = await api.search_async(query="test")
+                    if start_with_search:
+                        search = await api.search_async(query="test")
+                        playlist = await api.get_playlist_async(session=session, id=PLAYLIST_ID)
+                    else:
+                        playlist = await api.get_playlist_async(session=session, id=PLAYLIST_ID)
+                        search = await api.search_async(query="test")
             finally:
                 await api.aclose()
 
-    assert first.code() == ResultCode.RATE_LIMITED
-    assert second.code() == ResultCode.RATE_LIMITED
+    assert search.code() == ResultCode.RATE_LIMITED
+    assert playlist.code() == ResultCode.RATE_LIMITED
     assert len(requests) == 1
 
 

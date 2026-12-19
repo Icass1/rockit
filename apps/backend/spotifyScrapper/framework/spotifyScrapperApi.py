@@ -182,10 +182,13 @@ class SpotifyScrapperApi:
         try:
             result = await fetch(self._get_client())
             return Result(code=ResultCode.OK, message="OK", result=result)
-        except RateLimitedError:
-            logger.warning("Spotify scraper rate limited %s", operation)
-            return Result(code=ResultCode.RATE_LIMITED, message="Spotify scraper rate limit active")
         except Exception as error:
+            # The SDK wraps transport errors during anonymous token bootstrap.
+            if isinstance(error, RateLimitedError) or isinstance(error.__cause__, RateLimitedError):
+                logger.warning("Spotify scraper rate limited %s", operation)
+                return Result(
+                    code=ResultCode.RATE_LIMITED, message="Spotify scraper rate limit active"
+                )
             logger.warning("Spotify scraper %s failed: %s", operation, type(error).__name__)
             return Result(
                 code=ResultCode.GENERAL_ERROR, message=f"Spotify scraper {operation} failed"

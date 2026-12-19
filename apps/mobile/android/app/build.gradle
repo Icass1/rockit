@@ -120,10 +120,20 @@ android {
             signingConfig signingConfigs.debug
             // GitHub preview builds use the checked-in debug key. Give them a
             // separate package ID so they cannot conflict with an EAS/Play
-            // build of RockIt signed by a different certificate.
+            // build of RockIt signed by a different certificate. Another
+            // rockit.previewId gives another package that installs beside it,
+            // and rockit.previewName tells the launcher icons apart.
             if ((findProperty('rockit.preview') ?: 'false').toBoolean()) {
-                applicationIdSuffix '.preview'
-                versionNameSuffix '-preview'
+                def previewId = (findProperty('rockit.previewId') ?: 'preview').toString()
+                if (!(previewId ==~ /[a-z][a-z0-9_]*/)) {
+                    throw new GradleException("rockit.previewId must match [a-z][a-z0-9_]*, got '${previewId}'")
+                }
+                applicationIdSuffix ".${previewId}"
+                versionNameSuffix "-${previewId}"
+                def previewName = findProperty('rockit.previewName')
+                if (previewName) {
+                    resValue 'string', 'app_name', previewName.toString()
+                }
             }
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()

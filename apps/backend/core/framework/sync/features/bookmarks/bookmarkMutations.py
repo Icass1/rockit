@@ -43,10 +43,10 @@ def _valid_description(description: str | None) -> bool:
 async def _owned_async(session: AsyncSession, user_id: int, public_id: str) -> Result[bool]:
     """Whether the user owns the bookmark: OK(False) when none exists, refused when another does."""
     owner = await Bookmark.bookmark_owner_async(session=session, public_id=public_id)
+    if owner.code() == ResultCode.NOT_FOUND:
+        return Result[bool].ok(False)
     if owner.is_not_ok():
         return Result[bool].from_result(owner)
-    if owner.result() is None:
-        return Result[bool].ok(False)
     if owner.result() != user_id:
         logger.warning("Rejected bookmark mutation: bookmark of another user")
         return Result(code=ResultCode.NOT_FOUND, message="SYNC_BOOKMARK_NOT_FOUND")

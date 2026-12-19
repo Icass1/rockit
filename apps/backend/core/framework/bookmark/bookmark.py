@@ -76,11 +76,11 @@ class Bookmark:
         return Result(code=ResultCode.OK, message="OK", result=a_result.result())
 
     @staticmethod
-    async def bookmark_owner_async(session: AsyncSession, public_id: str) -> Result[int | None]:
-        """The id of the user who owns a bookmark, or None when there is none."""
+    async def bookmark_owner_async(session: AsyncSession, public_id: str) -> Result[int]:
+        """The id of the user who owns a bookmark; NOT_FOUND when there is none."""
 
         a_result = await BookmarkAccess.bookmark_owner_async(session=session, public_id=public_id)
-        if a_result.is_not_ok():
+        if a_result.is_not_ok() and a_result.code() != ResultCode.NOT_FOUND:
             logger.error(f"Error reading bookmark owner {public_id}. {a_result.info()}")
         return a_result
 
@@ -120,7 +120,7 @@ class Bookmark:
         session: AsyncSession,
         user_id: int,
         public_id: str,
-    ) -> Result[None]:
+    ) -> Result[bool]:
         """Delete a bookmark."""
 
         a_result_bookmark = await BookmarkAccess.get_bookmark_by_public_id_async(
@@ -137,4 +137,4 @@ class Bookmark:
             logger.error(f"Error deleting bookmark {public_id}. {a_result.info()}")
             return Result(code=a_result.code(), message=a_result.message())
 
-        return Result(code=ResultCode.OK, message="OK")
+        return Result(code=ResultCode.OK, message="OK", result=True)

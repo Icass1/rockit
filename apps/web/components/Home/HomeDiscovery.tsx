@@ -28,6 +28,7 @@ async function Mix({
     const { vocabulary } = await getRequestVocabulary();
     return (
         <HomeMix
+            period={period}
             title={
                 period === "daily"
                     ? vocabulary.HOME_MIX_DAILY

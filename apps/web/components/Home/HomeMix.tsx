@@ -1,22 +1,30 @@
 "use client";
 
 import type { JSX } from "react";
+import Image from "next/image";
 import {
     getDiscoverKey,
     getHomeMixTrack,
     getMediaArtistsString,
     type AutoplayRecommendation,
+    type HomeMixPeriod,
 } from "@rockit/shared";
+import dailyMixArtwork from "@rockit/ui/assets/home-mixes/daily.webp";
+import weeklyMixArtwork from "@rockit/ui/assets/home-mixes/weekly.webp";
 import { Download, Play } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
 
+const mixArtwork = { daily: dailyMixArtwork, weekly: weeklyMixArtwork };
+
 export default function HomeMix({
+    period,
     title,
     provider,
     tracks,
 }: {
+    period: HomeMixPeriod;
     title: string;
     provider: string | null;
     tracks: AutoplayRecommendation[];
@@ -32,8 +40,24 @@ export default function HomeMix({
             aria-label={title}
             className="bg-foreground-strong/[0.04] min-w-0 rounded-2xl px-4 py-4 sm:px-5"
         >
-            <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
+            <div className="mb-3 flex items-center gap-3">
+                <div className="relative size-20 shrink-0 overflow-hidden rounded-lg">
+                    <Image
+                        src={mixArtwork[period]}
+                        alt=""
+                        fill
+                        sizes="80px"
+                        className="object-cover"
+                    />
+                    <Image
+                        src="/logo-192.png"
+                        alt=""
+                        width={20}
+                        height={20}
+                        className="absolute bottom-1 left-1"
+                    />
+                </div>
+                <div className="min-w-0 flex-1">
                     <h2 className="text-xl font-semibold">{title}</h2>
                     {provider && (
                         <p className="text-muted-foreground text-xs">

@@ -15,9 +15,15 @@ import {
     type DesignTheme,
 } from "@rockit/ui";
 import { Download, Play } from "@rockit/ui/icons";
+import { Image } from "expo-image";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
+
+const mixArtwork = {
+    daily: require("@rockit/ui/assets/home-mixes/daily.webp"),
+    weekly: require("@rockit/ui/assets/home-mixes/weekly.webp"),
+};
 
 function Mix({
     period,
@@ -51,6 +57,18 @@ function Mix({
     return (
         <View style={styles.section}>
             <View style={styles.header}>
+                <View style={styles.cover}>
+                    <Image
+                        source={mixArtwork[period]}
+                        style={StyleSheet.absoluteFill}
+                        accessible={false}
+                    />
+                    <Image
+                        source={require("@/assets/images/logo-192.png")}
+                        style={styles.mark}
+                        accessible={false}
+                    />
+                </View>
                 <View style={styles.titleGroup}>
                     <Text accessibilityRole="header" style={styles.title}>
                         {title}
@@ -158,10 +176,18 @@ const createStyles = (theme: DesignTheme) =>
         header: {
             flexDirection: "row",
             alignItems: "center",
-            justifyContent: "space-between",
+            gap: 12,
             marginBottom: 10,
         },
-        titleGroup: { flexShrink: 1 },
+        cover: { width: 80, height: 80, borderRadius: 8, overflow: "hidden" },
+        mark: {
+            position: "absolute",
+            bottom: 4,
+            left: 4,
+            width: 20,
+            height: 20,
+        },
+        titleGroup: { flex: 1 },
         title: { color: theme.legacy.white, fontSize: 20, fontWeight: "700" },
         cards: { gap: 12 },
         card: { width: 108 },

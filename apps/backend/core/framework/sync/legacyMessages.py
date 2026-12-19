@@ -211,6 +211,11 @@ class LegacyMessageRelay:
         self._wake.set()
 
     async def run_async(self) -> None:
+        # A new event per run: an event stays bound to the loop that first awaited
+        # it, and a restarted hub may run on another one. It starts set, so changes
+        # committed before this run are relayed at once.
+        self._wake = asyncio.Event()
+        self._wake.set()
         while True:
             await self._wake.wait()
             # Cleared before reading, so a commit during the read is not lost.

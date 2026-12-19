@@ -6,6 +6,7 @@ import { ServerHttp } from "@/lib/api/server";
 import { getUserInServer } from "@/lib/getUserInServer";
 import { getRequestVocabulary } from "@/lib/server/vocabulary";
 import HomeMix from "@/components/Home/HomeMix";
+import HomeSpotifyCharts from "@/components/Home/HomeSpotifyCharts";
 
 async function Mix({
     period,
@@ -42,6 +43,12 @@ async function Mix({
     );
 }
 
+async function SpotifyCharts(): Promise<JSX.Element | null> {
+    const response = await ServerHttp.listSpotifyCharts();
+    if (!response.isOk() || !response.result.charts.length) return null;
+    return <HomeSpotifyCharts charts={response.result.charts} />;
+}
+
 /** Stream each mix independently of Home and of the other Last.fm lookup. */
 export default async function HomeDiscovery({
     familiar,
@@ -52,13 +59,18 @@ export default async function HomeDiscovery({
     if (!session || session === "offline") return null;
 
     return (
-        <div className="mx-5 grid gap-3 empty:hidden md:mx-12 xl:grid-cols-2">
+        <>
+            <div className="mx-5 grid gap-3 empty:hidden md:mx-12 xl:grid-cols-2">
+                <Suspense fallback={null}>
+                    <Mix period="daily" familiar={familiar} />
+                </Suspense>
+                <Suspense fallback={null}>
+                    <Mix period="weekly" familiar={familiar} />
+                </Suspense>
+            </div>
             <Suspense fallback={null}>
-                <Mix period="daily" familiar={familiar} />
+                <SpotifyCharts />
             </Suspense>
-            <Suspense fallback={null}>
-                <Mix period="weekly" familiar={familiar} />
-            </Suspense>
-        </div>
+        </>
     );
 }

@@ -20,6 +20,7 @@ import { useVocabulary } from "@/lib/vocabulary";
 import FeaturedCarousel from "@/components/Home/FeaturedCarousel";
 import HomeHeader from "@/components/Home/HomeHeader";
 import HomeMixes from "@/components/Home/HomeMixes";
+import HomeSpotifyCharts from "@/components/Home/HomeSpotifyCharts";
 import HorizontalSongRow from "@/components/Home/HorizontalSongRow";
 import QuickSelectionsGrid from "@/components/Home/QuickSelectionsGrid";
 import HorizontalScrollList from "@/components/Media/HorizontalScrollList";
@@ -138,12 +139,14 @@ export default function HomeScreen() {
                     daily={data.dailyMix}
                     weekly={data.weeklyMix}
                 />
+                <HomeSpotifyCharts charts={data.spotifyCharts} />
 
                 {data.isEmpty &&
                     !data.mixesLoading &&
                     !data.recommendations?.songs.length &&
                     !data.dailyMix?.discover.length &&
-                    !data.weeklyMix?.discover.length && (
+                    !data.weeklyMix?.discover.length &&
+                    !data.spotifyCharts.length && (
                         <Text style={styles.emptyText}>
                             {vocabulary.NO_SONGS}
                         </Text>

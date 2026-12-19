@@ -1480,6 +1480,20 @@ export class BaseHttp {
         );
     }
 
+    static async listSpotifyCharts() {
+        return this.apiGetAsync(
+            `/spotify_scrapper/charts`,
+            dto.SpotifyChartsResponseSchema
+        );
+    }
+
+    static async getSpotifyChart(key: string) {
+        return this.apiGetAsync(
+            `/spotify_scrapper/charts/${encodeURIComponent(key)}`,
+            dto.SpotifyChartResponseSchema
+        );
+    }
+
     static async getSpotifyScrapperPlaylistAsync(spotifyId: string) {
         return this.apiGetAsync(
             `/spotify_scrapper/playlist/${encodeURIComponent(spotifyId)}`,

@@ -119,6 +119,7 @@ def _playlist_to_scrapped(p: ScraperPlaylist) -> ScrappedPlaylist:
         description=p.description or "",
         images=[_to_scrapped_image(img) for img in p.images],
         owner=p.owner.name if p.owner else "",
+        total_tracks=p.total_tracks,
         tracks=[_playlist_track_to_scrapped(t) for t in p.tracks],
     )
 
@@ -169,8 +170,14 @@ class SpotifyScrapperApi:
             self._transport = None
 
     async def _run_async[T](
-        self, operation: str, fetch: Callable[[AsyncSpotifyClient], Awaitable[T]]
+        self,
+        operation: str,
+        fetch: Callable[[AsyncSpotifyClient], Awaitable[T]],
+        *,
+        background: bool = False,
     ) -> Result[T]:
+        if background and self._active_operations:
+            return Result(code=ResultCode.RATE_LIMITED, message="Spotify scraper busy")
         if self._active_operations >= SPOTIFY_MAX_OPERATIONS:
             logger.warning("Spotify scraper busy. Skipping %s", operation)
             return Result(code=ResultCode.RATE_LIMITED, message="Spotify scraper busy")
@@ -258,6 +265,15 @@ class SpotifyScrapperApi:
             return _playlist_to_scrapped(playlist)
 
         return await self._run_async(operation="playlist", fetch=fetch)
+
+    async def get_chart_playlist_async(
+        self, playlist_id: str, limit: int
+    ) -> Result[ScrappedPlaylist]:
+        async def fetch(client: AsyncSpotifyClient) -> ScrappedPlaylist:
+            playlist = await client.get_playlist(playlist_id, max_tracks=limit)
+            return _playlist_to_scrapped(playlist)
+
+        return await self._run_async(operation="public chart", fetch=fetch, background=True)
 
     async def search_async(self, query: str, limit: int = 10) -> Result[ScrappedSearchResults]:
         async def fetch(client: AsyncSpotifyClient) -> ScrappedSearchResults:

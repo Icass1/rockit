@@ -65,17 +65,23 @@ export function useHomeData() {
     const { data: recommendations } = useFetch(fetchRecommendations);
     const dailyMix = useFetch(fetchDailyMix);
     const weeklyMix = useFetch(fetchWeeklyMix);
+    const charts = useFetch(Http.listSpotifyCharts);
 
     const hasRecommendations = Boolean(
         recommendations?.songs.length ||
         dailyMix.data?.discover.length ||
-        weeklyMix.data?.discover.length
+        weeklyMix.data?.discover.length ||
+        charts.data?.charts.length
     );
 
     if (!data && !hasRecommendations) {
         return {
             data: null,
-            loading: loading || dailyMix.loading || weeklyMix.loading,
+            loading:
+                loading ||
+                dailyMix.loading ||
+                weeklyMix.loading ||
+                charts.loading,
             error,
         };
     }
@@ -97,6 +103,7 @@ export function useHomeData() {
             recommendations,
             dailyMix: dailyMix.data,
             weeklyMix: weeklyMix.data,
+            spotifyCharts: charts.data?.charts ?? [],
             mixesLoading: dailyMix.loading || weeklyMix.loading,
             quickSelections: mixHomeRecommendations(
                 recommendations?.songs ?? [],

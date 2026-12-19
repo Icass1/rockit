@@ -8,6 +8,9 @@ from spotifyScrapper.access.db.ormModels.album import (
 from spotifyScrapper.access.db.ormModels.artist import (
     ArtistRow as ArtistRow,
 )
+from spotifyScrapper.access.db.ormModels.chartSnapshot import (
+    SpotifyChartSnapshotRow as SpotifyChartSnapshotRow,
+)
 from spotifyScrapper.access.db.ormModels.copyright import (
     CopyrightRow as CopyrightRow,
 )

@@ -4,12 +4,14 @@ import {
 } from "@/audio/recommendationQueue";
 import {
     type BaseAlbumWithSongsResponse,
+    type BaseSearchResultsItem,
     type BaseSongWithAlbumResponse,
     type BaseVideoResponse,
     type CurrentMediaMessage,
     type CurrentQueueMessageRequestItem,
     type DownloadProgressMessage,
     type QueueResponse,
+    type SpotifyChartResponse,
 } from "@/dto";
 import { getRockIt } from "@/rockit/rockitRef";
 import { shuffle } from "@/utils/arrayTools";
@@ -92,6 +94,7 @@ export class BaseQueueManager {
     private _refreshRequest = 0;
     private _playRequest = 0;
     private readonly _downloadRefreshes = new Map<string, number>();
+    private readonly _chartDownloadRequests = new Set<string>();
     private _downloadRefreshSequence = 0;
     private _cleanup: (() => void)[] = [];
 
@@ -1765,7 +1768,8 @@ export class BaseQueueManager {
      * never as a side effect of rendering a recommendation. */
     async playRecommendedMediaAsync(
         song: BaseSongWithAlbumResponse | BaseVideoResponse,
-        songs: (BaseSongWithAlbumResponse | BaseVideoResponse)[] = [song]
+        songs: (BaseSongWithAlbumResponse | BaseVideoResponse)[] = [song],
+        options?: { preserveOrder: boolean }
     ): Promise<void> {
         const isCurrent = this._beginPlaybackSelection();
         if (
@@ -1810,12 +1814,58 @@ export class BaseQueueManager {
                         entry.publicId === song.publicId ? fresh.result : entry
                     )
                     .filter((entry) => entry.downloaded),
-                "recommendations"
+                "recommendations",
+                true,
+                undefined,
+                options
             );
             this.moveToMedia(song.publicId);
             getRockIt().mediaPlayerManager.play();
         } finally {
             if (isCurrent()) this._pendingSelectionAtom.set(undefined);
+        }
+    }
+
+    async playSpotifyChartAsync(
+        chart: SpotifyChartResponse,
+        selected?: BaseSearchResultsItem
+    ): Promise<void> {
+        const byId = new Map(chart.songs.map((song) => [song.publicId, song]));
+        const queue = chart.tracks.flatMap((track) => {
+            const song = track.publicId ? byId.get(track.publicId) : undefined;
+            return song ? [song] : [];
+        });
+        const first = selected ? byId.get(selected.publicId ?? "") : queue[0];
+        if (first) {
+            await this.playRecommendedMediaAsync(first, queue, {
+                preserveOrder: true,
+            });
+            return;
+        }
+
+        const track = selected ?? chart.tracks[0];
+        if (!track || this._chartDownloadRequests.has(track.providerUrl))
+            return;
+        const { http, notificationManager, vocabularyManager } = getRockIt();
+        const generation = this._lifecycleGeneration;
+        this._chartDownloadRequests.add(track.providerUrl);
+        try {
+            const started = await http.startDownloadFromUrl({
+                url: track.providerUrl,
+                addToLibrary: false,
+                addToPlaylist: false,
+                playlistPublicId: null,
+            });
+            if (generation !== this._lifecycleGeneration) return;
+            if (started.isOk()) {
+                notificationManager.notifyInfo(
+                    vocabularyManager.vocabulary.DOWNLOAD_STARTED
+                );
+            } else {
+                notificationManager.notifyError(started.message);
+            }
+        } finally {
+            this._chartDownloadRequests.delete(track.providerUrl);
         }
     }
 

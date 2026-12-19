@@ -132,7 +132,7 @@ export default function HomeClient({
 
     return (
         <div className="flex flex-col">
-            {/* Ambient glow — covers Hero + Quick Selections */}
+            {/* Ambient glow — covers the coverflow */}
             <div className="relative -mt-24 pt-24">
                 <div
                     className="home-ambient-glow pointer-events-none absolute inset-0 -z-10"
@@ -177,15 +177,16 @@ export default function HomeClient({
                             : []
                     }
                 />
-
-                {/* Quick selections grid */}
-                {data.quickSelections.length > 0 && (
-                    <QuickSelectionsSection
-                        title={$vocabulary.QUICK_SELECTIONS}
-                        songs={data.quickSelections}
-                    />
-                )}
             </div>
+
+            {discovery}
+
+            {data.quickSelections.length > 0 && (
+                <QuickSelectionsSection
+                    title={$vocabulary.QUICK_SELECTIONS}
+                    songs={data.quickSelections}
+                />
+            )}
 
             {data.recommendations ? (
                 <>
@@ -207,8 +208,6 @@ export default function HomeClient({
                     </div>
                 </div>
             ) : null}
-
-            {discovery}
 
             {/* Bento sections — each section gets its own grid layout */}
             <RecentlyClickedSection items={data.recentlyClickedMedia} />

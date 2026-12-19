@@ -1,11 +1,12 @@
 import asyncio
+import math
 import time
 from collections.abc import Awaitable, Callable, Mapping
+from email.utils import parsedate_to_datetime
 
 # Cooldown applied after HTTP 429 when the server sends no usable header.
 DEFAULT_RATE_LIMIT_COOLDOWN_SECONDS = 30.0
-# Never honour a server-requested cooldown longer than this; a broken header
-# must not disable a provider for hours.
+# Bound the nonstandard reset hint. Respect explicit Retry-After separately.
 MAX_RATE_LIMIT_COOLDOWN_SECONDS = 600.0
 
 
@@ -15,9 +16,21 @@ def _parse_seconds(value: str | None) -> float | None:
     try:
         seconds = float(value.strip())
     except ValueError:
-        # Retry-After may also be an HTTP date; treat that as "no hint".
         return None
-    return seconds if seconds >= 0 else None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    seconds = _parse_seconds(value)
+    if seconds is not None or value is None:
+        return seconds
+    try:
+        date = parsedate_to_datetime(value)
+        if date.tzinfo is None:
+            return None
+        return max(0.0, date.timestamp() - time.time())
+    except (ValueError, OverflowError):
+        return None
 
 
 class RateLimiter:
@@ -54,21 +67,24 @@ class RateLimiter:
         """Wait for the next request slot. False means "rate limited, do not
         send": the wait would exceed max_wait_seconds."""
 
+        deadline = self._clock() + self._max_wait
         async with self._lock:
-            now = self._clock()
-            wait = max(self._next_allowed, self._blocked_until) - now
-            if wait > self._max_wait:
-                return False
-            if wait > 0:
-                await self._sleep(wait)
-            self._next_allowed = self._clock() + self._min_interval
-            return True
+            while True:
+                now = self._clock()
+                next_allowed = max(self._next_allowed, self._blocked_until, now)
+                if next_allowed > deadline:
+                    return False
+                if next_allowed == now:
+                    self._next_allowed = now + self._min_interval
+                    return True
+                # A request already in flight can report 429 while we wait.
+                await self._sleep(next_allowed - now)
 
     def update_from_response(self, status_code: int, headers: Mapping[str, str]) -> None:
         """Record the server's view of our budget after each response."""
 
         now = self._clock()
-        retry_after = _parse_seconds(headers.get("retry-after"))
+        retry_after = _parse_retry_after(headers.get("retry-after"))
         reset_in = _parse_seconds(headers.get("x-ratelimit-reset-in"))
         remaining = _parse_seconds(headers.get("x-ratelimit-remaining"))
 
@@ -83,5 +99,6 @@ class RateLimiter:
             block = reset_in
 
         if block is not None:
-            block = min(block, MAX_RATE_LIMIT_COOLDOWN_SECONDS)
+            if status_code != 429 or retry_after is None:
+                block = min(block, MAX_RATE_LIMIT_COOLDOWN_SECONDS)
             self._blocked_until = max(self._blocked_until, now + block)

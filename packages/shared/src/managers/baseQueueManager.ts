@@ -27,6 +27,7 @@ import {
     type TQueueMedia,
 } from "@/models/types/media";
 import { EWebSocketMessage } from "@/models/types/webSocketMessages";
+import { getHomeMixTrack } from "@/lib/homeMix";
 import {
     createArrayAtom,
     createAtom,
@@ -1816,6 +1817,41 @@ export class BaseQueueManager {
         } finally {
             if (isCurrent()) this._pendingSelectionAtom.set(undefined);
         }
+    }
+
+    async playHomeMixAsync(
+        entries: AutoplayRecommendation[],
+        selected?: AutoplayRecommendation
+    ): Promise<void> {
+        if (selected && !getHomeMixTrack(selected).downloaded) {
+            if (selected.kind === "song") {
+                await this.playRecommendedMediaAsync(selected.song);
+            } else {
+                await this.playAutoplayRecommendationAsync(selected);
+            }
+            return;
+        }
+
+        const isCurrent = this._beginPlaybackSelection();
+        const ready = await Promise.all(
+            entries.map(async (entry) => {
+                if (entry.kind === "song")
+                    return entry.song.downloaded ? entry.song : undefined;
+                if (!entry.item.downloaded || !entry.item.publicId)
+                    return undefined;
+                const song = await getRockIt().http.getSong(
+                    entry.item.publicId
+                );
+                return song.isOk() && song.result.downloaded
+                    ? song.result
+                    : undefined;
+            })
+        );
+        if (!isCurrent()) return;
+        const queue = ready.filter((song) => song !== undefined);
+        const first = selected ? ready[entries.indexOf(selected)] : queue[0];
+        if (first) await this.playRecommendedMediaAsync(first, queue);
+        else if (selected) await this.playAutoplayRecommendationAsync(selected);
     }
 
     async playAutoplayRecommendationAsync(

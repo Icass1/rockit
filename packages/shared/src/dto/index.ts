@@ -1091,6 +1091,7 @@ export {
     YoutubeVideoResponseSchema,
     type YoutubeVideoResponse,
 } from "./youtubeVideoResponse";
+export { HomeMixPeriodSchema, type HomeMixPeriod } from "./homeMixPeriod";
 export { LibrarySongSortSchema, type LibrarySongSort } from "./librarySongSort";
 export {
     ListeningBadgeLeagueSchema,

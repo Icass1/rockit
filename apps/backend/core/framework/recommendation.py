@@ -1,4 +1,5 @@
 import time
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,7 @@ from core.framework.models.recommendation import (
     ERecommendationContextKind,
     ExternalRecommendationContext,
     ExternalSuggestion,
+    HomeMixPeriod,
     LocalCandidate,
     SeedTrack,
 )
@@ -450,6 +452,7 @@ class Recommendation:
         user_id: int,
         limit: int = DEFAULT_RECOMMENDATION_LIMIT,
         include_external: bool = True,
+        mix: HomeMixPeriod | None = None,
     ) -> Result[RecommendationResult]:
         """Personalized recommendations from the user's own profile.
 
@@ -457,8 +460,8 @@ class Recommendation:
         penalizes frequent repeats over the last two weeks. Older familiar
         songs remain eligible when discovery is sparse. Users without history get the
         cold-start fallback.
-        External providers receive the most recent song's artist and title as
-        a generic seed. Their configuration belongs to each integration.
+        External providers receive the chosen song's artist and title as a
+        generic seed. Home mixes choose that seed from recent plays and likes.
         """
 
         limit = Recommendation.clamp_limit(limit)
@@ -473,7 +476,7 @@ class Recommendation:
         recent_ids: list[str] = a_recent.result() if a_recent.is_ok() else []
 
         liked_ids: list[str] = []
-        if ranked_public_ids is None or (include_external and not recent_ids):
+        if ranked_public_ids is None or (include_external and (mix is not None or not recent_ids)):
             a_liked = await UserLikedMediaAccess.get_user_liked_media_public_ids_async(
                 session=session, user_id=user_id, limit=PROFILE_SEED_LIMIT
             )
@@ -517,12 +520,30 @@ class Recommendation:
             return Result(code=a_songs.code(), message=a_songs.message())
         songs = a_songs.result()
 
-        top_seed_public_id = next(iter(recent_ids[:1] or liked_ids[:1]), None)
+        seed_public_id = next(iter(recent_ids or liked_ids), None)
+        if mix is not None and include_external:
+            today = datetime.now(UTC).date()
+            # Weekly favors likes and rolls over on Mondays. Daily follows
+            # recent listening, avoiding the weekly seed when possible.
+            weekly_candidates = list(dict.fromkeys(liked_ids + recent_ids))[:10]
+            if weekly_candidates:
+                week = (today.toordinal() - today.weekday()) // 7
+                weekly_seed = weekly_candidates[week % len(weekly_candidates)]
+                if mix == "weekly":
+                    seed_public_id = weekly_seed
+                else:
+                    daily_candidates = [
+                        candidate
+                        for candidate in dict.fromkeys(recent_ids + liked_ids)
+                        if candidate != weekly_seed
+                    ][:10]
+                    if daily_candidates:
+                        seed_public_id = daily_candidates[today.toordinal() % len(daily_candidates)]
         seed = (
             await Recommendation._resolve_seed_track_async(
-                session=session, public_id=top_seed_public_id
+                session=session, public_id=seed_public_id
             )
-            if include_external and top_seed_public_id
+            if include_external and seed_public_id
             else None
         )
         discover, provider, status = await Recommendation._get_discover_async(

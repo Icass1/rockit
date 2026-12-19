@@ -132,16 +132,19 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
     // ===== Duration =====
 
     /**
-     * Publish a duration, ignoring anything that isn't a finite positive
-     * number. Duration comes exclusively from the media DTO (see
-     * afterMediaLoadedAsync); the native audio/video objects are never used,
-     * since their reported duration differs between the audio and video decks
-     * and would make the progress bar jump when toggling audio-only.
+     * Publish the media's duration. Duration comes exclusively from the media
+     * DTO (see afterMediaLoadedAsync); the native audio/video objects are never
+     * used, since their reported duration differs between the audio and video
+     * decks and would make the progress bar jump when toggling audio-only. A
+     * media without a known duration publishes 0, so the previous media's
+     * duration is never left on screen.
      */
-    private _setDuration(value: number): void {
-        if (typeof value === "number" && isFinite(value) && value > 0) {
-            this._durationAtom.set(value);
-        }
+    private _setDuration(value: number | undefined): void {
+        this._durationAtom.set(
+            typeof value === "number" && isFinite(value) && value > 0
+                ? value
+                : 0
+        );
     }
 
     // ===== expo-audio player lifecycle (single deck) =====
@@ -337,7 +340,7 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
         // Duration is taken solely from the media DTO. The native audio/video
         // objects report differing durations per deck, so relying on them makes
         // the progress bar jump when toggling audio-only.
-        this._setDuration(getMediaDuration(media) ?? 0);
+        this._setDuration(getMediaDuration(media));
 
         if (kind !== "audio") return;
 

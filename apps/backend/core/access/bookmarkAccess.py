@@ -124,11 +124,13 @@ class BookmarkAccess:
 
     @staticmethod
     @safe_async
-    async def bookmark_owner_async(session: AsyncSession, public_id: str) -> Result[int | None]:
-        """The id of the user who owns a bookmark, or None when there is none."""
+    async def bookmark_owner_async(session: AsyncSession, public_id: str) -> Result[int]:
+        """The id of the user who owns a bookmark; NOT_FOUND when there is none."""
 
         stmt = select(BookmarkRow.user_id).where(BookmarkRow.public_id == public_id)
         owner = (await session.execute(stmt)).scalar_one_or_none()
+        if owner is None:
+            return Result(code=ResultCode.NOT_FOUND, message="Bookmark not found.")
         return Result(code=ResultCode.OK, message="OK", result=owner)
 
     @staticmethod
@@ -197,12 +199,12 @@ class BookmarkAccess:
 
     @staticmethod
     @safe_async
-    async def delete_bookmark_async(session: AsyncSession, bookmark: BookmarkRow) -> Result[None]:
+    async def delete_bookmark_async(session: AsyncSession, bookmark: BookmarkRow) -> Result[bool]:
         """Delete a bookmark."""
 
         await session.delete(bookmark)
         await session.flush()
-        return Result(code=ResultCode.OK, message="OK")
+        return Result(code=ResultCode.OK, message="OK", result=True)
 
     @staticmethod
     @safe_async

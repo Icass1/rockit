@@ -20,6 +20,7 @@ def test_session_includes_saved_download_preference(
     harness = DirectEndpointHarness(app, RecordingSession())
     harness.user = SimpleNamespace(
         id=7,
+        public_id="user-public-id",
         username="listener",
         image=SimpleNamespace(id=1),
         admin=False,

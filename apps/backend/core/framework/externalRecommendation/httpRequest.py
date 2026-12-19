@@ -15,6 +15,8 @@ async def send_rate_limited_request_async(
     provider_name: str,
     method: str,
     url: str,
+    *,
+    wait_for_slot: bool = True,
     **kwargs: object,
 ) -> Result[httpx.Response]:
     """Send one request through the provider's rate limiter without retrying.
@@ -25,7 +27,7 @@ async def send_rate_limited_request_async(
     logs request parameters, which may hold credentials.
     """
 
-    if not await limiter.acquire_async():
+    if not await limiter.acquire_async(wait_for_slot=wait_for_slot):
         return Result(
             code=ResultCode.RATE_LIMITED,
             message=f"{provider_name} rate limit active, skipping request",

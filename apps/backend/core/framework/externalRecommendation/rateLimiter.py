@@ -63,20 +63,24 @@ class RateLimiter:
 
         return max(0.0, self._blocked_until - self._clock())
 
-    async def acquire_async(self) -> bool:
+    async def acquire_async(self, *, wait_for_slot: bool = True) -> bool:
         """Wait for the next request slot. False means "rate limited, do not
         send": the wait would exceed max_wait_seconds."""
 
-        deadline = self._clock() + self._max_wait
+        if not wait_for_slot and self._lock.locked():
+            return False
+        deadline = self._clock() + (self._max_wait if wait_for_slot else 0.0)
         async with self._lock:
             while True:
                 now = self._clock()
                 next_allowed = max(self._next_allowed, self._blocked_until, now)
-                if next_allowed > deadline:
-                    return False
                 if next_allowed == now:
+                    if wait_for_slot and now > deadline:
+                        return False
                     self._next_allowed = now + self._min_interval
                     return True
+                if not wait_for_slot or next_allowed > deadline:
+                    return False
                 # A request already in flight can report 429 while we wait.
                 await self._sleep(next_allowed - now)
 

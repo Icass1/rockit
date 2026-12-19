@@ -105,6 +105,32 @@ class LastfmProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.code(), ResultCode.RATE_LIMITED)
         self.assertEqual(len(transport.requests), 1)
 
+    async def test_uncached_artwork_does_not_compete_with_pending_discovery(self) -> None:
+        started = asyncio.Event()
+        release = asyncio.Event()
+        requests: list[httpx.Request] = []
+
+        async def hold_discovery(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            started.set()
+            await release.wait()
+            return httpx.Response(200, json={"similartracks": {"track": []}})
+
+        provider = LastfmProvider(api_key="test-key", transport=httpx.MockTransport(hold_discovery))
+        discovery = asyncio.create_task(
+            provider.get_suggestions_async(context=SEED_CONTEXT, limit=30)
+        )
+        try:
+            await asyncio.wait_for(started.wait(), timeout=1.0)
+            artwork = await provider.get_artwork_async(artist_name="Artist", track_name="Track")
+            self.assertEqual(artwork.code(), ResultCode.RATE_LIMITED)
+        finally:
+            release.set()
+            await discovery
+        self.assertEqual(
+            [request.url.params["method"] for request in requests], ["track.getsimilar"]
+        )
+
     def test_supplied_artwork_ignores_empty_placeholders_and_unsafe_urls(self) -> None:
         for images, expected in [
             (None, None),

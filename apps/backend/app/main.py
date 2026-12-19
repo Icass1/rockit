@@ -81,7 +81,9 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             except asyncio.CancelledError:
                 pass
         from core.framework.websocket.webSocketManager import ws_manager
+        from spotifyScrapper.framework.spotifyScrapperApi import spotify_scrapper_api
 
+        await spotify_scrapper_api.aclose()
         closed_sockets = await ws_manager.close_all_async()
         logger.info(f"Closed {closed_sockets} WebSocket connection(s) on shutdown.")
 

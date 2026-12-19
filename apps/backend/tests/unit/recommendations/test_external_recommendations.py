@@ -6,6 +6,7 @@ from unittest import mock
 
 import tests  # noqa: F401  # pyright: ignore[reportUnusedImport]  (test env setup)
 from core.framework.externalRecommendation.externalRecommendations import (
+    MAX_CONCURRENT_REFRESHES,
     ExternalRecommendations,
 )
 from core.framework.models.recommendation import (
@@ -230,6 +231,55 @@ class ExternalRecommendationsTests(unittest.IsolatedAsyncioTestCase):
         self.cache_age = timedelta(hours=25)
         await self.run_orchestrator(orchestrator)
         self.assertEqual(provider.calls, 2)
+
+    async def test_rate_limit_preserves_stale_suggestions_until_refresh_can_resume(self) -> None:
+        self.cache["a|test"] = [{"artist_name": "A", "track_name": "Cached"}]
+        self.cache_age = timedelta(hours=25)
+        provider = FakeProvider("a", failure(ResultCode.RATE_LIMITED))
+        orchestrator = self.orchestrator(provider)
+
+        for _ in range(2):
+            cached = await self.run_orchestrator(orchestrator)
+            self.assertEqual([song.track_name for song in cached.suggestions], ["Cached"])
+        self.assertEqual(provider.calls, 1)
+        self.cache_access.set_cached_async.assert_not_called()
+
+        self.clock.now += 16
+        self.cache_age = timedelta(days=9)
+        expired = await self.run_orchestrator(orchestrator)
+        self.assertEqual(expired.status, EExternalStatus.UNAVAILABLE)
+        self.assertEqual(provider.calls, 2)
+
+    async def test_cold_cache_burst_limits_waiters_per_provider(self) -> None:
+        started = asyncio.Event()
+        release = asyncio.Event()
+        calls = 0
+
+        async def hold_provider(
+            *_args: object, **_kwargs: object
+        ) -> Result[list[ExternalSuggestion]]:
+            nonlocal calls
+            calls += 1
+            if calls == MAX_CONCURRENT_REFRESHES:
+                started.set()
+            await release.wait()
+            return ok(("Artist", "Track"))
+
+        provider = FakeProvider("a")
+        with mock.patch.object(provider, "get_suggestions_async", side_effect=hold_provider):
+            orchestrator = self.orchestrator(provider)
+            requests = [
+                asyncio.create_task(self.run_orchestrator(orchestrator))
+                for _ in range(MAX_CONCURRENT_REFRESHES)
+            ]
+            try:
+                await asyncio.wait_for(started.wait(), timeout=1.0)
+                overflow = await self.run_orchestrator(orchestrator)
+                self.assertEqual(overflow.status, EExternalStatus.UNAVAILABLE)
+            finally:
+                release.set()
+                await asyncio.gather(*requests)
+        self.assertEqual(calls, MAX_CONCURRENT_REFRESHES)
 
     async def test_empty_answers_expire_sooner(self) -> None:
         provider = FakeProvider("a", ok())

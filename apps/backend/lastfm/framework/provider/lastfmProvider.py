@@ -112,6 +112,8 @@ class LastfmProvider(BaseExternalRecommendationProvider):
 
         task = self._similar_tasks.get(key)
         if task is None:
+            if self._limiter.cooldown_remaining() > 0:
+                return Result(code=ResultCode.RATE_LIMITED, message="Last.fm cooldown active")
             if len(self._similar_tasks) >= LASTFM_SIMILAR_MAX_PENDING:
                 return Result(code=ResultCode.RATE_LIMITED, message="Last.fm discovery queue full")
             task = asyncio.create_task(self._fetch_similar_async(key=key, seed=seed, limit=limit))
@@ -231,8 +233,11 @@ class LastfmProvider(BaseExternalRecommendationProvider):
             return cached[1]
         task = self._artwork_tasks.get(key)
         if task is None:
-            if len(self._artwork_tasks) >= 16:
-                logger.warning("Last.fm artwork queue is full")
+            if self._similar_tasks or self._limiter.cooldown_remaining() > 0:
+                return Result(
+                    code=ResultCode.RATE_LIMITED, message="Last.fm discovery has priority"
+                )
+            if len(self._artwork_tasks) >= 2:
                 return Result(code=ResultCode.RATE_LIMITED, message="Artwork queue full")
             task = asyncio.create_task(
                 self._cached_artwork_async(key=key, artist_name=artist_name, track_name=track_name)
@@ -278,6 +283,7 @@ class LastfmProvider(BaseExternalRecommendationProvider):
                 provider_name=self.display_name,
                 method="GET",
                 url=LASTFM_API_URL,
+                wait_for_slot=False,
                 params={
                     "method": "track.getInfo",
                     "artist": artist_name,

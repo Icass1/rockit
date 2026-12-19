@@ -59,7 +59,10 @@ const server = http.createServer(async (req, res) => {
     const key =
         url.pathname +
         (url.pathname === "/recommendation/for-you"
-            ? "?external=" + url.searchParams.get("external")
+            ? `?external=${url.searchParams.get("external")}` +
+              (url.searchParams.has("mix")
+                  ? `&mix=${url.searchParams.get("mix")}`
+                  : "")
             : "");
     calls.set(key, (calls.get(key) ?? 0) + 1);
     const send = (body, status = 200) => {
@@ -106,6 +109,8 @@ const server = http.createServer(async (req, res) => {
                 GOOD_AFTERNOON: "Buenas tardes",
                 GOOD_EVENING: "Buenas noches",
                 FOR_YOU: "Para ti",
+                HOME_CHARTS: "Listas de Spotify",
+                HOME_CHART_TOP_SPAIN: "Top 50 España",
                 NO_MEDIA_PLAYING: "NO_MEDIA_PLAYING",
             },
         });
@@ -231,6 +236,20 @@ const server = http.createServer(async (req, res) => {
             topArtists: [],
             heatmap: [],
         });
+    if (url.pathname === "/spotify_scrapper/charts") {
+        if (!sessionId?.startsWith("fixture"))
+            return send({ detail: "Login required" }, 401);
+        return send({
+            charts: [
+                {
+                    key: "spain",
+                    imageUrl: "",
+                    sourceUrl:
+                        "https://open.spotify.com/playlist/37i9dQZEVXbNFJfN1Vw8d9",
+                },
+            ],
+        });
+    }
     if (url.pathname === "/recommendation/for-you") {
         if (url.searchParams.get("external") === "true")
             return setTimeout(() => {

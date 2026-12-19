@@ -9,14 +9,10 @@ import {
     type AutoplayRecommendation,
     type HomeMixPeriod,
 } from "@rockit/shared";
-import dailyMixArtwork from "@rockit/ui/assets/home-mixes/daily.webp";
-import weeklyMixArtwork from "@rockit/ui/assets/home-mixes/weekly.webp";
 import { Download, Play } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
-
-const mixArtwork = { daily: dailyMixArtwork, weekly: weeklyMixArtwork };
 
 export default function HomeMix({
     period,
@@ -43,7 +39,7 @@ export default function HomeMix({
             <div className="mb-3 flex items-center gap-3">
                 <div className="relative size-20 shrink-0 overflow-hidden rounded-lg">
                     <Image
-                        src={mixArtwork[period]}
+                        src={`/home-mixes/${period}.webp`}
                         alt=""
                         fill
                         sizes="80px"

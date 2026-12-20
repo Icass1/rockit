@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { CollectionHttp } from "../../../packages/shared/src/http/collectionHttp";
-import { addFeaturedCollectionToPlaylist } from "../../../packages/shared/src/utils/addFeaturedCollectionToPlaylist";
 import { getCollectionSongIds } from "../../../packages/shared/src/utils/collectionLikes";
 import { downloadCollectionOffline } from "../../../packages/shared/src/utils/downloadCollectionOffline";
+import { resolveFeaturedCollectionMedia } from "../../../packages/shared/src/utils/resolveFeaturedCollectionMedia";
 
 const artist = {
     type: "artist",
@@ -104,8 +104,8 @@ it("downloads featured contents and searches without database UUID requests", as
     if (page.isOk()) expect(page.result.items).toEqual([]);
 });
 
-it("adds featured media in order through the sync engine", async () => {
-    const entries = ["song", "second", "song"].map((publicId) => ({
+it("resolves featured media in order, once each", async () => {
+    let entries = ["song", "second", "song"].map((publicId) => ({
         ...playlist.medias[0],
         item: { ...song, publicId },
     }));
@@ -118,40 +118,14 @@ it("adds featured media in order through the sync engine", async () => {
             throw new Error(`Unexpected request: ${path}`);
         }
     }
-    const mutations: unknown[] = [];
-    const client = {
-        mutate: (name: string, args: Record<string, unknown>) => {
-            const { at: _at, ...rest } = args;
-            mutations.push([name, rest]);
-        },
-    } as unknown as Parameters<typeof addFeaturedCollectionToPlaylist>[1];
     await expect(
-        addFeaturedCollectionToPlaylist(
-            FeaturedClient,
-            client,
-            "recent-mix",
-            "destination",
-            () => true
-        )
-    ).resolves.toBe("song");
-    expect(mutations).toEqual(
-        ["song", "second"].map((mediaPublicId) => [
-            "playlist.addMedia",
-            {
-                playlistPublicId: "destination",
-                mediaPublicId,
-                type: "song",
-            },
-        ])
-    );
+        resolveFeaturedCollectionMedia(FeaturedClient, "recent-mix")
+    ).resolves.toEqual([
+        { publicId: "song", type: "song" },
+        { publicId: "second", type: "song" },
+    ]);
+    entries = [];
     await expect(
-        addFeaturedCollectionToPlaylist(
-            FeaturedClient,
-            client,
-            "recent-mix",
-            "destination",
-            () => false
-        )
-    ).resolves.toBeUndefined();
-    expect(mutations).toHaveLength(2);
+        resolveFeaturedCollectionMedia(FeaturedClient, "recent-mix")
+    ).rejects.toThrow();
 });

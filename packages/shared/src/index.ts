@@ -109,7 +109,7 @@ export {
     getRockitListName,
     homeFeaturedCollectionKeys,
 } from "@/managers/featuredCollections";
-export { addFeaturedCollectionToPlaylist } from "@/utils/addFeaturedCollectionToPlaylist";
+export { resolveFeaturedCollectionMedia } from "@/utils/resolveFeaturedCollectionMedia";
 
 export { StationManager } from "@/managers/stationManager";
 

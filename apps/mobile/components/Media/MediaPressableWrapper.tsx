@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import useHandlePlay from "@/callbacks/handlePlay";
 import { capabilities } from "@/platform/capabilities";
 import {
-    addFeaturedCollectionToPlaylist,
     BaseSearchResultsItem,
     downloadCollectionOffline,
     EEvent,
@@ -20,6 +19,7 @@ import {
     isSong,
     isVideo,
     redownloadMedia,
+    resolveFeaturedCollectionMedia,
     TMedia,
 } from "@rockit/shared";
 import { libraryCommands } from "@rockit/shared/lib/sync/domain/commands/libraryCommands";
@@ -760,25 +760,20 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                                 rockIt.userManager.sessionAtom.get() ===
                                     session;
                             try {
-                                if (isFeaturedCollectionId(publicId)) {
-                                    const added =
-                                        await addFeaturedCollectionToPlaylist(
-                                            Http,
-                                            syncClient,
-                                            publicId,
-                                            pl.publicId,
-                                            isCurrent
-                                        );
-                                    if (!added) return;
-                                } else {
+                                const media = isFeaturedCollectionId(publicId)
+                                    ? await resolveFeaturedCollectionMedia(
+                                          Http,
+                                          publicId
+                                      )
+                                    : [{ publicId, type: item.type }];
+                                if (!isCurrent()) return;
+                                for (const entry of media)
                                     playlistCommands.addMedia(
                                         syncClient,
                                         pl.publicId,
-                                        publicId,
-                                        item.type
+                                        entry.publicId,
+                                        entry.type
                                     );
-                                }
-                                if (!isCurrent()) return;
                                 toasterManager.notifySuccess(
                                     vocabulary.ADDED_TO_PLAYLIST
                                 );

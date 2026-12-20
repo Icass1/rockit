@@ -2,7 +2,6 @@
 
 import { ReactNode, useContext, useState, type JSX } from "react";
 import {
-    addFeaturedCollectionToPlaylist,
     BasePlaylistWithoutMediasResponse,
     EMediaContextAction,
     EMediaContextLocation,
@@ -18,7 +17,6 @@ import {
     useLibraryPlaylists,
 } from "@rockit/ui/headless/sync";
 import { ImagePlus, Info, Pencil } from "lucide-react";
-import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
@@ -182,13 +180,13 @@ export default function MediaContextMenu({
                 !!currentSession &&
                 rockIt.userManager.sessionAtom.get() === currentSession;
             try {
-                const added = await addFeaturedCollectionToPlaylist(
-                    Http,
-                    syncClient,
-                    activeMedia.publicId,
-                    playlist.publicId,
-                    isCurrent
-                );
+                const added =
+                    await rockIt.playlistManager.addFeaturedCollectionAsync(
+                        syncClient,
+                        activeMedia.publicId,
+                        playlist.publicId,
+                        isCurrent
+                    );
                 if (added && isCurrent())
                     rockIt.notificationManager.notifySuccess(
                         $vocabulary.ADDED_TO_PLAYLIST

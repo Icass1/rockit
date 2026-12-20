@@ -29,8 +29,8 @@ export default function QuickSelectionsGrid({
             <Text accessibilityRole="header" style={styles.title}>
                 {title}
             </Text>
-            {collections}
-            <View style={styles.grid}>
+            {collections && <View style={styles.inset}>{collections}</View>}
+            <View style={[styles.grid, styles.inset]}>
                 {entries.slice(0, 6).map((entry) => {
                     const track = getHomeMixTrack(entry);
                     const artist = getMediaArtistsString(track);
@@ -79,8 +79,13 @@ export default function QuickSelectionsGrid({
 
 const createStyles = (theme: DesignTheme) =>
     StyleSheet.create({
-        section: { paddingHorizontal: 20, marginVertical: 12, gap: 12 },
+        section: {
+            paddingHorizontal: theme.spacing.lg,
+            marginVertical: 12,
+            gap: 12,
+        },
         title: { color: theme.legacy.white, fontSize: 20, fontWeight: "700" },
+        inset: { marginStart: theme.spacing.sm },
         grid: {
             flexDirection: "row",
             flexWrap: "wrap",

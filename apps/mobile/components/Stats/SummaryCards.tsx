@@ -3,6 +3,7 @@ import { useIsFocused } from "@react-navigation/native";
 import type { StatsSummaryResponse, Vocabulary } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
+import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { Clock, Music, TrendingUp } from "@rockit/ui/icons";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -126,7 +127,7 @@ export default function SummaryCards({ summary }: SummaryCardsProps) {
                 "{n}",
                 summary.currentStreak.toLocaleString(lang)
             )}
-            valueColor={theme.colors["streak-foreground"]}
+            valueColor={streakCountColor(summary.currentStreak, theme)}
         />,
     ];
 

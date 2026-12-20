@@ -438,6 +438,10 @@ img {
     padding-block: 1.125rem;
 }
 
+.home-section > :not(.home-heading) {
+    margin-inline-start: clamp(0.5rem, 1vw, 0.875rem);
+}
+
 .home-heading {
     margin: 0;
     font-size: clamp(1.25rem, 2vw, 1.65rem);

@@ -249,7 +249,7 @@ const createStyles = (theme: DesignTheme) =>
             marginBottom: 7,
         },
         selected: {
-            ...StyleSheet.absoluteFillObject,
+            ...StyleSheet.absoluteFill,
             borderRadius: theme.radius.md,
             borderWidth: 2,
             borderColor: theme.colors.primary,

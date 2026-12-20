@@ -6,4 +6,5 @@ export { default as LogoutButton } from "@/components/Settings/LogoutButton";
 export { default as StatsButton } from "@/components/Settings/StatsButton";
 export { default as LogsButton } from "@/components/Settings/LogsButton";
 export { default as StorageButton } from "@/components/Settings/StorageButton";
+export { default as StartPageSettings } from "@/components/Settings/StartPageSettings";
 export { default as SettingRow } from "@/components/Settings/SettingRow";

@@ -116,6 +116,14 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "normalize_loudness BOOLEAN NOT NULL DEFAULT TRUE",
         ),
     ),
+    Migration(
+        version=24,
+        name="add_user_mobile_start_page_preference",
+        statements=(
+            'ALTER TABLE core."user" ADD COLUMN IF NOT EXISTS '
+            "mobile_start_in_library BOOLEAN NOT NULL DEFAULT FALSE",
+        ),
+    ),
 )
 
 

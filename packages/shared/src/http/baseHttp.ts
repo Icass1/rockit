@@ -1734,6 +1734,17 @@ export class BaseHttp {
         );
     }
 
+    static async updateMobileStartPage(
+        payload: dto.UpdateMobileStartPageRequest
+    ) {
+        return this.apiPostAsync(
+            `/user/mobile-start-page`,
+            dto.UpdateMobileStartPageRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
     static async getNavigationPinsAsync() {
         return this.apiGetAsync(
             `/user/navigation/pins`,

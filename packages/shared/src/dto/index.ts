@@ -1030,6 +1030,10 @@ export {
     type UpdateLoudnessNormalizationRequest,
 } from "./updateLoudnessNormalizationRequest";
 export {
+    UpdateMobileStartPageRequestSchema,
+    type UpdateMobileStartPageRequest,
+} from "./updateMobileStartPageRequest";
+export {
     UpdateNotificationSubscriptionsRequestSchema,
     type UpdateNotificationSubscriptionsRequest,
 } from "./updateNotificationSubscriptionsRequest";

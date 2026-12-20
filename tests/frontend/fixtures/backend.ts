@@ -42,6 +42,7 @@ export async function createFixtureBackend(port = 0) {
     let pins: dto.NavigationPinResponse[] = [];
     let sentShares: dto.SharedMediaItem[] = [];
     let theme = "dark";
+    let mobileStartInLibrary = false;
     let lang = "en";
     let volume = 1;
     let onlineCount = 12;
@@ -122,6 +123,7 @@ export async function createFixtureBackend(port = 0) {
         currentTimeMs: null,
         volume,
         theme,
+        mobileStartInLibrary,
         showListeningHeatmap: true,
         autoAddToLibrary: false,
     });
@@ -219,6 +221,7 @@ export async function createFixtureBackend(port = 0) {
             queue = [];
             currentQueueMediaId = null;
             theme = "dark";
+            mobileStartInLibrary = false;
             lang = "en";
             volume = 1;
             onlineCount = 12;
@@ -863,6 +866,13 @@ export async function createFixtureBackend(port = 0) {
                 return send(session(), dto.SessionResponseSchema);
             if (path === "/user/theme") {
                 theme = dto.UpdateThemeRequestSchema.parse(body).theme;
+                return send({}, dto.OkResponseSchema);
+            }
+            if (path === "/user/mobile-start-page") {
+                mobileStartInLibrary =
+                    dto.UpdateMobileStartPageRequestSchema.parse(
+                        body
+                    ).startInLibrary;
                 return send({}, dto.OkResponseSchema);
             }
             if (path === "/user/volume") {

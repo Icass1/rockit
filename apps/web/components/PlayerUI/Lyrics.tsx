@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type JSX } from "react";
-import { createPortal } from "react-dom";
 import { BaseLyricsResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
 import { useLyricHighlightPreference } from "@rockit/ui/browser/useLyricHighlightPreference.web";
 import { useActiveLyricIndex } from "@rockit/ui/headless/useActiveLyricIndex";
 import { useLyricPlaybackClock } from "@rockit/ui/headless/useLyricPlaybackClock";
+import { createPortal } from "react-dom";
 import { useLyricAutoScroll } from "@/hooks/useLyricAutoScroll";
 import { useLyricsSnapshot } from "@/hooks/useLyricsSnapshot";
 import { Http } from "@/lib/http";
@@ -186,7 +186,7 @@ function DynamicLyrics({
         >
             <span
                 aria-hidden="true"
-                className={`grid place-items-center leading-none font-bold ${desktopControls ? "text-foreground-strong text-lg group-aria-checked:text-primary" : "border-border-strong bg-surface-raised group-aria-checked:border-primary group-aria-checked:bg-primary/20 size-[34px] rounded-lg border text-xl"}`}
+                className={`grid place-items-center leading-none font-bold ${desktopControls ? "text-foreground-strong group-aria-checked:text-primary text-lg" : "border-border-strong bg-surface-raised group-aria-checked:border-primary group-aria-checked:bg-primary/20 size-[34px] rounded-lg border text-xl"}`}
             >
                 <HighlightedLyricWord
                     text="A"

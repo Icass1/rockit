@@ -271,8 +271,9 @@ export default function PlayerUIContent(): JSX.Element {
 function LyricsPanel({ isVideo }: { isVideo: boolean }): JSX.Element {
     const $vocabulary = useVocabulary();
     const [lyricsOpen, setLyricsOpen] = useState<boolean>(true);
-    const [controlsTarget, setControlsTarget] =
-        useState<HTMLDivElement | null>(null);
+    const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(
+        null
+    );
 
     return (
         <div className="relative z-10 order-1 h-full max-h-full min-h-0 min-w-0 overflow-hidden">

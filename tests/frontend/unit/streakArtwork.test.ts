@@ -1,5 +1,6 @@
 import {
     streakCosmicKind,
+    streakCosmicPalette,
     streakCountColor,
     streakFlameFrame,
     streakFlamePalette,
@@ -62,6 +63,25 @@ it("switches from flame to comet, orbit and galaxy at the yearly milestones", ()
     expect(streakCosmicKind(1500)).toBe("galaxy");
 });
 
+it.each([
+    ["comet", 365],
+    ["orbit", 730],
+    ["galaxy", 1095],
+] as const)(
+    "changes the %s artwork palette every 120 days for two steps",
+    (kind, first) => {
+        const initial = streakCosmicPalette(first, kind);
+        const second = streakCosmicPalette(first + 120, kind);
+        const final = streakCosmicPalette(first + 240, kind);
+        expect(streakCosmicPalette(first + 119, kind)).toBe(initial);
+        expect(streakCosmicPalette(first + 239, kind)).toBe(second);
+        expect(streakCosmicPalette(first + 360, kind)).toBe(final);
+        expect(new Set([initial.color, second.color, final.color]).size).toBe(
+            3
+        );
+    }
+);
+
 it.each(["dark", "light"] as const)(
     "keeps the streak count fixed within each artwork tier in %s mode",
     (mode) => {
@@ -72,9 +92,15 @@ it.each(["dark", "light"] as const)(
             [90, 119],
             [120, 179],
             [180, 364],
-            [365, 729],
-            [730, 1094],
-            [1095, 1500],
+            [365, 484],
+            [485, 604],
+            [605, 729],
+            [730, 849],
+            [850, 969],
+            [970, 1094],
+            [1095, 1214],
+            [1215, 1334],
+            [1335, 1500],
         ];
         const colors = bands.map(([first, last]) => {
             const color = streakCountColor(first, theme);

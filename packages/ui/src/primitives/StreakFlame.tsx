@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import {
     streakCosmicKind,
+    streakCosmicPalette,
     streakFlameFrame,
     streakFlamePalette,
 } from "@rockit/ui/headless/streakArtwork";
@@ -57,6 +58,7 @@ export function StreakFlame({
                 {cosmic ? (
                     <StreakCosmicArtwork
                         kind={cosmic}
+                        palette={streakCosmicPalette(days, cosmic)}
                         elapsed={elapsed}
                         id={id}
                     />

@@ -1,4 +1,7 @@
-import type { streakCosmicKind } from "@rockit/ui/headless/streakArtwork";
+import type {
+    streakCosmicKind,
+    streakCosmicPalette,
+} from "@rockit/ui/headless/streakArtwork";
 import {
     Circle,
     Defs,
@@ -10,7 +13,11 @@ import {
     Stop,
 } from "@rockit/ui/streakSvg";
 
-type ArtworkProps = { elapsed: number; id: string };
+type ArtworkProps = {
+    elapsed: number;
+    id: string;
+    palette: ReturnType<typeof streakCosmicPalette>;
+};
 
 export function StreakCosmicArtwork({
     kind,
@@ -28,7 +35,7 @@ export function StreakCosmicArtwork({
 
 const turn = Math.PI * 2;
 
-function Comet({ elapsed, id }: ArtworkProps) {
+function Comet({ elapsed, id, palette }: ArtworkProps) {
     const pulse = (Math.sin((elapsed / 1800) * turn) + 1) / 2;
     const flutter = Math.sin((elapsed / 1450) * turn) * 4;
     return (
@@ -41,18 +48,22 @@ function Comet({ elapsed, id }: ArtworkProps) {
                     x2="95%"
                     y2="0%"
                 >
-                    <Stop offset="0" stopColor="#ff7ca3" />
-                    <Stop offset="0.57" stopColor="#ff986f" />
-                    <Stop offset="1" stopColor="#fff0bd" />
+                    <Stop offset="0" stopColor={palette.shade} />
+                    <Stop offset="0.57" stopColor={palette.color} />
+                    <Stop offset="1" stopColor={palette.light} />
                 </LinearGradient>
                 <RadialGradient id={`${id}-head`} cx="34%" cy="28%" r="77%">
-                    <Stop offset="0" stopColor="#fff9e6" />
-                    <Stop offset="0.58" stopColor="#ffdda0" />
-                    <Stop offset="1" stopColor="#ff7895" />
+                    <Stop offset="0" stopColor={palette.highlight} />
+                    <Stop offset="0.58" stopColor={palette.light} />
+                    <Stop offset="1" stopColor={palette.shade} />
                 </RadialGradient>
                 <RadialGradient id={`${id}-glow`}>
-                    <Stop offset="0.4" stopColor="#ff689c" stopOpacity={0.42} />
-                    <Stop offset="1" stopColor="#ff689c" stopOpacity={0} />
+                    <Stop
+                        offset="0.4"
+                        stopColor={palette.glow}
+                        stopOpacity={0.42}
+                    />
+                    <Stop offset="1" stopColor={palette.glow} stopOpacity={0} />
                 </RadialGradient>
             </Defs>
             <Circle
@@ -68,21 +79,21 @@ function Comet({ elapsed, id }: ArtworkProps) {
                 />
                 <Path
                     d={`M25 67 Q46 53 73 ${28 + flutter} Q53 58 38 73 Z`}
-                    fill="#fff3cd"
+                    fill={palette.highlight}
                     opacity={0.33 + pulse * 0.26}
                 />
                 <Circle
                     cx={84}
                     cy={36 - pulse * 5}
                     r={3.5}
-                    fill="#ffdbab"
+                    fill={palette.light}
                     opacity={0.46 + pulse * 0.5}
                 />
                 <Circle
                     cx={70 + pulse * 5}
                     cy={48}
                     r={2}
-                    fill="#ffd7a3"
+                    fill={palette.light}
                     opacity={0.72 - pulse * 0.44}
                 />
             </G>
@@ -96,7 +107,7 @@ function Comet({ elapsed, id }: ArtworkProps) {
     );
 }
 
-function Orbit({ elapsed, id }: ArtworkProps) {
+function Orbit({ elapsed, id, palette }: ArtworkProps) {
     const angle = 0.27 + (elapsed / 5300) * turn;
     const x = 50 + 39 * Math.cos(angle);
     const y = 52 + 16 * Math.sin(angle);
@@ -104,25 +115,25 @@ function Orbit({ elapsed, id }: ArtworkProps) {
     const moon = (
         <G>
             <Circle cx={x} cy={y} r={11} fill={`url(#${id}-moon-glow)`} />
-            <Circle cx={x} cy={y} r={5} fill="#fff1fa" />
+            <Circle cx={x} cy={y} r={5} fill={palette.highlight} />
         </G>
     );
     return (
         <G transform="rotate(-27 50 52)">
             <Defs>
                 <RadialGradient id={`${id}-planet`} cx="37%" cy="24%" r="79%">
-                    <Stop offset="0" stopColor="#ffe7f3" />
-                    <Stop offset="0.32" stopColor="#ff9bd1" />
-                    <Stop offset="0.7" stopColor="#bc318f" />
-                    <Stop offset="1" stopColor="#572252" />
+                    <Stop offset="0" stopColor={palette.highlight} />
+                    <Stop offset="0.32" stopColor={palette.light} />
+                    <Stop offset="0.7" stopColor={palette.color} />
+                    <Stop offset="1" stopColor={palette.shade} />
                 </RadialGradient>
                 <RadialGradient id={`${id}-moon-glow`}>
                     <Stop
                         offset="0.25"
-                        stopColor="#ffaddc"
+                        stopColor={palette.glow}
                         stopOpacity={0.65}
                     />
-                    <Stop offset="1" stopColor="#ff80ca" stopOpacity={0} />
+                    <Stop offset="1" stopColor={palette.glow} stopOpacity={0} />
                 </RadialGradient>
             </Defs>
             <Ellipse
@@ -131,7 +142,7 @@ function Orbit({ elapsed, id }: ArtworkProps) {
                 rx={39}
                 ry={16}
                 fill="none"
-                stroke="#c879b6"
+                stroke={palette.color}
                 strokeWidth={3}
             />
             {!front && moon}
@@ -139,7 +150,7 @@ function Orbit({ elapsed, id }: ArtworkProps) {
             <Path
                 d="M11 52a39 16 0 0 0 78 0"
                 fill="none"
-                stroke="#ffc1e6"
+                stroke={palette.light}
                 strokeWidth={3}
             />
             {front && moon}
@@ -156,7 +167,7 @@ const stars = [
     { x: 62, y: 32, radius: 2.1 },
 ];
 
-function Galaxy({ elapsed, id }: ArtworkProps) {
+function Galaxy({ elapsed, id, palette }: ArtworkProps) {
     const rotation = (elapsed / 12000) * 360;
     const glow = (Math.sin((elapsed / 2600) * turn) + 1) / 2;
 
@@ -166,15 +177,19 @@ function Galaxy({ elapsed, id }: ArtworkProps) {
                 <RadialGradient id={`${id}-cloud`}>
                     <Stop
                         offset="0.14"
-                        stopColor="#c986ff"
+                        stopColor={palette.color}
                         stopOpacity={0.64}
                     />
                     <Stop
                         offset="0.56"
-                        stopColor="#926aff"
+                        stopColor={palette.glow}
                         stopOpacity={0.26}
                     />
-                    <Stop offset="1" stopColor="#6b4bc9" stopOpacity={0} />
+                    <Stop
+                        offset="1"
+                        stopColor={palette.shade}
+                        stopOpacity={0}
+                    />
                 </RadialGradient>
                 <LinearGradient
                     id={`${id}-arms`}
@@ -183,10 +198,10 @@ function Galaxy({ elapsed, id }: ArtworkProps) {
                     x2="100%"
                     y2="0%"
                 >
-                    <Stop offset="0" stopColor="#878cff" />
-                    <Stop offset="0.44" stopColor="#b79bff" />
-                    <Stop offset="0.53" stopColor="#fff0ff" />
-                    <Stop offset="1" stopColor="#f29de6" />
+                    <Stop offset="0" stopColor={palette.shade} />
+                    <Stop offset="0.44" stopColor={palette.color} />
+                    <Stop offset="0.53" stopColor={palette.highlight} />
+                    <Stop offset="1" stopColor={palette.light} />
                 </LinearGradient>
             </Defs>
             <Circle
@@ -212,15 +227,25 @@ function Galaxy({ elapsed, id }: ArtworkProps) {
                                 cx={x}
                                 cy={y}
                                 r={radius}
-                                fill="#f3d9ff"
+                                fill={palette.light}
                                 opacity={
                                     0.4 +
                                     (Math.sin(elapsed / 470 + index) + 1) * 0.28
                                 }
                             />
                         ))}
-                        <Circle cx={50} cy={50} r={9 + glow} fill="#fbe7ff" />
-                        <Circle cx={50} cy={50} r={4.5} fill="#fff8ff" />
+                        <Circle
+                            cx={50}
+                            cy={50}
+                            r={9 + glow}
+                            fill={palette.light}
+                        />
+                        <Circle
+                            cx={50}
+                            cy={50}
+                            r={4.5}
+                            fill={palette.highlight}
+                        />
                     </G>
                 </G>
             </G>

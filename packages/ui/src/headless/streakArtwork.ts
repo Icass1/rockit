@@ -104,8 +104,7 @@ export function streakFlameStage(days: number): number {
 
     const { from } = lateStreakPalettes[index];
     const next =
-        lateStreakPalettes[index - 1]?.from ??
-        cosmicStreakMilestones.comet.from;
+        lateStreakPalettes[index - 1]?.from ?? cosmicStreakStartDays.comet;
     const growthDays = Math.min(60, next - from);
     const startStage = 8;
     const step = Math.floor(
@@ -438,23 +437,113 @@ const lateStreakPalettes = [
     },
 ];
 
-const cosmicStreakMilestones = {
-    galaxy: { from: 1095, countColor: { dark: "#d8c7ff", light: "#622ba1" } },
-    orbit: { from: 730, countColor: { dark: "#ffafd9", light: "#982761" } },
-    comet: { from: 365, countColor: { dark: "#ffdbab", light: "#994219" } },
+const cosmicStreakStartDays = {
+    galaxy: 1095,
+    orbit: 730,
+    comet: 365,
 };
 
+type CosmicKind = keyof typeof cosmicStreakStartDays;
+
+const cosmicStreakPalettes = {
+    comet: [
+        {
+            highlight: "#fff9e6",
+            light: "#ffdda0",
+            color: "#ff986f",
+            shade: "#ff7895",
+            glow: "#ff689c",
+            countColor: { dark: "#ffdbab", light: "#994219" },
+        },
+        {
+            highlight: "#f0ffff",
+            light: "#a3f7ef",
+            color: "#49dccc",
+            shade: "#3694ce",
+            glow: "#44bdda",
+            countColor: { dark: "#a3f7ef", light: "#126462" },
+        },
+        {
+            highlight: "#fff3f9",
+            light: "#ffbbe2",
+            color: "#ff80b6",
+            shade: "#d55099",
+            glow: "#f163a7",
+            countColor: { dark: "#ffbbe2", light: "#973064" },
+        },
+    ],
+    orbit: [
+        {
+            highlight: "#fff1fa",
+            light: "#ff9bd1",
+            color: "#bc318f",
+            shade: "#572252",
+            glow: "#ffaddc",
+            countColor: { dark: "#ffafd9", light: "#982761" },
+        },
+        {
+            highlight: "#effffe",
+            light: "#86ebf8",
+            color: "#278ea9",
+            shade: "#215174",
+            glow: "#87f0f1",
+            countColor: { dark: "#9ceefa", light: "#145b76" },
+        },
+        {
+            highlight: "#fffae5",
+            light: "#f8d17d",
+            color: "#cb7d29",
+            shade: "#744828",
+            glow: "#ffda8f",
+            countColor: { dark: "#ffdc94", light: "#86520e" },
+        },
+    ],
+    galaxy: [
+        {
+            highlight: "#fff0ff",
+            light: "#f29de6",
+            color: "#b79bff",
+            shade: "#878cff",
+            glow: "#926aff",
+            countColor: { dark: "#d8c7ff", light: "#622ba1" },
+        },
+        {
+            highlight: "#efffff",
+            light: "#94f6ed",
+            color: "#6bd9f7",
+            shade: "#638dff",
+            glow: "#428cdd",
+            countColor: { dark: "#a9f2ff", light: "#225a97" },
+        },
+        {
+            highlight: "#fff2e8",
+            light: "#ffc391",
+            color: "#ff93b9",
+            shade: "#c784ff",
+            glow: "#e06cb6",
+            countColor: { dark: "#ffc5d4", light: "#983b70" },
+        },
+    ],
+};
+
+export function streakCosmicPalette(days: number, kind: CosmicKind) {
+    const palettes = cosmicStreakPalettes[kind];
+    const elapsedDays = Math.max(0, days - cosmicStreakStartDays[kind]);
+    const stage = Math.min(palettes.length - 1, Math.floor(elapsedDays / 120));
+    return palettes[stage];
+}
+
 export function streakCosmicKind(days: number) {
-    if (days >= cosmicStreakMilestones.galaxy.from) return "galaxy";
-    if (days >= cosmicStreakMilestones.orbit.from) return "orbit";
-    if (days >= cosmicStreakMilestones.comet.from) return "comet";
+    if (days >= cosmicStreakStartDays.galaxy) return "galaxy";
+    if (days >= cosmicStreakStartDays.orbit) return "orbit";
+    if (days >= cosmicStreakStartDays.comet) return "comet";
     return undefined;
 }
 
 export function streakCountColor(days: number, theme: DesignTheme): string {
     const cosmic = streakCosmicKind(days);
     const milestone = cosmic
-        ? cosmicStreakMilestones[cosmic]
+        ? streakCosmicPalette(days, cosmic)
         : lateStreakPalettes.find(({ from }) => days >= from);
     return (
         milestone?.countColor[theme.mode] ?? theme.colors["streak-foreground"]

@@ -56,7 +56,9 @@ test("the start page setting opens the app on the library without loading home",
     page,
     request,
 }) => {
-    await page.goto(mobile + "/settings");
+    await page.goto(mobile + "/");
+    await page.getByTestId("navigation-settings").click();
+    await expect(page).toHaveURL(/\/settings$/);
     const startInLibrary = page.getByRole("switch", {
         name: "Open the app on the library",
     });

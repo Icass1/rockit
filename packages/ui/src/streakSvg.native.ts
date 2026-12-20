@@ -5,6 +5,8 @@ export {
     LinearGradient,
     Stop,
     ClipPath,
+    Circle,
+    Ellipse,
     Rect,
     Path,
     G,

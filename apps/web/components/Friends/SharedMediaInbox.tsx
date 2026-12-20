@@ -4,7 +4,7 @@ import { useId, useState, type JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useStore } from "@nanostores/react";
-import { Inbox, Play, Send, Trash2 } from "lucide-react";
+import { ArrowUpRight, Inbox, Music2, Play, Send, Trash2 } from "lucide-react";
 import styles from "@/components/Friends/Friends.module.css";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -71,94 +71,116 @@ export default function SharedMediaInbox(): JSX.Element {
                 <p className={styles.quietMessage}>{v.FRIENDS_NO_SHARED}</p>
             ) : (
                 <div id={listId} className={styles.sharedItems}>
-                    {visibleItems.map((item) => (
-                        <div
-                            key={item.publicId}
-                            className={styles.sharedRow}
-                            data-unread={!item.seen && view === "inbox"}
-                        >
-                            <div className="bg-muted h-12 w-12 shrink-0 overflow-hidden rounded-lg">
-                                {item.mediaImageUrl ? (
-                                    <Image
-                                        src={item.mediaImageUrl}
-                                        alt={item.mediaName}
-                                        width={48}
-                                        height={48}
-                                        className="h-full w-full object-cover"
-                                    />
-                                ) : (
-                                    <div className="text-disabled-foreground flex h-full w-full items-center justify-center">
-                                        <Play size={20} />
-                                    </div>
-                                )}
-                            </div>
+                    {visibleItems.map((item) => {
+                        const unread = !item.seen && view === "inbox";
+                        const isCollection = [
+                            "album",
+                            "playlist",
+                            "artist",
+                        ].includes(item.mediaType);
+                        const titleId = `${listId}-${item.publicId}`;
+                        const markSeen = (): void => {
+                            if (unread)
+                                void sharingManager.markAsSeen(item.publicId);
+                        };
 
-                            <div className="min-w-0 flex-1">
-                                {["album", "playlist", "artist"].includes(
-                                    item.mediaType
-                                ) ? (
-                                    <Link
-                                        href={`/${item.mediaType}/${item.mediaPublicId}`}
-                                        onClick={() => {
-                                            if (!item.seen && view === "inbox")
-                                                void sharingManager.markAsSeen(
-                                                    item.publicId
-                                                );
-                                        }}
-                                        className="text-primary text-sm"
+                        return (
+                            <div
+                                key={item.publicId}
+                                className={styles.sharedRow}
+                                data-unread={unread}
+                            >
+                                <div className={styles.sharedCover} aria-hidden>
+                                    {item.mediaImageUrl ? (
+                                        <Image
+                                            src={item.mediaImageUrl}
+                                            alt=""
+                                            width={66}
+                                            height={66}
+                                        />
+                                    ) : (
+                                        <Music2 size={20} />
+                                    )}
+                                </div>
+
+                                <div className="min-w-0 flex-1">
+                                    <p
+                                        id={titleId}
+                                        className="text-foreground-strong truncate text-sm font-medium"
                                     >
-                                        {v.FRIENDS_OPEN}
-                                    </Link>
-                                ) : (
-                                    <button
-                                        onClick={() => {
-                                            if (!item.seen && view === "inbox")
-                                                void sharingManager.markAsSeen(
-                                                    item.publicId
+                                        {item.mediaName}
+                                    </p>
+                                    <p className="text-subtle-foreground truncate text-xs">
+                                        {view === "inbox"
+                                            ? v.FRIENDS_SHARED_FROM.replace(
+                                                  "{name}",
+                                                  item.senderUsername
+                                              )
+                                            : v.FRIENDS_SHARED_TO.replace(
+                                                  "{name}",
+                                                  item.recipientUsername
+                                              )}
+                                    </p>
+                                    {item.message && (
+                                        <p className="text-disabled-foreground mt-0.5 truncate text-xs italic">
+                                            &ldquo;{item.message}&rdquo;
+                                        </p>
+                                    )}
+                                </div>
+                                <div className={styles.sharedActions}>
+                                    {isCollection ? (
+                                        <Link
+                                            href={`/${item.mediaType}/${item.mediaPublicId}`}
+                                            onClick={markSeen}
+                                            className={styles.sharedAction}
+                                            aria-label={v.FRIENDS_OPEN}
+                                            aria-describedby={titleId}
+                                            title={v.FRIENDS_OPEN}
+                                        >
+                                            <ArrowUpRight
+                                                size={18}
+                                                aria-hidden
+                                            />
+                                        </Link>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                markSeen();
+                                                void sharingManager.playSharedMedia(
+                                                    item.mediaPublicId
                                                 );
-                                            void sharingManager.playSharedMedia(
-                                                item.mediaPublicId
+                                            }}
+                                            className={styles.sharedAction}
+                                            aria-label={v.PLAY}
+                                            aria-describedby={titleId}
+                                            title={v.PLAY}
+                                        >
+                                            <Play
+                                                size={16}
+                                                fill="currentColor"
+                                                aria-hidden
+                                            />
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        aria-label={v.DELETE}
+                                        aria-describedby={titleId}
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            void sharingManager.deleteShare(
+                                                item.publicId
                                             );
                                         }}
-                                        className="text-primary text-sm"
+                                        className="text-subtle-foreground hover:text-destructive-soft grid place-items-center p-2"
                                     >
-                                        {v.PLAY}
+                                        <Trash2 size={16} aria-hidden />
                                     </button>
-                                )}
-                                <p className="text-foreground-strong truncate text-sm font-medium">
-                                    {item.mediaName}
-                                </p>
-                                <p className="text-subtle-foreground truncate text-xs">
-                                    {view === "inbox"
-                                        ? v.FRIENDS_SHARED_FROM.replace(
-                                              "{name}",
-                                              item.senderUsername
-                                          )
-                                        : v.FRIENDS_SHARED_TO.replace(
-                                              "{name}",
-                                              item.recipientUsername
-                                          )}
-                                </p>
-                                {item.message && (
-                                    <p className="text-disabled-foreground mt-0.5 truncate text-xs italic">
-                                        &ldquo;{item.message}&rdquo;
-                                    </p>
-                                )}
+                                </div>
                             </div>
-                            <button
-                                aria-label={v.DELETE}
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    void sharingManager.deleteShare(
-                                        item.publicId
-                                    );
-                                }}
-                                className="text-subtle-foreground hover:text-destructive-soft p-2"
-                            >
-                                <Trash2 size={16} />
-                            </button>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
             {items.length > 3 && (

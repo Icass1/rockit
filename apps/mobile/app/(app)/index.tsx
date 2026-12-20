@@ -18,10 +18,9 @@ import { useHomeData } from "@/hooks/useHomeData";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
 import FeaturedCarousel from "@/components/Home/FeaturedCarousel";
+import HomeCoverGrid from "@/components/Home/HomeCoverGrid";
 import HomeHeader from "@/components/Home/HomeHeader";
 import HomeMixes from "@/components/Home/HomeMixes";
-import HomeSpotifyCharts from "@/components/Home/HomeSpotifyCharts";
-import HorizontalSongRow from "@/components/Home/HorizontalSongRow";
 import QuickSelectionsGrid from "@/components/Home/QuickSelectionsGrid";
 import HorizontalScrollList from "@/components/Media/HorizontalScrollList";
 import MediaCard from "@/components/Media/MediaCard";
@@ -68,7 +67,6 @@ export default function HomeScreen() {
     const section2 = useFadeIn(160);
     const section3 = useFadeIn(240);
     const section4 = useFadeIn(320);
-    const section5 = useFadeIn(400);
     const section6 = useFadeIn(480);
 
     const handleSongPress = (
@@ -108,6 +106,20 @@ export default function HomeScreen() {
         );
     }
 
+    const recentImage = (data.nostalgicMix[0] ?? data.randomSongsLastMonth[0])
+        ?.imageUrl;
+    const mostListenedImage = (data.monthlyTop[0] ?? data.songsByTimePlayed[0])
+        ?.imageUrl;
+    const hasCollections = Boolean(
+        data.dailyMix?.songs.length ||
+        data.dailyMix?.discover.length ||
+        data.weeklyMix?.songs.length ||
+        data.weeklyMix?.discover.length ||
+        data.spotifyCharts.length ||
+        recentImage !== undefined ||
+        mostListenedImage !== undefined
+    );
+
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScrollView
@@ -128,25 +140,39 @@ export default function HomeScreen() {
                                     ? data.recommendations.songs
                                     : data.songsByTimePlayed
                             }
-                            title={vocabulary.FOR_YOU}
                             onSongPress={handleSongPress}
                         />
                     </Animated.View>
                 )}
 
-                <HomeMixes
-                    familiar={data.songsByTimePlayed}
-                    daily={data.dailyMix}
-                    weekly={data.weeklyMix}
-                />
-                <HomeSpotifyCharts charts={data.spotifyCharts} />
+                <Animated.View style={section2}>
+                    <QuickSelectionsGrid
+                        title={vocabulary.QUICK_SELECTIONS}
+                        entries={data.quickSelections}
+                        collections={
+                            hasCollections ? (
+                                <HomeMixes
+                                    familiar={data.songsByTimePlayed}
+                                    daily={data.dailyMix}
+                                    weekly={data.weeklyMix}
+                                    charts={data.spotifyCharts}
+                                    recentImage={recentImage}
+                                    mostListenedImage={mostListenedImage}
+                                />
+                            ) : null
+                        }
+                    />
+                    <HomeCoverGrid
+                        title={vocabulary.FOR_YOU}
+                        recommendations={data.forYou}
+                    />
+                </Animated.View>
 
                 {data.isEmpty &&
                     !data.mixesLoading &&
-                    !data.recommendations?.songs.length &&
-                    !data.dailyMix?.discover.length &&
-                    !data.weeklyMix?.discover.length &&
-                    !data.spotifyCharts.length && (
+                    !data.forYou.length &&
+                    !data.quickSelections.length &&
+                    !hasCollections && (
                         <Text style={styles.emptyText}>
                             {vocabulary.NO_SONGS}
                         </Text>
@@ -180,60 +206,18 @@ export default function HomeScreen() {
                     </Animated.View>
                 )}
 
-                {(data.randomSongsLastMonth.length > 0 ||
-                    (data.recommendations?.songs.length ?? 0) > 0) && (
-                    <Animated.View style={section2}>
-                        <QuickSelectionsGrid
-                            title={vocabulary.QUICK_SELECTIONS}
-                            items={data.quickSelections}
-                            onMediaPress={handleSongPress}
-                        />
-                    </Animated.View>
-                )}
-
-                {data.hiddenGems.length > 0 && (
-                    <Animated.View style={section3}>
-                        <HorizontalSongRow
-                            title={vocabulary.HIDDEN_GEMS}
-                            songs={data.hiddenGems}
-                            listKey="hidden-gems"
-                            onSongPress={handleSongPress}
-                        />
-                    </Animated.View>
-                )}
-
-                {data.communityTop.length > 0 && (
-                    <Animated.View style={section4}>
-                        <HorizontalSongRow
-                            title={vocabulary.COMMUNITY_TOP}
-                            songs={data.communityTop}
-                            listKey="community"
-                            onSongPress={handleSongPress}
-                        />
-                    </Animated.View>
-                )}
-
-                {data.monthlyTop.length > 0 && (
-                    <Animated.View style={section5}>
-                        <HorizontalSongRow
-                            title={vocabulary.NAV_LAST_MONTH}
-                            songs={data.monthlyTop}
-                            listKey="monthly"
-                            onSongPress={handleSongPress}
-                        />
-                    </Animated.View>
-                )}
-
-                {data.recommendations && (
-                    <>
-                        <HorizontalSongRow
-                            title={vocabulary.FOR_YOU}
-                            songs={data.recommendations.songs}
-                            listKey="for-you"
-                            onSongPress={handleSongPress}
-                        />
-                    </>
-                )}
+                <Animated.View style={section3}>
+                    <HomeCoverGrid
+                        title={vocabulary.HIDDEN_GEMS}
+                        songs={data.hiddenGems}
+                    />
+                </Animated.View>
+                <Animated.View style={section4}>
+                    <HomeCoverGrid
+                        title={vocabulary.COMMUNITY_TOP}
+                        songs={data.communityTop}
+                    />
+                </Animated.View>
 
                 <View style={{ height: 120 }} />
             </ScrollView>

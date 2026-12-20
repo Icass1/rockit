@@ -1,13 +1,11 @@
 "use client";
 
 import type { JSX } from "react";
-import Image from "next/image";
 import {
     getDiscoverKey,
     getHomeMixTrack,
     getMediaArtistsString,
     type AutoplayRecommendation,
-    type HomeMixPeriod,
 } from "@rockit/shared";
 import { Download, Play } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -15,14 +13,8 @@ import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
 
 export default function HomeMix({
-    period,
-    title,
-    provider,
     tracks,
 }: {
-    period: HomeMixPeriod;
-    title: string;
-    provider: string | null;
     tracks: AutoplayRecommendation[];
 }): JSX.Element {
     const vocabulary = useVocabulary();
@@ -32,49 +24,19 @@ export default function HomeMix({
         : vocabulary.HOME_MIX_PLAY_AVAILABLE;
 
     return (
-        <section
-            aria-label={title}
-            className="bg-foreground-strong/[0.04] min-w-0 rounded-2xl px-4 py-4 sm:px-5"
-        >
-            <div className="mb-3 flex items-center gap-3">
-                <div className="relative size-20 shrink-0 overflow-hidden rounded-lg">
-                    <Image
-                        src={`/home-mixes/${period}.webp`}
-                        alt=""
-                        fill
-                        sizes="80px"
-                        className="object-cover"
-                    />
-                    <Image
-                        src="/logo-192.png"
-                        alt=""
-                        width={20}
-                        height={20}
-                        className="absolute bottom-1 left-1"
-                    />
-                </div>
-                <div className="min-w-0 flex-1">
-                    <h2 className="text-xl font-semibold">{title}</h2>
-                    {provider && (
-                        <p className="text-muted-foreground text-xs">
-                            {vocabulary.PLAYER_DISCOVER_TITLE} · {provider}
-                        </p>
-                    )}
-                </div>
-                {available && (
-                    <button
-                        type="button"
-                        title={playLabel}
-                        aria-label={`${title} · ${playLabel}`}
-                        className="bg-foreground-strong text-background hover:bg-foreground-strong/85 grid size-10 shrink-0 place-items-center rounded-full transition"
-                        onClick={() =>
-                            void rockIt.queueManager.playHomeMixAsync(tracks)
-                        }
-                    >
-                        <Play className="size-4 fill-current" aria-hidden />
-                    </button>
-                )}
-            </div>
+        <div className="space-y-3">
+            {available && (
+                <button
+                    type="button"
+                    className="bg-foreground-strong text-background inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium"
+                    onClick={() =>
+                        void rockIt.queueManager.playHomeMixAsync(tracks)
+                    }
+                >
+                    <Play className="size-4 fill-current" aria-hidden />
+                    {playLabel}
+                </button>
+            )}
             <div className="flex gap-3 overflow-x-auto pb-2">
                 {tracks.map((entry) => {
                     const track = getHomeMixTrack(entry);
@@ -126,6 +88,6 @@ export default function HomeMix({
                     );
                 })}
             </div>
-        </section>
+        </div>
     );
 }

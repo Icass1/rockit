@@ -4,6 +4,7 @@ import {
     HomeStatsResponseSchema,
     MediaResponse,
     mixHomeRecommendations,
+    placeHomeRecommendations,
 } from "@rockit/shared";
 import { Http } from "@/lib/http";
 import useFetch from "@/lib/useFetch";
@@ -19,6 +20,7 @@ export interface HomeData {
     songsByTimePlayed: BaseSongWithAlbumResponse[];
     randomSongsLastMonth: BaseSongWithAlbumResponse[];
     hiddenGems: BaseSongWithAlbumResponse[];
+    nostalgicMix: BaseSongWithAlbumResponse[];
     communityTop: (BaseSongWithAlbumResponse | BaseVideoResponse)[];
     monthlyTop: BaseSongWithAlbumResponse[];
     recentlyClickedMedia: MediaResponse["media"][];
@@ -47,12 +49,14 @@ function transformStats(
         hiddenGems.length === 0 &&
         communityTop.length === 0 &&
         monthlyTop.length === 0 &&
+        dataResponse.nostalgicMix.length === 0 &&
         recentlyClickedMedia.length === 0;
 
     return {
         songsByTimePlayed,
         randomSongsLastMonth,
         hiddenGems,
+        nostalgicMix: dataResponse.nostalgicMix,
         communityTop,
         monthlyTop,
         recentlyClickedMedia,
@@ -69,7 +73,9 @@ export function useHomeData() {
 
     const hasRecommendations = Boolean(
         recommendations?.songs.length ||
+        dailyMix.data?.songs.length ||
         dailyMix.data?.discover.length ||
+        weeklyMix.data?.songs.length ||
         weeklyMix.data?.discover.length ||
         charts.data?.charts.length
     );
@@ -92,11 +98,21 @@ export function useHomeData() {
               songsByTimePlayed: [],
               randomSongsLastMonth: [],
               hiddenGems: [],
+              nostalgicMix: [],
               communityTop: [],
               monthlyTop: [],
               recentlyClickedMedia: [],
               isEmpty: true,
           };
+    const selections = placeHomeRecommendations(
+        recommendations?.songs ?? [],
+        mixHomeRecommendations(
+            recommendations?.songs ?? [],
+            stats.randomSongsLastMonth
+        ),
+        dailyMix.data,
+        weeklyMix.data
+    );
     return {
         data: {
             ...stats,
@@ -105,10 +121,8 @@ export function useHomeData() {
             weeklyMix: weeklyMix.data,
             spotifyCharts: charts.data?.charts ?? [],
             mixesLoading: dailyMix.loading || weeklyMix.loading,
-            quickSelections: mixHomeRecommendations(
-                recommendations?.songs ?? [],
-                stats.randomSongsLastMonth
-            ),
+            quickSelections: selections.quick,
+            forYou: selections.forYou,
         },
         loading: false,
         error: undefined,

@@ -31,15 +31,16 @@ export default function QuickSelectionsSong({
             location={EMediaContextLocation.HOME}
             onPlay={handleClick}
         >
-            <div
-                className="hover:bg-muted flex h-fit cursor-pointer items-center gap-2 rounded-lg p-2 transition"
+            <button
+                type="button"
+                className="hover:bg-muted flex h-fit w-full cursor-pointer items-center gap-2 rounded-lg py-2 pr-1 text-left transition"
                 onClick={handleClick}
             >
                 <Image
                     width={100}
                     height={100}
                     className="aspect-square h-12 min-h-12 w-12 min-w-12 rounded-sm object-cover"
-                    src={$song.imageUrl}
+                    src={$song.imageUrl || "/song-placeholder.png"}
                     alt={$vocabulary.COVER_OF.replace("{name}", $song.name)}
                 />
                 <div className="flex w-full min-w-0 flex-col justify-center">
@@ -59,11 +60,10 @@ export default function QuickSelectionsSong({
                         />
                     </div>
                     <span className="text-muted-foreground w-full min-w-0 truncate text-xs">
-                        {$song.artists[0]?.name ?? $vocabulary.UNKNOWN} {" • "}{" "}
-                        {$song.album?.name ?? "—"}
+                        {$song.artists[0]?.name ?? $vocabulary.UNKNOWN}
                     </span>
                 </div>
-            </div>
+            </button>
         </MediaContextMenu>
     );
 }

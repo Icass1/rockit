@@ -1,77 +1,130 @@
 import "server-only";
-import { Suspense, type JSX } from "react";
-import type { BaseSongWithAlbumResponse, HomeMixPeriod } from "@/dto";
-import { buildHomeMix } from "@rockit/shared/lib/homeMix";
+import { cache, Suspense, type JSX } from "react";
+import { buildHomeMix, placeHomeRecommendations } from "@rockit/shared";
+import type { HomeData } from "@/models/interfaces/homeData";
 import { ServerHttp } from "@/lib/api/server";
-import { getUserInServer } from "@/lib/getUserInServer";
 import { getRequestVocabulary } from "@/lib/server/vocabulary";
-import HomeMix from "@/components/Home/HomeMix";
-import HomeSpotifyCharts from "@/components/Home/HomeSpotifyCharts";
+import HomeCollections from "@/components/Home/HomeCollections";
+import HomeCoverSection from "@/components/Home/sections/HomeCoverSection";
+import QuickSelectionsSection from "@/components/Home/sections/QuickSelectionsSection";
 
-async function Mix({
-    period,
-    familiar,
-}: {
-    period: HomeMixPeriod;
-    familiar: BaseSongWithAlbumResponse[];
-}): Promise<JSX.Element | null> {
-    const response = await ServerHttp.getRecommendationsForYou(
-        20,
-        true,
-        period
-    );
-    if (!response.isOk()) return null;
+const loadMixes = cache(async () => {
+    const [daily, weekly] = await Promise.all([
+        ServerHttp.getRecommendationsForYou(20, true, "daily"),
+        ServerHttp.getRecommendationsForYou(20, true, "weekly"),
+    ]);
+    return [
+        daily.isOk() ? daily.result : undefined,
+        weekly.isOk() ? weekly.result : undefined,
+    ] as const;
+});
 
-    const tracks = buildHomeMix(period, response.result, familiar);
-    if (!tracks.length) return null;
+const loadCharts = cache(async () => {
+    const response = await ServerHttp.listSpotifyCharts();
+    return response.isOk() ? response.result.charts : [];
+});
 
-    const { vocabulary } = await getRequestVocabulary();
+async function Collections({ data }: { data: HomeData }): Promise<JSX.Element> {
+    const [[daily, weekly], charts] = await Promise.all([
+        loadMixes(),
+        loadCharts(),
+    ]);
+    const mixes = [];
+    if (daily)
+        mixes.push({
+            period: "daily" as const,
+            tracks: buildHomeMix("daily", daily, data.songsByTimePlayed),
+        });
+    if (weekly)
+        mixes.push({
+            period: "weekly" as const,
+            tracks: buildHomeMix("weekly", weekly, data.songsByTimePlayed),
+        });
     return (
-        <HomeMix
-            period={period}
-            title={
-                period === "daily"
-                    ? vocabulary.HOME_MIX_DAILY
-                    : vocabulary.HOME_MIX_WEEKLY
+        <HomeCollections
+            mixes={mixes.filter((mix) => mix.tracks.length > 0)}
+            charts={charts}
+            recentImage={
+                (data.nostalgicMix[0] ?? data.randomSongsLastMonth[0])?.imageUrl
             }
-            provider={
-                tracks.some((entry) => entry.kind === "discover")
-                    ? response.result.discoverProvider
-                    : null
+            mostListenedImage={
+                (data.monthlyTop[0] ?? data.songsByTimePlayed[0])?.imageUrl
             }
-            tracks={tracks}
         />
     );
 }
 
-async function SpotifyCharts(): Promise<JSX.Element | null> {
-    const response = await ServerHttp.listSpotifyCharts();
-    if (!response.isOk() || !response.result.charts.length) return null;
-    return <HomeSpotifyCharts charts={response.result.charts} />;
+async function Section({
+    data,
+    section,
+    external,
+}: {
+    data: HomeData;
+    section: "quick" | "for-you";
+    external: boolean;
+}): Promise<JSX.Element | null> {
+    const [{ vocabulary }, mixes] = await Promise.all([
+        getRequestVocabulary(),
+        external ? loadMixes() : Promise.resolve([]),
+    ]);
+    const selections = placeHomeRecommendations(
+        data.recommendations?.songs ?? [],
+        data.quickSelections,
+        ...mixes
+    );
+    if (section === "for-you")
+        return (
+            <HomeCoverSection
+                title={vocabulary.FOR_YOU}
+                recommendations={selections.forYou}
+            />
+        );
+    const recentImage = (data.nostalgicMix[0] ?? data.randomSongsLastMonth[0])
+        ?.imageUrl;
+    const mostListenedImage = (data.monthlyTop[0] ?? data.songsByTimePlayed[0])
+        ?.imageUrl;
+    const collectionFallback =
+        recentImage !== undefined || mostListenedImage !== undefined ? (
+            <HomeCollections
+                mixes={[]}
+                charts={[]}
+                recentImage={recentImage}
+                mostListenedImage={mostListenedImage}
+            />
+        ) : null;
+    return (
+        <QuickSelectionsSection
+            title={vocabulary.QUICK_SELECTIONS}
+            entries={selections.quick}
+            collections={
+                external ? (
+                    <Suspense fallback={collectionFallback}>
+                        <Collections data={data} />
+                    </Suspense>
+                ) : (
+                    collectionFallback
+                )
+            }
+        />
+    );
 }
 
-/** Stream each mix independently of Home and of the other Last.fm lookup. */
-export default async function HomeDiscovery({
-    familiar,
+export default function HomeDiscovery({
+    data,
+    section,
+    external,
 }: {
-    familiar: BaseSongWithAlbumResponse[];
-}): Promise<JSX.Element | null> {
-    const session = await getUserInServer();
-    if (!session || session === "offline") return null;
-
+    data: HomeData;
+    section: "quick" | "for-you";
+    external: boolean;
+}): JSX.Element {
     return (
-        <>
-            <div className="mx-5 grid gap-3 empty:hidden md:mx-12 xl:grid-cols-2">
-                <Suspense fallback={null}>
-                    <Mix period="daily" familiar={familiar} />
-                </Suspense>
-                <Suspense fallback={null}>
-                    <Mix period="weekly" familiar={familiar} />
-                </Suspense>
-            </div>
-            <Suspense fallback={null}>
-                <SpotifyCharts />
-            </Suspense>
-        </>
+        <Suspense
+            fallback={
+                <Section data={data} section={section} external={false} />
+            }
+        >
+            <Section data={data} section={section} external={external} />
+        </Suspense>
     );
 }

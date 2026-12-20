@@ -42,6 +42,7 @@ export async function createFixtureBackend(port = 0) {
     let sentShares: dto.SharedMediaItem[] = [];
     let theme = "dark";
     let mobileStartInLibrary = false;
+    let likedMedia = new Set<string>();
     let lang = "en";
     let volume = 1;
     let onlineCount = 12;
@@ -220,6 +221,7 @@ export async function createFixtureBackend(port = 0) {
             currentQueueMediaId = null;
             theme = "dark";
             mobileStartInLibrary = false;
+            likedMedia = new Set();
             lang = "en";
             volume = 1;
             onlineCount = 12;
@@ -788,6 +790,43 @@ export async function createFixtureBackend(port = 0) {
                     { version: "1.0.0", apkUrl: "" },
                     dto.LatestVersionResponseSchema
                 );
+            // Playing a collection or a featured list creates the server queue.
+            const collectionQueue = path.match(
+                /^\/(?:media\/collection|featured)\/([^/]+)\/queue$/
+            );
+            if (collectionQueue && method === "POST") {
+                const { startPublicId } =
+                    dto.CollectionQueueRequestSchema.parse(body);
+                const id = collectionQueue[1];
+                const items = path.startsWith("/featured/")
+                    ? catalog.slice(0, 2)
+                    : id === "album-1"
+                      ? [song, playlistSong]
+                      : [playlistSong];
+                queue = items.map((media, index) => ({
+                    media,
+                    listPublicId: id,
+                    queueMediaId: index + 1,
+                    bookmarkName: null,
+                    startTimeMs: null,
+                    endTimeMs: null,
+                    sortedIndex: index,
+                    randomIndex: index,
+                }));
+                currentQueueMediaId =
+                    queue.find((item) => item.media.publicId === startPublicId)
+                        ?.queueMediaId ?? 1;
+                return send(
+                    {
+                        queue,
+                        currentQueueMediaId,
+                        queueType: "SORTED",
+                        offset: 0,
+                        total: queue.length,
+                    },
+                    dto.QueueResponseSchema
+                );
+            }
             if (path.startsWith("/featured/"))
                 return send(
                     {
@@ -968,10 +1007,89 @@ export async function createFixtureBackend(port = 0) {
                     },
                     dto.QueueResponseSchema
                 );
+            const queueMove = path.match(
+                /^\/user\/queue\/([^/]+)\/(\d+)\/move$/
+            );
+            if (queueMove && method === "PATCH") {
+                const { destinationIndex } =
+                    dto.MoveQueueItemRequestSchema.parse(body);
+                const sourceIndex = Number(queueMove[2]);
+                if (
+                    queue[sourceIndex]?.media.publicId !==
+                        decodeURIComponent(queueMove[1]) ||
+                    destinationIndex >= queue.length
+                )
+                    return send(
+                        { detail: "Queue item not found" },
+                        undefined,
+                        404
+                    );
+                const [moved] = queue.splice(sourceIndex, 1);
+                queue.splice(destinationIndex, 0, moved);
+                queue = queue.map((item, sortedIndex) => ({
+                    ...item,
+                    sortedIndex,
+                }));
+                return send({}, dto.OkResponseSchema);
+            }
             if (path === "/user/liked-media")
-                return send({ media: [] }, dto.LikedMediaResponseSchema);
+                return send(
+                    { media: [...likedMedia] },
+                    dto.LikedMediaResponseSchema
+                );
+            if (path === "/user/like/media" && method === "POST") {
+                for (const publicId of dto.LikeMediaRequestSchema.parse(body)
+                    .publicIds)
+                    likedMedia.add(publicId);
+                return send({}, dto.OkResponseSchema);
+            }
+            if (path.startsWith("/user/like/media/") && method === "DELETE") {
+                likedMedia.delete(
+                    decodeURIComponent(path.slice("/user/like/media/".length))
+                );
+                return send({}, dto.OkResponseSchema);
+            }
             if (path === "/user/navigation/pins")
                 return send({ pins }, dto.NavigationPinsResponseSchema);
+            // Home's Spotify charts: one chart whose only track is already
+            // in the library, so it can be played without a download.
+            if (path === "/spotify_scrapper/charts")
+                return send(
+                    {
+                        charts: [
+                            {
+                                key: "spain",
+                                imageUrl: "",
+                                sourceUrl:
+                                    "https://open.spotify.com/playlist/37i9dQZEVXbNFJfN1Vw8d9",
+                            },
+                        ],
+                    },
+                    dto.SpotifyChartsResponseSchema
+                );
+            if (path === "/spotify_scrapper/charts/spain")
+                return send(
+                    {
+                        tracks: [
+                            {
+                                type: "song",
+                                searchResult: true,
+                                name: song.name,
+                                providerUrl:
+                                    "https://open.spotify.com/track/fixture-1",
+                                imageUrl: song.imageUrl,
+                                artists: [{ name: artist.name, url: "" }],
+                                provider: "Spotify",
+                                downloaded: true,
+                                url: "/song/song-1",
+                                publicId: song.publicId,
+                                lyricsScore: 0,
+                            },
+                        ],
+                        songs: [song],
+                    },
+                    dto.SpotifyChartResponseSchema
+                );
             if (path === "/stats/home")
                 return send(
                     {

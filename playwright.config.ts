@@ -1,5 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Chromium already renders at a scale of 1; leaving the device's explicit value
+// out lets a spec opt into the native window size with `viewport: null`.
+const { deviceScaleFactor: _desktopScale, ...desktopChrome } =
+    devices["Desktop Chrome"];
+
 export default defineConfig({
     testDir: "./tests/frontend/browser",
     outputDir: ".test-build/frontend/browser",
@@ -42,7 +47,7 @@ export default defineConfig({
             name: "desktop-chromium",
             testMatch: /desktop.*\.spec\.ts/,
             use: {
-                ...devices["Desktop Chrome"],
+                ...desktopChrome,
                 launchOptions: {
                     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
                     args: ["--enable-unsafe-swiftshader"],

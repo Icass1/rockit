@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitUntilSettled } from "./layoutFlow";
 
 const backend = "http://127.0.0.1:18899";
 const mobile = "http://127.0.0.1:13001";
@@ -101,6 +102,8 @@ test("notification rows fit a narrow screen and mark all pages as read", async (
         .first();
     await expect(first).toBeVisible();
     await expect(markRead).toBeVisible();
+    // Measure once the sheet has finished sliding up.
+    await waitUntilSettled(page, first);
     const row = (await first.boundingBox())!;
     const check = (await markRead.boundingBox())!;
     expect(check.x).toBeGreaterThan(row.x);

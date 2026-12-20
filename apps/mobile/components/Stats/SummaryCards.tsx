@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useIsFocused } from "@react-navigation/native";
 import type { StatsSummaryResponse, Vocabulary } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { Clock, Music, TrendingUp } from "@rockit/ui/icons";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
+// expo-router bundles its own React Navigation: its hook sees the screen.
+import { useIsFocused } from "expo-router";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useVocabulary } from "@/lib/vocabulary";
 

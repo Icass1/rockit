@@ -398,7 +398,7 @@ img {
 .home-ambient-glow {
     overflow: hidden;
     pointer-events: none;
-    mask-image: linear-gradient(180deg, #000 65%, transparent);
+    mask-image: linear-gradient(180deg, currentColor 65%, transparent);
     transition: --cf-accent 1s ease;
 }
 

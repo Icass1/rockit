@@ -183,9 +183,7 @@ export default function HomeMixes({
                         key={key}
                         accessibilityRole={link ? "link" : "button"}
                         accessibilityLabel={title}
-                        accessibilityState={
-                            link ? undefined : { expanded: key === selected }
-                        }
+                        aria-expanded={link ? undefined : key === selected}
                         onPress={() =>
                             link
                                 ? router.push(link)

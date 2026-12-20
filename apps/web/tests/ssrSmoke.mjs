@@ -73,6 +73,8 @@ try {
     assert.match(html, /<html[^>]*lang="es"/);
     assert.match(html, /Biblioteca de prueba/);
     assert.match(html, /SSR fixture song/);
+    assert.match(html, /<h2[^>]*>Listas de Spotify<\/h2>/);
+    assert.match(html, /Top 50 España/);
     const footer = html.match(
         /<footer\b[^>]*id="app-footer"[\s\S]*?<\/footer>/
     )?.[0];
@@ -95,9 +97,12 @@ try {
         "/stats/home",
         "/vocabulary/user",
         "/recommendation/for-you?external=false",
-        "/recommendation/for-you?external=true",
+        "/recommendation/for-you?external=true&mix=daily",
+        "/recommendation/for-you?external=true&mix=weekly",
+        "/spotify_scrapper/charts",
     ])
         assert.equal(state.calls[route], 1, route);
+    assert.equal(state.calls["/spotify_scrapper/charts/spain"], undefined);
     const emptyResponse = await fetch(`http://127.0.0.1:${frontend}/`, {
         headers: { cookie: "session_id=fixture-empty" },
         signal: AbortSignal.timeout(15000),

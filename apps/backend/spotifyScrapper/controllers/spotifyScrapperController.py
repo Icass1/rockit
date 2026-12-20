@@ -1,8 +1,9 @@
 from logging import Logger
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.responses.baseArtistResponse import BaseArtistResponse
 from core.responses.basePlaylistWithMediasResponse import (
@@ -10,6 +11,7 @@ from core.responses.basePlaylistWithMediasResponse import (
 )
 from logger import getLogger
 from result import Result
+from spotifyScrapper.framework.spotifyCharts import SpotifyCharts
 from spotifyScrapper.framework.spotifyScrapper import SpotifyScrapper
 from spotifyScrapper.responses.albumResponse import (
     SpotifyScrapperAlbumResponse,
@@ -18,12 +20,39 @@ from spotifyScrapper.responses.artistResponse import (
     SpotifyScrapperArtistResponse,
 )
 from spotifyScrapper.responses.songResponse import SpotifyScrapperTrackResponse
+from spotifyScrapper.responses.spotifyChartsResponse import (
+    SpotifyChartKey,
+    SpotifyChartResponse,
+    SpotifyChartsResponse,
+)
 
 logger: Logger = getLogger(name=__name__)
 router = APIRouter(
     prefix="/spotify_scrapper",
     tags=["Spotify Scrapper"],
 )
+
+
+@router.get("/charts", dependencies=[Depends(dependency=AuthMiddleware.auth_dependency)])
+async def list_spotify_charts(request: Request) -> SpotifyChartsResponse:
+    result = await SpotifyCharts.list_async(
+        session=DBSessionMiddleware.get_session(request=request)
+    )
+    if result.is_not_ok():
+        logger.warning("Could not list Spotify charts. %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
+
+
+@router.get("/charts/{key}", dependencies=[Depends(dependency=AuthMiddleware.auth_dependency)])
+async def get_spotify_chart(request: Request, key: SpotifyChartKey) -> SpotifyChartResponse:
+    result = await SpotifyCharts.get_async(
+        session=DBSessionMiddleware.get_session(request=request), key=key
+    )
+    if result.is_not_ok():
+        logger.warning("Could not read Spotify chart. %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
 
 
 @router.get("/album/{spotify_id}")

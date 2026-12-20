@@ -174,3 +174,5 @@ export type { BinaryDownload } from "@/models/interfaces/binaryDownload";
 export { exportFilename, resolveExportIds } from "@/utils/downloadExport";
 
 export * from "@/lib/friendListeningComparison";
+export * from "@/lib/homeMix";
+export { getSpotifyChartTitle } from "@/lib/spotifyCharts";

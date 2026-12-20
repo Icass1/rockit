@@ -10,6 +10,10 @@ export function useTypedRouter() {
         router.push(route as never);
     };
 
+    const navigate = (route: RouteInput) => {
+        router.navigate(route as never);
+    };
+
     const replace = (route: RouteInput) => {
         router.replace(route as never);
     };
@@ -18,5 +22,5 @@ export function useTypedRouter() {
         router.back();
     };
 
-    return { push, replace, back, router };
+    return { push, navigate, replace, back, router };
 }

@@ -8,6 +8,7 @@ from core.models.themePreference import ThemePreference
 class UserSettingsResponse(BaseModel):
     showListeningHeatmap: bool = True
     normalizeLoudness: bool = True
+    mobileStartInLibrary: bool = False
     theme: ThemePreference = "dark"
     username: str
     lang: str

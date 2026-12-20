@@ -37,7 +37,7 @@ const fixtures = {
         export async function removeSongPlaylistRef(){}`,
     "@/lib/store": `export function createArrayAtom(initial){let value=initial;return{get:()=>value,set:v=>{value=v;},getReadonlyAtom(){return this;}};}`,
     "@rockit/shared":
-        "export const EEvent={};export const EWebSocketMessage={};export const isSong=m=>m.type==='song';",
+        "export const EEvent={};export const EWebSocketMessage={};export const isSong=m=>m.type==='song';export const resolveFeaturedCollectionMedia=async()=>[];",
 };
 async function load(entry) {
     const result = await build({

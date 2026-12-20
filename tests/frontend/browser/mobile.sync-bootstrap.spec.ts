@@ -112,16 +112,12 @@ test("adding a song to the library is a library.add mutation the server confirms
     ).toBeVisible();
 });
 
-test.fail(
-    "a device without a copy keeps its deep link through the first sync",
-    async ({ page }) => {
-        // Known bug: the bootstrap gate unmounts the router while the first
-        // sync runs, so the app comes back on Home. Remove ``fail`` once the
-        // gate keeps the route.
-        await page.goto(mobile + "/library");
-        await expect(
-            page.getByRole("button", { name: "Fixture Album", exact: true })
-        ).toBeVisible({ timeout: 15000 });
-        await expect(page).toHaveURL(mobile + "/library");
-    }
-);
+test("a device without a copy keeps its deep link through the first sync", async ({
+    page,
+}) => {
+    await page.goto(mobile + "/library");
+    await expect(
+        page.getByRole("button", { name: "Fixture Album", exact: true })
+    ).toBeVisible({ timeout: 15000 });
+    await expect(page).toHaveURL(mobile + "/library");
+});

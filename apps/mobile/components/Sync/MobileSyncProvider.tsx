@@ -40,7 +40,11 @@ export default function MobileSyncProvider({
             adapters={mobileSyncAdapters}
             onUnauthorized={onUnauthorized}
         >
-            <SyncBootstrapGate screen={<SyncBootstrapFullScreen />}>
+            {/* The tabs mount once the gate knows, so a deep link keeps its route. */}
+            <SyncBootstrapGate
+                screen={<SyncBootstrapFullScreen />}
+                holdWhileLoading
+            >
                 {children}
             </SyncBootstrapGate>
         </SyncProvider>

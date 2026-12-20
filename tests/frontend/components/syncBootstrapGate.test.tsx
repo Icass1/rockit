@@ -46,6 +46,28 @@ describe("SyncBootstrapGate", () => {
         expect(screen.queryByText("first sync")).toBeNull();
     });
 
+    it("renders the app while the copy is read unless asked to hold", () => {
+        const status = createAtom<SyncStatus>({ ...STATUS, phase: "loading" });
+        const client = { status } as unknown as SyncClient;
+        render(
+            <SyncClientContext.Provider value={client}>
+                {gate}
+                <SyncBootstrapGate screen={<p>held sync</p>} holdWhileLoading>
+                    <p>held app</p>
+                </SyncBootstrapGate>
+            </SyncClientContext.Provider>
+        );
+        expect(screen.getByText("app")).toBeTruthy();
+        expect(screen.queryByText("held app")).toBeNull();
+        expect(screen.queryByText("held sync")).toBeNull();
+
+        act(() => status.set(STATUS));
+        expect(screen.getByText("held sync")).toBeTruthy();
+
+        act(() => status.set({ ...STATUS, phase: "live", hasData: true }));
+        expect(screen.getByText("held app")).toBeTruthy();
+    });
+
     it("renders the app without a client", () => {
         render(gate);
         expect(screen.getByText("app")).toBeTruthy();

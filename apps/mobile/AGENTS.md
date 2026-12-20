@@ -36,8 +36,9 @@ shared Zod DTOs. Inspect installed dependencies before selecting native APIs.
 
 - Synced user data comes from the shared `SyncProvider`: SQLite storage on the
   APK, IndexedDB on the PWA (`platform/sync.native.ts`, `platform/sync.web.ts`).
-- Mount `SyncBootstrapGate` around the root navigator: while the device holds
-  no complete copy of the account, only the first sync's progress renders.
+- Mount `SyncBootstrapGate` around the root navigator with `holdWhileLoading`:
+  while the device holds no complete copy of the account, only the first
+  sync's progress renders, and the navigator mounts once so routes survive.
 - Screens of migrated features read domain selectors with `useSyncQuery` and
   write through domain commands. They never fetch user data in hooks or
   components, and they render from the local copy without waiting for the

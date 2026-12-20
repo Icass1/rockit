@@ -36,7 +36,6 @@ export function StreakFlame({
     const [elapsed, setElapsed] = useState(0);
     const id = `streak-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const cosmic = streakCosmicKind(days);
-    const frameTime = motion ? elapsed : 0;
 
     useEffect(() => {
         if (!motion) return;
@@ -58,11 +57,11 @@ export function StreakFlame({
                 {cosmic ? (
                     <StreakCosmicArtwork
                         kind={cosmic}
-                        elapsed={frameTime}
+                        elapsed={elapsed}
                         id={id}
                     />
                 ) : (
-                    <FlameArtwork days={days} elapsed={frameTime} id={id} />
+                    <FlameArtwork days={days} elapsed={elapsed} id={id} />
                 )}
             </Svg>
         </View>

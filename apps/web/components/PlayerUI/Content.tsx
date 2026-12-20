@@ -271,6 +271,9 @@ export default function PlayerUIContent(): JSX.Element {
 function LyricsPanel({ isVideo }: { isVideo: boolean }): JSX.Element {
     const $vocabulary = useVocabulary();
     const [lyricsOpen, setLyricsOpen] = useState<boolean>(true);
+    const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(
+        null
+    );
 
     return (
         <div className="relative z-10 order-1 h-full max-h-full min-h-0 min-w-0 overflow-hidden">
@@ -297,6 +300,11 @@ function LyricsPanel({ isVideo }: { isVideo: boolean }): JSX.Element {
                         />
                     </button>
                     <div
+                        ref={setControlsTarget}
+                        hidden={!lyricsOpen}
+                        className="absolute top-[calc(50%+1rem)] left-0 z-30"
+                    />
+                    <div
                         inert={!lyricsOpen}
                         className={`ml-8 h-full min-h-0 overflow-hidden transition-all duration-500 ease-in-out ${
                             lyricsOpen
@@ -304,7 +312,7 @@ function LyricsPanel({ isVideo }: { isVideo: boolean }): JSX.Element {
                                 : "pointer-events-none max-w-0 -translate-x-full opacity-0"
                         }`}
                     >
-                        <PlayerUILyrics />
+                        <PlayerUILyrics controlsTarget={controlsTarget} />
                     </div>
                 </div>
             )}

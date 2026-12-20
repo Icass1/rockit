@@ -64,7 +64,7 @@ const FeaturedCarouselCard = memo(function FeaturedCarouselCard({
 
 interface FeaturedCarouselProps {
     songs: BaseSongWithAlbumResponse[];
-    title: string;
+    title?: string;
     onSongPress?: (
         song: BaseSongWithAlbumResponse,
         allSongs: BaseSongWithAlbumResponse[]
@@ -169,7 +169,7 @@ export default function FeaturedCarousel({
 
     return (
         <View style={styles.container}>
-            <Text style={styles.sectionTitle}>{title}</Text>
+            {title && <Text style={styles.sectionTitle}>{title}</Text>}
             <FlatList
                 ref={flatListRef}
                 data={songs}

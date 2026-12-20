@@ -19,18 +19,16 @@ const getFeatured = cache(
 );
 
 export async function generateMetadata(): Promise<{ title: string }> {
-    const [playlist, { vocabulary }] = await Promise.all([
-        getFeatured(),
-        getRequestVocabulary(),
-    ]);
-    return {
-        title: playlist?.name ?? vocabulary.RECENT_MIX,
-    };
+    const { vocabulary } = await getRequestVocabulary();
+    return { title: vocabulary.RECENT_MIX };
 }
 
 export default async function RecentMixPage(): Promise<JSX.Element> {
     if (!(await getUserInServer())) return <></>;
-    const playlistResponse = await getFeatured();
+    const [playlistResponse, { vocabulary }] = await Promise.all([
+        getFeatured(),
+        getRequestVocabulary(),
+    ]);
 
     if (!playlistResponse) {
         notFound();
@@ -46,10 +44,10 @@ export default async function RecentMixPage(): Promise<JSX.Element> {
         <RenderListClient
             publicId="recent-mix"
             type={EMediaType.Playlist}
-            title={playlistResponse.name}
+            title={vocabulary.RECENT_MIX}
             artists={[playlistResponse.owner]}
             media={playlistMedia}
-            listMedia={playlistResponse}
+            listMedia={{ ...playlistResponse, name: vocabulary.RECENT_MIX }}
             image={playlistResponse.imageUrl}
             showMediaImage
             showMediaIndex={false}

@@ -73,7 +73,7 @@ try {
     assert.match(html, /<html[^>]*lang="es"/);
     assert.match(html, /Biblioteca de prueba/);
     assert.match(html, /SSR fixture song/);
-    assert.match(html, /<h2[^>]*>Listas de Spotify<\/h2>/);
+    assert.doesNotMatch(html, /<h2[^>]*>Listas de Spotify<\/h2>/);
     assert.match(html, /Top 50 España/);
     const footer = html.match(
         /<footer\b[^>]*id="app-footer"[\s\S]*?<\/footer>/

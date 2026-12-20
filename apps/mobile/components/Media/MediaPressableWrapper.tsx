@@ -3,6 +3,7 @@ import useHandlePlay from "@/callbacks/handlePlay";
 import { capabilities } from "@/platform/capabilities";
 import {
     BaseSearchResultsItem,
+    copyFeaturedCollectionToPlaylist,
     downloadCollectionOffline,
     EEvent,
     EventManager,
@@ -775,35 +776,27 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                         ) {
                             const session =
                                 rockIt.userManager.sessionAtom.get();
+                            const isCurrent = () =>
+                                !!session &&
+                                rockIt.userManager.sessionAtom.get() ===
+                                    session;
                             try {
-                                const ids = isFeaturedCollectionId(publicId)
-                                    ? await Http.resolveCollectionQueue(
-                                          publicId
-                                      ).then((response) => {
-                                          if (!response.isOk())
-                                              throw new Error(response.message);
-                                          return [
-                                              ...new Set(
-                                                  response.result.queue.map(
-                                                      (entry) =>
-                                                          entry.media.publicId
-                                                  )
-                                              ),
-                                          ];
-                                      })
-                                    : [publicId];
-                                if (!ids.length)
-                                    throw new Error("Empty collection");
-                                for (const mediaPublicId of ids) {
-                                    if (
-                                        rockIt.userManager.sessionAtom.get() !==
-                                        session
-                                    )
-                                        return;
+                                let addedId = publicId;
+                                if (isFeaturedCollectionId(publicId)) {
+                                    const copied =
+                                        await copyFeaturedCollectionToPlaylist(
+                                            Http,
+                                            publicId,
+                                            pl.publicId,
+                                            isCurrent
+                                        );
+                                    if (!copied) return;
+                                    addedId = copied;
+                                } else {
                                     const result =
                                         await Http.addMediaToPlaylistAsync(
                                             pl.publicId,
-                                            { mediaPublicId }
+                                            { mediaPublicId: publicId }
                                         );
                                     if (!result.isOk())
                                         throw new Error(result.message);
@@ -816,7 +809,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                                 EventManager.getInstance().dispatchEvent(
                                     EEvent.MediaAddedToPlaylist,
                                     {
-                                        publicId: ids[0] ?? publicId,
+                                        publicId: addedId,
                                         playlistPublicId: pl.publicId,
                                         position: 0,
                                     }

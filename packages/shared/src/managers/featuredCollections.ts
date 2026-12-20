@@ -31,6 +31,7 @@ export function featuredPlaylistReference(
 ): BasePlaylistWithoutMediasResponse {
     const owner = {
         type: "artist" as const,
+        genre: null,
         provider: "Rock It!",
         publicId: "rockit",
         url: "",

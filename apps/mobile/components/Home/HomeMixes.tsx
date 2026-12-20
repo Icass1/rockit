@@ -10,8 +10,7 @@ import {
     type SongListResponse,
     type SpotifyChartSummary,
 } from "@rockit/shared";
-import { useThemedStyles, type DesignTheme } from "@rockit/ui";
-import { featuredArtworkSource } from "@rockit/ui/featuredAssets";
+import { FeaturedArtwork, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Download, Play } from "@rockit/ui/icons";
 import { Image } from "expo-image";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -141,7 +140,7 @@ export default function HomeMixes({
         ...charts.map(({ key }) => ({
             key,
             title: getSpotifyChartTitle(key, vocabulary),
-            image: featuredArtworkSource(key),
+            image: undefined,
             mark: false,
             link: undefined,
         })),
@@ -193,22 +192,35 @@ export default function HomeMixes({
                         }
                         style={styles.card}
                     >
-                        <View
-                            style={[
-                                styles.cover,
-                                key === selected && styles.selected,
-                            ]}
-                        >
-                            <Image
-                                source={image}
-                                style={StyleSheet.absoluteFill}
-                                accessible={false}
-                            />
+                        <View style={styles.cover}>
+                            {image === undefined ? (
+                                <FeaturedArtwork
+                                    kind={key}
+                                    size={88}
+                                    caption={
+                                        key === "spain" || key === "global"
+                                            ? vocabulary.HOME_CHART_TOP_50
+                                            : undefined
+                                    }
+                                />
+                            ) : (
+                                <Image
+                                    source={image}
+                                    style={StyleSheet.absoluteFill}
+                                    accessible={false}
+                                />
+                            )}
                             {mark && (
                                 <Image
                                     source={require("@/assets/images/logo-192.png")}
                                     style={styles.mark}
                                     accessible={false}
+                                />
+                            )}
+                            {key === selected && (
+                                <View
+                                    pointerEvents="none"
+                                    style={styles.selected}
                                 />
                             )}
                         </View>
@@ -236,7 +248,12 @@ const createStyles = (theme: DesignTheme) =>
             overflow: "hidden",
             marginBottom: 7,
         },
-        selected: { borderWidth: 2, borderColor: theme.colors.primary },
+        selected: {
+            ...StyleSheet.absoluteFillObject,
+            borderRadius: theme.radius.md,
+            borderWidth: 2,
+            borderColor: theme.colors.primary,
+        },
         mark: {
             position: "absolute",
             bottom: 4,

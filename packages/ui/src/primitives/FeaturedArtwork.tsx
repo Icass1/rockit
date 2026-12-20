@@ -3,10 +3,13 @@
 import { featuredArtworkSource } from "@rockit/ui/featuredAssets";
 import {
     CalendarDays,
+    ChartNoAxesColumnIncreasing,
     Disc3,
     Download,
+    Globe,
     Heart,
     History,
+    Music2,
 } from "@rockit/ui/icons";
 import { Image, Text, View } from "@rockit/ui/runtime";
 import { useDesignTheme } from "@rockit/ui/theme";
@@ -16,30 +19,27 @@ export function FeaturedArtwork({
     kind,
     label,
     size,
+    fluid = false,
+    caption,
 }: {
     kind: string;
-    label: string;
+    label?: string;
     size?: number;
+    fluid?: boolean;
+    caption?: string;
 }) {
     const theme = useDesignTheme();
     const length = size ?? theme.layout.artistArtwork;
-    const Icon =
-        kind === "liked"
-            ? Heart
-            : kind === "recent-mix"
-              ? History
-              : kind === "latest-downloads"
-                ? Download
-                : kind === "most-listened"
-                  ? Disc3
-                  : CalendarDays;
+    const Icon = featuredIcons.get(kind) ?? CalendarDays;
     return (
         <View
-            accessibilityRole="image"
+            aria-hidden={label === undefined ? true : undefined}
+            accessibilityRole={label === undefined ? undefined : "image"}
             accessibilityLabel={label}
             style={{
-                width: length,
-                height: length,
+                width: fluid ? "100%" : length,
+                height: fluid ? undefined : length,
+                aspectRatio: 1,
                 overflow: "hidden",
                 borderRadius: theme.radius.md,
                 backgroundColor: theme.colors.secondary,
@@ -50,7 +50,7 @@ export function FeaturedArtwork({
             <Image
                 source={featuredArtworkSource(kind)}
                 resizeMode="cover"
-                style={{ position: "absolute", width: length, height: length }}
+                style={{ position: "absolute", width: "100%", height: "100%" }}
             />
             <View
                 pointerEvents="none"
@@ -62,6 +62,7 @@ export function FeaturedArtwork({
                     left: 0,
                     alignItems: "center",
                     justifyContent: "center",
+                    gap: length * 0.045,
                 }}
             >
                 {kind === "year-recap" ? (
@@ -77,13 +78,37 @@ export function FeaturedArtwork({
                 ) : kind !== "last-month" ? (
                     <Icon
                         color={theme.colors["on-media"]}
-                        size={length * 0.45}
+                        size={length * (caption ? 0.3 : 0.45)}
                         fill={
                             kind === "liked" ? theme.colors["on-media"] : "none"
                         }
                     />
                 ) : null}
+                {caption && (
+                    <Text
+                        numberOfLines={1}
+                        style={{
+                            color: theme.colors["on-media"],
+                            fontSize: length * 0.18,
+                            fontWeight: "800",
+                            letterSpacing: length * 0.012,
+                            textTransform: "uppercase",
+                        }}
+                    >
+                        {caption}
+                    </Text>
+                )}
             </View>
         </View>
     );
 }
+
+const featuredIcons = new Map([
+    ["liked", Heart],
+    ["recent-mix", History],
+    ["latest-downloads", Download],
+    ["most-listened", Disc3],
+    ["spain", ChartNoAxesColumnIncreasing],
+    ["global", Globe],
+    ["new-music-spain", Music2],
+]);

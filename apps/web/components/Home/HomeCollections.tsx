@@ -8,7 +8,7 @@ import {
     getSpotifyChartTitle,
     type AutoplayRecommendation,
 } from "@rockit/shared";
-import { featuredArtworkSource } from "@rockit/ui/featuredAssets";
+import { FeaturedArtwork } from "@rockit/ui";
 import HomeMix from "@/components/Home/HomeMix";
 import ChartTracks from "@/components/Home/HomeSpotifyCharts";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -43,7 +43,7 @@ export default function HomeCollections({
         ...charts.map(({ key }) => ({
             key,
             title: getSpotifyChartTitle(key, vocabulary),
-            image: featuredArtworkSource(key).uri,
+            image: undefined,
             link: undefined,
         })),
         ...(recentImage !== undefined
@@ -76,11 +76,24 @@ export default function HomeCollections({
                     const content = (
                         <>
                             <span className="group-aria-expanded:ring-primary relative block overflow-hidden rounded-lg group-aria-expanded:ring-2">
-                                <RecommendationArtwork
-                                    src={image}
-                                    size={160}
-                                    className="aspect-square w-full object-cover"
-                                />
+                                {image === undefined ? (
+                                    <FeaturedArtwork
+                                        kind={key}
+                                        size={100}
+                                        fluid
+                                        caption={
+                                            key === "spain" || key === "global"
+                                                ? vocabulary.HOME_CHART_TOP_50
+                                                : undefined
+                                        }
+                                    />
+                                ) : (
+                                    <RecommendationArtwork
+                                        src={image}
+                                        size={160}
+                                        className="aspect-square w-full object-cover"
+                                    />
+                                )}
                                 {(key === "daily" || key === "weekly") && (
                                     <Image
                                         src="/logo-192.png"

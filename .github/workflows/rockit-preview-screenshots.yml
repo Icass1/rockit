@@ -1,0 +1,30 @@
+name: Rockit screenshots
+on:
+    push:
+        branches: [preview/rockit-home-friends-lyrics-streaks]
+permissions:
+    contents: read
+jobs:
+    capture:
+        runs-on: ubuntu-latest
+        timeout-minutes: 18
+        env:
+            ALLOW_LOCAL_IP: "true"
+        steps:
+            - uses: actions/checkout@v4
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm exec playwright install --with-deps chromium
+            - run: pnpm test:frontend:build
+            - run: pnpm exec playwright test desktop.rockit-screenshots --project desktop-chromium
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: rockit-screenshots
+                  path: .test-build/rockit-screenshots/*.png
+                  if-no-files-found: warn
+                  retention-days: 7

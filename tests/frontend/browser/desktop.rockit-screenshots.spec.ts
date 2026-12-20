@@ -100,6 +100,7 @@ test("capture desktop lyrics", async ({ page, request }) => {
 });
 
 test("capture the production streak indicator for each milestone", async ({ page, request }) => {
+    const examples: string[] = [];
     for (const days of [60, 70, 90, 120, 180]) {
         await request.post(api + "/__fixture/fault", { data: { path: "/stats/streak", body: { currentStreak: days } } });
         await page.goto(web);
@@ -108,5 +109,14 @@ test("capture the production streak indicator for each milestone", async ({ page
         const badge = flame.locator("..");
         await expect(badge).toContainText(String(days));
         await badge.screenshot({ path: output + "/racha-" + days + ".png", scale: "device" });
+        let svg = await flame.locator("svg").evaluate((node) => node.outerHTML);
+        const ids = [...svg.matchAll(/id="([^"]+)"/g)].map((match) => match[1]);
+        for (const id of ids) svg = svg.replaceAll(id, id + "-" + days);
+        examples.push("<figure>" + svg + "<figcaption>" + days + " días</figcaption></figure>");
     }
+    await page.setViewportSize({ width: 1000, height: 330 });
+    await page.setContent(
+        '<meta charset="utf-8"><style>body{margin:0;padding:38px;background:#101014;color:#fff;font:500 17px system-ui}h1{font-size:24px;margin:0 0 30px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}figure{margin:0;display:grid;justify-items:center;gap:12px;padding:12px;background:#19191f;border-radius:12px}svg{width:128px;height:128px}figcaption{white-space:nowrap}</style><h1>Rachas de Rockit!</h1><main>' + examples.join("") + "</main>"
+    );
+    await page.screenshot({ path: output + "/05-rachas-en-detalle.png" });
 });

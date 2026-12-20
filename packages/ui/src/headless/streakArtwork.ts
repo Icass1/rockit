@@ -94,7 +94,7 @@ const presets: StreakPreset[] = [
     },
 ];
 
-/** Days 1–2 start at stage zero. Days 29 onward share the final appearance. */
+/** Days 1–2 start at stage zero. Days 29 onward share the final silhouette. */
 export function streakFlameStage(days: number): number {
     const stage = Math.floor((days - 1) / 2);
     return stage > 0 ? Math.min(lastStage, stage) : 0;
@@ -381,6 +381,45 @@ export function streakFlameFrame(days: number, elapsed: number) {
     return { outer, inner, core, highlight, sparks, drive };
 }
 
+const lateStreakPalettes = [
+    {
+        from: 180,
+        edge: ["#e6f4ff", "#8ba9ff", "#4c4ed2"],
+        body: ["#f1f8ff", "#aac5ff", "#727aff"],
+        core: ["#e9efff", "#f7faff", "#ffffff"],
+        highlight: ["#e6efff", "#ffffff"],
+        spark: "#d9e8ff",
+        glow: "#879dff",
+    },
+    {
+        from: 120,
+        edge: ["#ff98da", "#e735a6", "#9d197f"],
+        body: ["#ffb1e3", "#f766bc", "#cb339e"],
+        core: ["#ffa7de", "#ffd0f0", "#fff4fb"],
+        highlight: ["#ffcdf2", "#fff4fb"],
+        spark: "#ff9edb",
+        glow: "#f03da8",
+    },
+    {
+        from: 90,
+        edge: ["#c59cff", "#8c54e9", "#5029a9"],
+        body: ["#dbc1ff", "#ae75ff", "#7942df"],
+        core: ["#dabbff", "#ead8ff", "#fff5ff"],
+        highlight: ["#ecdbff", "#fff5ff"],
+        spark: "#d0a6ff",
+        glow: "#935cff",
+    },
+    {
+        from: 61,
+        edge: ["#8ce9ff", "#348ff2", "#2349bf"],
+        body: ["#b2f3ff", "#62c7ff", "#447fef"],
+        core: ["#baf3ff", "#e4faff", "#f8ffff"],
+        highlight: ["#d9f9ff", "#f8ffff"],
+        spark: "#9ce3ff",
+        glow: "#399dff",
+    },
+];
+
 export function streakFlamePalette(days: number) {
     const level = streakFlameStage(days);
     const heat = Math.pow(level / lastStage, 0.82);
@@ -392,6 +431,8 @@ export function streakFlamePalette(days: number) {
     ) =>
         `hsl(${Math.round(mix(start, end, heat))}, ${saturation}%, ${lightness}%)`;
     const { width, height } = tiers[level];
+    const milestone = lateStreakPalettes.find(({ from }) => days >= from);
+    if (milestone) return { ...milestone, width, height };
     return {
         width,
         height,

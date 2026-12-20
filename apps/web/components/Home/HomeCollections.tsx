@@ -57,7 +57,7 @@ export default function HomeCollections({
 
     return (
         <div className="space-y-4">
-            <div className="scrollbar-hide -mx-1 flex gap-3 overflow-x-auto px-1 pb-1 md:justify-start md:gap-4">
+            <div className="scrollbar-hide -mx-1 flex items-start gap-3 overflow-x-auto px-1 pb-1 md:justify-start md:gap-4">
                 {entries.map(({ key, title, image, playlist }) => {
                     const content = (
                         <>
@@ -90,7 +90,7 @@ export default function HomeCollections({
                                     />
                                 )}
                             </span>
-                            <span className="mt-2 block truncate text-sm font-medium">
+                            <span className="mt-2 line-clamp-2 text-sm font-medium">
                                 {title}
                             </span>
                         </>

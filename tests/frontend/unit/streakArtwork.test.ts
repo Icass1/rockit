@@ -5,7 +5,7 @@ import {
 } from "@rockit/ui/headless/streakArtwork";
 import { expect, it } from "vitest";
 
-it("has fifteen distinct two-day stages and keeps the final frame and color after one month", () => {
+it("has fifteen distinct two-day stages and keeps the final frame after one month", () => {
     const frames = new Set<string>();
     for (let stage = 0; stage < 15; stage++) {
         const firstDay = stage * 2 + 1;
@@ -21,8 +21,21 @@ it("has fifteen distinct two-day stages and keeps the final frame and color afte
     expect(frames.size).toBe(15);
     for (const day of [31, 60, 365]) {
         expect(streakFlameFrame(day, 1370)).toEqual(streakFlameFrame(30, 1370));
-        expect(streakFlamePalette(day)).toEqual(streakFlamePalette(30));
     }
+});
+
+it("changes color at the extended milestones without growing the flame", () => {
+    expect(streakFlamePalette(60)).toEqual(streakFlamePalette(30));
+    expect(streakFlamePalette(70)).toEqual(streakFlamePalette(61));
+    const days = [60, 61, 90, 120, 180];
+    const palettes = days.map(streakFlamePalette);
+    expect(new Set(palettes.map(({ glow }) => glow)).size).toBe(days.length);
+    for (const { width, height } of palettes)
+        expect({ width, height }).toEqual({
+            width: palettes[0].width,
+            height: palettes[0].height,
+        });
+    expect(streakFlamePalette(365)).toEqual(streakFlamePalette(180));
 });
 
 it("keeps the fire grounded while higher streaks grow and shed attached tongues", () => {

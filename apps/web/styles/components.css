@@ -430,15 +430,19 @@ img {
 }
 
 .home-section {
-    margin: 0 clamp(1.25rem, 3.2vw, 3rem);
-    padding-block: 0.9rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    min-width: 0;
+    margin-inline: clamp(1.25rem, 3.2vw, 3rem);
+    padding-block: 1.125rem;
 }
 
 .home-heading {
+    margin: 0;
     font-size: clamp(1.25rem, 2vw, 1.65rem);
     font-weight: 700;
     line-height: 1.2;
-    margin-bottom: 0.9rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {

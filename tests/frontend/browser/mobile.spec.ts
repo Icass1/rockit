@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitUntilSettled } from "./layoutFlow";
 import { syncMobileDevice } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
@@ -100,10 +101,15 @@ test("bounds search pages and updates all visible surfaces when the saved theme 
     await syncMobileDevice(page);
     await page.goto(mobile + "/library");
     await page.getByPlaceholder(/search.*library/i).fill("Fixture");
-    await expect(
-        page.getByRole("button", { name: "Load more", exact: true })
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Load more", exact: true }).click();
+    const loadMore = page.getByRole("button", {
+        name: "Load more",
+        exact: true,
+    });
+    await expect(loadMore).toBeVisible();
+    // A press is cancelled while the list still moves, as on a touch screen.
+    await loadMore.scrollIntoViewIfNeeded();
+    await waitUntilSettled(page, loadMore);
+    await loadMore.click();
     await expect
         .poll(async () => {
             const data = await (

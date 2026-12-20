@@ -1,53 +1,87 @@
-import { JSX } from "react";
-import { BaseSongWithAlbumResponse } from "@/dto";
+"use client";
+
+import { type JSX, type ReactNode } from "react";
+import {
+    getHomeMixTrack,
+    getMediaArtistsString,
+    type AutoplayRecommendation,
+} from "@rockit/shared";
+import { Download, Play } from "lucide-react";
+import { rockIt } from "@/lib/rockit/rockIt";
 import QuickSelectionsSong from "@/components/Home/QuickSelectionsSong";
-
-const COLUMNS = 10;
-const SONGS_PER_COLUMN = 4;
-const SONGS_POOL = 8 * SONGS_PER_COLUMN + SONGS_PER_COLUMN; // 36
-
-interface QuickSelectionsSectionProps {
-    title: string;
-    songs: BaseSongWithAlbumResponse[];
-}
+import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
 
 export default function QuickSelectionsSection({
     title,
-    songs,
-}: QuickSelectionsSectionProps): JSX.Element | null {
-    if (songs.length === 0) return null;
-    const songsPool = songs.slice(0, SONGS_POOL);
+    entries,
+    collections,
+}: {
+    title: string;
+    entries: AutoplayRecommendation[];
+    collections?: ReactNode;
+}): JSX.Element | null {
+    const vocabulary = useVocabulary();
+    if (!entries.length && !collections) return null;
+    const songs = entries.flatMap((entry) =>
+        entry.kind === "song" ? [entry.song] : []
+    );
 
     return (
-        <section className="text-foreground-strong md:pl-12">
-            <h2 className="px-5 text-2xl font-bold md:text-3xl">{title}</h2>
-            <div className="scrollbar-hide flex snap-x snap-mandatory overflow-x-auto px-8 py-4 md:gap-4 md:px-2 md:[scrollbar-gutter:stable]">
-                {Array.from({
-                    length: Math.min(
-                        COLUMNS,
-                        Math.ceil(songsPool.length / SONGS_PER_COLUMN)
-                    ),
-                }).map((_, columnIndex): JSX.Element => (
-                    <div
-                        key={columnIndex}
-                        className="flex w-[51%] max-w-50 flex-none snap-center flex-col gap-1 md:w-[calc(25%-10px)] md:max-w-87.5"
-                    >
-                        {songsPool
-                            .slice(
-                                columnIndex * SONGS_PER_COLUMN,
-                                columnIndex * SONGS_PER_COLUMN +
-                                    SONGS_PER_COLUMN
-                            )
-                            .map((song): JSX.Element => (
+        <section className="home-section">
+            <h2 className="home-heading">{title}</h2>
+            {collections}
+            {entries.length > 0 && (
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 md:grid-cols-3 xl:grid-cols-4">
+                    {entries.slice(0, 8).map((entry) => {
+                        if (entry.kind === "song")
+                            return (
                                 <QuickSelectionsSong
-                                    key={`${columnIndex}_${song.publicId}`}
-                                    song={song}
-                                    songs={songsPool}
+                                    key={entry.song.publicId}
+                                    song={entry.song}
+                                    songs={songs}
                                 />
-                            ))}
-                    </div>
-                ))}
-            </div>
+                            );
+                        const track = getHomeMixTrack(entry);
+                        const action = track.downloaded
+                            ? vocabulary.PLAY
+                            : vocabulary.DOWNLOAD;
+                        const Icon = track.downloaded ? Play : Download;
+                        return (
+                            <button
+                                key={`${track.name}:${getMediaArtistsString(track)}`}
+                                type="button"
+                                className="group hover:bg-muted flex min-w-0 items-center gap-2 rounded-lg py-2 pr-1 text-left"
+                                title={`${action} · ${track.name}`}
+                                onClick={() =>
+                                    void rockIt.queueManager.playHomeMixAsync(
+                                        entries,
+                                        entry
+                                    )
+                                }
+                            >
+                                <RecommendationArtwork
+                                    src={track.imageUrl}
+                                    size={56}
+                                    className="size-12 shrink-0 rounded-md object-cover"
+                                />
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate text-sm font-semibold">
+                                        {track.name}
+                                    </span>
+                                    <span className="text-muted-foreground truncate text-xs">
+                                        {getMediaArtistsString(track)}
+                                    </span>
+                                </span>
+                                <Icon
+                                    className="text-muted-foreground size-3.5 shrink-0"
+                                    aria-label={action}
+                                />
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
         </section>
     );
 }

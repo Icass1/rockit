@@ -114,8 +114,7 @@ export default function HomeContent({ data }: HomeContentProps) {
             return (
                 <QuickSelectionsGrid
                     title={item.title}
-                    items={item.songs}
-                    onMediaPress={() => {}}
+                    entries={item.songs.map((song) => ({ kind: "song", song }))}
                 />
             );
         }

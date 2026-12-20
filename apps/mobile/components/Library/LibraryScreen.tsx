@@ -107,9 +107,11 @@ function LibraryScreenContent({
     const searchEnabled =
         activeType === ELibraryActiveType.All ||
         activeType === ELibraryActiveType.Songs;
+    // Offline, the request fails fast and the HTTP cache answers queries
+    // searched before, which also cover songs only saved in playlists.
     const songSearch = useLibrarySongSearch(
         searchQuery,
-        searchEnabled && online,
+        searchEnabled,
         sortMode === "asc"
             ? "name_asc"
             : sortMode === "desc"
@@ -121,7 +123,8 @@ function LibraryScreenContent({
             activeType === ELibraryActiveType.Offline
                 ? filterBySearch(offline.data ?? [], searchQuery)
                 : searchEnabled
-                  ? searchQuery.trim() && online
+                  ? searchQuery.trim() &&
+                    (online || songSearch.items.length > 0)
                       ? songSearch.items
                       : filterBySearch(songs, searchQuery)
                   : [],

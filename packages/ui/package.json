@@ -6,6 +6,7 @@
     "exports": {
         ".": "./src/index.ts",
         "./theme": "./src/theme.tsx",
+        "./assets/home-mixes/*.webp": "./assets/home-mixes/*.webp",
         "./primitives/ExplicitBadge": {
             "react-native": "./src/primitives/ExplicitBadge.native.tsx",
             "default": "./src/primitives/ExplicitBadge.tsx"

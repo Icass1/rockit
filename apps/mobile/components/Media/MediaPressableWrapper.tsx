@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import useHandlePlay from "@/callbacks/handlePlay";
 import { capabilities } from "@/platform/capabilities";
 import {
+    addFeaturedCollectionToPlaylist,
     BaseSearchResultsItem,
     downloadCollectionOffline,
     EEvent,
@@ -754,42 +755,30 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                         ) {
                             const session =
                                 rockIt.userManager.sessionAtom.get();
+                            const isCurrent = () =>
+                                !!session &&
+                                rockIt.userManager.sessionAtom.get() ===
+                                    session;
                             try {
-                                const ids = isFeaturedCollectionId(publicId)
-                                    ? await Http.resolveCollectionQueue(
-                                          publicId
-                                      ).then((response) => {
-                                          if (!response.isOk())
-                                              throw new Error(response.message);
-                                          return [
-                                              ...new Set(
-                                                  response.result.queue.map(
-                                                      (entry) =>
-                                                          entry.media.publicId
-                                                  )
-                                              ),
-                                          ];
-                                      })
-                                    : [publicId];
-                                if (!ids.length)
-                                    throw new Error("Empty collection");
-                                if (
-                                    rockIt.userManager.sessionAtom.get() !==
-                                    session
-                                )
-                                    return;
-                                // A Rockit list resolves to its songs; anything else is one entry.
-                                const type =
-                                    ids.length === 1 && ids[0] === publicId
-                                        ? item.type
-                                        : undefined;
-                                for (const mediaPublicId of ids)
+                                if (isFeaturedCollectionId(publicId)) {
+                                    const added =
+                                        await addFeaturedCollectionToPlaylist(
+                                            Http,
+                                            syncClient,
+                                            publicId,
+                                            pl.publicId,
+                                            isCurrent
+                                        );
+                                    if (!added) return;
+                                } else {
                                     playlistCommands.addMedia(
                                         syncClient,
                                         pl.publicId,
-                                        mediaPublicId,
-                                        type
+                                        publicId,
+                                        item.type
                                     );
+                                }
+                                if (!isCurrent()) return;
                                 toasterManager.notifySuccess(
                                     vocabulary.ADDED_TO_PLAYLIST
                                 );

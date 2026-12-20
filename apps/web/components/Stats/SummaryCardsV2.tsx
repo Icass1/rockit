@@ -2,7 +2,9 @@
 
 import { JSX } from "react";
 import type { StatsV2SummaryResponse } from "@/dto";
+import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
+import { useDesignTheme } from "@rockit/ui/theme";
 import { Clock3, Headphones, Radio, Waves } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -25,6 +27,7 @@ export default function SummaryCardsV2({
     summary,
     rangeLabel,
 }: SummaryCardsV2Props): JSX.Element {
+    const theme = useDesignTheme();
     const vocabulary = useVocabulary();
 
     const mediaMix = [
@@ -161,7 +164,17 @@ export default function SummaryCardsV2({
                             />
                         )}
                         <p
-                            className={`mt-5 text-xl font-bold ${Icon ? "text-foreground-strong" : "text-streak-foreground"}`}
+                            className="text-foreground-strong mt-5 text-xl font-bold"
+                            style={
+                                Icon
+                                    ? undefined
+                                    : {
+                                          color: streakCountColor(
+                                              summary.currentStreak,
+                                              theme
+                                          ),
+                                      }
+                            }
                         >
                             {value}
                         </p>

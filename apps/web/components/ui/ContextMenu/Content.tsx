@@ -12,7 +12,7 @@ export default function ContextMenuContent({
     description,
 }: {
     children?: ReactNode;
-    cover?: string;
+    cover?: ReactNode;
     title?: string;
     description?: string;
 }): JSX.Element {
@@ -33,7 +33,7 @@ export default function ContextMenuContent({
         >
             {(cover || title || description) && (
                 <div className="mb-3 flex items-center gap-3 px-2">
-                    {cover && (
+                    {typeof cover === "string" && cover ? (
                         <Image
                             width={64}
                             height={64}
@@ -41,6 +41,8 @@ export default function ContextMenuContent({
                             alt=""
                             className="size-12 shrink-0 rounded-lg object-cover"
                         />
+                    ) : (
+                        cover
                     )}
                     <div className="min-w-0">
                         {title && (

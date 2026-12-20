@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react";
 import { withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
+import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { OnlinePresence } from "@rockit/ui/primitives/OnlinePresence";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
 import { Image } from "expo-image";
@@ -59,7 +60,10 @@ export default function Header({ showNotifications = false }: HeaderProps) {
                         <View style={styles.streak} testID="header-streak">
                             <StreakFlame days={streak} size={24} />
                             <Text
-                                style={styles.streakCount}
+                                style={[
+                                    styles.streakCount,
+                                    { color: streakCountColor(streak, theme) },
+                                ]}
                                 accessibilityLabel={`${streakLabel} ${vocabulary.HOME_STREAK_DAYS}`}
                             >
                                 {streakLabel}
@@ -112,7 +116,6 @@ const createStyles = (theme: DesignTheme) =>
             alignItems: "center",
         },
         streakCount: {
-            color: theme.colors["streak-foreground"],
             fontSize: theme.typography.caption,
             fontVariant: ["tabular-nums"],
             fontWeight: "600",

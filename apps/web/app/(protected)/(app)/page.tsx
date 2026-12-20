@@ -1,4 +1,4 @@
-import { Suspense, type JSX } from "react";
+import type { JSX } from "react";
 import type { Metadata } from "next";
 import { ServerHttp } from "@/lib/api/server";
 import { getUserInServer } from "@/lib/getUserInServer";
@@ -47,10 +47,19 @@ export default async function HomePage(): Promise<JSX.Element> {
                     !session || session === "offline" ? "" : session.username
                 }
                 initialHour={new Date().getUTCHours()}
-                discovery={
-                    <Suspense fallback={null}>
-                        <HomeDiscovery familiar={data.songsByTimePlayed} />
-                    </Suspense>
+                quickSelections={
+                    <HomeDiscovery
+                        data={data}
+                        section="quick"
+                        external={Boolean(session && session !== "offline")}
+                    />
+                }
+                forYou={
+                    <HomeDiscovery
+                        data={data}
+                        section="for-you"
+                        external={Boolean(session && session !== "offline")}
+                    />
                 }
             />
         </>

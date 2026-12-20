@@ -1,7 +1,7 @@
-import type { ImageSourcePropType } from "react-native";
+import type { ImageRequireSource } from "react-native";
 import { featuredArtworkPath } from "./featuredArtworkPath";
 
-const assets: Record<string, ImageSourcePropType> = {
+const assets: Record<string, ImageRequireSource> = {
     "/rockit-background.png": require("../assets/rockit-background.png"),
     "/recap-covers/january.png": require("../assets/recap-covers/january.png"),
     "/recap-covers/february.png": require("../assets/recap-covers/february.png"),

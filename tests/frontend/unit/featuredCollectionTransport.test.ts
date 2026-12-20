@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { CollectionHttp } from "../../../packages/shared/src/http/collectionHttp";
+import { addFeaturedCollectionToPlaylist } from "../../../packages/shared/src/utils/addFeaturedCollectionToPlaylist";
 import { getCollectionSongIds } from "../../../packages/shared/src/utils/collectionLikes";
 import { downloadCollectionOffline } from "../../../packages/shared/src/utils/downloadCollectionOffline";
 
@@ -101,4 +102,56 @@ it("downloads featured contents and searches without database UUID requests", as
     );
     expect(page.isOk()).toBe(true);
     if (page.isOk()) expect(page.result.items).toEqual([]);
+});
+
+it("adds featured media in order through the sync engine", async () => {
+    const entries = ["song", "second", "song"].map((publicId) => ({
+        ...playlist.medias[0],
+        item: { ...song, publicId },
+    }));
+    class FeaturedClient extends CollectionHttp {
+        protected static override async baseApiFetchAsync(
+            path: string
+        ): Promise<Response> {
+            if (path === "/featured/recent-mix")
+                return Response.json({ ...playlist, medias: entries });
+            throw new Error(`Unexpected request: ${path}`);
+        }
+    }
+    const mutations: unknown[] = [];
+    const client = {
+        mutate: (name: string, args: Record<string, unknown>) => {
+            const { at: _at, ...rest } = args;
+            mutations.push([name, rest]);
+        },
+    } as unknown as Parameters<typeof addFeaturedCollectionToPlaylist>[1];
+    await expect(
+        addFeaturedCollectionToPlaylist(
+            FeaturedClient,
+            client,
+            "recent-mix",
+            "destination",
+            () => true
+        )
+    ).resolves.toBe("song");
+    expect(mutations).toEqual(
+        ["song", "second"].map((mediaPublicId) => [
+            "playlist.addMedia",
+            {
+                playlistPublicId: "destination",
+                mediaPublicId,
+                type: "song",
+            },
+        ])
+    );
+    await expect(
+        addFeaturedCollectionToPlaylist(
+            FeaturedClient,
+            client,
+            "recent-mix",
+            "destination",
+            () => false
+        )
+    ).resolves.toBeUndefined();
+    expect(mutations).toHaveLength(2);
 });

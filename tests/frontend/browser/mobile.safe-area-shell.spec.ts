@@ -119,8 +119,9 @@ test("settings shows the centered administration shortcut only for administrator
     });
     await page.reload();
     await expect(admin).toBeVisible();
-    await expect(admin).toHaveAttribute("href", /^https?:\/\/[^/]+\/admin$/);
-    await expect(admin).toHaveAttribute("target", "_blank");
+    // Administration is an in-app page, not an external tab.
+    await expect(admin).toHaveAttribute("href", "/admin");
+    await expect(admin).not.toHaveAttribute("target", "_blank");
     await expect(admin).toHaveCSS("flex-direction", "row");
     await expect(admin).toHaveCSS("background-color", "rgb(38, 38, 38)");
     const [adminBox, statsBox, logoutBox] = await Promise.all([
@@ -136,14 +137,7 @@ test("settings shows the centered administration shortcut only for administrator
     await page.screenshot({
         path: info.outputPath("mobile-settings-admin.png"),
     });
-    const destination = (await admin.getAttribute("href"))!;
-    await page
-        .context()
-        .route(destination, (route) =>
-            route.fulfill({ body: "Admin fixture" })
-        );
-    const popup = page.waitForEvent("popup");
     await admin.click();
-    await expect(await popup).toHaveURL(destination);
-    await expect(page).toHaveURL(app + "/settings");
+    await expect(page).toHaveURL(app + "/admin");
+    expect(page.context().pages()).toHaveLength(1);
 });

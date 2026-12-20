@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { WebSocket } from "ws";
+import { waitUntilSettled } from "./layoutFlow";
 import { rowOf, seedSync, syncMobileDevice, syncRows } from "./syncSeed";
 
 const mobile = "http://127.0.0.1:13001";
@@ -31,9 +32,9 @@ async function openPlayer(page: Page, pause = false) {
             .first()
             .click();
     await song.last().click();
-    await expect(
-        page.getByRole("button", { name: "Lyrics", exact: true })
-    ).toBeVisible();
+    const lyrics = page.getByRole("button", { name: "Lyrics", exact: true });
+    await expect(lyrics).toBeVisible();
+    await waitUntilSettled(page, lyrics);
 }
 
 test("the player retains one shared header, balanced presence and larger reachable tab actions", async ({
@@ -42,6 +43,10 @@ test("the player retains one shared header, balanced presence and larger reachab
     await openPlayer(page);
     for (const width of [320, 390, 430]) {
         await page.setViewportSize({ width, height: 844 });
+        await waitUntilSettled(
+            page,
+            page.getByRole("button", { name: "Lyrics", exact: true })
+        );
         const logo = page.getByTestId("rockit-header-logo");
         await expect(logo).toHaveCount(1);
         await expect(page.getByLabel("12 · Online")).toBeVisible();
@@ -507,12 +512,12 @@ test("review screenshots cover mobile destinations and each player panel", async
 test("collection artwork requires confirmation, expires and keeps search compact", async ({
     page,
 }, info) => {
+    // Albums and playlists queue through their collection, featured lists
+    // such as Liked through their own endpoint.
+    const collectionQueue = /\/(?:media\/collection|featured)\/[^/]+\/queue$/;
     let plays = 0;
     page.on("request", (request) => {
-        if (
-            request.method() === "POST" &&
-            /\/media\/collection\/[^/]+\/queue$/.test(request.url())
-        )
+        if (request.method() === "POST" && collectionQueue.test(request.url()))
             plays++;
     });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -544,9 +549,7 @@ test("collection artwork requires confirmation, expires and keeps search compact
         }
         const response = page.waitForResponse(
             (r) =>
-                r.url().includes("/media/collection/") &&
-                r.url().endsWith("/queue") &&
-                r.request().method() === "POST"
+                collectionQueue.test(r.url()) && r.request().method() === "POST"
         );
         await cover.tap();
         await response;

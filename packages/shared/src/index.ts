@@ -105,8 +105,11 @@ export type { FeaturedCollectionKey } from "@/models/interfaces/featuredCollecti
 export {
     loadFeaturedCollection,
     featuredCollectionSeed,
+    featuredPlaylistReference,
     getRockitListName,
+    homeFeaturedCollectionKeys,
 } from "@/managers/featuredCollections";
+export { addFeaturedCollectionToPlaylist } from "@/utils/addFeaturedCollectionToPlaylist";
 
 export { StationManager } from "@/managers/stationManager";
 

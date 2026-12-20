@@ -74,16 +74,22 @@ test("Friends uses a fluid dashboard with moving orbits, a full directory and li
     await expect
         .poll(async () => {
             const box = (await sam.boundingBox())!;
-            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.move(
+                box.x + box.width / 2,
+                box.y + box.height / 2
+            );
             return (await preview.allTextContents()).join("");
         })
         .toContain("Sam");
     expect(
-        await stage.locator("[data-ring]").evaluateAll((nodes) =>
-            nodes.every(
-                (node) => getComputedStyle(node).animationPlayState === "running"
+        await stage
+            .locator("[data-ring]")
+            .evaluateAll((nodes) =>
+                nodes.every(
+                    (node) =>
+                        getComputedStyle(node).animationPlayState === "running"
+                )
             )
-        )
     ).toBe(true);
     await page.mouse.move(0, 0);
     await sam.focus();

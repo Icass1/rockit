@@ -1,3 +1,5 @@
+import type { DesignTheme } from "@rockit/ui/theme";
+
 const center = 50;
 const base = 85;
 const lastStage = 14;
@@ -384,6 +386,7 @@ export function streakFlameFrame(days: number, elapsed: number) {
 const lateStreakPalettes = [
     {
         from: 180,
+        countColor: { dark: "#f1f8ff", light: "#4b5491" },
         edge: ["#e6f4ff", "#8ba9ff", "#4c4ed2"],
         body: ["#f1f8ff", "#aac5ff", "#727aff"],
         core: ["#e9efff", "#f7faff", "#ffffff"],
@@ -393,6 +396,7 @@ const lateStreakPalettes = [
     },
     {
         from: 120,
+        countColor: { dark: "#ff98da", light: "#9f225f" },
         edge: ["#ff98da", "#e735a6", "#9d197f"],
         body: ["#ffb1e3", "#f766bc", "#cb339e"],
         core: ["#ffa7de", "#ffd0f0", "#fff4fb"],
@@ -402,6 +406,7 @@ const lateStreakPalettes = [
     },
     {
         from: 90,
+        countColor: { dark: "#c59cff", light: "#6330a4" },
         edge: ["#c59cff", "#8c54e9", "#5029a9"],
         body: ["#dbc1ff", "#ae75ff", "#7942df"],
         core: ["#dabbff", "#ead8ff", "#fff5ff"],
@@ -411,6 +416,7 @@ const lateStreakPalettes = [
     },
     {
         from: 61,
+        countColor: { dark: "#8ce9ff", light: "#18568c" },
         edge: ["#8ce9ff", "#348ff2", "#2349bf"],
         body: ["#b2f3ff", "#62c7ff", "#447fef"],
         core: ["#baf3ff", "#e4faff", "#f8ffff"],
@@ -419,6 +425,13 @@ const lateStreakPalettes = [
         glow: "#399dff",
     },
 ];
+
+export function streakCountColor(days: number, theme: DesignTheme): string {
+    const milestone = lateStreakPalettes.find(({ from }) => days >= from);
+    return (
+        milestone?.countColor[theme.mode] ?? theme.colors["streak-foreground"]
+    );
+}
 
 export function streakFlamePalette(days: number) {
     const level = streakFlameStage(days);
@@ -432,7 +445,10 @@ export function streakFlamePalette(days: number) {
         `hsl(${Math.round(mix(start, end, heat))}, ${saturation}%, ${lightness}%)`;
     const { width, height } = tiers[level];
     const milestone = lateStreakPalettes.find(({ from }) => days >= from);
-    if (milestone) return { ...milestone, width, height };
+    if (milestone) {
+        const { edge, body, core, highlight, spark, glow } = milestone;
+        return { width, height, edge, body, core, highlight, spark, glow };
+    }
     return {
         width,
         height,

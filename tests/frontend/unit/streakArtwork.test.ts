@@ -1,8 +1,10 @@
 import {
+    streakCountColor,
     streakFlameFrame,
     streakFlamePalette,
     streakFlameStage,
 } from "@rockit/ui/headless/streakArtwork";
+import { createDesignTheme } from "@rockit/ui/theme";
 import { expect, it } from "vitest";
 
 it("has fifteen distinct two-day stages and keeps the final frame after one month", () => {
@@ -37,6 +39,27 @@ it("changes color at the extended milestones without growing the flame", () => {
         });
     expect(streakFlamePalette(365)).toEqual(streakFlamePalette(180));
 });
+
+it.each(["dark", "light"] as const)(
+    "keeps the streak count fixed within each flame palette in %s mode",
+    (mode) => {
+        const theme = createDesignTheme(mode);
+        const bands = [
+            [1, 60],
+            [61, 89],
+            [90, 119],
+            [120, 179],
+            [180, 365],
+        ];
+        const colors = bands.map(([first, last]) => {
+            const color = streakCountColor(first, theme);
+            expect(streakCountColor(last, theme)).toBe(color);
+            return color;
+        });
+        expect(colors[0]).toBe(theme.colors["streak-foreground"]);
+        expect(new Set(colors).size).toBe(bands.length);
+    }
+);
 
 it("keeps the fire grounded while higher streaks grow and shed attached tongues", () => {
     const seed = streakFlameFrame(1, 200);

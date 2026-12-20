@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState, type JSX } from "react";
+import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
+import { useDesignTheme } from "@rockit/ui/theme";
 import { Http } from "@/lib/http";
 import StreakFlame from "@/components/Header/StreakFlame";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 export default function StreakIndicator(): JSX.Element | null {
+    const theme = useDesignTheme();
     const vocabulary = useVocabulary();
     const [streak, setStreak] = useState<number | null>(null);
 
@@ -21,10 +24,15 @@ export default function StreakIndicator(): JSX.Element | null {
 
     return (
         <div
-            className="text-streak-foreground flex items-center gap-1"
+            className="flex items-center gap-1"
             title={`${streak} ${vocabulary.HOME_STREAK_DAYS}`}
         >
-            <span className="text-sm font-semibold tabular-nums">{streak}</span>
+            <span
+                className="text-sm font-semibold tabular-nums"
+                style={{ color: streakCountColor(streak, theme) }}
+            >
+                {streak}
+            </span>
             <StreakFlame days={streak} />
         </div>
     );

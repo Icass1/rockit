@@ -3,7 +3,9 @@
 import { useEffect, useState, type JSX } from "react";
 import Image from "next/image";
 import { useStore } from "@nanostores/react";
+import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
+import { useDesignTheme } from "@rockit/ui/theme";
 import { ArrowUpRight, ChevronDown, Headphones } from "lucide-react";
 import type { LeaderboardEntry } from "@/models/interfaces";
 import EmblemCollection from "@/components/Friends/EmblemCollection";
@@ -20,6 +22,7 @@ export default function FriendLeaderboard({
     onViewProfile: (publicId: string) => void;
 }): JSX.Element {
     const { friendManager } = useRuntimeServices();
+    const theme = useDesignTheme();
     const locale = useLanguage();
     const v = useVocabulary() as unknown as Record<string, string>;
     const friends = useStore(friendManager.friendsAtom);
@@ -167,7 +170,7 @@ export default function FriendLeaderboard({
                             <StreakFlame days={self.streak} size={18} />
                             <strong
                                 style={{
-                                    color: "var(--theme-streak-foreground)",
+                                    color: streakCountColor(self.streak, theme),
                                 }}
                             >
                                 {self.streak}

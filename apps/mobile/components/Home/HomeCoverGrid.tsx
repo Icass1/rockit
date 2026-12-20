@@ -108,9 +108,13 @@ export default function HomeCoverGrid({
 
 const createStyles = (theme: DesignTheme) =>
     StyleSheet.create({
-        section: { paddingHorizontal: 20, marginVertical: 12, gap: 12 },
+        section: {
+            paddingHorizontal: theme.spacing.lg,
+            marginVertical: 12,
+            gap: 12,
+        },
         title: { color: theme.legacy.white, fontSize: 20, fontWeight: "700" },
-        row: { flexDirection: "row", gap: 12 },
+        row: { flexDirection: "row", gap: 12, marginStart: theme.spacing.sm },
         tile: { flex: 1, maxWidth: "32%", minWidth: 0 },
         cover: {
             width: "100%",

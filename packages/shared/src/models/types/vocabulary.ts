@@ -2536,4 +2536,5 @@ export interface Vocabulary {
     HOME_CHART_DOWNLOAD_FIRST: string;
     HOME_CHART_LOADING: string;
     HOME_CHART_TOP_50: string;
+    HOME_NOSTALGIC_MIX: string;
 }

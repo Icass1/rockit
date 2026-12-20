@@ -65,7 +65,7 @@ export default function HomeClient({
         }
         if (data.monthlyTop.length > 0) {
             cards.push({
-                eyebrow: $vocabulary.MOST_LISTENED,
+                eyebrow: $vocabulary.NAV_LAST_MONTH,
                 song: data.monthlyTop[0],
                 queue: data.monthlyTop,
             });
@@ -79,7 +79,7 @@ export default function HomeClient({
         }
         if (data.nostalgicMix.length > 0) {
             cards.push({
-                eyebrow: $vocabulary.RECENT_MIX,
+                eyebrow: $vocabulary.HOME_NOSTALGIC_MIX,
                 song: data.nostalgicMix[0],
                 queue: data.nostalgicMix,
             });

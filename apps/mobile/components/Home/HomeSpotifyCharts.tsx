@@ -1,32 +1,22 @@
-import { useState, type JSX } from "react";
+import { type JSX } from "react";
 import {
     getMediaArtistsString,
-    getSpotifyChartTitle,
-    type SpotifyChartKey,
     type SpotifyChartSummary,
 } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import { MediaArtwork, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { useAsyncResource } from "@rockit/ui/headless/useAsyncResource";
-import {
-    ChartNoAxesColumn,
-    Download,
-    ExternalLink,
-    Play,
-} from "@rockit/ui/icons";
-import {
-    FlatList,
-    Linking,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { Download, Play } from "@rockit/ui/icons";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
 
-function ChartTracks({ chart }: { chart: SpotifyChartSummary }): JSX.Element {
+export default function ChartTracks({
+    chart,
+}: {
+    chart: SpotifyChartSummary;
+}): JSX.Element {
     const { vocabulary } = useVocabulary();
     const styles = useThemedStyles(createStyles);
     const { data, loading, error, refresh } = useAsyncResource(async () => {
@@ -57,25 +47,6 @@ function ChartTracks({ chart }: { chart: SpotifyChartSummary }): JSX.Element {
                         <Text style={styles.primaryText}>{playLabel}</Text>
                     </Pressable>
                 )}
-                <Pressable
-                    accessibilityRole="link"
-                    style={styles.link}
-                    onPress={() =>
-                        void Linking.openURL(chart.sourceUrl).catch(() =>
-                            rockIt.notificationManager.notifyError(
-                                vocabulary.ERROR
-                            )
-                        )
-                    }
-                >
-                    <Text style={styles.secondaryText}>
-                        {vocabulary.HOME_CHART_OPEN_IN_SPOTIFY}
-                    </Text>
-                    <ExternalLink
-                        size={14}
-                        color={styles.secondaryText.color}
-                    />
-                </Pressable>
             </View>
             {loading ? (
                 <Text
@@ -97,7 +68,7 @@ function ChartTracks({ chart }: { chart: SpotifyChartSummary }): JSX.Element {
                         style={styles.link}
                         onPress={() => void refresh()}
                     >
-                        <Text style={styles.label}>{vocabulary.RETRY}</Text>
+                        <Text style={styles.songTitle}>{vocabulary.RETRY}</Text>
                     </Pressable>
                 </View>
             ) : (
@@ -164,83 +135,8 @@ function ChartTracks({ chart }: { chart: SpotifyChartSummary }): JSX.Element {
     );
 }
 
-export default function HomeSpotifyCharts({
-    charts,
-}: {
-    charts: SpotifyChartSummary[];
-}): JSX.Element | null {
-    const { vocabulary } = useVocabulary();
-    const styles = useThemedStyles(createStyles);
-    const [selected, setSelected] = useState<SpotifyChartKey>();
-    const chart = charts.find((entry) => entry.key === selected);
-    if (!charts.length) return null;
-
-    return (
-        <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.title}>
-                {vocabulary.HOME_CHARTS}
-            </Text>
-            {charts.map((entry) => (
-                <Pressable
-                    key={entry.key}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: entry.key === selected }}
-                    onPress={() =>
-                        setSelected(
-                            entry.key === selected ? undefined : entry.key
-                        )
-                    }
-                    style={[
-                        styles.selector,
-                        entry.key === selected && styles.selected,
-                    ]}
-                >
-                    {entry.imageUrl ? (
-                        <MediaArtwork uri={entry.imageUrl} label="" size={44} />
-                    ) : (
-                        <View style={styles.placeholder}>
-                            <ChartNoAxesColumn
-                                size={18}
-                                color={styles.secondaryText.color}
-                            />
-                        </View>
-                    )}
-                    <Text style={styles.label}>
-                        {getSpotifyChartTitle(entry.key, vocabulary)}
-                    </Text>
-                </Pressable>
-            ))}
-            {chart && <ChartTracks key={chart.key} chart={chart} />}
-        </View>
-    );
-}
-
 const createStyles = (theme: DesignTheme) =>
     StyleSheet.create({
-        section: { paddingVertical: 10, gap: 5 },
-        title: {
-            color: theme.legacy.white,
-            fontSize: 20,
-            fontWeight: "700",
-            marginBottom: 4,
-        },
-        selector: {
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 12,
-            padding: 5,
-            borderRadius: 8,
-        },
-        selected: { backgroundColor: withAlpha(theme.legacy.white, 0.1) },
-        placeholder: {
-            width: 44,
-            height: 44,
-            borderRadius: 6,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: withAlpha(theme.legacy.white, 0.08),
-        },
-        label: { color: theme.legacy.white, fontWeight: "600", flexShrink: 1 },
         detail: { gap: 8 },
         actions: {
             flexDirection: "row",

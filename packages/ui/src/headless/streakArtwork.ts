@@ -1,3 +1,5 @@
+import type { DesignTheme } from "@rockit/ui/theme";
+
 const center = 50;
 const base = 85;
 const lastStage = 14;
@@ -94,10 +96,21 @@ const presets: StreakPreset[] = [
     },
 ];
 
-/** Days 1–2 start at stage zero. Days 29 onward share the final appearance. */
 export function streakFlameStage(days: number): number {
-    const stage = Math.floor((days - 1) / 2);
-    return stage > 0 ? Math.min(lastStage, stage) : 0;
+    const index = lateStreakPalettes.findIndex(({ from }) => days >= from);
+    if (index < 0) {
+        return Math.max(0, Math.min(lastStage, Math.floor((days - 1) / 2)));
+    }
+
+    const { from } = lateStreakPalettes[index];
+    const next =
+        lateStreakPalettes[index - 1]?.from ?? cosmicStreakStartDays.comet;
+    const growthDays = Math.min(60, next - from);
+    const startStage = 8;
+    const step = Math.floor(
+        ((days - from) * (lastStage - startStage + 1)) / growthDays
+    );
+    return Math.min(lastStage, startStage + step);
 }
 
 const mix = (a: number, b: number, fraction: number): number =>
@@ -381,6 +394,162 @@ export function streakFlameFrame(days: number, elapsed: number) {
     return { outer, inner, core, highlight, sparks, drive };
 }
 
+const lateStreakPalettes = [
+    {
+        from: 180,
+        countColor: { dark: "#f1f8ff", light: "#4b5491" },
+        edge: ["#e6f4ff", "#8ba9ff", "#4c4ed2"],
+        body: ["#f1f8ff", "#aac5ff", "#727aff"],
+        core: ["#e9efff", "#f7faff", "#ffffff"],
+        highlight: ["#e6efff", "#ffffff"],
+        spark: "#d9e8ff",
+        glow: "#879dff",
+    },
+    {
+        from: 120,
+        countColor: { dark: "#ff98da", light: "#9f225f" },
+        edge: ["#ff98da", "#e735a6", "#9d197f"],
+        body: ["#ffb1e3", "#f766bc", "#cb339e"],
+        core: ["#ffa7de", "#ffd0f0", "#fff4fb"],
+        highlight: ["#ffcdf2", "#fff4fb"],
+        spark: "#ff9edb",
+        glow: "#f03da8",
+    },
+    {
+        from: 90,
+        countColor: { dark: "#c59cff", light: "#6330a4" },
+        edge: ["#c59cff", "#8c54e9", "#5029a9"],
+        body: ["#dbc1ff", "#ae75ff", "#7942df"],
+        core: ["#dabbff", "#ead8ff", "#fff5ff"],
+        highlight: ["#ecdbff", "#fff5ff"],
+        spark: "#d0a6ff",
+        glow: "#935cff",
+    },
+    {
+        from: 61,
+        countColor: { dark: "#8ce9ff", light: "#18568c" },
+        edge: ["#8ce9ff", "#348ff2", "#2349bf"],
+        body: ["#b2f3ff", "#62c7ff", "#447fef"],
+        core: ["#baf3ff", "#e4faff", "#f8ffff"],
+        highlight: ["#d9f9ff", "#f8ffff"],
+        spark: "#9ce3ff",
+        glow: "#399dff",
+    },
+];
+
+const cosmicStreakStartDays = {
+    galaxy: 1095,
+    orbit: 730,
+    comet: 365,
+};
+
+type CosmicKind = keyof typeof cosmicStreakStartDays;
+
+const cosmicStreakPalettes = {
+    comet: [
+        {
+            highlight: "#fff9e6",
+            light: "#ffdda0",
+            color: "#ff986f",
+            shade: "#ff7895",
+            glow: "#ff689c",
+            countColor: { dark: "#ffdbab", light: "#994219" },
+        },
+        {
+            highlight: "#f0ffff",
+            light: "#a3f7ef",
+            color: "#49dccc",
+            shade: "#3694ce",
+            glow: "#44bdda",
+            countColor: { dark: "#a3f7ef", light: "#126462" },
+        },
+        {
+            highlight: "#fff3f9",
+            light: "#ffbbe2",
+            color: "#ff80b6",
+            shade: "#d55099",
+            glow: "#f163a7",
+            countColor: { dark: "#ffbbe2", light: "#973064" },
+        },
+    ],
+    orbit: [
+        {
+            highlight: "#fff1fa",
+            light: "#ff9bd1",
+            color: "#bc318f",
+            shade: "#572252",
+            glow: "#ffaddc",
+            countColor: { dark: "#ffafd9", light: "#982761" },
+        },
+        {
+            highlight: "#effffe",
+            light: "#86ebf8",
+            color: "#278ea9",
+            shade: "#215174",
+            glow: "#87f0f1",
+            countColor: { dark: "#9ceefa", light: "#145b76" },
+        },
+        {
+            highlight: "#fffae5",
+            light: "#f8d17d",
+            color: "#cb7d29",
+            shade: "#744828",
+            glow: "#ffda8f",
+            countColor: { dark: "#ffdc94", light: "#86520e" },
+        },
+    ],
+    galaxy: [
+        {
+            highlight: "#fff0ff",
+            light: "#f29de6",
+            color: "#b79bff",
+            shade: "#878cff",
+            glow: "#926aff",
+            countColor: { dark: "#d8c7ff", light: "#622ba1" },
+        },
+        {
+            highlight: "#efffff",
+            light: "#94f6ed",
+            color: "#6bd9f7",
+            shade: "#638dff",
+            glow: "#428cdd",
+            countColor: { dark: "#a9f2ff", light: "#225a97" },
+        },
+        {
+            highlight: "#fff2e8",
+            light: "#ffc391",
+            color: "#ff93b9",
+            shade: "#c784ff",
+            glow: "#e06cb6",
+            countColor: { dark: "#ffc5d4", light: "#983b70" },
+        },
+    ],
+};
+
+export function streakCosmicPalette(days: number, kind: CosmicKind) {
+    const palettes = cosmicStreakPalettes[kind];
+    const elapsedDays = Math.max(0, days - cosmicStreakStartDays[kind]);
+    const stage = Math.min(palettes.length - 1, Math.floor(elapsedDays / 120));
+    return palettes[stage];
+}
+
+export function streakCosmicKind(days: number) {
+    if (days >= cosmicStreakStartDays.galaxy) return "galaxy";
+    if (days >= cosmicStreakStartDays.orbit) return "orbit";
+    if (days >= cosmicStreakStartDays.comet) return "comet";
+    return undefined;
+}
+
+export function streakCountColor(days: number, theme: DesignTheme): string {
+    const cosmic = streakCosmicKind(days);
+    const milestone = cosmic
+        ? streakCosmicPalette(days, cosmic)
+        : lateStreakPalettes.find(({ from }) => days >= from);
+    return (
+        milestone?.countColor[theme.mode] ?? theme.colors["streak-foreground"]
+    );
+}
+
 export function streakFlamePalette(days: number) {
     const level = streakFlameStage(days);
     const heat = Math.pow(level / lastStage, 0.82);
@@ -392,6 +561,11 @@ export function streakFlamePalette(days: number) {
     ) =>
         `hsl(${Math.round(mix(start, end, heat))}, ${saturation}%, ${lightness}%)`;
     const { width, height } = tiers[level];
+    const milestone = lateStreakPalettes.find(({ from }) => days >= from);
+    if (milestone) {
+        const { edge, body, core, highlight, spark, glow } = milestone;
+        return { width, height, edge, body, core, highlight, spark, glow };
+    }
     return {
         width,
         height,

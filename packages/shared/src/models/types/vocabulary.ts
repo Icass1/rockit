@@ -2535,6 +2535,8 @@ export interface Vocabulary {
     HOME_CHART_OPEN_IN_SPOTIFY: string;
     HOME_CHART_DOWNLOAD_FIRST: string;
     HOME_CHART_LOADING: string;
+    HOME_CHART_TOP_50: string;
+    HOME_NOSTALGIC_MIX: string;
     SETTINGS_START_PAGE: string;
     SETTINGS_MOBILE_START_IN_LIBRARY: string;
     SETTINGS_MOBILE_START_IN_LIBRARY_DESCRIPTION: string;

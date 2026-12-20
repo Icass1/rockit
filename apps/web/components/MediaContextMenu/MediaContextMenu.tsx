@@ -4,13 +4,16 @@ import { ReactNode, useState, type JSX } from "react";
 import { useStore } from "@nanostores/react";
 import {
     BasePlaylistWithoutMediasResponse,
+    copyFeaturedCollectionToPlaylist,
     EMediaContextAction,
     EMediaContextLocation,
     getMediaSubtitle,
+    isFeaturedCollectionId,
     isSearchResult,
     TMediaWithSearch,
     type BaseSearchResultsItem,
 } from "@rockit/shared";
+import { FeaturedArtwork } from "@rockit/ui";
 import { ImagePlus, Info, Pencil } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -151,6 +154,9 @@ export default function MediaContextMenu({
     const activeMedia =
         sources?.find((source) => source.providerUrl === selectedSource) ??
         media;
+    const featured =
+        !isSearchResult(activeMedia) &&
+        isFeaturedCollectionId(activeMedia.publicId);
     const visibleActions = getActionsForMedia(activeMedia, location, !!session);
     const ownedPlaylist =
         !isSearchResult(activeMedia) && activeMedia.type === "playlist"
@@ -165,7 +171,29 @@ export default function MediaContextMenu({
     const handleAddToPlaylist = async (
         playlist: BasePlaylistWithoutMediasResponse
     ): Promise<void> => {
-        if (isSearchResult(activeMedia)) {
+        if (featured) {
+            const currentSession = rockIt.userManager.sessionAtom.get();
+            const isCurrent = (): boolean =>
+                !!currentSession &&
+                rockIt.userManager.sessionAtom.get() === currentSession;
+            try {
+                const copied = await copyFeaturedCollectionToPlaylist(
+                    Http,
+                    activeMedia.publicId,
+                    playlist.publicId,
+                    isCurrent
+                );
+                if (copied && isCurrent())
+                    rockIt.notificationManager.notifySuccess(
+                        $vocabulary.ADDED_TO_PLAYLIST
+                    );
+            } catch {
+                if (isCurrent())
+                    rockIt.notificationManager.notifyError(
+                        $vocabulary.FAILED_TO_ADD_MEDIA_TO_PLAYLIST
+                    );
+            }
+        } else if (isSearchResult(activeMedia)) {
             if (activeMedia.type === "album" && activeMedia.publicId) {
                 const result = await Http.addMediaToPlaylistAsync(
                     playlist.publicId,
@@ -216,7 +244,16 @@ export default function MediaContextMenu({
                     {children}
                 </ContextMenuTrigger>
                 <ContextMenuContent
-                    cover={getMediaCover(activeMedia)}
+                    cover={
+                        featured ? (
+                            <FeaturedArtwork
+                                kind={activeMedia.publicId}
+                                size={48}
+                            />
+                        ) : (
+                            getMediaCover(activeMedia)
+                        )
+                    }
                     title={activeMedia.name}
                     description={getMediaSubtitle(activeMedia)}
                 >
@@ -280,7 +317,7 @@ export default function MediaContextMenu({
                             activeMedia.type === "video") && (
                             <CopyLinkAction {...actionProps} withTimestamp />
                         )}
-                    {session && !isSearchResult(activeMedia) && (
+                    {session && !featured && !isSearchResult(activeMedia) && (
                         <ShareAction {...actionProps} />
                     )}
                     {ownedPlaylist && (

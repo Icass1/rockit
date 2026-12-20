@@ -6,6 +6,7 @@ import { useStore } from "@nanostores/react";
 import { useLyricHighlightPreference } from "@rockit/ui/browser/useLyricHighlightPreference.web";
 import { useActiveLyricIndex } from "@rockit/ui/headless/useActiveLyricIndex";
 import { useLyricPlaybackClock } from "@rockit/ui/headless/useLyricPlaybackClock";
+import { createPortal } from "react-dom";
 import { useLyricAutoScroll } from "@/hooks/useLyricAutoScroll";
 import { useLyricsSnapshot } from "@/hooks/useLyricsSnapshot";
 import { Http } from "@/lib/http";
@@ -17,7 +18,11 @@ import { WordSyncedLine } from "@/components/Lyrics/WordSyncedLine";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import ProviderTag from "@/components/ProviderTag/ProviderTag";
 
-export default function PlayerUILyrics(): JSX.Element {
+export default function PlayerUILyrics({
+    controlsTarget,
+}: {
+    controlsTarget?: HTMLElement | null;
+}): JSX.Element {
     const [lyricsTab] = useState<"STATIC" | "DYNAMIC">("DYNAMIC");
     const $currentMedia = useStore(rockIt.queueManager.currentMediaAtom);
 
@@ -26,7 +31,10 @@ export default function PlayerUILyrics(): JSX.Element {
             {lyricsTab === "STATIC" ? (
                 <Lyrics key={$currentMedia?.publicId}></Lyrics>
             ) : (
-                <DynamicLyrics key={$currentMedia?.publicId}></DynamicLyrics>
+                <DynamicLyrics
+                    key={$currentMedia?.publicId}
+                    controlsTarget={controlsTarget}
+                />
             )}
         </div>
     );
@@ -67,7 +75,11 @@ function Lyrics(): JSX.Element {
     );
 }
 
-function DynamicLyrics(): JSX.Element {
+function DynamicLyrics({
+    controlsTarget,
+}: {
+    controlsTarget?: HTMLElement | null;
+}): JSX.Element {
     const $currentMedia = useStore(rockIt.queueManager.currentMediaAtom);
     const $vocabulary = useVocabulary();
     const [continuous, setContinuous] = useLyricHighlightPreference();
@@ -161,31 +173,40 @@ function DynamicLyrics(): JSX.Element {
         );
     }
 
+    const desktopControls = controlsTarget !== undefined;
+    const highlightSwitch = (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={continuous}
+            aria-label={$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
+            title={$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
+            onClick={() => setContinuous(!continuous)}
+            className={`group focus-visible:outline-ring grid place-items-center rounded-lg focus-visible:outline-2 ${desktopControls ? "ignore-click-player-ui size-8" : "size-11"}`}
+        >
+            <span
+                aria-hidden="true"
+                className={`grid place-items-center leading-none font-bold ${desktopControls ? "text-foreground-strong group-aria-checked:text-primary text-lg" : "border-border-strong bg-surface-raised group-aria-checked:border-primary group-aria-checked:bg-primary/20 size-[34px] rounded-lg border text-xl"}`}
+            >
+                <HighlightedLyricWord
+                    text="A"
+                    fill={continuous ? 0.5 : "past"}
+                />
+            </span>
+        </button>
+    );
+
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-col">
-            {hasTimedWords && (
-                <div className="flex shrink-0 justify-end px-4">
-                    <button
-                        type="button"
-                        role="switch"
-                        aria-checked={continuous}
-                        aria-label={$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
-                        title={$vocabulary.LYRICS_CONTINUOUS_HIGHLIGHT}
-                        onClick={() => setContinuous(!continuous)}
-                        className="group focus-visible:outline-ring grid size-11 place-items-center rounded-lg focus-visible:outline-2"
-                    >
-                        <span
-                            aria-hidden="true"
-                            className="border-border-strong bg-surface-raised group-aria-checked:border-primary group-aria-checked:bg-primary/20 grid size-[34px] place-items-center rounded-lg border text-xl leading-none font-bold"
-                        >
-                            <HighlightedLyricWord
-                                text="A"
-                                fill={continuous ? 0.5 : "past"}
-                            />
-                        </span>
-                    </button>
-                </div>
-            )}
+            {hasTimedWords &&
+                (desktopControls ? (
+                    controlsTarget &&
+                    createPortal(highlightSwitch, controlsTarget)
+                ) : (
+                    <div className="flex shrink-0 justify-end px-4">
+                        {highlightSwitch}
+                    </div>
+                ))}
             <div
                 ref={containerRef}
                 className="player-lyrics-scroll scrollbar-none relative min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24 pl-4"

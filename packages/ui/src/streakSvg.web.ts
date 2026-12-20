@@ -7,3 +7,5 @@ export const ClipPath = "clipPath";
 export const Rect = "rect";
 export const Path = "path";
 export const G = "g";
+export const Circle = "circle";
+export const Ellipse = "ellipse";

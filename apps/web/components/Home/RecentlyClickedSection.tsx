@@ -43,11 +43,11 @@ export default function RecentlyClickedSection({
     if (mediaItems.length === 0) return null;
 
     return (
-        <section className="text-foreground-strong mt-8 md:pl-12">
-            <h2 className="px-5 text-2xl font-bold md:text-3xl">
+        <section className="home-section">
+            <h2 className="home-heading">
                 {vocabulary.MOBILE_RECENTLY_OPENED}
             </h2>
-            <div className="scrollbar-hide flex snap-x gap-3 overflow-x-auto px-5 py-4 md:px-2">
+            <div className="scrollbar-hide flex snap-x gap-3 overflow-x-auto pb-2 md:gap-4">
                 {mediaItems.map((media) => {
                     const content = (
                         <>

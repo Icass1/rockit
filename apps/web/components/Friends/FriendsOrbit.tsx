@@ -9,7 +9,7 @@ import {
 } from "react";
 import Image from "next/image";
 import type { Friend } from "@rockit/shared";
-import { Pause, Play } from "lucide-react";
+import { Headphones } from "lucide-react";
 import styles from "@/components/Friends/Friends.module.css";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
@@ -55,7 +55,8 @@ export default function FriendsOrbit({
     const stage = useRef<HTMLDivElement>(null);
     const [wide, setWide] = useState(false);
     const [visible, setVisible] = useState(true);
-    const [paused, setPaused] = useState(false);
+    const [hoveredId, setHoveredId] = useState<string>();
+    const [focusedId, setFocusedId] = useState<string>();
     useEffect(() => {
         if (!stage.current) return;
         const resize = new ResizeObserver(([entry]) =>
@@ -85,6 +86,22 @@ export default function FriendsOrbit({
         wide ? 6 : 4
     );
     const groups = [shown.slice(0, outerCount), shown.slice(outerCount)];
+    const activeId = hoveredId ?? focusedId;
+    const activeFriend = shown.find((friend) => friend.publicId === activeId);
+    const isSelf = activeId === "self";
+    const previewName = isSelf
+        ? (self?.username ?? v.SOCIAL_YOU)
+        : activeFriend?.username;
+    const previewTrack = activeFriend?.isOnline
+        ? activeFriend.nowPlaying?.trim()
+        : undefined;
+    const previewDetail =
+        previewTrack ||
+        (isSelf
+            ? v.SOCIAL_YOU
+            : activeFriend?.isOnline
+              ? v.FRIENDS_ONLINE
+              : v.FRIENDS_OFFLINE);
     return (
         <section
             className={styles.circleRegion}
@@ -101,27 +118,12 @@ export default function FriendsOrbit({
                         )}
                     </span>
                 )}
-                {shown.length > 0 && (
-                    <button
-                        className={styles.orbitToggle}
-                        type="button"
-                        aria-label={v.FRIENDS_ORBIT_TOGGLE}
-                        aria-pressed={paused}
-                        onClick={() => setPaused(!paused)}
-                    >
-                        {paused ? (
-                            <Play size={16} aria-hidden />
-                        ) : (
-                            <Pause size={16} aria-hidden />
-                        )}
-                    </button>
-                )}
             </div>
             <div
                 ref={stage}
                 className={styles.orbitStage}
                 data-testid="listening-circle-stage"
-                data-paused={paused || !visible}
+                data-offscreen={!visible}
             >
                 <span className={styles.orbitRingOuter} aria-hidden />
                 <span className={styles.orbitRingInner} aria-hidden />
@@ -130,7 +132,12 @@ export default function FriendsOrbit({
                     className={styles.orbitCenter}
                     onClick={onSelf}
                     aria-label={v.SOCIAL_PROFILE_SELF}
-                    title={self?.username ?? v.SOCIAL_YOU}
+                    onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") setHoveredId("self");
+                    }}
+                    onPointerLeave={() => setHoveredId(undefined)}
+                    onFocus={() => setFocusedId("self")}
+                    onBlur={() => setFocusedId(undefined)}
                 >
                     <Avatar
                         name={self?.username ?? v.SOCIAL_YOU}
@@ -160,7 +167,13 @@ export default function FriendsOrbit({
                                     } as CSSProperties
                                 }
                                 onClick={() => onProfile(friend.publicId)}
-                                title={friend.username}
+                                onPointerEnter={(event) => {
+                                    if (event.pointerType === "mouse")
+                                        setHoveredId(friend.publicId);
+                                }}
+                                onPointerLeave={() => setHoveredId(undefined)}
+                                onFocus={() => setFocusedId(friend.publicId)}
+                                onBlur={() => setFocusedId(undefined)}
                                 aria-label={v.SOCIAL_PROFILE_OPEN.replace(
                                     "{name}",
                                     friend.username
@@ -173,6 +186,26 @@ export default function FriendsOrbit({
                             </button>
                         );
                     })
+                )}
+                {previewName && (
+                    <div
+                        className={styles.orbitPreview}
+                        data-testid="listening-circle-preview"
+                        data-online={activeFriend?.isOnline}
+                        aria-hidden
+                    >
+                        <Avatar
+                            name={previewName}
+                            src={isSelf ? self?.image : activeFriend?.imageUrl}
+                        />
+                        <div className={styles.orbitPreviewCopy}>
+                            <strong>{previewName}</strong>
+                            <small>
+                                {previewTrack && <Headphones size={12} />}
+                                {previewDetail}
+                            </small>
+                        </div>
+                    </div>
                 )}
             </div>
             {friends.length === 0 && (

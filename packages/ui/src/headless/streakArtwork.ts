@@ -96,10 +96,22 @@ const presets: StreakPreset[] = [
     },
 ];
 
-/** Days 1–2 start at stage zero. Days 29 onward share the final silhouette. */
 export function streakFlameStage(days: number): number {
-    const stage = Math.floor((days - 1) / 2);
-    return stage > 0 ? Math.min(lastStage, stage) : 0;
+    const index = lateStreakPalettes.findIndex(({ from }) => days >= from);
+    if (index < 0) {
+        return Math.max(0, Math.min(lastStage, Math.floor((days - 1) / 2)));
+    }
+
+    const { from } = lateStreakPalettes[index];
+    const next =
+        lateStreakPalettes[index - 1]?.from ??
+        cosmicStreakMilestones.comet.from;
+    const growthDays = Math.min(60, next - from);
+    const startStage = 8;
+    const step = Math.floor(
+        ((days - from) * (lastStage - startStage + 1)) / growthDays
+    );
+    return Math.min(lastStage, startStage + step);
 }
 
 const mix = (a: number, b: number, fraction: number): number =>
@@ -426,8 +438,24 @@ const lateStreakPalettes = [
     },
 ];
 
+const cosmicStreakMilestones = {
+    galaxy: { from: 1095, countColor: { dark: "#d8c7ff", light: "#622ba1" } },
+    orbit: { from: 730, countColor: { dark: "#ffafd9", light: "#982761" } },
+    comet: { from: 365, countColor: { dark: "#ffdbab", light: "#994219" } },
+};
+
+export function streakCosmicKind(days: number) {
+    if (days >= cosmicStreakMilestones.galaxy.from) return "galaxy";
+    if (days >= cosmicStreakMilestones.orbit.from) return "orbit";
+    if (days >= cosmicStreakMilestones.comet.from) return "comet";
+    return undefined;
+}
+
 export function streakCountColor(days: number, theme: DesignTheme): string {
-    const milestone = lateStreakPalettes.find(({ from }) => days >= from);
+    const cosmic = streakCosmicKind(days);
+    const milestone = cosmic
+        ? cosmicStreakMilestones[cosmic]
+        : lateStreakPalettes.find(({ from }) => days >= from);
     return (
         milestone?.countColor[theme.mode] ?? theme.colors["streak-foreground"]
     );

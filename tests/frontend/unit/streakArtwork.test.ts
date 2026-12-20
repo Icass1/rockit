@@ -1,4 +1,5 @@
 import {
+    streakCosmicKind,
     streakCountColor,
     streakFlameFrame,
     streakFlamePalette,
@@ -7,7 +8,7 @@ import {
 import { createDesignTheme } from "@rockit/ui/theme";
 import { expect, it } from "vitest";
 
-it("has fifteen distinct two-day stages and keeps the final frame after one month", () => {
+it("has fifteen distinct two-day stages and keeps the final frame from day 29 through day 60", () => {
     const frames = new Set<string>();
     for (let stage = 0; stage < 15; stage++) {
         const firstDay = stage * 2 + 1;
@@ -21,27 +22,48 @@ it("has fifteen distinct two-day stages and keeps the final frame after one mont
         frames.add(frame.outer);
     }
     expect(frames.size).toBe(15);
-    for (const day of [31, 60, 365]) {
+    for (const day of [31, 60]) {
         expect(streakFlameFrame(day, 1370)).toEqual(streakFlameFrame(30, 1370));
     }
 });
 
-it("changes color at the extended milestones without growing the flame", () => {
-    expect(streakFlamePalette(60)).toEqual(streakFlamePalette(30));
-    expect(streakFlamePalette(70)).toEqual(streakFlamePalette(61));
-    const days = [60, 61, 90, 120, 180];
-    const palettes = days.map(streakFlamePalette);
-    expect(new Set(palettes.map(({ glow }) => glow)).size).toBe(days.length);
-    for (const { width, height } of palettes)
-        expect({ width, height }).toEqual({
-            width: palettes[0].width,
-            height: palettes[0].height,
-        });
-    expect(streakFlamePalette(365)).toEqual(streakFlamePalette(180));
+it("grows again within each new flame color", () => {
+    const bands = [
+        [61, 89],
+        [90, 119],
+        [120, 179],
+        [180, 364],
+    ];
+    const glows = new Set([streakFlamePalette(60).glow]);
+    const maxHeight = streakFlamePalette(60).height;
+    for (const [first, last] of bands) {
+        const firstFrame = streakFlamePalette(first);
+        const lastFrame = streakFlamePalette(last);
+        expect(firstFrame.glow).toBe(lastFrame.glow);
+        expect(firstFrame.height).toBeLessThan(lastFrame.height);
+        expect(lastFrame.height).toBe(maxHeight);
+        for (let day = first; day < last; day++) {
+            expect(streakFlameStage(day)).toBeLessThanOrEqual(
+                streakFlameStage(day + 1)
+            );
+        }
+        glows.add(firstFrame.glow);
+    }
+    expect(glows.size).toBe(bands.length + 1);
+});
+
+it("switches from flame to comet, orbit and galaxy at the yearly milestones", () => {
+    expect(streakCosmicKind(364)).toBeUndefined();
+    expect(streakCosmicKind(365)).toBe("comet");
+    expect(streakCosmicKind(729)).toBe("comet");
+    expect(streakCosmicKind(730)).toBe("orbit");
+    expect(streakCosmicKind(1094)).toBe("orbit");
+    expect(streakCosmicKind(1095)).toBe("galaxy");
+    expect(streakCosmicKind(1500)).toBe("galaxy");
 });
 
 it.each(["dark", "light"] as const)(
-    "keeps the streak count fixed within each flame palette in %s mode",
+    "keeps the streak count fixed within each artwork tier in %s mode",
     (mode) => {
         const theme = createDesignTheme(mode);
         const bands = [
@@ -49,7 +71,10 @@ it.each(["dark", "light"] as const)(
             [61, 89],
             [90, 119],
             [120, 179],
-            [180, 365],
+            [180, 364],
+            [365, 729],
+            [730, 1094],
+            [1095, 1500],
         ];
         const colors = bands.map(([first, last]) => {
             const color = streakCountColor(first, theme);

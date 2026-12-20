@@ -985,8 +985,6 @@ export async function createFixtureBackend(port = 0) {
                 );
             if (path === "/user/navigation/pins")
                 return send({ pins }, dto.NavigationPinsResponseSchema);
-            if (path === "/spotify_scrapper/charts")
-                return send({ charts: [] }, dto.SpotifyChartsResponseSchema);
             if (path === "/stats/home")
                 return send(
                     {

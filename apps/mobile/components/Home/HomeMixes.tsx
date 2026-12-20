@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { PLACEHOLDER } from "@/constants/assets";
 import {
     buildHomeMix,
+    featuredPlaylistReference,
     getHomeMixTrack,
     getMediaArtistsString,
     getSpotifyChartTitle,
     type AutoplayRecommendation,
     type BaseSongWithAlbumResponse,
+    type FeaturedCollectionKey,
     type SongListResponse,
     type SpotifyChartSummary,
 } from "@rockit/shared";
@@ -18,6 +19,7 @@ import { rockIt } from "@/lib/rockit/rockIt";
 import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 import ChartTracks from "@/components/Home/HomeSpotifyCharts";
+import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
 
 const mixArtwork = {
     daily: require("@rockit/ui/assets/home-mixes/daily.webp"),
@@ -102,15 +104,13 @@ export default function HomeMixes({
     daily,
     weekly,
     charts,
-    recentImage,
-    mostListenedImage,
+    featuredLists,
 }: {
     familiar: BaseSongWithAlbumResponse[];
     daily?: SongListResponse;
     weekly?: SongListResponse;
     charts: SpotifyChartSummary[];
-    recentImage?: string;
-    mostListenedImage?: string;
+    featuredLists: FeaturedCollectionKey[];
 }) {
     const { vocabulary } = useVocabulary();
     const router = useTypedRouter();
@@ -136,40 +136,17 @@ export default function HomeMixes({
             : [];
     });
     const mixesAndLinks = [
-        ...mixes.map((item) => ({ ...item, mark: true, link: undefined })),
+        ...mixes.map((item) => ({ ...item, mark: true })),
         ...charts.map(({ key }) => ({
             key,
             title: getSpotifyChartTitle(key, vocabulary),
             image: undefined,
             mark: false,
-            link: undefined,
         })),
-        ...(recentImage !== undefined
-            ? [
-                  {
-                      key: "recent-mix",
-                      title: vocabulary.RECENT_MIX,
-                      image: recentImage || PLACEHOLDER.playlist,
-                      mark: false,
-                      link: "/playlist/recent-mix" as const,
-                  },
-              ]
-            : []),
-        ...(mostListenedImage !== undefined
-            ? [
-                  {
-                      key: "most-listened",
-                      title: vocabulary.MOST_LISTENED,
-                      image: mostListenedImage || PLACEHOLDER.playlist,
-                      mark: false,
-                      link: "/playlist/most-listened" as const,
-                  },
-              ]
-            : []),
     ];
     const mix = mixes.find((item) => item.key === selected);
     const chart = charts.find((item) => item.key === selected);
-    if (!mixesAndLinks.length) return null;
+    if (!mixesAndLinks.length && !featuredLists.length) return null;
     return (
         <View style={styles.shelf}>
             <ScrollView
@@ -177,18 +154,14 @@ export default function HomeMixes({
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.cards}
             >
-                {mixesAndLinks.map(({ key, title, image, mark, link }) => (
+                {mixesAndLinks.map(({ key, title, image, mark }) => (
                     <Pressable
                         key={key}
-                        accessibilityRole={link ? "link" : "button"}
+                        accessibilityRole="button"
                         accessibilityLabel={title}
-                        aria-expanded={link ? undefined : key === selected}
+                        aria-expanded={key === selected}
                         onPress={() =>
-                            link
-                                ? router.push(link)
-                                : setSelected(
-                                      key === selected ? undefined : key
-                                  )
+                            setSelected(key === selected ? undefined : key)
                         }
                         style={styles.card}
                     >
@@ -229,6 +202,50 @@ export default function HomeMixes({
                         </Text>
                     </Pressable>
                 ))}
+                {featuredLists.map((key) => {
+                    const playlist = featuredPlaylistReference(key, vocabulary);
+                    return (
+                        <MediaPressableWrapper
+                            key={key}
+                            media={playlist}
+                            allMedia={[]}
+                            renderTrigger={(openMenu) => (
+                                <Pressable
+                                    accessibilityRole="link"
+                                    accessibilityLabel={playlist.name}
+                                    accessibilityActions={[
+                                        {
+                                            name: "showMenu",
+                                            label: vocabulary.MORE_OPTIONS,
+                                        },
+                                    ]}
+                                    onAccessibilityAction={(event) => {
+                                        if (
+                                            event.nativeEvent.actionName ===
+                                            "showMenu"
+                                        )
+                                            openMenu();
+                                    }}
+                                    onPress={() => router.push(playlist.url)}
+                                    onLongPress={openMenu}
+                                    style={styles.card}
+                                >
+                                    <View style={styles.cover}>
+                                        <FeaturedArtwork kind={key} size={88} />
+                                    </View>
+                                    <Text
+                                        style={styles.label}
+                                        numberOfLines={2}
+                                    >
+                                        {playlist.name}
+                                    </Text>
+                                </Pressable>
+                            )}
+                        >
+                            {null}
+                        </MediaPressableWrapper>
+                    );
+                })}
             </ScrollView>
             {mix && <MixTracks key={mix.key} tracks={mix.tracks} />}
             {chart && <ChartTracks key={chart.key} chart={chart} />}

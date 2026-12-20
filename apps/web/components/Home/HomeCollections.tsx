@@ -5,25 +5,27 @@ import Image from "next/image";
 import Link from "next/link";
 import type { HomeMixPeriod, SpotifyChartSummary } from "@/dto";
 import {
+    EMediaContextLocation,
+    featuredPlaylistReference,
     getSpotifyChartTitle,
     type AutoplayRecommendation,
+    type FeaturedCollectionKey,
 } from "@rockit/shared";
 import { FeaturedArtwork } from "@rockit/ui";
 import HomeMix from "@/components/Home/HomeMix";
 import ChartTracks from "@/components/Home/HomeSpotifyCharts";
+import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
 
 export default function HomeCollections({
     mixes,
     charts,
-    recentImage,
-    mostListenedImage,
+    featuredLists,
 }: {
     mixes: { period: HomeMixPeriod; tracks: AutoplayRecommendation[] }[];
     charts: SpotifyChartSummary[];
-    recentImage?: string;
-    mostListenedImage?: string;
+    featuredLists: FeaturedCollectionKey[];
 }): JSX.Element | null {
     const vocabulary = useVocabulary();
     const [selected, setSelected] = useState<string>();
@@ -38,41 +40,25 @@ export default function HomeCollections({
                     ? vocabulary.HOME_MIX_DAILY
                     : vocabulary.HOME_MIX_WEEKLY,
             image: `/home-mixes/${period}.webp`,
-            link: undefined,
+            playlist: undefined,
         })),
         ...charts.map(({ key }) => ({
             key,
             title: getSpotifyChartTitle(key, vocabulary),
             image: undefined,
-            link: undefined,
+            playlist: undefined,
         })),
-        ...(recentImage !== undefined
-            ? [
-                  {
-                      key: "recent-mix",
-                      title: vocabulary.RECENT_MIX,
-                      image: recentImage,
-                      link: "/playlist/recent-mix",
-                  },
-              ]
-            : []),
-        ...(mostListenedImage !== undefined
-            ? [
-                  {
-                      key: "most-listened",
-                      title: vocabulary.MOST_LISTENED,
-                      image: mostListenedImage,
-                      link: "/playlist/most-listened",
-                  },
-              ]
-            : []),
+        ...featuredLists.map((key) => {
+            const playlist = featuredPlaylistReference(key, vocabulary);
+            return { key, title: playlist.name, image: undefined, playlist };
+        }),
     ];
     if (!entries.length) return null;
 
     return (
         <div className="space-y-4">
             <div className="scrollbar-hide -mx-1 flex gap-3 overflow-x-auto px-1 pb-1 md:justify-start md:gap-4">
-                {entries.map(({ key, title, image, link }) => {
+                {entries.map(({ key, title, image, playlist }) => {
                     const content = (
                         <>
                             <span className="group-aria-expanded:ring-primary relative block overflow-hidden rounded-lg group-aria-expanded:ring-2">
@@ -111,10 +97,22 @@ export default function HomeCollections({
                     );
                     const classes =
                         "group w-[clamp(5.5rem,10%,7rem)] shrink-0 rounded-lg text-left hover:text-primary";
-                    return link ? (
-                        <Link className={classes} key={key} href={link}>
-                            {content}
-                        </Link>
+                    return playlist ? (
+                        <MediaContextMenu
+                            key={key}
+                            media={playlist}
+                            location={EMediaContextLocation.HOME}
+                            triggerClassName={classes}
+                        >
+                            <Link
+                                className="focus-visible:outline-ring block rounded-lg focus-visible:outline-2"
+                                href={playlist.url}
+                                title={title}
+                                aria-haspopup="dialog"
+                            >
+                                {content}
+                            </Link>
+                        </MediaContextMenu>
                     ) : (
                         <button
                             className={classes}

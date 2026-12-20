@@ -31,6 +31,7 @@ export function FeaturedArtwork({
     const theme = useDesignTheme();
     const length = size ?? theme.layout.artistArtwork;
     const Icon = featuredIcons.get(kind) ?? CalendarDays;
+    const background = featuredArtworkSource(kind);
     return (
         <View
             aria-hidden={label === undefined ? true : undefined}
@@ -48,7 +49,8 @@ export function FeaturedArtwork({
             }}
         >
             <Image
-                source={featuredArtworkSource(kind)}
+                source={background}
+                defaultSource={background}
                 resizeMode="cover"
                 style={{ position: "absolute", width: "100%", height: "100%" }}
             />

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type {
-    BaseSongWithAlbumResponse,
-    BaseVideoResponse,
+import {
+    homeFeaturedCollectionKeys,
+    type BaseSongWithAlbumResponse,
+    type BaseVideoResponse,
 } from "@rockit/shared";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import {
@@ -106,18 +107,14 @@ export default function HomeScreen() {
         );
     }
 
-    const recentImage = (data.nostalgicMix[0] ?? data.randomSongsLastMonth[0])
-        ?.imageUrl;
-    const mostListenedImage = (data.monthlyTop[0] ?? data.songsByTimePlayed[0])
-        ?.imageUrl;
+    const featuredLists = homeFeaturedCollectionKeys(data);
     const hasCollections = Boolean(
         data.dailyMix?.songs.length ||
         data.dailyMix?.discover.length ||
         data.weeklyMix?.songs.length ||
         data.weeklyMix?.discover.length ||
         data.spotifyCharts.length ||
-        recentImage !== undefined ||
-        mostListenedImage !== undefined
+        featuredLists.length
     );
 
     return (
@@ -156,8 +153,7 @@ export default function HomeScreen() {
                                     daily={data.dailyMix}
                                     weekly={data.weeklyMix}
                                     charts={data.spotifyCharts}
-                                    recentImage={recentImage}
-                                    mostListenedImage={mostListenedImage}
+                                    featuredLists={featuredLists}
                                 />
                             ) : null
                         }

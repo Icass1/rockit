@@ -1,6 +1,10 @@
 import "server-only";
 import { cache, Suspense, type JSX } from "react";
-import { buildHomeMix, placeHomeRecommendations } from "@rockit/shared";
+import {
+    buildHomeMix,
+    homeFeaturedCollectionKeys,
+    placeHomeRecommendations,
+} from "@rockit/shared";
 import type { HomeData } from "@/models/interfaces/homeData";
 import { ServerHttp } from "@/lib/api/server";
 import { getRequestVocabulary } from "@/lib/server/vocabulary";
@@ -44,12 +48,7 @@ async function Collections({ data }: { data: HomeData }): Promise<JSX.Element> {
         <HomeCollections
             mixes={mixes.filter((mix) => mix.tracks.length > 0)}
             charts={charts}
-            recentImage={
-                (data.nostalgicMix[0] ?? data.randomSongsLastMonth[0])?.imageUrl
-            }
-            mostListenedImage={
-                (data.monthlyTop[0] ?? data.songsByTimePlayed[0])?.imageUrl
-            }
+            featuredLists={homeFeaturedCollectionKeys(data)}
         />
     );
 }
@@ -79,19 +78,10 @@ async function Section({
                 recommendations={selections.forYou}
             />
         );
-    const recentImage = (data.nostalgicMix[0] ?? data.randomSongsLastMonth[0])
-        ?.imageUrl;
-    const mostListenedImage = (data.monthlyTop[0] ?? data.songsByTimePlayed[0])
-        ?.imageUrl;
-    const collectionFallback =
-        recentImage !== undefined || mostListenedImage !== undefined ? (
-            <HomeCollections
-                mixes={[]}
-                charts={[]}
-                recentImage={recentImage}
-                mostListenedImage={mostListenedImage}
-            />
-        ) : null;
+    const featuredLists = homeFeaturedCollectionKeys(data);
+    const collectionFallback = featuredLists.length ? (
+        <HomeCollections mixes={[]} charts={[]} featuredLists={featuredLists} />
+    ) : null;
     return (
         <QuickSelectionsSection
             title={vocabulary.QUICK_SELECTIONS}

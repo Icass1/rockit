@@ -1,8 +1,58 @@
-import type { BasePlaylistWithMediasResponse } from "@/dto";
+import type {
+    BasePlaylistWithMediasResponse,
+    BasePlaylistWithoutMediasResponse,
+    HomeStatsResponse,
+} from "@/dto";
 import type { BaseHttp } from "@/http/baseHttp";
 import type { CollectionPageState } from "@/models/interfaces/collectionPageState";
 import type { FeaturedCollectionKey } from "@/models/interfaces/featuredCollection";
 import type { Vocabulary } from "@/models/types/vocabulary";
+
+export function homeFeaturedCollectionKeys({
+    songsByTimePlayed,
+    randomSongsLastMonth,
+    monthlyTop,
+}: Pick<
+    HomeStatsResponse,
+    "songsByTimePlayed" | "randomSongsLastMonth" | "monthlyTop"
+>): FeaturedCollectionKey[] {
+    const keys: FeaturedCollectionKey[] = [];
+    if (randomSongsLastMonth.length || songsByTimePlayed.length)
+        keys.push("recent-mix");
+    if (monthlyTop.length || songsByTimePlayed.length)
+        keys.push("most-listened");
+    return keys;
+}
+
+/** Local identity for a featured shortcut. Its contents are resolved when the user runs an action. */
+export function featuredPlaylistReference(
+    key: FeaturedCollectionKey,
+    vocabulary: Vocabulary
+): BasePlaylistWithoutMediasResponse {
+    const owner = {
+        type: "artist" as const,
+        provider: "Rock It!",
+        publicId: "rockit",
+        url: "",
+        providerUrl: "",
+        name: "Rock It!",
+        imageUrl: "",
+        dominantColor: "",
+    };
+    return {
+        type: "playlist",
+        description: null,
+        provider: owner.provider,
+        publicId: key,
+        url: `/playlist/${key}`,
+        providerUrl: "",
+        name: getRockitListName(key, vocabulary),
+        contributors: [],
+        imageUrl: "/rockit-background.png",
+        owner,
+        playableCount: 0,
+    };
+}
 
 export async function loadFeaturedCollection(
     http: typeof BaseHttp,

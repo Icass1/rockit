@@ -173,7 +173,7 @@ export default function MediaContextMenu({
     ): Promise<void> => {
         if (featured) {
             const currentSession = rockIt.userManager.sessionAtom.get();
-            const isCurrent = () =>
+            const isCurrent = (): boolean =>
                 !!currentSession &&
                 rockIt.userManager.sessionAtom.get() === currentSession;
             try {

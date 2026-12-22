@@ -47,6 +47,8 @@ const nextConfig: NextConfig = {
             { encoding: "utf8" }
         ).trim(),
     },
+    // The production image ships only this traced server output.
+    output: "standalone",
     outputFileTracingRoot: workspaceRoot,
     transpilePackages: [
         "@rockit/shared",

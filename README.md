@@ -188,7 +188,7 @@ docker build -f apps/web/Dockerfile -t rockit-web \
   --build-arg NEXT_PUBLIC_S3_PUBLIC_ENDPOINT_URL=https://files.music.example .
 ```
 
-The checked-in `compose.yaml` is a deployment-specific starting point. It expects a root `.env.production`, an existing external PostgreSQL Docker network, and separately provisioned PostgreSQL and S3 storage. Review its network names, ports, and frontend build arguments, including the backend URL, before using it for your own host. Public frontend configuration is embedded at build time.
+The checked-in `compose.yaml` is a deployment-specific starting point. It expects a root `.env.production`, an existing external PostgreSQL Docker network, and separately provisioned PostgreSQL and S3 storage. Review its network names, ports, and frontend build arguments, including the backend URL, before using it for your own host. Public frontend configuration is embedded at build time. So are the image optimizer settings: pass `--build-arg ALLOW_LOCAL_IP=true` if your storage hostname resolves to a private address from the web container.
 
 The Compose stack includes a YouTube proof-of-origin token provider. Backend volumes hold temporary files and logs; persistent media remains in S3.
 

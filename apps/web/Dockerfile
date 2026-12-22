@@ -32,6 +32,9 @@ ARG NEXT_PUBLIC_BACKEND_URL
 ENV NEXT_PUBLIC_BACKEND_URL=${NEXT_PUBLIC_BACKEND_URL}
 ARG NEXT_PUBLIC_S3_PUBLIC_ENDPOINT_URL
 ENV NEXT_PUBLIC_S3_PUBLIC_ENDPOINT_URL=${NEXT_PUBLIC_S3_PUBLIC_ENDPOINT_URL}
+# The standalone server embeds next.config.ts, so its inputs are build-time only.
+ARG ALLOW_LOCAL_IP=false
+ENV ALLOW_LOCAL_IP=${ALLOW_LOCAL_IP}
 RUN pnpm build:web
 
 FROM base AS runner
@@ -43,17 +46,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_PUBLIC_S3_PUBLIC_ENDPOINT_URL=${NEXT_PUBLIC_S3_PUBLIC_ENDPOINT_URL}
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
-# Keep the workspace dependency layout so next start can resolve pnpm links
-# and load the Next.js configuration at runtime.
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
-COPY --from=builder --chown=nextjs:nodejs /app/apps/web ./apps/web
-COPY --from=builder --chown=nextjs:nodejs /app/packages ./packages
-COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
-COPY --from=builder --chown=nextjs:nodejs /app/version.json ./version.json
+# The standalone output holds the server and only the dependencies it traces.
+# Static assets and public files are not part of it and are copied separately.
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
 ENV ROCKIT_VERSION=${ROCKIT_VERSION}
-WORKDIR /app/apps/web
 USER nextjs
 EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
-CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"]
+CMD ["node", "apps/web/server.js"]

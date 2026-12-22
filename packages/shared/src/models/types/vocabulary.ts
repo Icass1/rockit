@@ -2543,4 +2543,5 @@ export interface Vocabulary {
     STATS_SHIELDS: string;
     STATS_SHIELDS_HINT: string;
     STATS_SHIELDS_NEXT: string;
+    NOTIFICATION_STREAK_SHIELD_USED: string;
 }

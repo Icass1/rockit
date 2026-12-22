@@ -44,6 +44,7 @@ import { useVocabulary } from "@/lib/vocabulary";
 const PAGE_SIZE = 20;
 
 function eventIcon(item: NotificationResponse) {
+    if (item.eventKey === "STREAK_SHIELD_USED") return ShieldCheck;
     if (item.vocabularyKey === "NOTIFICATION_ADMIN_REQUEST_CREATED")
         return ShieldCheck;
     if (item.eventKey.endsWith("FAILED")) return CircleAlert;

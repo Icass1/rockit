@@ -6,7 +6,6 @@ import { formatStatsRange, statsRangeOptions } from "@rockit/shared";
 import { useLiveStatsV2 } from "@/hooks/useLiveStatsV2";
 import { Http } from "@/lib/http";
 import { getLocalEndOfDay, getLocalStartOfDay } from "@/lib/utils/dateUtils";
-import Link from "@/components/Device/AppLink";
 import {
     useLanguage,
     useVocabulary,

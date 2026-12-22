@@ -66,6 +66,8 @@ class MediaSyncSource(SyncSource):
         "album_artist",
         "song",
         "song_artist",
+        "video",
+        "video_artist",
         "artist",
         "media",
     )

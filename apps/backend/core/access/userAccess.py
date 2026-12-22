@@ -511,3 +511,17 @@ class UserAccess:
         user.normalize_loudness = enabled
         await session.commit()
         return Result(code=ResultCode.OK, message="OK", result=True)
+
+    @staticmethod
+    @safe_async
+    async def update_user_mobile_start_page_async(
+        session: AsyncSession, user_id: int, start_in_library: bool
+    ) -> Result[bool]:
+        """Save whether the user's mobile app opens on the library."""
+        user = await session.get(entity=UserRow, ident=user_id)
+        if user is None:
+            logger.error("Cannot update mobile start page: user not found")
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+        user.mobile_start_in_library = start_in_library
+        await session.commit()
+        return Result(code=ResultCode.OK, message="OK", result=True)

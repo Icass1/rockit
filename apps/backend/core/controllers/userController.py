@@ -31,6 +31,7 @@ from core.requests.updateListeningHeatmapRequest import UpdateListeningHeatmapRe
 from core.requests.updateLoudnessNormalizationRequest import (
     UpdateLoudnessNormalizationRequest,
 )
+from core.requests.updateMobileStartPageRequest import UpdateMobileStartPageRequest
 from core.requests.updatePasswordRequest import UpdatePasswordRequest
 from core.requests.updateThemeRequest import UpdateThemeRequest
 from core.requests.updateVolumeRequest import UpdateVolumeRequest
@@ -94,6 +95,7 @@ async def get_user(request: Request) -> UserSettingsResponse:
         volume=user.volume,
         showListeningHeatmap=user.show_listening_heatmap,
         normalizeLoudness=user.normalize_loudness,
+        mobileStartInLibrary=user.mobile_start_in_library,
         theme=user.theme,
         queueType=QueueTypeEnum(user.queue_type_enum),
         repeatMode=RepeatModeEnum(user.repeat_mode_enum),
@@ -199,6 +201,7 @@ async def get_session(request: Request) -> SessionResponse:
         volume=a_result_user.result().volume,
         showListeningHeatmap=a_result_user.result().show_listening_heatmap,
         normalizeLoudness=a_result_user.result().normalize_loudness,
+        mobileStartInLibrary=a_result_user.result().mobile_start_in_library,
         autoAddToLibrary=a_result_user.result().auto_add_downloads_to_library,
         theme=a_result_user.result().theme,
     )
@@ -717,5 +720,25 @@ async def update_loudness_normalization(
     )
     if result.is_not_ok():
         logger.error("Cannot save loudness preference: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
+
+
+@router.post("/mobile-start-page")
+async def update_mobile_start_page(
+    request: Request, payload: UpdateMobileStartPageRequest
+) -> OkResponse:
+    """Persist whether the authenticated user's mobile app opens on the library."""
+    current_user = AuthMiddleware.get_current_user(request=request)
+    if current_user.is_not_ok():
+        logger.error("Cannot identify mobile start page owner: %s", current_user.info())
+        raise HTTPException(status_code=current_user.get_http_code(), detail=current_user.message())
+    result = await User.update_mobile_start_page_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=current_user.result().id,
+        start_in_library=payload.startInLibrary,
+    )
+    if result.is_not_ok():
+        logger.error("Cannot save mobile start page: %s", result.info())
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return OkResponse()

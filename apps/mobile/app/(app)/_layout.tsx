@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@nanostores/react";
 import type { Vocabulary } from "@rockit/shared";
 import {
@@ -15,7 +15,7 @@ import {
     Settings,
     Users,
 } from "@rockit/ui/icons";
-import { Tabs, useRouter, useSegments } from "expo-router";
+import { Tabs, usePathname, useRouter, useSegments } from "expo-router";
 import {
     Pressable,
     StyleSheet,
@@ -111,7 +111,9 @@ function StandaloneTabBar({ onTabPress }: { onTabPress?: () => void }) {
                             onPress={() => {
                                 if (!isFocused) {
                                     onTabPress?.();
-                                    router.replace(tab.path);
+                                    // Navigate (not replace) so system back
+                                    // returns to the page the user came from.
+                                    router.navigate(tab.path);
                                 }
                             }}
                             style={styles.tabItem}
@@ -156,12 +158,26 @@ const createStyles = (theme: DesignTheme) =>
 
 function AppLayoutContent() {
     const router = useRouter();
+    const pathname = usePathname();
+    const pathnameRef = useRef(pathname);
+    // Accounts that start on the library leave home before the tabs mount,
+    // so home is never rendered or fetched.
+    const [openingLibrary, setOpeningLibrary] = useState(false);
+    const [previousPathname, setPreviousPathname] = useState(pathname);
+    if (pathname !== previousPathname) {
+        setPreviousPathname(pathname);
+        if (pathname !== "/") setOpeningLibrary(false);
+    }
     const { bottom: safeBottom } = useSafeAreaInsets();
     const { vocabulary } = useVocabulary();
     const [ready, setReady] = useState(false);
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const theme = useDesignTheme();
+
+    useEffect(() => {
+        pathnameRef.current = pathname;
+    }, [pathname]);
 
     useEffect(() => {
         let cancelled = false;
@@ -173,7 +189,16 @@ function AppLayoutContent() {
                     router.replace("/(auth)/login");
                 } else {
                     await rockIt.init(session);
-                    if (!cancelled) setReady(true);
+                    if (cancelled) return;
+                    // Deep links keep their destination.
+                    if (
+                        session.mobileStartInLibrary &&
+                        pathnameRef.current === "/"
+                    ) {
+                        setOpeningLibrary(true);
+                        router.navigate("/(app)/library");
+                    }
+                    setReady(true);
                 }
             })
             .catch(() => {
@@ -184,7 +209,7 @@ function AppLayoutContent() {
         };
     }, [router, attempt]);
 
-    if (!ready)
+    if (!ready || (openingLibrary && pathname === "/"))
         return (
             <View
                 style={{
@@ -247,6 +272,10 @@ function AppLayoutInner({
             >
                 <Tabs
                     tabBar={() => null}
+                    // Detail pages (album, artist, playlist...) are tabs too:
+                    // keep the full visit history, params included, so back
+                    // returns to the previous page instead of home.
+                    backBehavior="fullHistory"
                     screenOptions={{
                         headerShown: false,
                         sceneStyle: {

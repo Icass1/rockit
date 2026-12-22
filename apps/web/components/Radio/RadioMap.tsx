@@ -34,6 +34,17 @@ interface CountryProperties {
 
 const WORLD_BOUNDS = L.latLngBounds([-85, -Infinity], [85, Infinity]);
 
+/** Map space covered by the floating search panel and the header. */
+function overlayPadding(size: L.Point): {
+    topLeft: L.PointTuple;
+    bottomRight: L.PointTuple;
+} {
+    return {
+        topLeft: size.x >= 768 && size.y >= 404 ? [420, 128] : [24, 180],
+        bottomRight: size.x >= 768 ? [32, 32] : [24, size.y * 0.45],
+    };
+}
+
 function MapBounds({
     selectedCountry,
     countries,
@@ -80,15 +91,50 @@ function MapBounds({
         );
         const bounds = L.geoJSON(selected).getBounds();
         if (!bounds.isValid()) return;
-        const size = map.getSize();
+        const padding = overlayPadding(map.getSize());
         map.fitBounds(bounds, {
             maxZoom: 4,
             animate: false,
-            paddingTopLeft:
-                size.x >= 768 && size.y >= 404 ? [420, 128] : [24, 180],
-            paddingBottomRight: size.x >= 768 ? [32, 32] : [24, size.y * 0.45],
+            paddingTopLeft: padding.topLeft,
+            paddingBottomRight: padding.bottomRight,
         });
     }, [map, selectedCountry, countries]);
+
+    // Popups pan clear of the panel and the header, which Leaflet's own
+    // auto-pan does not know about.
+    useEffect(() => {
+        const panIntoView = ({ popup }: L.PopupEvent): void => {
+            const element = popup.getElement();
+            if (!element) return;
+            const view = map.getContainer().getBoundingClientRect();
+            const box = element.getBoundingClientRect();
+            const { topLeft, bottomRight } = overlayPadding(map.getSize());
+            const offset = (
+                start: number,
+                end: number,
+                min: number,
+                max: number
+            ): number =>
+                start < min ? start - min : end > max ? end - max : 0;
+            const dx = offset(
+                box.left,
+                box.right,
+                view.left + topLeft[0],
+                view.right - bottomRight[0]
+            );
+            const dy = offset(
+                box.top,
+                box.bottom,
+                view.top + topLeft[1],
+                view.bottom - bottomRight[1]
+            );
+            if (dx || dy) map.panBy([dx, dy], { animate: false });
+        };
+        map.on("popupopen", panIntoView);
+        return (): void => {
+            map.off("popupopen", panIntoView);
+        };
+    }, [map]);
 
     return null;
 }
@@ -445,7 +491,7 @@ export default function RadioMap({
                                 }}
                             >
                                 <Tooltip>{station.name}</Tooltip>
-                                <Popup>
+                                <Popup autoPan={false}>
                                     <div className="flex items-center gap-2">
                                         <p className="m-0 font-semibold">
                                             {station.name}

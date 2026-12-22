@@ -230,6 +230,12 @@ img {
     outline: none;
 }
 
+/* Leaflet collapses station copies outside the rendered area to "M0 0";
+   hide them so they leave the tab order and accessibility tree. */
+.radio-map-container path.leaflet-interactive[d="M0 0"] {
+    visibility: hidden;
+}
+
 .radio-map-container .leaflet-dragging .radio-country {
     pointer-events: none;
 }

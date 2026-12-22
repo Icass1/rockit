@@ -28,10 +28,10 @@ test("recently opened uses playable counts from unloaded collection summaries", 
         await page.setViewportSize(viewport);
         await expect(
             section.getByRole("link", { name: /Playlist only/ })
-        ).toContainText("7 medias");
+        ).toContainText("7 media items");
         await expect(
             section.getByRole("link", { name: /Fixture Album/ })
-        ).toContainText("1 media");
+        ).toContainText("1 media item");
         await expect(section).not.toContainText("0 songs");
     }
 });

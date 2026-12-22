@@ -981,3 +981,15 @@ class User:
         if result.is_not_ok():
             logger.error("Cannot update loudness preference: %s", result.info())
         return result
+
+    @staticmethod
+    async def update_mobile_start_page_async(
+        session: AsyncSession, user_id: int, start_in_library: bool
+    ) -> Result[bool]:
+        """Choose whether a user's mobile app opens on the library or on home."""
+        result = await UserAccess.update_user_mobile_start_page_async(
+            session=session, user_id=user_id, start_in_library=start_in_library
+        )
+        if result.is_not_ok():
+            logger.error("Cannot update mobile start page: %s", result.info())
+        return result

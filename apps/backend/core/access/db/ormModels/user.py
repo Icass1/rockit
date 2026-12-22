@@ -59,6 +59,10 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
     normalize_loudness: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # Open the mobile app on the library instead of home.
+    mobile_start_in_library: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     volume: Mapped[float] = mapped_column(DOUBLE_PRECISION, nullable=False, default=1)
     cross_fade_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lang_id: Mapped[int] = mapped_column(
@@ -109,6 +113,7 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         repeat_mode_key: int = 1,
         show_listening_heatmap: bool = True,
         normalize_loudness: bool = True,
+        mobile_start_in_library: bool = False,
         volume: float = 1,
         cross_fade_ms: int = 0,
         lang_id: int = 1,
@@ -133,6 +138,7 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         kwargs["repeat_mode_key"] = repeat_mode_key
         kwargs["show_listening_heatmap"] = show_listening_heatmap
         kwargs["normalize_loudness"] = normalize_loudness
+        kwargs["mobile_start_in_library"] = mobile_start_in_library
         kwargs["volume"] = volume
         kwargs["cross_fade_ms"] = cross_fade_ms
         kwargs["lang_id"] = lang_id

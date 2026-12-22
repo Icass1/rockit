@@ -40,9 +40,14 @@ try {
         Number(text.match(/"port":(\d+)/)?.[1])
     );
     const frontend = await start(
-        ["node_modules/next/dist/bin/next", "start", "-p", "0"],
-        { BACKEND_INTERNAL_URL: `http://127.0.0.1:${backend}` },
-        (text) => Number(text.match(/Local:\s+http:\/\/localhost:(\d+)/)?.[1])
+        // The same server the production image runs.
+        [".next/standalone/apps/web/server.js"],
+        {
+            BACKEND_INTERNAL_URL: `http://127.0.0.1:${backend}`,
+            HOSTNAME: "127.0.0.1",
+            PORT: "0",
+        },
+        (text) => Number(text.match(/Local:\s+http:\/\/[^:\s]+:(\d+)/)?.[1])
     );
     const startTime = Date.now();
     const response = await fetch(`http://127.0.0.1:${frontend}/`, {

@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from core.access.serverUptimeAccess import ForgivenDay, UptimeInterval
 from core.framework.friend.listeningComparison import summarize_listening
 from core.framework.serverUptime import downtime_seconds_by_day, forgiven_days
-from core.utils.streak import current_streak, longest_streak
+from core.utils.streak import current_streak, longest_streak, streak_state
 
 TODAY = date(2026, 12, 22)
 DAY = timedelta(days=1)
@@ -79,10 +79,15 @@ def test_friend_comparison_bridges_forgiven_days() -> None:
     today = datetime(2026, 12, 22, tzinfo=UTC)
     history = {today - offset * DAY: 60_000 for offset in (0, 1, 3, 4)}
     plain = summarize_listening(
-        history=history, start=today - 7 * DAY, today=today.date(), songs=[]
+        history=history,
+        qualified_days={t.date() for t in history},
+        start=today - 7 * DAY,
+        today=today.date(),
+        songs=[],
     )
     forgiving = summarize_listening(
         history=history,
+        qualified_days={t.date() for t in history},
         start=today - 7 * DAY,
         today=today.date(),
         songs=[],
@@ -90,3 +95,27 @@ def test_friend_comparison_bridges_forgiven_days() -> None:
     )
     assert (plain.currentStreak, plain.longestStreak) == (2, 2)
     assert (forgiving.currentStreak, forgiving.longestStreak) == (4, 4)
+
+
+def test_shield_cap_week_away_and_no_banked_progress() -> None:
+    days = days_ago(*range(8, 70))
+    away = streak_state(days, set(), TODAY)
+    assert (away.current, away.shields, away.progress) == (62, 0, 0)
+    assert streak_state(days, set(), TODAY + DAY).current == 0
+    resumed = streak_state([*days, TODAY, TODAY], set(), TODAY)
+    assert (resumed.current, resumed.longest, resumed.progress) == (63, 63, 1)
+
+
+def test_closed_days_only_and_server_outages_are_free() -> None:
+    days = days_ago(*range(1, 8))
+    assert streak_state(days, set(), TODAY).shields == 1
+    assert streak_state(days, set(), TODAY + DAY).shields == 0
+    assert streak_state(days, {TODAY}, TODAY + DAY).shields == 1
+    assert streak_state(days[:-1], set(), TODAY).progress == 6
+
+
+def test_shields_earned_before_selected_range_still_protect_the_record() -> None:
+    days = days_ago(*range(2, 9), 0)
+    result = streak_state(days, set(), TODAY, record_start=TODAY - 2 * DAY)
+    assert (result.current, result.longest, result.shields) == (8, 2, 0)
+    assert streak_state(days_ago(*range(49)), set(), TODAY).shields == 7

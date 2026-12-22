@@ -921,12 +921,14 @@ class User:
         media_id: int,
         time_ms_start: int,
         time_ms_end: int,
+        started_at: datetime | None = None,
     ) -> Result[UserMediaListenIntervalRow]:
         """Insert a new listen interval and return the created row."""
 
         a_result: Result[
             UserMediaListenIntervalRow
         ] = await UserAccess.add_user_media_listen_interval_async(
+            started_at=started_at,
             session=session,
             user_id=user_id,
             media_id=media_id,

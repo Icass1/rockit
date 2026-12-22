@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.friendListeningAccess import FriendListeningAccess
-from core.access.serverUptimeAccess import ServerUptimeAccess
+from core.access.statsAccess import get_streak_days_async
 from core.access.statsV2Access import StatsV2Access
 from core.responses.friend.friendListeningComparisonResponse import (
     FriendListeningComparisonResponse,
@@ -14,7 +14,7 @@ from core.responses.friend.friendListeningComparisonResponse import (
 from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.utils.safeAsyncCall import safe_async
 from core.utils.statsRange import parse_range
-from core.utils.streak import current_streak, longest_streak
+from core.utils.streak import streak_state
 from result import Result, ResultCode
 
 CHART_POINT_LIMIT = 100
@@ -48,25 +48,23 @@ def summarize_listening(
     start: datetime,
     today: date,
     songs: list[StatsRankedItemResponse],
+    qualified_days: set[date],
     forgiven_days: frozenset[date] = frozenset(),
 ) -> FriendListeningSummary:
-    day_totals: dict[date, int] = defaultdict(int)
     months: dict[datetime, int] = defaultdict(int)
     total = 0
     for timestamp, duration in history.items():
         timestamp = timestamp.astimezone(UTC)
-        day_totals[timestamp.date()] += duration
         months[timestamp.replace(day=1, hour=0)] += duration
         if timestamp >= start:
             total += duration
 
     best_month = max(months, key=lambda month: (months[month], month), default=None)
+    streak = streak_state(qualified_days, forgiven_days, today)
     return FriendListeningSummary(
         minutes=total / MS_PER_MINUTE,
-        currentStreak=current_streak(
-            listen_days=day_totals, forgiven_days=forgiven_days, today=today
-        ),
-        longestStreak=longest_streak(listen_days=day_totals, forgiven_days=forgiven_days),
+        currentStreak=streak.current,
+        longestStreak=streak.longest,
         bestMonth=best_month,
         bestMonthMinutes=months[best_month] / MS_PER_MINUTE if best_month else 0,
         topSongs=songs,
@@ -91,10 +89,10 @@ class ListeningComparison:
         if a_history.is_not_ok():
             return Result(code=a_history.code(), message=a_history.message())
         history = a_history.result()
-        a_forgiven = await ServerUptimeAccess.get_forgiven_days_async(session=session)
-        if a_forgiven.is_not_ok():
-            return Result(code=a_forgiven.code(), message=a_forgiven.message())
-        forgiven = a_forgiven.result()
+        a_days = await get_streak_days_async(session=session, user_ids=[user_id, friend_id])
+        if a_days.is_not_ok():
+            return Result(code=a_days.code(), message=a_days.message())
+        qualified, forgiven = a_days.result()
         mine, theirs = history[user_id], history[friend_id]
         a_my_songs = await StatsV2Access.get_top_songs_async(
             session=session,
@@ -132,6 +130,7 @@ class ListeningComparison:
                 points=sample_listening_points(points),
                 mine=summarize_listening(
                     history=mine,
+                    qualified_days=qualified[user_id],
                     start=start,
                     today=today,
                     songs=a_my_songs.result(),
@@ -139,6 +138,7 @@ class ListeningComparison:
                 ),
                 friend=summarize_listening(
                     history=theirs,
+                    qualified_days=qualified[friend_id],
                     start=start,
                     today=today,
                     songs=a_friend_songs.result(),

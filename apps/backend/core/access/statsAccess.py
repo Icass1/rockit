@@ -1,8 +1,9 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from core.access.mediaInfoCte import (
     get_artist_info_cte as _get_artist_info_cte,
 )
@@ -298,32 +299,67 @@ def get_artist_info_cte() -> str:
     return _get_artist_info_cte()
 
 
+def qualifying_days_sql() -> str:
+    """Split positive playback intervals at local midnight before applying the daily goal."""
+    return f"""
+        SELECT user_id, listen_date
+        FROM (
+            SELECT user_id, started_at, ended_at, started_at::date + n AS listen_date
+            FROM (
+                SELECT user_id, started_at,
+                       started_at + duration_ms * INTERVAL '1 millisecond' AS ended_at
+                FROM streak_intervals WHERE duration_ms > 0
+            ) intervals
+            CROSS JOIN LATERAL generate_series(
+                0, (ended_at - INTERVAL '1 microsecond')::date - started_at::date
+            ) AS days(n)
+        ) parts
+        GROUP BY user_id, listen_date
+        HAVING SUM(LEAST(ended_at, listen_date + 1) - GREATEST(started_at, listen_date))
+                   >= {settings.STREAK_MIN_LISTEN_SECONDS} * INTERVAL '1 second'
+            OR BOOL_OR(started_at >= listen_date + 1
+                   - {settings.STREAK_MIDNIGHT_GRACE_SECONDS} * INTERVAL '1 second')
+    """
+
+
+@safe_async
+async def get_streak_days_async(
+    session: AsyncSession, user_ids: list[int], timezone_offset_minutes: int = 0
+) -> Result[tuple[dict[int, set[date]], frozenset[date]]]:
+    sql = text(f"""
+        WITH streak_intervals AS (
+            SELECT user_id,
+                   (date_added AT TIME ZONE 'UTC') - :offset * INTERVAL '1 minute' AS started_at,
+                   time_ms_end::bigint - time_ms_start AS duration_ms
+            FROM core.user_media_listen_interval WHERE user_id IN :user_ids
+        )
+        {qualifying_days_sql()}
+        UNION ALL
+        SELECT NULL::int, forgiven.day FROM ({FORGIVEN_DAYS_SQL}) forgiven
+    """).bindparams(bindparam("user_ids", expanding=True))
+    rows = await session.execute(sql, {"user_ids": user_ids, "offset": timezone_offset_minutes})
+    days: dict[int, set[date]] = {uid: set() for uid in user_ids}
+    forgiven: set[date] = set()
+    for uid, day in rows:
+        if uid is None:
+            forgiven.add(day)
+        else:
+            days[uid].add(day)
+    return Result(code=ResultCode.OK, message="OK", result=(days, frozenset(forgiven)))
+
+
 async def get_streaks_for_users_async(
-    session: AsyncSession, user_ids: list[int]
+    session: AsyncSession, user_ids: list[int], timezone_offset_minutes: int = 0
 ) -> Result[dict[int, int]]:
-    """Calculate friend streaks in one query, including listeners with no history."""
-    from sqlalchemy import bindparam
-
-    @safe_async
-    async def query(session: AsyncSession) -> Result[dict[int, int]]:
-        sql = text(f"""SELECT DISTINCT user_id, DATE(date_added) AS day
-            FROM core.user_media_listened WHERE user_id IN :user_ids
-            UNION ALL
-            SELECT NULL::int AS user_id, forgiven.day FROM ({FORGIVEN_DAYS_SQL}) forgiven
-            """).bindparams(bindparam("user_ids", expanding=True))
-        rows = await session.execute(sql, {"user_ids": user_ids})
-        today = datetime.now(UTC).date()
-        listen_days: dict[int, list[date]] = {user_id: [] for user_id in user_ids}
-        forgiven_days: set[date] = set()
-        for user_id, day in rows:
-            if user_id is None:
-                forgiven_days.add(day)
-            else:
-                listen_days[user_id].append(day)
-        streaks = {
-            user_id: current_streak(listen_days=days, forgiven_days=forgiven_days, today=today)
-            for user_id, days in listen_days.items()
-        }
-        return Result(code=ResultCode.OK, message="OK", result=streaks)
-
-    return await query(session)
+    result = await get_streak_days_async(
+        session=session, user_ids=user_ids, timezone_offset_minutes=timezone_offset_minutes
+    )
+    if result.is_not_ok():
+        return Result(code=result.code(), message=result.message())
+    days, forgiven = result.result()
+    today = (datetime.now(UTC) - timedelta(minutes=timezone_offset_minutes)).date()
+    streaks = {
+        uid: current_streak(listen_days=d, forgiven_days=forgiven, today=today)
+        for uid, d in days.items()
+    }
+    return Result(code=ResultCode.OK, message="OK", result=streaks)

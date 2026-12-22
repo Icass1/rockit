@@ -10,6 +10,7 @@ from core.access.mediaInfoCte import (
     get_artist_info_cte,
     get_media_info_cte,
 )
+from core.access.statsAccess import get_streak_days_async, get_streaks_for_users_async
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.media.image import Image
 from core.responses.statsHeatmapCellResponse import StatsHeatmapCellResponse
@@ -18,7 +19,7 @@ from core.responses.statsMinutesEntryResponse import StatsMinutesEntryResponse
 from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.utils.safeAsyncCall import safe_async
 from core.utils.statsLabels import DAY_NAMES, MONTH_NAMES
-from core.utils.streak import FORGIVEN_DAYS_SQL, current_streak
+from core.utils.streak import StreakState, streak_state
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -82,14 +83,53 @@ class StatsV2SummaryData:
 class StatsV2Access:
     @staticmethod
     @safe_async
+    async def get_streak_state_async(
+        session: AsyncSession,
+        user_id: int,
+        start_date: datetime,
+        end_date: datetime,
+        timezone_offset_minutes: int = 0,
+    ) -> Result[StreakState]:
+        result = await get_streak_days_async(
+            session=session, user_ids=[user_id], timezone_offset_minutes=timezone_offset_minutes
+        )
+        if result.is_not_ok():
+            return Result(code=result.code(), message=result.message())
+        days, forgiven = result.result()
+        offset = timedelta(minutes=timezone_offset_minutes)
+        return Result[StreakState].ok(
+            streak_state(
+                days[user_id],
+                forgiven,
+                (datetime.now(UTC) - offset).date(),
+                record_start=(start_date - offset).date(),
+                record_end=(end_date - offset - timedelta(microseconds=1)).date()
+                + timedelta(days=1),
+            )
+        )
+
+    @staticmethod
+    @safe_async
     async def get_insights_async(
         session: AsyncSession,
         user_id: int,
         start_date: datetime,
         end_date: datetime,
         timezone_offset_minutes: int,
+        streak: StreakState | None = None,
     ) -> Result[StatsInsightsResponse]:
         """Aggregate listening habits and library activity for a date range."""
+        if streak is None:
+            result = await StatsV2Access.get_streak_state_async(
+                session=session,
+                user_id=user_id,
+                start_date=start_date,
+                end_date=end_date,
+                timezone_offset_minutes=timezone_offset_minutes,
+            )
+            if result.is_not_ok():
+                return Result(code=result.code(), message=result.message())
+            streak = result.result()
 
         sql = text(f"""
         WITH {_get_media_info_cte()},
@@ -143,23 +183,6 @@ class StatsV2Access:
             SELECT DATE(local_date_added) AS listen_date, SUM(duration_ms) AS duration_ms
             FROM listens GROUP BY listen_date
         ),
-        streak_days AS (
-            SELECT listen_date, 1 AS listened FROM daily
-            UNION ALL
-            -- Forgiven days without listening join the runs around them uncounted.
-            SELECT forgiven.day, 0 FROM ({FORGIVEN_DAYS_SQL}) forgiven
-            WHERE forgiven.day > (SELECT MIN(listen_date) FROM daily)
-              AND forgiven.day < (SELECT MAX(listen_date) FROM daily)
-              AND NOT EXISTS (SELECT 1 FROM daily WHERE daily.listen_date = forgiven.day)
-        ),
-        streak_groups AS (
-            SELECT listen_date, listened,
-                   listen_date - (ROW_NUMBER() OVER (ORDER BY listen_date))::int AS grp
-            FROM streak_days
-        ),
-        streaks AS (
-            SELECT SUM(listened)::int AS length FROM streak_groups GROUP BY grp
-        ),
         media_totals AS (
             SELECT media_id, SUM(duration_ms) AS listened_ms,
                    MAX(media_duration_ms) AS media_duration_ms
@@ -182,7 +205,6 @@ class StatsV2Access:
         )
         SELECT
             (SELECT COUNT(*) FROM daily) AS active_days,
-            COALESCE((SELECT MAX(length) FROM streaks), 0) AS longest_streak,
             COALESCE((SELECT MAX(duration_ms) FROM listening_sessions), 0) AS longest_session_ms,
             COALESCE((SELECT AVG(duration_ms) FROM listening_sessions), 0) AS average_session_ms,
             COALESCE((SELECT 100.0 * AVG(LEAST(listened_ms::float / NULLIF(media_duration_ms,
@@ -241,7 +263,7 @@ class StatsV2Access:
             message="OK",
             result=StatsInsightsResponse(
                 activeDays=int(row.active_days or 0),
-                longestStreak=int(row.longest_streak or 0),
+                longestStreak=streak.longest,
                 longestSessionMs=int(row.longest_session_ms or 0),
                 averageSessionMs=float(row.average_session_ms or 0),
                 completionRate=round(float(row.completion_rate or 0), 1),
@@ -856,26 +878,9 @@ class StatsV2Access:
         user_id: int,
         timezone_offset_minutes: int = 0,
     ) -> Result[int]:
-        sql = text(f"""
-        SELECT DISTINCT DATE(date_added - (:timezone_offset_minutes * INTERVAL '1 minute')) AS
-        day, TRUE AS listened
-        FROM   core.user_media_listen_interval
-        WHERE  user_id = :user_id
-        UNION ALL
-        SELECT forgiven.day, FALSE AS listened FROM ({FORGIVEN_DAYS_SQL}) forgiven
-        """)
-        rows = (
-            await session.execute(
-                sql,
-                {
-                    "user_id": user_id,
-                    "timezone_offset_minutes": timezone_offset_minutes,
-                },
-            )
-        ).fetchall()
-        streak = current_streak(
-            listen_days=[r.day for r in rows if r.listened],
-            forgiven_days={r.day for r in rows if not r.listened},
-            today=(datetime.now(UTC) - timedelta(minutes=timezone_offset_minutes)).date(),
+        result = await get_streaks_for_users_async(
+            session=session, user_ids=[user_id], timezone_offset_minutes=timezone_offset_minutes
         )
-        return Result(code=ResultCode.OK, message="OK", result=streak)
+        if result.is_not_ok():
+            return Result(code=result.code(), message=result.message())
+        return Result(code=ResultCode.OK, message="OK", result=result.result()[user_id])

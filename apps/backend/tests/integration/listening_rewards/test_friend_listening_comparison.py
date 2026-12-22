@@ -83,4 +83,4 @@ async def test_comparison_uses_exact_utc_windows_and_combines_people(
     ]
     assert data.points[1].start == start + timedelta(hours=6)
     assert (data.mine.minutes, data.friend.minutes) == (9, 9)
-    assert data.friend.longestStreak == 2
+    assert data.friend.longestStreak == 1

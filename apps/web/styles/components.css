@@ -716,42 +716,167 @@ img {
     appearance: none;
 }
 
-/* Downloaded Search songs: primary action over the cover, including keyboard/touch. */
-.search-song-play {
+/* Playback targets. Transform pixels inside the clip, never the rail or hit area. */
+.play-art {
+    position: relative;
+    display: block;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    --play-zoom: 1.06;
+}
+.play-art.play-video {
+    --play-zoom: 1.1;
+}
+.play-art.play-chip {
+    flex: none;
+    border-radius: 0.35rem;
+    --play-zoom: 1;
+}
+.play-art > img,
+.play-collection img,
+.play-collection > [role="img"] {
+    transform-origin: center;
+    transition: scale 420ms cubic-bezier(0.2, 0.65, 0.25, 1);
+}
+.play-veil,
+.play-corner,
+.play-end,
+.play-disc {
+    display: grid;
+    place-items: center;
+}
+.play-veil,
+.play-corner {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.play-veil {
+    background: rgb(0 0 0 / 42%);
+    color: white;
+    opacity: 0;
+    transition: opacity 280ms;
+}
+.play-veil > svg {
+    width: clamp(40px, 32%, 72px);
+    height: auto;
+    filter: drop-shadow(0 2px 6px #0006);
+    scale: 0.88;
+    transition: scale 300ms;
+}
+.play-chip .play-veil > svg {
+    width: 24px;
+}
+.play-corner {
+    bottom: auto;
+    width: 100%;
+    box-sizing: border-box;
+    aspect-ratio: 1;
+    align-items: end;
+    justify-items: end;
+    padding: 6%;
+    border-radius: 0.5rem;
+    transition: background-color 280ms;
+}
+.play-end {
+    flex: none;
+}
+.play-disc {
+    background: white;
+    color: #101010;
+    border-radius: 50%;
+    box-shadow: 0 4px 14px #0009;
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+    opacity: 0;
+    scale: 0.88;
+    transition:
+        opacity 240ms,
+        scale 300ms;
+    pointer-events: none;
+}
+.play-disc > svg {
+    width: 23px;
+    height: 23px;
+}
+.play-target:focus-within .play-veil,
+.play-art:is([data-active="true"], [data-busy="true"]) .play-veil,
+.play-target:focus-within .play-disc,
+.play-disc[aria-pressed="true"] {
     opacity: 1;
-    transition: opacity 160ms ease;
 }
-.search-song-play-icon {
-    transform: scale(1);
-    transition: transform 160ms ease;
+.play-target:focus-within .play-disc,
+.play-disc[aria-pressed="true"] {
+    pointer-events: auto;
+    scale: 1;
 }
-@media (hover: hover) and (pointer: fine) {
-    .search-song-play {
-        opacity: 0;
+.play-target:focus-within .play-veil svg,
+.play-art:is([data-active="true"], [data-busy="true"]) .play-veil svg {
+    scale: 1;
+}
+.play-art[data-download="true"] .play-veil {
+    opacity: 1;
+    background: transparent;
+    place-items: end;
+    padding: 6%;
+}
+.play-art[data-download="true"] .play-veil svg {
+    width: 28px;
+    background: #000b;
+    padding: 6px;
+    border-radius: 50%;
+    scale: 1;
+}
+.play-target:focus-within .play-art > img,
+.play-target:focus-within .play-collection img {
+    scale: var(--play-zoom, 1.06);
+}
+.play-target:focus-within .play-corner {
+    background: #0003;
+}
+@media (hover: hover) {
+    .play-target:hover .play-art > img,
+    .play-target:hover .play-collection img,
+    .play-target:hover .play-collection > [role="img"] {
+        scale: var(--play-zoom, 1.06);
     }
-    .search-song-play-icon {
-        transform: scale(0.8);
-    }
-    .search-song-card:hover .search-song-play,
-    .search-song-card:focus-within .search-song-play,
-    .search-song-play[aria-busy="true"] {
+    .play-target:hover .play-veil,
+    .play-target:hover .play-disc {
         opacity: 1;
     }
-    .search-song-card:hover .search-song-play-icon,
-    .search-song-card:focus-within .search-song-play-icon {
-        transform: scale(1);
+    .play-target:hover .play-veil svg,
+    .play-target:hover .play-disc {
+        scale: 1;
+    }
+    .play-target:hover .play-disc {
+        pointer-events: auto;
+    }
+    .play-target:hover .play-corner {
+        background: #0003;
+    }
+    .play-target .play-disc:hover {
+        scale: 1.07;
     }
 }
-.search-song-play:active .search-song-play-icon {
-    transform: scale(0.94);
+@media (hover: none) {
+    .play-disc {
+        opacity: 1;
+        pointer-events: auto;
+        scale: 1;
+    }
 }
 @media (prefers-reduced-motion: reduce) {
-    .search-song-play,
-    .search-song-play-icon {
-        transition: none;
-    }
-    .search-song-play-icon {
-        transform: none !important;
+    .play-art > img,
+    .play-collection img,
+    .play-collection > [role="img"],
+    .play-disc,
+    .play-veil,
+    .play-veil svg,
+    .play-corner {
+        scale: 1 !important;
+        transition: none !important;
     }
 }
 
@@ -855,4 +980,14 @@ img {
     .player-lyric-line {
         transition: none;
     }
+}
+.selecting-media :is(.play-end, .play-veil) {
+    display: none;
+}
+
+.play-target .play-art.play-video .play-veil > svg {
+    width: clamp(44px, 22%, 72px);
+}
+.play-collection {
+    overflow: hidden;
 }

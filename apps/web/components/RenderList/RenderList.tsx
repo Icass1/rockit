@@ -1,23 +1,23 @@
 "use client";
 
-import { useCallback, type JSX, type ReactNode } from "react";
+import { type JSX, type ReactNode } from "react";
 import Image from "next/image";
 import { BaseArtistResponse } from "@/dto";
 import { EMediaContextLocation } from "@rockit/shared";
 import type { CollectionPager } from "@rockit/shared";
-import { MoreHorizontal, Play } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import {
     getAllPlayableMedia,
     getTotalDuration,
     TListMedia,
     TMedia,
 } from "@/models/types/media";
-import { rockIt } from "@/lib/rockit/rockIt";
 import Artists from "@/components/Artists/Artists";
 import DurationToggle from "@/components/DurationToggle";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import VirtualCollectionList from "@/components/RenderList/VirtualCollectionList";
+import { CollectionPlay } from "@/components/ui/Playback/Playback";
 
 export default function RenderList({
     title,
@@ -50,16 +50,12 @@ export default function RenderList({
 
     const $vocabulary = useVocabulary();
 
-    const handlePlay = useCallback((): void => {
-        if (listPublicId) void rockIt.queueManager.playCollection(listPublicId);
-    }, [listPublicId]);
-
     return (
         <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-4 px-4 md:h-[calc(100vh-12rem)] md:grid-cols-[1fr_2fr] md:gap-20 md:px-8">
             <div className="z-1 flex items-center justify-center">
                 <div className="flex w-full min-w-0 flex-col gap-1">
                     {/* Blurred glow layer */}
-                    <div className="group relative w-full max-w-64 md:max-w-none">
+                    <div className="play-target relative w-full max-w-64 md:max-w-none">
                         <Image
                             src={image}
                             alt=""
@@ -68,28 +64,21 @@ export default function RenderList({
                             height={600}
                             className="absolute inset-0 -z-10 scale-150 rounded-lg opacity-80 blur-[100px] saturate-150 select-none"
                         />
-                        {/* Main image */}
-                        <Image
-                            src={image}
-                            alt={title}
-                            width={600}
-                            height={600}
-                            className="relative h-auto w-full rounded-lg select-none"
-                        />
-                        {coverOverlay && (
-                            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                                {coverOverlay}
-                            </div>
-                        )}
-                        {/* Play button overlay */}
-                        <button
-                            type="button"
-                            onClick={handlePlay}
-                            className="from-primary to-brand-light text-foreground-strong absolute right-2 bottom-2 flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-linear-45 opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105"
-                            aria-label={$vocabulary.PLAY}
-                        >
-                            <Play className="fill-on-media ml-0.5 h-6 w-6" />
-                        </button>
+                        <div className="play-collection overflow-hidden rounded-lg">
+                            <Image
+                                src={image}
+                                alt={title}
+                                width={600}
+                                height={600}
+                                className="relative h-auto w-full rounded-lg select-none"
+                            />
+                            {coverOverlay && (
+                                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                    {coverOverlay}
+                                </div>
+                            )}
+                        </div>
+                        <CollectionPlay id={listPublicId} name={title} />
                     </div>
                     <div className="relative w-full px-2">
                         <h1 className="pt-2 pr-2 text-center text-2xl font-bold text-balance">

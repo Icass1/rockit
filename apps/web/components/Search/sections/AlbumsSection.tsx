@@ -28,20 +28,23 @@ export default function AlbumsSection({
                         key={rockIt.searchManager.getResultKey(album)}
                         media={album}
                     >
-                        <div className="w-36 flex-none cursor-pointer transition md:w-48 md:hover:scale-105">
-                            <Image
-                                sizes="(min-width: 768px) 192px, 144px"
-                                width={350}
-                                height={350}
-                                className="aspect-square w-full rounded-lg object-cover select-none"
-                                src={
-                                    album.imageUrl?.trim() || "/logo-banner.png"
-                                }
-                                alt={$vocabulary.COVER_OF.replace(
-                                    "{name}",
-                                    album.name
-                                )}
-                            />
+                        <div className="w-36 flex-none cursor-pointer transition md:w-48">
+                            <div className="play-collection overflow-hidden rounded-lg">
+                                <Image
+                                    sizes="(min-width: 768px) 192px, 144px"
+                                    width={350}
+                                    height={350}
+                                    className="aspect-square w-full rounded-lg object-cover select-none"
+                                    src={
+                                        album.imageUrl?.trim() ||
+                                        "/logo-banner.png"
+                                    }
+                                    alt={$vocabulary.COVER_OF.replace(
+                                        "{name}",
+                                        album.name
+                                    )}
+                                />
+                            </div>
                             <span className="mt-2 block truncate text-center font-semibold">
                                 {album.name}
                             </span>

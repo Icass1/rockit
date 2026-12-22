@@ -10,6 +10,7 @@ import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import Artists from "@/components/Artists/Artists";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
+import { CollectionPlay } from "@/components/ui/Playback/Playback";
 
 export function ListMedia({
     media: _media,
@@ -55,15 +56,17 @@ export function ListMedia({
                 location={EMediaContextLocation.PLAYLIST}
                 listPublicId={listPublicId}
             >
-                <div className="bg-secondary flex h-fit w-full items-center gap-2 rounded-[0.6rem] p-1.5 text-left">
-                    <Image
-                        src={$media.imageUrl}
-                        alt={$media.name}
-                        width={100}
-                        height={100}
-                        className="h-12 w-12 rounded object-cover select-none"
-                    />
-                    <div className="flex w-full flex-col">
+                <div className="play-target bg-secondary flex h-fit w-full items-center gap-2 rounded-[0.6rem] p-1.5 text-left">
+                    <Link href={$media.url} className="shrink-0">
+                        <Image
+                            src={$media.imageUrl}
+                            alt={$media.name}
+                            width={100}
+                            height={100}
+                            className="h-12 w-12 rounded object-cover select-none"
+                        />
+                    </Link>
+                    <div className="flex min-w-0 flex-1 flex-col">
                         <Link
                             prefetch={false}
                             href={$media.url}
@@ -77,12 +80,18 @@ export function ListMedia({
                             <p className="text-foreground-strong w-fit truncate font-medium">
                                 {$media.name}
                             </p>
+                            <Artists
+                                linkable={false}
+                                className="w-fit text-left"
+                                artists={getMediaArtists($media)}
+                            />
                         </Link>
-                        <Artists
-                            className="w-fit text-left"
-                            artists={getMediaArtists($media)}
-                        />
                     </div>
+                    <CollectionPlay
+                        chip
+                        id={$media.publicId}
+                        name={$media.name}
+                    />
                     <button
                         type="button"
                         onClick={handleToggle}

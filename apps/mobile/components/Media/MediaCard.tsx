@@ -2,6 +2,8 @@ import { memo } from "react";
 import {
     BaseSearchResultsItem,
     getMediaSubtitle,
+    getSearchAlbumPath,
+    isList,
     isSearchResult,
     TMedia,
 } from "@rockit/shared";
@@ -10,6 +12,7 @@ import { Image } from "expo-image";
 import { StyleSheet, Text, View } from "react-native";
 import { useOfflineArtwork } from "@/hooks/useOfflineArtwork";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import { CollectionPlay, PlaybackArt } from "@/components/Media/Playback";
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
@@ -27,6 +30,11 @@ const MediaCardInner = memo(function MediaCardInner({
         isSearchResult(media) ? undefined : media.publicId,
         media.imageUrl
     );
+    const collection = isSearchResult(media)
+        ? getSearchAlbumPath(media)?.split("/").pop()
+        : isList(media)
+          ? media.publicId
+          : undefined;
     return (
         <MediaPressableWrapper
             media={media}
@@ -34,11 +42,27 @@ const MediaCardInner = memo(function MediaCardInner({
             allMedia={!isSearchResult(media) ? [media] : []}
         >
             <View style={styles.container}>
-                <Image
-                    source={imageUrl}
-                    style={[styles.image, aspectRatio !== 1 && { aspectRatio }]}
-                    contentFit="cover"
-                />
+                <View>
+                    <PlaybackArt
+                        id={
+                            collection || isSearchResult(media)
+                                ? undefined
+                                : media.publicId
+                        }
+                    >
+                        <Image
+                            source={imageUrl}
+                            style={[
+                                styles.image,
+                                aspectRatio !== 1 && { aspectRatio },
+                            ]}
+                            contentFit="cover"
+                        />
+                    </PlaybackArt>
+                    {collection && (
+                        <CollectionPlay id={collection} name={media.name} />
+                    )}
+                </View>
                 <View style={styles.info}>
                     <Text style={styles.title} numberOfLines={2}>
                         {media.name}

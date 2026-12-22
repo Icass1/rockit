@@ -21,6 +21,7 @@ import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { toasterManager } from "@/lib/toasterManager";
 import { useVocabulary } from "@/lib/vocabulary";
+import { ChipArtwork, toggleCurrent } from "@/components/Media/Playback";
 import MapViewport from "@/components/Radio/MapViewport";
 import RadioMap from "@/components/Radio/RadioMap";
 
@@ -61,6 +62,7 @@ export default function RadioScreen() {
         setSubmitted(query.trim());
     };
     const act = async (item: Station, action: "play" | "queue" | "save") => {
+        if (action === "play" && toggleCurrent(item.publicId)) return;
         setBusy(item.name);
         try {
             const station = await rockIt.stationManager.resolve(item);
@@ -325,6 +327,13 @@ export default function RadioScreen() {
                                 style={{ flex: 1 }}
                             >
                                 <MediaIdentity
+                                    artwork={
+                                        <ChipArtwork
+                                            id={item.publicId}
+                                            uri={item.imageUrl}
+                                            name={item.name}
+                                        />
+                                    }
                                     title={item.name}
                                     subtitle={
                                         isSearchResult(item)

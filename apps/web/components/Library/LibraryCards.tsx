@@ -29,6 +29,11 @@ import {
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { OfflineIndicator } from "@/components/OfflineIndicator/OfflineIndicator";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    PlaybackArt,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 
 /**
  * Maximum rendered cover size in pixels.
@@ -100,7 +105,7 @@ function LibraryCard({
     children,
 }: LibraryCardProps): JSX.Element {
     const $vocabulary = useVocabulary();
-    const linkClass = `library-item relative flex flex-col select-none transition-transform [-webkit-touch-callout:none] md:hover:scale-105 ${className}`;
+    const linkClass = `library-item play-target relative flex flex-col select-none transition-transform [-webkit-touch-callout:none] ${className}`;
     const isVideo = aspectRatio === "video";
     const fallbackImage =
         media.type === "station"
@@ -121,7 +126,7 @@ function LibraryCard({
     // navigating normally and show no checkbox while selecting.
     const selectable = selectionMode && isZippable(media);
 
-    const toggleCurrent = (): void => {
+    const toggleSelectionHere = (): void => {
         if ("publicId" in media) toggleSelection(media);
     };
 
@@ -131,7 +136,7 @@ function LibraryCard({
         if (!selectable) return;
         event.preventDefault();
         event.stopPropagation();
-        toggleCurrent();
+        toggleSelectionHere();
     };
 
     const handleSelectionKeyDown = (
@@ -141,48 +146,60 @@ function LibraryCard({
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         event.stopPropagation();
-        toggleCurrent();
+        toggleSelectionHere();
     };
 
     const imageBlock = (
-        <div
-            className={
-                isVideo
-                    ? "relative aspect-video w-full overflow-hidden rounded-md"
-                    : "relative"
+        <PlaybackArt
+            id={media.publicId}
+            video={isVideo}
+            disabled={
+                !!href ||
+                selectable ||
+                ((media.type === "video" || media.type === "song") &&
+                    !media.downloaded)
             }
         >
-            {isVideo ? (
-                <Image
-                    alt={name}
-                    src={cardImgSrc}
-                    fill
-                    sizes={COVER_SIZES}
-                    className="object-cover select-none"
-                    onError={(): void => setFailedImage(sourceImage)}
-                />
-            ) : (
-                <Image
-                    alt={name}
-                    src={cardImgSrc}
-                    width={COVER_PX}
-                    height={COVER_PX}
-                    sizes={COVER_SIZES}
-                    className="aspect-square w-full rounded-md object-cover select-none"
-                    onError={(): void => setFailedImage(sourceImage)}
-                />
-            )}
-            <div className="absolute top-1 left-1 flex gap-1">
-                <span className="bg-backdrop/60 text-on-media rounded px-1 text-[10px] leading-4 font-semibold">
-                    {$vocabulary[badge].toUpperCase()}
-                </span>
-                {undownloadedCount !== undefined && undownloadedCount > 0 && (
-                    <span className="bg-backdrop/60 text-on-media flex items-center gap-0.5 rounded px-1 text-[10px] leading-4">
-                        ↓{undownloadedCount}
-                    </span>
+            <div
+                className={
+                    isVideo
+                        ? "play-collection relative aspect-video w-full overflow-hidden rounded-md"
+                        : "play-collection relative overflow-hidden rounded-md"
+                }
+            >
+                {isVideo ? (
+                    <Image
+                        alt={name}
+                        src={cardImgSrc}
+                        fill
+                        sizes={COVER_SIZES}
+                        className="object-cover select-none"
+                        onError={(): void => setFailedImage(sourceImage)}
+                    />
+                ) : (
+                    <Image
+                        alt={name}
+                        src={cardImgSrc}
+                        width={COVER_PX}
+                        height={COVER_PX}
+                        sizes={COVER_SIZES}
+                        className="aspect-square w-full rounded-md object-cover select-none"
+                        onError={(): void => setFailedImage(sourceImage)}
+                    />
                 )}
+                <div className="absolute top-1 left-1 flex gap-1">
+                    <span className="bg-backdrop/60 text-on-media rounded px-1 text-[10px] leading-4 font-semibold">
+                        {$vocabulary[badge].toUpperCase()}
+                    </span>
+                    {undownloadedCount !== undefined &&
+                        undownloadedCount > 0 && (
+                            <span className="bg-backdrop/60 text-on-media flex items-center gap-0.5 rounded px-1 text-[10px] leading-4">
+                                ↓{undownloadedCount}
+                            </span>
+                        )}
+                </div>
             </div>
-        </div>
+        </PlaybackArt>
     );
 
     const titleBlock = (
@@ -268,8 +285,13 @@ function LibraryCard({
                         >
                             {imageBlock}
                             {titleBlock}
+                            <div className="pointer-events-none">
+                                {subtitleBlock}
+                            </div>
                         </Link>
-                        {subtitleBlock}
+                        {!selectable && media.publicId && (
+                            <CollectionPlay id={media.publicId} name={name} />
+                        )}
                         {selectionOverlay}
                         {children}
                     </div>
@@ -291,7 +313,7 @@ function LibraryCard({
                         onClick={(event): void => {
                             if (selectable) {
                                 handleSelectionClick(event);
-                            } else {
+                            } else if (!toggleCurrent(media.publicId)) {
                                 onClick?.(event);
                             }
                         }}
@@ -341,6 +363,7 @@ export function AlbumCard({
             subtitle={
                 <Artists
                     align="center"
+                    linkable={false}
                     artists={album.artists}
                     className="text-muted-foreground text-sm"
                 />
@@ -380,6 +403,7 @@ export function VideoCard({
             subtitle={
                 <Artists
                     align="center"
+                    linkable={false}
                     artists={$video.artists}
                     className="text-muted-foreground text-sm"
                 />
@@ -431,6 +455,7 @@ export function SongCard({
                 <>
                     <Artists
                         align="center"
+                        linkable={false}
                         artists={$song.artists}
                         className="text-muted-foreground text-sm"
                     />

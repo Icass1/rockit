@@ -7,6 +7,7 @@ import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchRail from "@/components/Search/SearchRail";
 import SearchResultCard from "@/components/Search/SearchResultCard";
+import { PlaybackArt } from "@/components/ui/Playback/Playback";
 
 export default function VideosSection({
     videos,
@@ -27,17 +28,24 @@ export default function VideosSection({
                         key={rockIt.searchManager.getResultKey(video)}
                         media={video}
                     >
-                        <div className="w-64 flex-none cursor-pointer transition md:w-80 md:hover:scale-105">
-                            <Image
-                                sizes="(min-width: 768px) 320px, 256px"
-                                width={350}
-                                height={197}
-                                className="aspect-video w-full rounded-lg object-cover select-none"
-                                src={
-                                    video.imageUrl?.trim() || "/logo-banner.png"
-                                }
-                                alt={video.name}
-                            />
+                        <div className="w-64 flex-none cursor-pointer transition md:w-80">
+                            <PlaybackArt
+                                video
+                                id={video.publicId}
+                                disabled={!video.downloaded || !video.publicId}
+                            >
+                                <Image
+                                    sizes="(min-width: 768px) 320px, 256px"
+                                    width={350}
+                                    height={197}
+                                    className="aspect-video w-full rounded-lg object-cover select-none"
+                                    src={
+                                        video.imageUrl?.trim() ||
+                                        "/logo-banner.png"
+                                    }
+                                    alt={video.name}
+                                />
+                            </PlaybackArt>
                             <span className="mt-2 block truncate text-left font-semibold">
                                 {video.name}
                             </span>

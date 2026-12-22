@@ -6,6 +6,7 @@ import type { BaseSearchResultsItem } from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchRail from "@/components/Search/SearchRail";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 function RadioStationCard({
     station,
@@ -20,22 +21,29 @@ function RadioStationCard({
 
     return (
         <div
-            className="w-36 flex-none cursor-pointer transition md:w-48 md:hover:scale-105"
+            className="play-target w-36 flex-none cursor-pointer md:w-48"
             onClick={(): void => {
-                void onPlay(station);
+                if (
+                    !toggleCurrent(
+                        station.publicId ?? station.url?.split("/").pop()
+                    )
+                )
+                    void onPlay(station);
             }}
         >
-            <Image
-                sizes="(min-width: 768px) 192px, 144px"
-                width={350}
-                height={350}
-                className="aspect-square w-full rounded-lg object-cover select-none"
-                src={imgSrc}
-                alt={station.name}
-                loading="lazy"
-                unoptimized
-                onError={(): void => setImgSrc("/radio-placeholder.png")}
-            />
+            <PlaybackArt id={station.publicId ?? station.url?.split("/").pop()}>
+                <Image
+                    sizes="(min-width: 768px) 192px, 144px"
+                    width={350}
+                    height={350}
+                    className="aspect-square w-full rounded-lg object-cover select-none"
+                    src={imgSrc}
+                    alt={station.name}
+                    loading="lazy"
+                    unoptimized
+                    onError={(): void => setImgSrc("/radio-placeholder.png")}
+                />
+            </PlaybackArt>
             <span className="mt-2 block truncate text-center font-semibold">
                 {station.name}
             </span>

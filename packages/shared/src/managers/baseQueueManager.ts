@@ -1826,6 +1826,23 @@ export class BaseQueueManager {
         }
     }
 
+    /** Fetch a chart only on explicit play. Ignore late responses after another selection. */
+    async playHomeCollectionAsync(
+        key: string,
+        tracks?: AutoplayRecommendation[]
+    ): Promise<void> {
+        if (tracks) return this.playHomeMixAsync(tracks);
+        const current = this._beginPlaybackSelection();
+        const { http, notificationManager } = getRockIt();
+        const response = await http.getSpotifyChart(key);
+        if (!current()) return;
+        if (!response.isOk()) {
+            notificationManager.notifyError(response.message);
+            return;
+        }
+        await this.playSpotifyChartAsync(response.result);
+    }
+
     async playSpotifyChartAsync(
         chart: SpotifyChartResponse,
         selected?: BaseSearchResultsItem

@@ -68,6 +68,7 @@ import {
     canSelectForZip,
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
+import { toggleCurrent } from "@/components/Media/Playback";
 import MediaInfoContent from "@/components/MediaInfo/MediaInfoContent";
 
 interface MediaCardProps {
@@ -911,6 +912,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                 ) ?? media;
             show(buildMainMenu(active));
         } else if (isPlayable(media)) {
+            if (toggleCurrent(media.publicId)) return;
             if (listPublicId)
                 void rockIt.queueManager.playCollection(
                     listPublicId,

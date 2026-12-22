@@ -11,6 +11,7 @@ import {
 import { rockIt } from "@/lib/rockit/rockIt";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import ProviderTag from "@/components/ProviderTag/ProviderTag";
+import { CollectionPlay } from "@/components/ui/Playback/Playback";
 
 export default function SearchResultCard({
     media,
@@ -23,10 +24,15 @@ export default function SearchResultCard({
 }): JSX.Element {
     useStore(rockIt.searchManager.resultsAtom);
     const sources = rockIt.searchManager.getSources(media);
-    const albumPath = getSearchAlbumPath(media);
+    const albumPath =
+        getSearchAlbumPath(media) ??
+        (media.type === "playlist" && media.publicId && media.downloaded
+            ? "/playlist/" + media.publicId
+            : undefined);
     const playing = useRef(false);
     const canPlay =
-        media.type === "song" && Boolean(media.downloaded && media.publicId);
+        (media.type === "song" || media.type === "video") &&
+        Boolean(media.downloaded && media.publicId);
     const play = async (): Promise<void> => {
         if (!canPlay || playing.current) return;
         if (
@@ -38,13 +44,39 @@ export default function SearchResultCard({
         }
         playing.current = true;
         try {
-            await rockIt.searchManager.playDownloadedSong(media);
+            if (media.type === "video" && media.publicId) {
+                const result = await rockIt.mediaManager.getMedia(
+                    media.publicId
+                );
+                if (!result.isOk()) {
+                    rockIt.notificationManager.notifyError(result.message);
+                    return;
+                }
+                const video = result.result.media;
+                if (video.type === "video") {
+                    rockIt.queueManager.setMedia([video], video.publicId);
+                    rockIt.queueManager.moveToMedia(video.publicId);
+                    rockIt.mediaPlayerManager.play();
+                }
+            } else await rockIt.searchManager.playDownloadedSong(media);
         } finally {
             playing.current = false;
         }
     };
     const card = (
         <div
+            role={canPlay ? "button" : undefined}
+            tabIndex={canPlay ? 0 : undefined}
+            onKeyDown={
+                canPlay
+                    ? (event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              void play();
+                          }
+                      }
+                    : undefined
+            }
             onClick={canPlay ? play : undefined}
             className={
                 featured
@@ -77,17 +109,32 @@ export default function SearchResultCard({
             location={EMediaContextLocation.SEARCH}
             openOnLeftClick={!albumPath && !canPlay && media.type !== "radio"}
         >
-            {albumPath ? (
-                <Link
-                    href={albumPath}
-                    prefetch={false}
-                    className="focus-visible:outline-ring block rounded-lg focus-visible:outline-2"
-                >
-                    {card}
-                </Link>
-            ) : (
-                card
-            )}
+            <div
+                className={
+                    featured && albumPath
+                        ? "play-target relative flex max-w-xl items-center gap-2"
+                        : "play-target relative w-fit max-w-full"
+                }
+            >
+                {albumPath ? (
+                    <>
+                        <Link
+                            href={albumPath}
+                            prefetch={false}
+                            className="focus-visible:outline-ring block rounded-lg focus-visible:outline-2"
+                        >
+                            {card}
+                        </Link>
+                        <CollectionPlay
+                            id={media.publicId || albumPath.split("/").pop()}
+                            name={media.name}
+                            chip={featured}
+                        />
+                    </>
+                ) : (
+                    card
+                )}
+            </div>
         </MediaContextMenu>
     );
 }

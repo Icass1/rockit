@@ -10,6 +10,7 @@ import { rockIt } from "@/lib/rockit/rockIt";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { OfflineIndicator } from "@/components/OfflineIndicator/OfflineIndicator";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 export default function RecentlyPlayedSong({
     song,
@@ -24,7 +25,7 @@ export default function RecentlyPlayedSong({
     const $vocabulary = useVocabulary();
 
     const handleClick = (): void => {
-        // Set the queue with all songs
+        if (toggleCurrent($song.publicId)) return;
         const playableSongs = songs.filter(isSongWithAlbum);
         if (playableSongs.length > 0) {
             rockIt.queueManager.setMedia(playableSongs, "");
@@ -35,7 +36,7 @@ export default function RecentlyPlayedSong({
 
     return (
         <div
-            className={`${className ?? "w-40 md:w-48"} flex-none cursor-pointer transition md:hover:scale-105`}
+            className={`${className ?? "w-40 md:w-48"} play-target flex-none cursor-pointer`}
         >
             <MediaContextMenu
                 media={$song}
@@ -44,16 +45,18 @@ export default function RecentlyPlayedSong({
             >
                 <div onClick={handleClick}>
                     <div className="relative">
-                        <Image
-                            width={400}
-                            height={400}
-                            className="aspect-square w-full rounded-lg object-cover"
-                            src={$song.imageUrl}
-                            alt={$vocabulary.COVER_OF.replace(
-                                "{name}",
-                                $song.name
-                            )}
-                        />
+                        <PlaybackArt id={$song.publicId}>
+                            <Image
+                                width={400}
+                                height={400}
+                                className="aspect-square w-full rounded-lg object-cover"
+                                src={$song.imageUrl}
+                                alt={$vocabulary.COVER_OF.replace(
+                                    "{name}",
+                                    $song.name
+                                )}
+                            />
+                        </PlaybackArt>
                         <OfflineIndicator
                             publicId={$song.publicId}
                             className="drop-shadow-player-icon absolute top-1 right-1 h-5 w-5"

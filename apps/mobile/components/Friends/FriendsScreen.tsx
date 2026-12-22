@@ -41,6 +41,11 @@ import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 import FriendsListeningComparison from "@/components/Friends/FriendsListeningComparison";
 import ListeningProfileModal from "@/components/Friends/ListeningProfileModal";
+import {
+    ChipArtwork,
+    CollectionPlay,
+    toggleCurrent,
+} from "@/components/Media/Playback";
 
 export default function FriendsScreen() {
     const theme = useDesignTheme();
@@ -569,11 +574,38 @@ export default function FriendsScreen() {
                             }
                             case "activity":
                                 return (
-                                    <MediaIdentity
-                                        title={item.value.mediaName}
-                                        subtitle={item.value.username}
-                                        imageUrl={item.value.mediaImageUrl}
-                                    />
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel={
+                                            v.PLAY + " " + item.value.mediaName
+                                        }
+                                        onPress={() => {
+                                            if (
+                                                !toggleCurrent(
+                                                    item.value.mediaPublicId
+                                                )
+                                            )
+                                                void sharing.playSharedMedia(
+                                                    item.value.mediaPublicId
+                                                );
+                                        }}
+                                    >
+                                        <MediaIdentity
+                                            artwork={
+                                                <ChipArtwork
+                                                    id={
+                                                        item.value.mediaPublicId
+                                                    }
+                                                    uri={
+                                                        item.value.mediaImageUrl
+                                                    }
+                                                    name={item.value.mediaName}
+                                                />
+                                            }
+                                            title={item.value.mediaName}
+                                            subtitle={item.value.username}
+                                        />
+                                    </Pressable>
                                 );
                             case "session": {
                                 const session = item.value;
@@ -631,36 +663,15 @@ export default function FriendsScreen() {
                                 ].includes(share.mediaType);
                                 return (
                                     <>
-                                        <MediaIdentity
-                                            title={share.mediaName}
-                                            subtitle={(item.kind === "inbox"
-                                                ? v.FRIENDS_SHARED_FROM
-                                                : v.FRIENDS_SHARED_TO
-                                            ).replace(
-                                                "{name}",
-                                                item.kind === "inbox"
-                                                    ? share.senderUsername
-                                                    : share.recipientUsername
-                                            )}
-                                            imageUrl={share.mediaImageUrl}
-                                        />
-                                        {share.message && (
-                                            <Text style={copy}>
-                                                {share.message}
-                                            </Text>
-                                        )}
                                         <View
                                             style={{
                                                 flexDirection: "row",
-                                                gap: theme.spacing.sm,
+                                                alignItems: "center",
                                             }}
                                         >
-                                            <ActionButton
-                                                label={
-                                                    collection
-                                                        ? v.FRIENDS_OPEN
-                                                        : v.PLAY
-                                                }
+                                            <Pressable
+                                                accessibilityRole="button"
+                                                style={{ flex: 1 }}
                                                 onPress={() => {
                                                     if (
                                                         item.kind === "inbox" &&
@@ -673,12 +684,69 @@ export default function FriendsScreen() {
                                                         router.push(
                                                             `/(app)/${share.mediaType}/${share.mediaPublicId}`
                                                         );
-                                                    else
+                                                    else if (
+                                                        !toggleCurrent(
+                                                            share.mediaPublicId
+                                                        )
+                                                    )
                                                         void sharing.playSharedMedia(
                                                             share.mediaPublicId
                                                         );
                                                 }}
-                                            />
+                                            >
+                                                <MediaIdentity
+                                                    artwork={
+                                                        !collection ? (
+                                                            <ChipArtwork
+                                                                id={
+                                                                    share.mediaPublicId
+                                                                }
+                                                                uri={
+                                                                    share.mediaImageUrl
+                                                                }
+                                                                name={
+                                                                    share.mediaName
+                                                                }
+                                                            />
+                                                        ) : undefined
+                                                    }
+                                                    title={share.mediaName}
+                                                    subtitle={(item.kind ===
+                                                    "inbox"
+                                                        ? v.FRIENDS_SHARED_FROM
+                                                        : v.FRIENDS_SHARED_TO
+                                                    ).replace(
+                                                        "{name}",
+                                                        item.kind === "inbox"
+                                                            ? share.senderUsername
+                                                            : share.recipientUsername
+                                                    )}
+                                                    imageUrl={
+                                                        share.mediaImageUrl
+                                                    }
+                                                />
+                                            </Pressable>
+                                            {collection &&
+                                                share.mediaType !==
+                                                    "artist" && (
+                                                    <CollectionPlay
+                                                        chip
+                                                        id={share.mediaPublicId}
+                                                        name={share.mediaName}
+                                                    />
+                                                )}
+                                        </View>
+                                        {share.message && (
+                                            <Text style={copy}>
+                                                {share.message}
+                                            </Text>
+                                        )}
+                                        <View
+                                            style={{
+                                                flexDirection: "row",
+                                                gap: theme.spacing.sm,
+                                            }}
+                                        >
                                             <ActionButton
                                                 label={v.DELETE}
                                                 destructive

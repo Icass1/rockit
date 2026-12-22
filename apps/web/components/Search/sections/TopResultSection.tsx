@@ -13,7 +13,7 @@ import {
 } from "@/lib/services/artistService";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchResultCard from "@/components/Search/SearchResultCard";
-import SearchSongPlayButton from "@/components/Search/SearchSongPlayButton";
+import { PlaybackArt } from "@/components/ui/Playback/Playback";
 
 export default function TopResultSection({
     media,
@@ -112,8 +112,20 @@ export default function TopResultSection({
                 <SearchResultCard media={media} featured>
                     <div className="flex items-center gap-5 md:gap-6">
                         <div className="relative shrink-0">
-                            {artwork}
-                            <SearchSongPlayButton song={media} />
+                            <PlaybackArt
+                                chip
+                                id={media.publicId}
+                                disabled={
+                                    !media.downloaded ||
+                                    !media.publicId ||
+                                    !(
+                                        media.type === "song" ||
+                                        media.type === "video"
+                                    )
+                                }
+                            >
+                                {artwork}
+                            </PlaybackArt>
                         </div>
                         <div className="min-w-0 flex-1">
                             {details}

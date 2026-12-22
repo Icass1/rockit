@@ -17,6 +17,11 @@ import {
     useLanguage,
     useVocabulary,
 } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    PlaybackArt,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 
 type RecentlyClickedMedia =
     | BaseAlbumWithSongsResponse
@@ -51,13 +56,27 @@ export default function RecentlyClickedSection({
                 {mediaItems.map((media) => {
                     const content = (
                         <>
-                            <Image
-                                src={media.imageUrl}
-                                alt={media.name}
-                                width={160}
-                                height={160}
-                                className="aspect-square w-full rounded-lg object-cover"
-                            />
+                            <div
+                                className={
+                                    isList(media)
+                                        ? "play-collection overflow-hidden rounded-lg"
+                                        : undefined
+                                }
+                            >
+                                <PlaybackArt
+                                    id={media.publicId}
+                                    disabled={isList(media)}
+                                    video={media.type === "video"}
+                                >
+                                    <Image
+                                        src={media.imageUrl}
+                                        alt={media.name}
+                                        width={160}
+                                        height={160}
+                                        className="aspect-square w-full rounded-lg object-cover"
+                                    />
+                                </PlaybackArt>
+                            </div>
                             <p className="mt-2 truncate text-sm font-semibold">
                                 {media.name}
                             </p>
@@ -80,18 +99,28 @@ export default function RecentlyClickedSection({
 
                     if (isList(media)) {
                         return (
-                            <Link
+                            <div
+                                className="play-target relative w-36 flex-none snap-start md:w-40"
                                 key={media.publicId}
-                                href={media.url}
-                                className="w-36 flex-none snap-start md:w-40"
-                                onClick={() =>
-                                    rockIt.webSocketManager.sendMediaClicked({
-                                        mediaPublicId: media.publicId,
-                                    })
-                                }
                             >
-                                {content}
-                            </Link>
+                                <Link
+                                    href={media.url}
+                                    className="block"
+                                    onClick={() =>
+                                        rockIt.webSocketManager.sendMediaClicked(
+                                            {
+                                                mediaPublicId: media.publicId,
+                                            }
+                                        )
+                                    }
+                                >
+                                    {content}
+                                </Link>
+                                <CollectionPlay
+                                    id={media.publicId}
+                                    name={media.name}
+                                />
+                            </div>
                         );
                     }
 
@@ -99,12 +128,16 @@ export default function RecentlyClickedSection({
                         <button
                             key={media.publicId}
                             type="button"
-                            className="w-36 flex-none snap-start text-left md:w-40"
+                            className="play-target w-36 flex-none snap-start text-left md:w-40"
                             onClick={() => {
                                 rockIt.webSocketManager.sendMediaClicked({
                                     mediaPublicId: media.publicId,
                                 });
-                                if (!isPlayable(media)) return;
+                                if (
+                                    toggleCurrent(media.publicId) ||
+                                    !isPlayable(media)
+                                )
+                                    return;
                                 rockIt.queueManager.setMedia([media], "");
                                 rockIt.queueManager.moveToMedia(media.publicId);
                                 rockIt.mediaPlayerManager.play();

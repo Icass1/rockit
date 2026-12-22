@@ -7,8 +7,8 @@ import { useStore } from "@nanostores/react";
 import { isSongWithAlbum } from "@/models/types/media";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { parseDominantColor } from "@/components/Home/hooks/useDominantColor";
-import PlayButton from "@/components/Home/PlayButton";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 interface QuickAccessCardProps {
     eyebrow: string;
@@ -34,6 +34,7 @@ export default function QuickAccessCard({
 
     function handlePlay(e: React.MouseEvent): void {
         e.stopPropagation();
+        if (toggleCurrent(song.publicId)) return;
         const playableSongs = queue.filter(isSongWithAlbum);
         if (playableSongs.length > 0) {
             rockIt.queueManager.setMedia(playableSongs, "home");
@@ -44,7 +45,7 @@ export default function QuickAccessCard({
 
     return (
         <div
-            className="group relative flex h-full min-h-56 w-full cursor-pointer overflow-hidden rounded-2xl transition-transform duration-300 hover:scale-[1.02]"
+            className="play-target group relative flex h-full min-h-56 w-full cursor-pointer overflow-hidden rounded-2xl transition-transform duration-300 hover:scale-[1.02]"
             onClick={handlePlay}
         >
             <div
@@ -82,28 +83,18 @@ export default function QuickAccessCard({
                 </div>
 
                 <div className="mt-6 flex items-center justify-between">
-                    <Image
-                        src={song.imageUrl}
-                        alt={$vocabulary.COVER_OF.replace("{name}", song.name)}
-                        width={56}
-                        height={56}
-                        className="rounded-lg object-cover shadow-md"
-                    />
-                    <PlayButton
-                        isPlaying={isThisPlaying}
-                        onClick={handlePlay}
-                        label={
-                            isThisPlaying
-                                ? $vocabulary.PAUSE_SONG_NAME.replace(
-                                      "{name}",
-                                      song.name
-                                  )
-                                : $vocabulary.PLAY_SONG_NAME.replace(
-                                      "{name}",
-                                      song.name
-                                  )
-                        }
-                    />
+                    <PlaybackArt chip playing={isThisPlaying}>
+                        <Image
+                            src={song.imageUrl}
+                            alt={$vocabulary.COVER_OF.replace(
+                                "{name}",
+                                song.name
+                            )}
+                            width={56}
+                            height={56}
+                            className="rounded-lg object-cover shadow-md"
+                        />
+                    </PlaybackArt>
                 </div>
             </div>
         </div>

@@ -16,12 +16,11 @@ import {
     ListEnd,
     LoaderCircle,
     MoreHorizontal,
-    Pause,
-    Play,
 } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { PlaybackArt } from "@/components/ui/Playback/Playback";
 
 export default function RadioStationItem({
     station,
@@ -76,32 +75,30 @@ export default function RadioStationItem({
     };
     return (
         <article
-            className={`min-w-0 rounded-xl border p-3 transition ${active ? "border-primary/50 bg-primary/10" : "border-foreground-strong/5 bg-secondary/70 hover:border-foreground-strong/15"} ${list ? "flex flex-wrap items-center gap-3" : "flex flex-col"}`}
+            className={`play-target min-w-0 rounded-xl border p-3 transition ${active ? "border-primary/50 bg-primary/10" : "border-foreground-strong/5 bg-secondary/70 hover:border-foreground-strong/15"} ${list ? "flex flex-wrap items-center gap-3" : "flex flex-col"}`}
         >
             <button
                 onClick={play}
                 aria-label={`${active && playing ? v.PAUSE : v.PLAY}: ${station.name}`}
                 className={`group focus-visible:outline-primary relative shrink-0 cursor-pointer overflow-hidden rounded-lg focus-visible:outline-2 ${list ? "h-14 w-14" : "aspect-square w-full"}`}
             >
-                <Image
-                    src={image}
-                    alt=""
-                    width={250}
-                    height={250}
-                    unoptimized
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                    onError={(): void => setImage("/radio-placeholder.png")}
-                />
-                <span className="bg-backdrop/30 absolute inset-0 flex items-center justify-center">
-                    {active && loading ? (
-                        <LoaderCircle className="text-foreground-strong h-8 w-8 animate-spin" />
-                    ) : active && playing ? (
-                        <Pause className="fill-foreground-strong text-foreground-strong h-8 w-8" />
-                    ) : (
-                        <Play className="fill-foreground-strong text-foreground-strong h-8 w-8" />
-                    )}
-                </span>
+                <PlaybackArt
+                    chip={list}
+                    playing={active && playing}
+                    busy={active && loading}
+                    className="size-full"
+                >
+                    <Image
+                        src={image}
+                        alt=""
+                        width={250}
+                        height={250}
+                        unoptimized
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                        onError={(): void => setImage("/radio-placeholder.png")}
+                    />
+                </PlaybackArt>
             </button>
             <div className={`min-w-0 flex-1 ${list ? "" : "mt-3"}`}>
                 <div className="flex min-w-0 items-center gap-1.5">

@@ -7,6 +7,7 @@ import type { RockitListKey } from "@/models/types/navigationPins";
 import { getRockitListName } from "@/lib/utils/navigationPins";
 import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { CollectionPlay } from "@/components/ui/Playback/Playback";
 
 export default function RockitFeaturedLists(): JSX.Element {
     const vocabulary = useVocabulary();
@@ -29,22 +30,27 @@ export default function RockitFeaturedLists(): JSX.Element {
                         title={name}
                         className="w-40 shrink-0"
                     >
-                        <Link
-                            href={`/playlist/${key}`}
-                            className="focus-visible:outline-foreground-strong block w-40 rounded-lg focus-visible:outline-2"
-                        >
-                            <FeaturedArtwork
-                                kind={key}
-                                label={name}
-                                size={160}
-                            />
-                            <p className="mt-2 truncate text-center font-semibold">
-                                {name}
-                            </p>
-                            <p className="text-muted-foreground truncate text-center text-sm">
-                                {vocabulary.BY} RockIt!
-                            </p>
-                        </Link>
+                        <div className="play-target relative">
+                            <Link
+                                href={`/playlist/${key}`}
+                                className="focus-visible:outline-foreground-strong block w-40 rounded-lg focus-visible:outline-2"
+                            >
+                                <div className="play-collection overflow-hidden rounded-lg">
+                                    <FeaturedArtwork
+                                        kind={key}
+                                        label={name}
+                                        size={160}
+                                    />
+                                </div>
+                                <p className="mt-2 truncate text-center font-semibold">
+                                    {name}
+                                </p>
+                                <p className="text-muted-foreground truncate text-center text-sm">
+                                    {vocabulary.BY} RockIt!
+                                </p>
+                            </Link>
+                            <CollectionPlay name={name} id={key} />
+                        </div>
                     </NavigationPinMenu>
                 );
             })}

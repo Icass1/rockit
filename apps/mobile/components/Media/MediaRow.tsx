@@ -2,6 +2,7 @@ import { memo, ReactNode } from "react";
 import {
     BaseSearchResultsItem,
     getMediaSubtitle,
+    isList,
     isSearchResult,
     TMedia,
 } from "@rockit/shared";
@@ -10,6 +11,7 @@ import { StyleSheet, View } from "react-native";
 import { useOfflineArtwork } from "@/hooks/useOfflineArtwork";
 import { useVocabulary } from "@/lib/vocabulary";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import { ChipArtwork, CollectionPlay } from "@/components/Media/Playback";
 
 interface MediaRowProps {
     media: TMedia | BaseSearchResultsItem;
@@ -30,6 +32,17 @@ function MediaRow({ media, rightElement }: MediaRowProps) {
         >
             <View style={styles.container}>
                 <MediaIdentity
+                    artwork={
+                        !isSearchResult(media) &&
+                        !isList(media) &&
+                        media.type !== "artist" ? (
+                            <ChipArtwork
+                                id={media.publicId}
+                                uri={imageUrl}
+                                name={media.name}
+                            />
+                        ) : undefined
+                    }
                     title={media.name}
                     explicit={
                         media.type === "song" && !isSearchResult(media)
@@ -41,6 +54,13 @@ function MediaRow({ media, rightElement }: MediaRowProps) {
                     imageUrl={imageUrl}
                     round={media.type === "artist"}
                 />
+                {!isSearchResult(media) && isList(media) && (
+                    <CollectionPlay
+                        chip
+                        id={media.publicId}
+                        name={media.name}
+                    />
+                )}
                 {rightElement && (
                     <View style={styles.rightElement}>{rightElement}</View>
                 )}

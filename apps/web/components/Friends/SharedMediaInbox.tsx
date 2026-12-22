@@ -4,10 +4,15 @@ import { useId, useState, type JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useStore } from "@nanostores/react";
-import { ArrowUpRight, Inbox, Music2, Play, Send, Trash2 } from "lucide-react";
+import { Inbox, Music2, Send, Trash2 } from "lucide-react";
 import styles from "@/components/Friends/Friends.module.css";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    PlaybackArt,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 
 export default function SharedMediaInbox(): JSX.Element {
     const { sharingManager } = useRuntimeServices();
@@ -78,6 +83,23 @@ export default function SharedMediaInbox(): JSX.Element {
                             "playlist",
                             "artist",
                         ].includes(item.mediaType);
+                        const cover = item.mediaImageUrl ? (
+                            <Image
+                                src={item.mediaImageUrl}
+                                alt=""
+                                width={66}
+                                height={66}
+                            />
+                        ) : (
+                            <Music2 size={20} />
+                        );
+                        const play = (): void => {
+                            markSeen();
+                            if (!toggleCurrent(item.mediaPublicId))
+                                void sharingManager.playSharedMedia(
+                                    item.mediaPublicId
+                                );
+                        };
                         const titleId = `${listId}-${item.publicId}`;
                         const markSeen = (): void => {
                             if (unread)
@@ -87,28 +109,55 @@ export default function SharedMediaInbox(): JSX.Element {
                         return (
                             <div
                                 key={item.publicId}
-                                className={styles.sharedRow}
+                                className={`play-target ${styles.sharedRow}`}
                                 data-unread={unread}
                             >
-                                <div className={styles.sharedCover} aria-hidden>
-                                    {item.mediaImageUrl ? (
-                                        <Image
-                                            src={item.mediaImageUrl}
-                                            alt=""
-                                            width={66}
-                                            height={66}
-                                        />
-                                    ) : (
-                                        <Music2 size={20} />
-                                    )}
-                                </div>
-
+                                {isCollection ? (
+                                    <Link
+                                        href={`/${item.mediaType}/${item.mediaPublicId}`}
+                                        onClick={markSeen}
+                                        className={styles.sharedCover}
+                                        aria-label={v.FRIENDS_OPEN}
+                                    >
+                                        {cover}
+                                    </Link>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        className={styles.sharedCover}
+                                        aria-label={v.PLAY}
+                                        aria-describedby={titleId}
+                                        onClick={play}
+                                    >
+                                        <PlaybackArt
+                                            chip
+                                            className="size-full"
+                                            id={item.mediaPublicId}
+                                        >
+                                            {cover}
+                                        </PlaybackArt>
+                                    </button>
+                                )}
                                 <div className="min-w-0 flex-1">
                                     <p
                                         id={titleId}
                                         className="text-foreground-strong truncate text-sm font-medium"
                                     >
-                                        {item.mediaName}
+                                        {isCollection ? (
+                                            <Link
+                                                onClick={markSeen}
+                                                href={`/${item.mediaType}/${item.mediaPublicId}`}
+                                            >
+                                                {item.mediaName}
+                                            </Link>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={play}
+                                            >
+                                                {item.mediaName}
+                                            </button>
+                                        )}
                                     </p>
                                     <p className="text-subtle-foreground truncate text-xs">
                                         {view === "inbox"
@@ -128,41 +177,15 @@ export default function SharedMediaInbox(): JSX.Element {
                                     )}
                                 </div>
                                 <div className={styles.sharedActions}>
-                                    {isCollection ? (
-                                        <Link
-                                            href={`/${item.mediaType}/${item.mediaPublicId}`}
-                                            onClick={markSeen}
-                                            className={styles.sharedAction}
-                                            aria-label={v.FRIENDS_OPEN}
-                                            aria-describedby={titleId}
-                                            title={v.FRIENDS_OPEN}
-                                        >
-                                            <ArrowUpRight
-                                                size={18}
-                                                aria-hidden
+                                    {isCollection &&
+                                        item.mediaType !== "artist" && (
+                                            <CollectionPlay
+                                                chip
+                                                name={item.mediaName}
+                                                id={item.mediaPublicId}
+                                                onActivate={markSeen}
                                             />
-                                        </Link>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                markSeen();
-                                                void sharingManager.playSharedMedia(
-                                                    item.mediaPublicId
-                                                );
-                                            }}
-                                            className={styles.sharedAction}
-                                            aria-label={v.PLAY}
-                                            aria-describedby={titleId}
-                                            title={v.PLAY}
-                                        >
-                                            <Play
-                                                size={16}
-                                                fill="currentColor"
-                                                aria-hidden
-                                            />
-                                        </button>
-                                    )}
+                                        )}
                                     <button
                                         type="button"
                                         aria-label={v.DELETE}

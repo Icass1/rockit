@@ -3,8 +3,12 @@
 import { JSX, useMemo, useState } from "react";
 import Link from "next/link";
 import type { StatsRankedItemResponse } from "@/dto";
-import { Play } from "lucide-react";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    PlaybackArt,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 
 interface TopMediaChartProps {
     title: string;
@@ -69,14 +73,21 @@ export default function TopMediaChart({
                                     {index + 1}
                                 </span>
                                 <div className="bg-muted relative h-10 w-10 shrink-0 overflow-hidden rounded-lg">
-                                    {item.imageUrl && (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                            src={item.imageUrl}
-                                            alt=""
-                                            className="h-full w-full object-cover"
-                                        />
-                                    )}
+                                    <PlaybackArt
+                                        chip
+                                        id={item.publicId}
+                                        disabled={!onPlay}
+                                        className="size-full"
+                                    >
+                                        {item.imageUrl && (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                                src={item.imageUrl}
+                                                alt=""
+                                                className="h-full w-full object-cover"
+                                            />
+                                        )}
+                                    </PlaybackArt>
                                 </div>
                                 <div className="relative min-w-0 flex-1">
                                     <p
@@ -97,34 +108,38 @@ export default function TopMediaChart({
                                 <span className="text-muted-foreground relative text-xs font-semibold tabular-nums">
                                     {formatDuration(item.value)}
                                 </span>
-                                {onPlay && (
-                                    <Play
-                                        className="text-disabled-foreground group-hover:text-foreground-strong relative"
-                                        size={15}
-                                        fill="currentColor"
-                                    />
-                                )}
                             </>
                         );
                         const className =
-                            "group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-transparent bg-foreground-strong/3 px-3 py-2 text-left transition-colors hover:border-foreground-strong/10 hover:bg-foreground-strong/6";
+                            "play-target group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-transparent bg-foreground-strong/3 px-3 py-2 text-left transition-colors hover:border-foreground-strong/10 hover:bg-foreground-strong/6";
                         return onPlay ? (
                             <button
                                 key={item.publicId}
                                 type="button"
-                                onClick={() => onPlay(item)}
+                                onClick={() => {
+                                    if (!toggleCurrent(item.publicId))
+                                        onPlay(item);
+                                }}
                                 className={className}
                             >
                                 {body}
                             </button>
                         ) : (
-                            <Link
+                            <div
                                 key={item.publicId}
-                                href={item.href}
-                                className={className}
+                                className="play-target flex min-w-0 items-center gap-2"
                             >
-                                {body}
-                            </Link>
+                                <Link href={item.href} className={className}>
+                                    {body}
+                                </Link>
+                                {item.href.startsWith("/album/") && (
+                                    <CollectionPlay
+                                        chip
+                                        id={item.publicId}
+                                        name={item.name}
+                                    />
+                                )}
+                            </div>
                         );
                     })}
                     {ranked.length > 10 && (

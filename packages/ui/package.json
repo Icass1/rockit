@@ -29,6 +29,7 @@
             "react-native": "./src/streakSvg.native.ts",
             "default": "./src/streakSvg.web.ts"
         },
+        "./featuredArtworkPath": "./src/featuredArtworkPath.ts",
         "./featuredAssets": {
             "browser": "./src/featuredAssets.ts",
             "react-native": "./src/featuredAssets.native.ts",

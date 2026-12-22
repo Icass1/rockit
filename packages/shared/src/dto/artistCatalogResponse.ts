@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const ArtistCatalogResponseSchema = z.object({
-    songIds: z.array(z.string()).default([]),
-    albumIds: z.array(z.string()).default([]),
-    ambiguous: z.boolean().default(false),
-});
+export const ArtistCatalogResponseSchema = z.lazy(() =>
+    z.object({
+        songIds: z.array(z.string()).default([]),
+        albumIds: z.array(z.string()).default([]),
+        ambiguous: z.boolean().default(false),
+    })
+);
 
 export type ArtistCatalogResponse = z.infer<typeof ArtistCatalogResponseSchema>;

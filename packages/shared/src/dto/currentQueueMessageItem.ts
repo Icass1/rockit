@@ -3,15 +3,17 @@
 
 import { z } from "zod";
 
-export const CurrentQueueMessageItemSchema = z.object({
-    startTimeMs: z.number().nullable().default(null),
-    endTimeMs: z.number().nullable().default(null),
-    mediaPublicId: z.string(),
-    listPublicId: z.string().nullable().default(null),
-    queueMediaId: z.number(),
-    randomIndex: z.number(),
-    sortedIndex: z.number(),
-});
+export const CurrentQueueMessageItemSchema = z.lazy(() =>
+    z.object({
+        startTimeMs: z.number().nullable().default(null),
+        endTimeMs: z.number().nullable().default(null),
+        mediaPublicId: z.string(),
+        listPublicId: z.string().nullable().default(null),
+        queueMediaId: z.number(),
+        randomIndex: z.number(),
+        sortedIndex: z.number(),
+    })
+);
 
 export type CurrentQueueMessageItem = z.infer<
     typeof CurrentQueueMessageItemSchema

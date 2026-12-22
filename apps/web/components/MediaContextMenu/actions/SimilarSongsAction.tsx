@@ -1,11 +1,11 @@
 import { useContext, type JSX } from "react";
-import { useRouter } from "next/navigation";
 import { isSearchResult, type TMedia } from "@rockit/shared";
 import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
 import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { Radio } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { useNavigate } from "@/components/Device/DeviceNavigation";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
 import ContextMenuOption from "@/components/ui/ContextMenu/Option";
 
@@ -21,7 +21,7 @@ export default function SimilarSongsAction({
     loading,
     setLoading,
 }: ActionComponentProps): JSX.Element | null {
-    const router = useRouter();
+    const navigate = useNavigate();
     const client = useContext(SyncClientContext);
 
     if (isSearchResult(media) || (media as TMedia).type !== "song") return null;
@@ -64,7 +64,7 @@ export default function SimilarSongsAction({
             rockIt.notificationManager.notifySuccess(
                 vocabulary.SIMILAR_SONGS_PLAYLIST_CREATED
             );
-            router.push(`/playlist/${playlistPublicId}`);
+            navigate(`/playlist/${playlistPublicId}`);
         } catch {
             rockIt.notificationManager.notifyError(
                 vocabulary.ERROR_CREATING_PLAYLIST

@@ -19,6 +19,7 @@ import type {
     ThemeOverride,
 } from "@/models/interfaces/themeContext";
 import { DEFAULT_THEME, parseTheme, THEME_COOKIE } from "@/lib/theme";
+import { useDeviceBoot } from "@/components/Device/deviceBootContext";
 import { UniversalStyleRegistry } from "@/components/providers/UniversalStyleRegistry";
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -39,12 +40,13 @@ function systemThemeIsLight(): boolean {
 }
 
 export function ThemeProvider({
-    initial,
+    initial: rendered,
     children,
 }: {
     initial: ThemePreference;
     children: ReactNode;
 }): JSX.Element {
+    const initial = useDeviceBoot()?.theme ?? rendered;
     const [replacement, setReplacement] = useState<ThemeOverride>();
     const systemLight = useSyncExternalStore(
         subscribeSystemTheme,

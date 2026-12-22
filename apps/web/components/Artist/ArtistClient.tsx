@@ -9,7 +9,6 @@ import {
     type JSX,
 } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import type { ArtistPageResponse } from "@/dto";
 import { EEvent, EMediaContextLocation } from "@rockit/shared";
 import {
@@ -37,6 +36,7 @@ import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import "@/components/Artist/artist.css";
 import ArtistMetadataClient from "@/components/Artist/ArtistMetadataClient";
+import Link from "@/components/Device/AppLink";
 
 export default function ArtistClient({
     initialPage,

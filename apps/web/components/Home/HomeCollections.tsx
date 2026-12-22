@@ -2,7 +2,6 @@
 
 import { useState, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import type { HomeMixPeriod, SpotifyChartSummary } from "@/dto";
 import {
     EMediaContextLocation,
@@ -12,6 +11,7 @@ import {
     type FeaturedCollectionKey,
 } from "@rockit/shared";
 import { FeaturedArtwork } from "@rockit/ui";
+import Link from "@/components/Device/AppLink";
 import HomeMix from "@/components/Home/HomeMix";
 import ChartTracks from "@/components/Home/HomeSpotifyCharts";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";

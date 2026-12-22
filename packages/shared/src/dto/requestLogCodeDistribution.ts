@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const RequestLogCodeDistributionSchema = z.object({
-    code: z.number(),
-    count: z.number(),
-});
+export const RequestLogCodeDistributionSchema = z.lazy(() =>
+    z.object({
+        code: z.number(),
+        count: z.number(),
+    })
+);
 
 export type RequestLogCodeDistribution = z.infer<
     typeof RequestLogCodeDistributionSchema

@@ -189,10 +189,7 @@ def convert_type_to_zod(
                     for arg in type_args
                 ]
                 inner = ", ".join(inner_types)
-                return (
-                    f"z.lazy(() => {base_name}Schema).unwrap().extend("
-                    f"{{ item: z.union([{inner}]) }})"
-                )
+                return f"{base_name}Schema.unwrap().extend({{ item: z.union([{inner}]) }})"
         return "z.any()"
 
     if origin is not None and args and hasattr(origin, "__name__"):
@@ -206,9 +203,7 @@ def convert_type_to_zod(
                 for arg in args
             ]
             inner = ", ".join(inner_types)
-            return (
-                f"z.lazy(() => {base_name}Schema).unwrap().extend({{ item: z.union([{inner}]) }})"
-            )
+            return f"{base_name}Schema.unwrap().extend({{ item: z.union([{inner}]) }})"
 
     if origin is list or origin is Sequence or origin is ABCSequence:
         if args:
@@ -443,10 +438,14 @@ def generate_zod_schema(
         lines.append("    })")
         lines.append(");")
     else:
-        lines.append(f"export const {class_name}Schema = z.object({{")
+        # Lazy, so an app builds only the schemas it uses: constructing all of
+        # them delays the start of every client.
+        lines.append(f"export const {class_name}Schema = z.lazy(() =>")
+        lines.append("    z.object({")
         for field_name, zod_type in fields.items():
-            lines.append(f"    {field_name}: {zod_type},")
-        lines.append("});")
+            lines.append(f"        {field_name}: {zod_type},")
+        lines.append("    })")
+        lines.append(");")
         lines.append(f"\nexport type {class_name} = z.infer<typeof {class_name}Schema>;")
 
     return ("\n".join(lines), schema_refs, has_self_ref)

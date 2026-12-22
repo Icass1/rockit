@@ -7,21 +7,28 @@ export const fallbackVocabulary: VocabularyResponse = {
     currentLang: "en",
 };
 
-/** Missing translations and internal-key placeholders fall back to the workbook. */
+/** Completed vocabularies by their source; a completed one is its own source. */
+const completed = new WeakMap<VocabularyResponse, VocabularyResponse>();
+
+/**
+ * Missing translations and internal-key placeholders fall back to the workbook.
+ * Thousands of texts are merged, several times per start, so each response is
+ * completed once; treat both as immutable.
+ */
 export function completeVocabulary(
     data: VocabularyResponse
 ): VocabularyResponse {
-    return {
-        currentLang: data.currentLang,
-        vocabulary: {
-            ...english,
-            ...Object.fromEntries(
-                Object.entries(data.vocabulary).filter(
-                    ([key, value]) => value.trim() && value.trim() !== key
-                )
-            ),
-        },
-    };
+    const known = completed.get(data);
+    if (known) return known;
+    const vocabulary: Record<string, string> = { ...english };
+    for (const key in data.vocabulary) {
+        const text = data.vocabulary[key].trim();
+        if (text && text !== key) vocabulary[key] = data.vocabulary[key];
+    }
+    const result = { currentLang: data.currentLang, vocabulary };
+    completed.set(data, result);
+    completed.set(result, result);
+    return result;
 }
 
 export function vocabularyText(data: VocabularyResponse): Vocabulary {

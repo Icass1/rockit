@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const LyricsSourceSchema = z.object({
-    kind: z.union([z.literal("lyrics_source")]),
-    provider: z.union([z.literal("LRCLIB")]),
-    sourceId: z.number(),
-});
+export const LyricsSourceSchema = z.lazy(() =>
+    z.object({
+        kind: z.union([z.literal("lyrics_source")]),
+        provider: z.union([z.literal("LRCLIB")]),
+        sourceId: z.number(),
+    })
+);
 
 export type LyricsSource = z.infer<typeof LyricsSourceSchema>;

@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const UpdateTimestampItemSchema = z.object({
-    line: z.number(),
-    timestamp_s: z.number(),
-});
+export const UpdateTimestampItemSchema = z.lazy(() =>
+    z.object({
+        line: z.number(),
+        timestamp_s: z.number(),
+    })
+);
 
 export type UpdateTimestampItem = z.infer<typeof UpdateTimestampItemSchema>;

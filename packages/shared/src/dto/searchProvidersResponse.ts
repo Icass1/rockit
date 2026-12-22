@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { SearchProviderInfoSchema } from "./searchProviderInfo";
 
-export const SearchProvidersResponseSchema = z.object({
-    providers: z.array(z.lazy(() => SearchProviderInfoSchema)),
-});
+export const SearchProvidersResponseSchema = z.lazy(() =>
+    z.object({
+        providers: z.array(z.lazy(() => SearchProviderInfoSchema)),
+    })
+);
 
 export type SearchProvidersResponse = z.infer<
     typeof SearchProvidersResponseSchema

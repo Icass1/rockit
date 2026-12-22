@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const RequestLogTopIpSchema = z.object({
-    ip: z.string(),
-    count: z.number(),
-});
+export const RequestLogTopIpSchema = z.lazy(() =>
+    z.object({
+        ip: z.string(),
+        count: z.number(),
+    })
+);
 
 export type RequestLogTopIp = z.infer<typeof RequestLogTopIpSchema>;

@@ -1,4 +1,4 @@
-import { UserStatsV2ResponseSchema, type UserStatsV2Response } from "@/dto";
+import { StatsRankedItemResponseSchema, type UserStatsV2Response } from "@/dto";
 import { Http } from "@/lib/http";
 import { defineRemoteQuery } from "@/lib/sync/engine/remoteQuery";
 
@@ -12,7 +12,7 @@ export const libraryTopAlbumsQuery = defineRemoteQuery<
     UserStatsV2Response["topAlbums"]
 >({
     name: "library.topAlbums",
-    schema: UserStatsV2ResponseSchema.shape.topAlbums,
+    schema: StatsRankedItemResponseSchema.array(),
     freshForMs: 5 * 60_000,
     fetch: async () => {
         const response = await Http.getUserStatsV2({

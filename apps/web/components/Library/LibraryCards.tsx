@@ -2,7 +2,6 @@
 
 import { JSX, ReactNode, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import {
     BaseAlbumWithoutSongsResponse,
     BasePlaylistWithoutMediasResponse,
@@ -20,6 +19,7 @@ import { isDownloadable } from "@/models/types/media";
 import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import Artists from "@/components/Artists/Artists";
+import Link from "@/components/Device/AppLink";
 import { DownloadStatusIcon } from "@/components/DownloadStatusIcon/DownloadStatusIcon";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
 import {
@@ -144,8 +144,11 @@ function LibraryCard({
         toggleCurrent();
     };
 
+    // Caught here because the image component restarts the loading of every
+    // image that has a handler of its own.
     const imageBlock = (
         <div
+            onErrorCapture={(): void => setFailedImage(sourceImage)}
             className={
                 isVideo
                     ? "relative aspect-video w-full overflow-hidden rounded-md"
@@ -159,7 +162,6 @@ function LibraryCard({
                     fill
                     sizes={COVER_SIZES}
                     className="object-cover select-none"
-                    onError={(): void => setFailedImage(sourceImage)}
                 />
             ) : (
                 <Image
@@ -169,7 +171,6 @@ function LibraryCard({
                     height={COVER_PX}
                     sizes={COVER_SIZES}
                     className="aspect-square w-full rounded-md object-cover select-none"
-                    onError={(): void => setFailedImage(sourceImage)}
                 />
             )}
             <div className="absolute top-1 left-1 flex gap-1">

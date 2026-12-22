@@ -2,12 +2,13 @@
 
 import { useState, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useStore } from "@nanostores/react";
 import type { NavigationPinResponse } from "@rockit/shared";
 import { CalendarDays, Disc3, Heart, History, Pin } from "lucide-react";
 import { getNavigationPinName } from "@/lib/utils/navigationPins";
+import Link from "@/components/Device/AppLink";
+import { useDeviceBoot } from "@/components/Device/deviceBootContext";
 import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -96,7 +97,12 @@ export default function NavigationPins({
     expanded: boolean;
 }): JSX.Element {
     const { navigationPinsManager } = useRuntimeServices();
-    const pins = useStore(navigationPinsManager.pinsAtom);
+    const loaded = useStore(navigationPinsManager.pinsAtom);
+    const status = useStore(navigationPinsManager.statusAtom);
+    const boot = useDeviceBoot();
+    // The device's last pins stand in until the server's list arrives.
+    const pins =
+        boot && status !== "ready" && loaded.length === 0 ? boot.pins : loaded;
     const pending = useStore(navigationPinsManager.pendingAtom);
     const vocabulary = useVocabulary();
     // Both empty SSR and the initial client render have no section or divider.

@@ -1,9 +1,9 @@
 "use client";
 
 import { JSX } from "react";
-import Link from "next/link";
 import { BaseArtistResponse } from "@/dto";
 import { artistPageUrl } from "@/lib/services/artistService";
+import Link from "@/components/Device/AppLink";
 
 export default function Artists({
     artists,

@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const StreakBattleChallengeRequestSchema = z.object({
-    userPublicId: z.string(),
-});
+export const StreakBattleChallengeRequestSchema = z.lazy(() =>
+    z.object({
+        userPublicId: z.string(),
+    })
+);
 
 export type StreakBattleChallengeRequest = z.infer<
     typeof StreakBattleChallengeRequestSchema

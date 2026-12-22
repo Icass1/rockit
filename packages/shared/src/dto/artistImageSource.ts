@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const ArtistImageSourceSchema = z.object({
-    provider: z.string(),
-    externalId: z.string(),
-});
+export const ArtistImageSourceSchema = z.lazy(() =>
+    z.object({
+        provider: z.string(),
+        externalId: z.string(),
+    })
+);
 
 export type ArtistImageSource = z.infer<typeof ArtistImageSourceSchema>;

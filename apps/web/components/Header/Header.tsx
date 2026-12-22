@@ -2,8 +2,8 @@
 
 import type { JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Link from "@/components/Device/AppLink";
 import HeaderBackdrop from "@/components/Header/HeaderBackdrop";
 import HeaderRight from "@/components/Header/HeaderRight";
 import SearchBarInput from "@/components/Search/SearchBarInput";
@@ -20,6 +20,7 @@ export default function Header(): JSX.Element {
                 <Image
                     width={2048}
                     height={614}
+                    sizes="187px"
                     src="/logo-banner.png"
                     alt="RockIt"
                     className="brand-image h-14 w-auto"

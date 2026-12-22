@@ -4,10 +4,12 @@
 import { z } from "zod";
 import { BaseSearchResultsItemSchema } from "./baseSearchResultsItem";
 
-export const SearchProviderResponseSchema = z.object({
-    results: z.array(z.lazy(() => BaseSearchResultsItemSchema)),
-    hasMoreTypes: z.array(z.string()).default([]),
-});
+export const SearchProviderResponseSchema = z.lazy(() =>
+    z.object({
+        results: z.array(z.lazy(() => BaseSearchResultsItemSchema)),
+        hasMoreTypes: z.array(z.string()).default([]),
+    })
+);
 
 export type SearchProviderResponse = z.infer<
     typeof SearchProviderResponseSchema

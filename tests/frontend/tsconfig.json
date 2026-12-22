@@ -14,6 +14,7 @@
                 "apps/mobile/lib/storage/mediaStorage.web.ts"
             ],
             "@/components/Lyrics/*": ["apps/web/components/Lyrics/*"],
+            "@/lib/device/*": ["apps/web/lib/device/*"],
             "@/*": ["packages/shared/src/*"],
             "@rockit/shared": ["packages/shared/src/index.ts"],
             "@rockit/theme": ["packages/theme/src/index.ts"],

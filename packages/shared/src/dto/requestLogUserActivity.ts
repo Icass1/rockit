@@ -3,12 +3,14 @@
 
 import { z } from "zod";
 
-export const RequestLogUserActivitySchema = z.object({
-    userId: z.number().nullable(),
-    username: z.string().nullable(),
-    requestCount: z.number(),
-    avgTimeMs: z.number(),
-});
+export const RequestLogUserActivitySchema = z.lazy(() =>
+    z.object({
+        userId: z.number().nullable(),
+        username: z.string().nullable(),
+        requestCount: z.number(),
+        avgTimeMs: z.number(),
+    })
+);
 
 export type RequestLogUserActivity = z.infer<
     typeof RequestLogUserActivitySchema

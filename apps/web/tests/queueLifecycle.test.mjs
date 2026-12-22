@@ -328,6 +328,28 @@ test("a pending library selection yields to a newer track selection", async () =
     assert.equal(manager.loadingAtom.get(), false);
 });
 
+test("a provisional queue is shown but the server's queue replaces it before media loads", async () => {
+    const e = setup({ seed: null });
+    e.queue.seedQueue(page({ ids: [1, 2], current: 1 }), true);
+    assert.equal(e.queue.currentQueueMediaId, 1);
+    const started = e.queue.init();
+    assert.equal(e.calls.loads, 0);
+    e.take("getQueue").resolve(ok(page({ ids: [3, 4], current: 4 })));
+    await started;
+    assert.equal(e.queue.currentQueueMediaId, 4);
+    assert.equal(e.calls.loads, 1);
+});
+
+test("a provisional queue stays when the server cannot be reached", async () => {
+    const e = setup({ seed: null });
+    e.queue.seedQueue(page({ ids: [1, 2], current: 1 }), true);
+    const started = e.queue.init();
+    e.take("getQueue").resolve(fail());
+    await started;
+    assert.equal(e.queue.currentQueueMediaId, 1);
+    assert.equal(e.calls.loads, 1);
+});
+
 test("native-compatible initialization is idempotent, balanced and preserves the seeded queue on restart", async () => {
     const e = setup();
     const first = e.queue.init();

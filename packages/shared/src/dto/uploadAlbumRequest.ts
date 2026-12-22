@@ -4,11 +4,13 @@
 import { z } from "zod";
 import { UploadSongRequestSchema } from "./uploadSongRequest";
 
-export const UploadAlbumRequestSchema = z.object({
-    title: z.string(),
-    artistNames: z.array(z.string()),
-    songs: z.array(z.lazy(() => UploadSongRequestSchema)),
-    releaseDate: z.string(),
-});
+export const UploadAlbumRequestSchema = z.lazy(() =>
+    z.object({
+        title: z.string(),
+        artistNames: z.array(z.string()),
+        songs: z.array(z.lazy(() => UploadSongRequestSchema)),
+        releaseDate: z.string(),
+    })
+);
 
 export type UploadAlbumRequest = z.infer<typeof UploadAlbumRequestSchema>;

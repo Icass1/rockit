@@ -11,6 +11,8 @@ import {
     Serwist,
     StaleWhileRevalidate,
 } from "serwist";
+import { APP_SHELL_PATH, matchDeviceRoute } from "@/lib/device/deviceRoutes";
+import { loadSessionOffline } from "@/lib/offline/db";
 
 declare global {
     interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -33,7 +35,46 @@ self.addEventListener("fetch", (event) => {
     }
 });
 
+/**
+ * Answer a device route with the app shell, whatever its address: the shell
+ * holds no personal data and renders the screen from this device. Without a
+ * signed-in user here, or before the shell is stored, the server answers.
+ */
+async function openDeviceRoute({
+    event,
+    request,
+}: {
+    event: ExtendableEvent;
+    request: Request;
+}): Promise<Response> {
+    const session = await loadSessionOffline().catch(() => null);
+    const shell = session && (await serwist.matchPrecache(APP_SHELL_PATH));
+    if (shell) return shell;
+    try {
+        const preloaded = (await (event as FetchEvent).preloadResponse) as
+            Response | undefined;
+        return preloaded ?? (await fetch(request));
+    } catch {
+        return (await serwist.matchPrecache("/~offline")) ?? Response.error();
+    }
+}
+
 const runtimeCaching = [
+    {
+        matcher: ({
+            url,
+            request,
+            sameOrigin,
+        }: {
+            url: URL;
+            request: Request;
+            sameOrigin: boolean;
+        }) =>
+            sameOrigin &&
+            request.mode === "navigate" &&
+            matchDeviceRoute(url.pathname) !== null,
+        handler: openDeviceRoute,
+    },
     {
         matcher: ({ url }: { url: URL }) =>
             url.origin !== self.location.origin &&
@@ -174,6 +215,21 @@ const runtimeCaching = [
 
 const serwist = new Serwist({
     precacheEntries: self.__SW_MANIFEST,
+    precacheOptions: {
+        plugins: [
+            {
+                // Every account on this device shares the shell, so it is
+                // fetched signed out.
+                requestWillFetch: async ({ request }) =>
+                    new URL(request.url).pathname === APP_SHELL_PATH
+                        ? new Request(request.url, {
+                              credentials: "omit",
+                              cache: "reload",
+                          })
+                        : request,
+            },
+        ],
+    },
     skipWaiting: true,
     clientsClaim: true,
     navigationPreload: true,

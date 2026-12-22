@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const ArtifactRunSchema = z.object({
-    id: z.number(),
-});
+export const ArtifactRunSchema = z.lazy(() =>
+    z.object({
+        id: z.number(),
+    })
+);
 
 export type ArtifactRun = z.infer<typeof ArtifactRunSchema>;

@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const FriendStatsRequestSchema = z.object({
-    range: z.string().default("7d"),
-});
+export const FriendStatsRequestSchema = z.lazy(() =>
+    z.object({
+        range: z.string().default("7d"),
+    })
+);
 
 export type FriendStatsRequest = z.infer<typeof FriendStatsRequestSchema>;

@@ -4,8 +4,10 @@
 import { z } from "zod";
 import { BookmarkResponseSchema } from "./bookmarkResponse";
 
-export const BookmarkListResponseSchema = z.object({
-    bookmarks: z.array(z.lazy(() => BookmarkResponseSchema)),
-});
+export const BookmarkListResponseSchema = z.lazy(() =>
+    z.object({
+        bookmarks: z.array(z.lazy(() => BookmarkResponseSchema)),
+    })
+);
 
 export type BookmarkListResponse = z.infer<typeof BookmarkListResponseSchema>;

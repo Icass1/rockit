@@ -3,17 +3,19 @@
 
 import { z } from "zod";
 
-export const SpotifyArtistResponseSchema = z.object({
-    type: z.union([z.literal("artist")]).default("artist"),
-    genre: z.string().nullable().default(null),
-    provider: z.string(),
-    publicId: z.string(),
-    url: z.string(),
-    providerUrl: z.string(),
-    name: z.string(),
-    imageUrl: z.string(),
-    dominantColor: z.string(),
-    genres: z.array(z.string()),
-});
+export const SpotifyArtistResponseSchema = z.lazy(() =>
+    z.object({
+        type: z.union([z.literal("artist")]).default("artist"),
+        genre: z.string().nullable().default(null),
+        provider: z.string(),
+        publicId: z.string(),
+        url: z.string(),
+        providerUrl: z.string(),
+        name: z.string(),
+        imageUrl: z.string(),
+        dominantColor: z.string(),
+        genres: z.array(z.string()),
+    })
+);
 
 export type SpotifyArtistResponse = z.infer<typeof SpotifyArtistResponseSchema>;

@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const VibeScoreResponseSchema = z.object({
-    score: z.number(),
-    descriptor: z.string(),
-    sharedArtistsCount: z.number(),
-});
+export const VibeScoreResponseSchema = z.lazy(() =>
+    z.object({
+        score: z.number(),
+        descriptor: z.string(),
+        sharedArtistsCount: z.number(),
+    })
+);
 
 export type VibeScoreResponse = z.infer<typeof VibeScoreResponseSchema>;

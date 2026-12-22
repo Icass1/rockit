@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const StreakResponseSchema = z.object({
-    currentStreak: z.number(),
-});
+export const StreakResponseSchema = z.lazy(() =>
+    z.object({
+        currentStreak: z.number(),
+    })
+);
 
 export type StreakResponse = z.infer<typeof StreakResponseSchema>;

@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const AndroidBuildShareResponseSchema = z.object({
-    url: z.string(),
-});
+export const AndroidBuildShareResponseSchema = z.lazy(() =>
+    z.object({
+        url: z.string(),
+    })
+);
 
 export type AndroidBuildShareResponse = z.infer<
     typeof AndroidBuildShareResponseSchema

@@ -72,6 +72,7 @@ import RenamePlaylistDialog from "@/components/Playlist/RenamePlaylistDialog";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchSourcePicker from "@/components/Search/SearchSourcePicker";
+import ContextMenuBody from "@/components/ui/ContextMenu/Body";
 import ContextMenuContent from "@/components/ui/ContextMenu/Content";
 import ContextMenu from "@/components/ui/ContextMenu/ContextMenu";
 import ContextMenuOption from "@/components/ui/ContextMenu/Option";
@@ -119,18 +120,7 @@ function getMediaCover(media: TMediaWithSearch): string | undefined {
     return media.imageUrl;
 }
 
-export default function MediaContextMenu({
-    children,
-    media,
-    location,
-    listPublicId,
-    openOnLeftClick,
-    sources,
-    triggerClassName,
-    onOpenChange,
-    onPlay,
-    showTimestampCopyLink = false,
-}: {
+interface MediaContextMenuProps {
     children: ReactNode;
     media: TMediaWithSearch;
     location: EMediaContextLocation;
@@ -141,7 +131,43 @@ export default function MediaContextMenu({
     onOpenChange?: (open: boolean) => void;
     onPlay?: () => void | Promise<void>;
     showTimestampCopyLink?: boolean;
-}): JSX.Element {
+}
+
+/** A media item with its menu, whose contents exist once it is opened. */
+export default function MediaContextMenu({
+    children,
+    openOnLeftClick,
+    triggerClassName,
+    onOpenChange,
+    ...menu
+}: MediaContextMenuProps): JSX.Element {
+    return (
+        <ContextMenu onOpenChange={onOpenChange}>
+            <ContextMenuTrigger
+                openOnLeftClick={openOnLeftClick ?? isSearchResult(menu.media)}
+                className={triggerClassName}
+            >
+                {children}
+            </ContextMenuTrigger>
+            <ContextMenuBody>
+                <MediaMenu {...menu} />
+            </ContextMenuBody>
+        </ContextMenu>
+    );
+}
+
+/** The menu's actions and the dialogs they open. */
+function MediaMenu({
+    media,
+    location,
+    listPublicId,
+    sources,
+    onPlay,
+    showTimestampCopyLink = false,
+}: Omit<
+    MediaContextMenuProps,
+    "children" | "openOnLeftClick" | "triggerClassName" | "onOpenChange"
+>): JSX.Element {
     const $vocabulary = useVocabulary();
     const session = useSession();
     const [loading, setLoading] = useState(false);
@@ -166,9 +192,6 @@ export default function MediaContextMenu({
                   (playlist) => playlist.publicId === activeMedia.publicId
               )
             : undefined;
-
-    const isSearch =
-        openOnLeftClick !== undefined ? openOnLeftClick : isSearchResult(media);
 
     const handleAddToPlaylist = async (
         playlist: BasePlaylistWithoutMediasResponse
@@ -237,100 +260,92 @@ export default function MediaContextMenu({
 
     return (
         <>
-            <ContextMenu onOpenChange={onOpenChange}>
-                <ContextMenuTrigger
-                    openOnLeftClick={isSearch}
-                    className={triggerClassName}
-                >
-                    {children}
-                </ContextMenuTrigger>
-                <ContextMenuContent
-                    cover={
-                        featured ? (
-                            <FeaturedArtwork
-                                kind={activeMedia.publicId}
-                                size={48}
-                            />
-                        ) : (
-                            getMediaCover(activeMedia)
-                        )
+            <ContextMenuContent
+                cover={
+                    featured ? (
+                        <FeaturedArtwork
+                            kind={activeMedia.publicId}
+                            size={48}
+                        />
+                    ) : (
+                        getMediaCover(activeMedia)
+                    )
+                }
+                title={activeMedia.name}
+                description={getMediaSubtitle(activeMedia)}
+            >
+                {session &&
+                    activeMedia.publicId &&
+                    activeMedia.type === "song" && (
+                        <SongLikeAction
+                            publicId={activeMedia.publicId}
+                            vocabulary={$vocabulary}
+                        />
+                    )}
+                {session &&
+                    activeMedia.publicId &&
+                    (activeMedia.type === "album" ||
+                        activeMedia.type === "playlist") && (
+                        <CollectionLikeAction {...actionProps} />
+                    )}
+                {sources &&
+                    sources.length > 1 &&
+                    isSearchResult(activeMedia) && (
+                        <SearchSourcePicker
+                            sources={sources}
+                            selected={activeMedia.providerUrl}
+                            onSelect={setSelectedSource}
+                        />
+                    )}
+                {visibleActions.map((item, index) => {
+                    if (item.type === "separator") {
+                        return <ContextMenuSplitter key={`sep-${index}`} />;
                     }
-                    title={activeMedia.name}
-                    description={getMediaSubtitle(activeMedia)}
-                >
-                    {session &&
-                        activeMedia.publicId &&
-                        activeMedia.type === "song" && (
-                            <SongLikeAction
-                                publicId={activeMedia.publicId}
-                                vocabulary={$vocabulary}
-                            />
-                        )}
-                    {session &&
-                        activeMedia.publicId &&
-                        (activeMedia.type === "album" ||
-                            activeMedia.type === "playlist") && (
-                            <CollectionLikeAction {...actionProps} />
-                        )}
-                    {sources &&
-                        sources.length > 1 &&
-                        isSearchResult(activeMedia) && (
-                            <SearchSourcePicker
-                                sources={sources}
-                                selected={activeMedia.providerUrl}
-                                onSelect={setSelectedSource}
-                            />
-                        )}
-                    {visibleActions.map((item, index) => {
-                        if (item.type === "separator") {
-                            return <ContextMenuSplitter key={`sep-${index}`} />;
-                        }
 
-                        const action = item as ActionDef;
-                        const Component = actionComponents[action.id];
-                        if (!Component) return null;
+                    const action = item as ActionDef;
+                    const Component = actionComponents[action.id];
+                    if (!Component) return null;
 
-                        return <Component key={action.id} {...actionProps} />;
-                    })}
-                    {(activeMedia.type === "song" ||
+                    return <Component key={action.id} {...actionProps} />;
+                })}
+                {(activeMedia.type === "song" ||
+                    activeMedia.type === "video") && (
+                    <ContextMenuOption
+                        onClick={() => setInfoMedia(activeMedia)}
+                    >
+                        <Info className="h-5 w-5" />
+                        {$vocabulary.MEDIA_INFO_TITLE}
+                    </ContextMenuOption>
+                )}
+                {ownedPlaylist && (
+                    <ContextMenuOption
+                        onClick={(): void => setShowRenamePlaylist(true)}
+                    >
+                        <Pencil className="h-5 w-5" />
+                        {$vocabulary.PLAYLIST_RENAME}
+                    </ContextMenuOption>
+                )}
+                {!isSearchResult(activeMedia) && (
+                    <CopyLinkAction {...actionProps} />
+                )}
+                {showTimestampCopyLink &&
+                    !isSearchResult(activeMedia) &&
+                    (activeMedia.type === "song" ||
                         activeMedia.type === "video") && (
-                        <ContextMenuOption
-                            onClick={() => setInfoMedia(activeMedia)}
-                        >
-                            <Info className="h-5 w-5" />
-                            {$vocabulary.MEDIA_INFO_TITLE}
-                        </ContextMenuOption>
+                        <CopyLinkAction {...actionProps} withTimestamp />
                     )}
-                    {ownedPlaylist && (
-                        <ContextMenuOption
-                            onClick={(): void => setShowRenamePlaylist(true)}
-                        >
-                            <Pencil className="h-5 w-5" />
-                            {$vocabulary.PLAYLIST_RENAME}
-                        </ContextMenuOption>
-                    )}
-                    {!isSearchResult(activeMedia) && (
-                        <CopyLinkAction {...actionProps} />
-                    )}
-                    {showTimestampCopyLink &&
-                        !isSearchResult(activeMedia) &&
-                        (activeMedia.type === "song" ||
-                            activeMedia.type === "video") && (
-                            <CopyLinkAction {...actionProps} withTimestamp />
-                        )}
-                    {session && !featured && !isSearchResult(activeMedia) && (
-                        <ShareAction {...actionProps} />
-                    )}
-                    {ownedPlaylist && (
-                        <ContextMenuOption
-                            onClick={(): void => setShowPlaylistImage(true)}
-                        >
-                            <ImagePlus className="h-5 w-5" />
-                            {$vocabulary.PLAYLIST_IMAGE_CHANGE}
-                        </ContextMenuOption>
-                    )}
-                </ContextMenuContent>
-            </ContextMenu>
+                {session && !featured && !isSearchResult(activeMedia) && (
+                    <ShareAction {...actionProps} />
+                )}
+                {ownedPlaylist && (
+                    <ContextMenuOption
+                        onClick={(): void => setShowPlaylistImage(true)}
+                    >
+                        <ImagePlus className="h-5 w-5" />
+                        {$vocabulary.PLAYLIST_IMAGE_CHANGE}
+                    </ContextMenuOption>
+                )}
+            </ContextMenuContent>
             {showEditMetadata && (
                 <EditMetadataModal
                     media={media}

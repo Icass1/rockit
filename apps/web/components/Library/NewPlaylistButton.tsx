@@ -2,10 +2,10 @@
 
 import { useContext, useId, useState, type JSX } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { playlistCommands } from "@rockit/shared/lib/sync/domain/commands/playlistCommands";
 import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { Plus } from "lucide-react";
+import { useNavigate } from "@/components/Device/DeviceNavigation";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import { Dialog } from "@/components/ui/Dialog";
 
@@ -18,7 +18,7 @@ export default function NewPlaylistButton({
     const [name, setName] = useState("");
     const [error, setError] = useState("");
     const client = useContext(SyncClientContext);
-    const router = useRouter();
+    const navigate = useNavigate();
     const nameId = useId();
 
     const $vocabulary = useVocabulary();
@@ -32,7 +32,7 @@ export default function NewPlaylistButton({
         // The playlist exists on this device at once; the server confirms it
         // in the background and a rejection is reported by the sync toast.
         const publicId = playlistCommands.create(client, name.trim());
-        router.push(`/playlist/${publicId}`);
+        navigate(`/playlist/${publicId}`);
         closeModal();
     };
 
@@ -87,6 +87,7 @@ export default function NewPlaylistButton({
                                 src="/rockit-background.png"
                                 width={600}
                                 height={600}
+                                sizes="(max-width: 640px) 50vw, 250px"
                                 priority
                             />
                             <Plus className="cover absolute top-0 left-0 aspect-square h-auto w-full rounded-md p-6 select-none" />

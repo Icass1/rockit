@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const SendFriendRequestSchema = z.object({
-    userPublicId: z.string(),
-    message: z.string().nullable().default(null),
-});
+export const SendFriendRequestSchema = z.lazy(() =>
+    z.object({
+        userPublicId: z.string(),
+        message: z.string().nullable().default(null),
+    })
+);
 
 export type SendFriendRequest = z.infer<typeof SendFriendRequestSchema>;

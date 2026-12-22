@@ -2,7 +2,6 @@
 
 import { memo, useContext, useState, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import type { DownloadBrowseGroupResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
 import { SyncClientContext } from "@rockit/ui/headless/sync";
@@ -20,6 +19,7 @@ import {
     X,
 } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
+import Link from "@/components/Device/AppLink";
 import DownloadCoverCard from "@/components/Downloader/DownloadCoverCard";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import ContextMenuContent from "@/components/ui/ContextMenu/Content";

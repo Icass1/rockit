@@ -3,14 +3,16 @@
 
 import { z } from "zod";
 
-export const CurrentMediaMessageSchema = z.object({
-    type: z.union([z.literal("current_media")]).default("current_media"),
-    isPlaybackOwner: z.boolean().default(false),
-    playbackId: z.string(),
-    currentTimeMs: z.number().default(0),
-    mediaPublicId: z.string(),
-    queueMediaId: z.number(),
-    queueType: z.enum(["RANDOM", "SORTED"]),
-});
+export const CurrentMediaMessageSchema = z.lazy(() =>
+    z.object({
+        type: z.union([z.literal("current_media")]).default("current_media"),
+        isPlaybackOwner: z.boolean().default(false),
+        playbackId: z.string(),
+        currentTimeMs: z.number().default(0),
+        mediaPublicId: z.string(),
+        queueMediaId: z.number(),
+        queueType: z.enum(["RANDOM", "SORTED"]),
+    })
+);
 
 export type CurrentMediaMessage = z.infer<typeof CurrentMediaMessageSchema>;

@@ -1,10 +1,10 @@
 "use client";
 
 import { JSX } from "react";
-import Link from "next/link";
 import { useStore } from "@nanostores/react";
 import { Vocabulary } from "@rockit/shared";
 import { ChartLine, Download, Lock } from "lucide-react";
+import Link from "@/components/Device/AppLink";
 import DownloadLibrarySetting from "@/components/Downloader/DownloadLibrarySetting";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";

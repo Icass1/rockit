@@ -3,7 +3,6 @@
 import type { JSX } from "react";
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { EMediaContextLocation, isStation } from "@rockit/shared";
 import type { BaseStationResponse } from "@rockit/shared";
 import { ExplicitBadge } from "@rockit/ui";
@@ -22,6 +21,7 @@ import {
 import { useCurrentMedia, usePlaybackStore } from "@/hooks/usePlaybackStore";
 import { resolveOfflineCoverUrl } from "@/lib/offline/store";
 import Artists from "@/components/Artists/Artists";
+import Link from "@/components/Device/AppLink";
 import LikeButton from "@/components/LikeButton/LikeButton";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { usePlaybackServices } from "@/components/providers/PlaybackProvider";

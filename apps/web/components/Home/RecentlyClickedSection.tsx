@@ -2,7 +2,6 @@
 
 import type { JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import type {
     BaseAlbumWithSongsResponse,
     BasePlaylistWithMediasResponse,
@@ -13,6 +12,7 @@ import type {
 } from "@/dto";
 import { getMediaSubtitle, isList, isPlayable } from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
+import Link from "@/components/Device/AppLink";
 import {
     useLanguage,
     useVocabulary,

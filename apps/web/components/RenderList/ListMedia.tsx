@@ -2,13 +2,13 @@
 
 import { useCallback, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { EMediaContextLocation } from "@rockit/shared";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { getMediaArtists, TListMedia, TMedia } from "@/models/types/media";
 import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import Artists from "@/components/Artists/Artists";
+import Link from "@/components/Device/AppLink";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 
 export function ListMedia({

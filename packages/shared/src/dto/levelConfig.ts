@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const LevelConfigSchema = z.object({
-    level: z.number(),
-    xpRequired: z.number(),
-    title: z.string(),
-});
+export const LevelConfigSchema = z.lazy(() =>
+    z.object({
+        level: z.number(),
+        xpRequired: z.number(),
+        title: z.string(),
+    })
+);
 
 export type LevelConfig = z.infer<typeof LevelConfigSchema>;

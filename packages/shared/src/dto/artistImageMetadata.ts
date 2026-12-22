@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const ArtistImageMetadataSchema = z.object({
-    imageUrl: z.string().default(""),
-    sourceUrl: z.string().default(""),
-    width: z.number().default(0),
-    height: z.number().default(0),
-});
+export const ArtistImageMetadataSchema = z.lazy(() =>
+    z.object({
+        imageUrl: z.string().default(""),
+        sourceUrl: z.string().default(""),
+        width: z.number().default(0),
+        height: z.number().default(0),
+    })
+);
 
 export type ArtistImageMetadata = z.infer<typeof ArtistImageMetadataSchema>;

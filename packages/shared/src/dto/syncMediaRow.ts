@@ -6,13 +6,15 @@ import { BaseStationResponseSchema } from "./baseStationResponse";
 import { SyncSongMediaSchema } from "./syncSongMedia";
 import { SyncVideoMediaSchema } from "./syncVideoMedia";
 
-export const SyncMediaRowSchema = z.object({
-    publicId: z.string(),
-    media: z.union([
-        z.lazy(() => SyncSongMediaSchema),
-        z.lazy(() => SyncVideoMediaSchema),
-        z.lazy(() => BaseStationResponseSchema),
-    ]),
-});
+export const SyncMediaRowSchema = z.lazy(() =>
+    z.object({
+        publicId: z.string(),
+        media: z.union([
+            z.lazy(() => SyncSongMediaSchema),
+            z.lazy(() => SyncVideoMediaSchema),
+            z.lazy(() => BaseStationResponseSchema),
+        ]),
+    })
+);
 
 export type SyncMediaRow = z.infer<typeof SyncMediaRowSchema>;

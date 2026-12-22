@@ -12,22 +12,26 @@ import { RequestLogTimeSeriesPointSchema } from "./requestLogTimeSeriesPoint";
 import { RequestLogTopIpSchema } from "./requestLogTopIp";
 import { RequestLogUserActivitySchema } from "./requestLogUserActivity";
 
-export const RequestLogStatsResponseSchema = z.object({
-    totalRequests: z.number(),
-    timeSeries: z.array(z.lazy(() => RequestLogTimeSeriesPointSchema)),
-    routeStats: z.array(z.lazy(() => RequestLogRouteStatsSchema)),
-    topIps: z.array(z.lazy(() => RequestLogTopIpSchema)),
-    codeDistribution: z.array(z.lazy(() => RequestLogCodeDistributionSchema)),
-    methodDistribution: z.array(
-        z.lazy(() => RequestLogMethodDistributionSchema)
-    ),
-    userActivity: z.array(z.lazy(() => RequestLogUserActivitySchema)),
-    hourlyStats: z.array(z.lazy(() => RequestLogHourlyStatsSchema)),
-    dailyStats: z.array(z.lazy(() => RequestLogDailyStatsSchema)),
-    latencyPercentiles: z.lazy(() => RequestLogLatencyPercentilesSchema),
-    averageTimeMs: z.number(),
-    averageRequestsPerDay: z.number(),
-});
+export const RequestLogStatsResponseSchema = z.lazy(() =>
+    z.object({
+        totalRequests: z.number(),
+        timeSeries: z.array(z.lazy(() => RequestLogTimeSeriesPointSchema)),
+        routeStats: z.array(z.lazy(() => RequestLogRouteStatsSchema)),
+        topIps: z.array(z.lazy(() => RequestLogTopIpSchema)),
+        codeDistribution: z.array(
+            z.lazy(() => RequestLogCodeDistributionSchema)
+        ),
+        methodDistribution: z.array(
+            z.lazy(() => RequestLogMethodDistributionSchema)
+        ),
+        userActivity: z.array(z.lazy(() => RequestLogUserActivitySchema)),
+        hourlyStats: z.array(z.lazy(() => RequestLogHourlyStatsSchema)),
+        dailyStats: z.array(z.lazy(() => RequestLogDailyStatsSchema)),
+        latencyPercentiles: z.lazy(() => RequestLogLatencyPercentilesSchema),
+        averageTimeMs: z.number(),
+        averageRequestsPerDay: z.number(),
+    })
+);
 
 export type RequestLogStatsResponse = z.infer<
     typeof RequestLogStatsResponseSchema

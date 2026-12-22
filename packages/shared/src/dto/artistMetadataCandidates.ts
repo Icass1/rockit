@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { ArtistMetadataIdentitySchema } from "./artistMetadataIdentity";
 
-export const ArtistMetadataCandidatesSchema = z.object({
-    candidates: z.array(z.lazy(() => ArtistMetadataIdentitySchema)),
-});
+export const ArtistMetadataCandidatesSchema = z.lazy(() =>
+    z.object({
+        candidates: z.array(z.lazy(() => ArtistMetadataIdentitySchema)),
+    })
+);
 
 export type ArtistMetadataCandidates = z.infer<
     typeof ArtistMetadataCandidatesSchema

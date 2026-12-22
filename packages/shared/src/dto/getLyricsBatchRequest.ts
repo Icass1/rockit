@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const GetLyricsBatchRequestSchema = z.object({
-    publicIds: z.array(z.string()),
-});
+export const GetLyricsBatchRequestSchema = z.lazy(() =>
+    z.object({
+        publicIds: z.array(z.string()),
+    })
+);
 
 export type GetLyricsBatchRequest = z.infer<typeof GetLyricsBatchRequestSchema>;

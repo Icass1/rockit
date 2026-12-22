@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const RecommendationTrackRequestSchema = z.object({
-    artist: z.string(),
-    track: z.string(),
-});
+export const RecommendationTrackRequestSchema = z.lazy(() =>
+    z.object({
+        artist: z.string(),
+        track: z.string(),
+    })
+);
 
 export type RecommendationTrackRequest = z.infer<
     typeof RecommendationTrackRequestSchema

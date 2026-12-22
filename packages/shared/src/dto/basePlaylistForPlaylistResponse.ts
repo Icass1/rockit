@@ -69,48 +69,29 @@ export const BasePlaylistForPlaylistResponseSchema: z.ZodType<BasePlaylistForPla
             itemCount: z.number().default(0),
             medias: z.array(
                 z.union([
-                    z
-                        .lazy(() => PlaylistResponseItemSchema)
-                        .unwrap()
-                        .extend({
-                            item: z.union([
-                                z.lazy(() => BaseSongWithAlbumResponseSchema),
-                            ]),
-                        }),
-                    z
-                        .lazy(() => PlaylistResponseItemSchema)
-                        .unwrap()
-                        .extend({
-                            item: z.union([
-                                z.lazy(() => BaseVideoResponseSchema),
-                            ]),
-                        }),
-                    z
-                        .lazy(() => PlaylistResponseItemSchema)
-                        .unwrap()
-                        .extend({
-                            item: z.union([
-                                z.lazy(() => BaseStationResponseSchema),
-                            ]),
-                        }),
-                    z
-                        .lazy(() => PlaylistResponseItemSchema)
-                        .unwrap()
-                        .extend({
-                            item: z.union([
-                                z.lazy(
-                                    () => BasePlaylistForPlaylistResponseSchema
-                                ),
-                            ]),
-                        }),
-                    z
-                        .lazy(() => PlaylistResponseItemSchema)
-                        .unwrap()
-                        .extend({
-                            item: z.union([
-                                z.lazy(() => BaseAlbumWithSongsResponseSchema),
-                            ]),
-                        }),
+                    PlaylistResponseItemSchema.unwrap().extend({
+                        item: z.union([
+                            z.lazy(() => BaseSongWithAlbumResponseSchema),
+                        ]),
+                    }),
+                    PlaylistResponseItemSchema.unwrap().extend({
+                        item: z.union([z.lazy(() => BaseVideoResponseSchema)]),
+                    }),
+                    PlaylistResponseItemSchema.unwrap().extend({
+                        item: z.union([
+                            z.lazy(() => BaseStationResponseSchema),
+                        ]),
+                    }),
+                    PlaylistResponseItemSchema.unwrap().extend({
+                        item: z.union([
+                            z.lazy(() => BasePlaylistForPlaylistResponseSchema),
+                        ]),
+                    }),
+                    PlaylistResponseItemSchema.unwrap().extend({
+                        item: z.union([
+                            z.lazy(() => BaseAlbumWithSongsResponseSchema),
+                        ]),
+                    }),
                 ])
             ),
             contributors: z.array(z.lazy(() => PlaylistContributorSchema)),

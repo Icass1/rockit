@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const MoveQueueItemRequestSchema = z.object({
-    destinationIndex: z.number(),
-    queueType: z.enum(["RANDOM", "SORTED"]),
-});
+export const MoveQueueItemRequestSchema = z.lazy(() =>
+    z.object({
+        destinationIndex: z.number(),
+        queueType: z.enum(["RANDOM", "SORTED"]),
+    })
+);
 
 export type MoveQueueItemRequest = z.infer<typeof MoveQueueItemRequestSchema>;

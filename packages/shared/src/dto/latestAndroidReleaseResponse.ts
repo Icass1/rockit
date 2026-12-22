@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { LatestAndroidApkResponseSchema } from "./latestAndroidApkResponse";
 
-export const LatestAndroidReleaseResponseSchema = z.object({
-    apk: z.lazy(() => LatestAndroidApkResponseSchema).nullable(),
-});
+export const LatestAndroidReleaseResponseSchema = z.lazy(() =>
+    z.object({
+        apk: z.lazy(() => LatestAndroidApkResponseSchema).nullable(),
+    })
+);
 
 export type LatestAndroidReleaseResponse = z.infer<
     typeof LatestAndroidReleaseResponseSchema

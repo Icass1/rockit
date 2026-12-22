@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const UpdateMobileStartPageRequestSchema = z.object({
-    startInLibrary: z.boolean(),
-});
+export const UpdateMobileStartPageRequestSchema = z.lazy(() =>
+    z.object({
+        startInLibrary: z.boolean(),
+    })
+);
 
 export type UpdateMobileStartPageRequest = z.infer<
     typeof UpdateMobileStartPageRequestSchema

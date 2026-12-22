@@ -14,18 +14,20 @@ import type { VocabularyResponse } from "@/dto";
 import type { Vocabulary } from "@rockit/shared/models/types/vocabulary";
 import { completeVocabulary, fallbackVocabulary } from "@/lib/i18n/vocabulary";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { useDeviceBoot } from "@/components/Device/deviceBootContext";
 
 const VocabularyContext = createContext<VocabularyResponse>(fallbackVocabulary);
 
 /** Server props are the render input; effects only bridge legacy runtime notifications. */
 export function VocabularyProvider({
-    initial,
+    initial: rendered,
     children,
 }: {
     initial: VocabularyResponse;
     children: ReactNode;
 }): JSX.Element {
     const router = useRouter();
+    const initial = useDeviceBoot()?.vocabulary ?? rendered;
     const [replacement, setReplacement] = useState<{
         source: VocabularyResponse;
         data: VocabularyResponse;

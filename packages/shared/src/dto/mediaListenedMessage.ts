@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const MediaListenedMessageSchema = z.object({
-    type: z.union([z.literal("media_listened")]).default("media_listened"),
-    publicId: z.string(),
-});
+export const MediaListenedMessageSchema = z.lazy(() =>
+    z.object({
+        type: z.union([z.literal("media_listened")]).default("media_listened"),
+        publicId: z.string(),
+    })
+);
 
 export type MediaListenedMessage = z.infer<typeof MediaListenedMessageSchema>;

@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const SearchRequestSchema = z.object({
-    query: z.string(),
-    includeSources: z.boolean().default(false),
-});
+export const SearchRequestSchema = z.lazy(() =>
+    z.object({
+        query: z.string(),
+        includeSources: z.boolean().default(false),
+    })
+);
 
 export type SearchRequest = z.infer<typeof SearchRequestSchema>;

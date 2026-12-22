@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const PinNavigationRequestSchema = z.object({
-    publicId: z.string(),
-});
+export const PinNavigationRequestSchema = z.lazy(() =>
+    z.object({
+        publicId: z.string(),
+    })
+);
 
 export type PinNavigationRequest = z.infer<typeof PinNavigationRequestSchema>;

@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const LibraryResponseItemSchema = z.object({
-    item: z.any(),
-    addedAt: z.iso.datetime(),
-});
+export const LibraryResponseItemSchema = z.lazy(() =>
+    z.object({
+        item: z.any(),
+        addedAt: z.iso.datetime(),
+    })
+);
 
 export type LibraryResponseItem = z.infer<typeof LibraryResponseItemSchema>;

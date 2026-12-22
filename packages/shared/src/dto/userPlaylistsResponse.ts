@@ -4,8 +4,10 @@
 import { z } from "zod";
 import { BasePlaylistWithMediasResponseSchema } from "./basePlaylistWithMediasResponse";
 
-export const UserPlaylistsResponseSchema = z.object({
-    playlists: z.array(z.lazy(() => BasePlaylistWithMediasResponseSchema)),
-});
+export const UserPlaylistsResponseSchema = z.lazy(() =>
+    z.object({
+        playlists: z.array(z.lazy(() => BasePlaylistWithMediasResponseSchema)),
+    })
+);
 
 export type UserPlaylistsResponse = z.infer<typeof UserPlaylistsResponseSchema>;

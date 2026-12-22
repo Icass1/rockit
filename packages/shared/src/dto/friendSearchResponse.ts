@@ -4,8 +4,10 @@
 import { z } from "zod";
 import { UserSearchResultSchema } from "./userSearchResult";
 
-export const FriendSearchResponseSchema = z.object({
-    results: z.array(z.lazy(() => UserSearchResultSchema)),
-});
+export const FriendSearchResponseSchema = z.lazy(() =>
+    z.object({
+        results: z.array(z.lazy(() => UserSearchResultSchema)),
+    })
+);
 
 export type FriendSearchResponse = z.infer<typeof FriendSearchResponseSchema>;

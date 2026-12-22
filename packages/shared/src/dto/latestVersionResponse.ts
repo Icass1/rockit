@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const LatestVersionResponseSchema = z.object({
-    version: z.string(),
-    apkUrl: z.string(),
-});
+export const LatestVersionResponseSchema = z.lazy(() =>
+    z.object({
+        version: z.string(),
+        apkUrl: z.string(),
+    })
+);
 
 export type LatestVersionResponse = z.infer<typeof LatestVersionResponseSchema>;

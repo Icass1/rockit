@@ -141,6 +141,7 @@ export class IndexedDbSyncStorage implements SyncStorage {
     private generation = 0;
     /** Rows written since the last load; a compaction keeps their records. */
     private touchedSinceLoad = new Set<string>();
+    private preloaded: Promise<SyncStorageSnapshot> | null = null;
     /** The running compaction, for tests and ``close``. */
     compaction: Promise<void> = Promise.resolve();
 
@@ -183,7 +184,20 @@ export class IndexedDbSyncStorage implements SyncStorage {
         return this.db;
     }
 
+    /** Start reading now; the next ``load`` returns this read. */
+    preload(): void {
+        this.preloaded ??= this.read();
+        // ``load`` reports a failure; until then it is not an unhandled one.
+        this.preloaded.catch(() => undefined);
+    }
+
     async load(): Promise<SyncStorageSnapshot> {
+        const preloaded = this.preloaded;
+        this.preloaded = null;
+        return preloaded ?? this.read();
+    }
+
+    private async read(): Promise<SyncStorageSnapshot> {
         const db = await this.open();
         const tx = db.transaction(ROW_STORES, "readonly");
         const chunkStore = tx.objectStore("chunks");

@@ -10,18 +10,20 @@ import { BaseSongWithAlbumResponseSchema } from "./baseSongWithAlbumResponse";
 import { BaseStationResponseSchema } from "./baseStationResponse";
 import { BaseVideoResponseSchema } from "./baseVideoResponse";
 
-export const StartDownloadFromUrlResponseSchema = z.object({
-    data: z.union([
-        z.lazy(() => BaseSongWithAlbumResponseSchema),
-        z.lazy(() => BaseVideoResponseSchema),
-        z.lazy(() => BasePlaylistWithoutMediasResponseSchema),
-        z.lazy(() => BasePlaylistWithMediasResponseSchema),
-        z.lazy(() => BaseAlbumWithSongsResponseSchema),
-        z.lazy(() => BaseArtistResponseSchema),
-        z.lazy(() => BaseStationResponseSchema),
-    ]),
-    downloadGroupId: z.string(),
-});
+export const StartDownloadFromUrlResponseSchema = z.lazy(() =>
+    z.object({
+        data: z.union([
+            z.lazy(() => BaseSongWithAlbumResponseSchema),
+            z.lazy(() => BaseVideoResponseSchema),
+            z.lazy(() => BasePlaylistWithoutMediasResponseSchema),
+            z.lazy(() => BasePlaylistWithMediasResponseSchema),
+            z.lazy(() => BaseAlbumWithSongsResponseSchema),
+            z.lazy(() => BaseArtistResponseSchema),
+            z.lazy(() => BaseStationResponseSchema),
+        ]),
+        downloadGroupId: z.string(),
+    })
+);
 
 export type StartDownloadFromUrlResponse = z.infer<
     typeof StartDownloadFromUrlResponseSchema

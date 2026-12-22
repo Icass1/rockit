@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const NotificationReplacementSchema = z.object({
-    key: z.string(),
-    value: z.string(),
-});
+export const NotificationReplacementSchema = z.lazy(() =>
+    z.object({
+        key: z.string(),
+        value: z.string(),
+    })
+);
 
 export type NotificationReplacement = z.infer<
     typeof NotificationReplacementSchema

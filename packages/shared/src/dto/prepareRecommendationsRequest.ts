@@ -4,12 +4,14 @@
 import { z } from "zod";
 import { RecommendationTrackRequestSchema } from "./recommendationTrackRequest";
 
-export const PrepareRecommendationsRequestSchema = z.object({
-    publicIds: z.array(z.string()).default([]),
-    discover: z
-        .array(z.lazy(() => RecommendationTrackRequestSchema))
-        .default([]),
-});
+export const PrepareRecommendationsRequestSchema = z.lazy(() =>
+    z.object({
+        publicIds: z.array(z.string()).default([]),
+        discover: z
+            .array(z.lazy(() => RecommendationTrackRequestSchema))
+            .default([]),
+    })
+);
 
 export type PrepareRecommendationsRequest = z.infer<
     typeof PrepareRecommendationsRequestSchema

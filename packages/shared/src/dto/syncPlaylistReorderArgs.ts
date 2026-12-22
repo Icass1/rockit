@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const SyncPlaylistReorderArgsSchema = z.object({
-    playlistPublicId: z.string(),
-    mediaPublicId: z.string(),
-    beforeMediaPublicId: z.string().nullable(),
-});
+export const SyncPlaylistReorderArgsSchema = z.lazy(() =>
+    z.object({
+        playlistPublicId: z.string(),
+        mediaPublicId: z.string(),
+        beforeMediaPublicId: z.string().nullable(),
+    })
+);
 
 export type SyncPlaylistReorderArgs = z.infer<
     typeof SyncPlaylistReorderArgsSchema

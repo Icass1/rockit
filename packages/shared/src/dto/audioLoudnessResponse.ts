@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const AudioLoudnessResponseSchema = z.object({
-    integratedLufs: z.number(),
-    truePeakDbtp: z.number(),
-});
+export const AudioLoudnessResponseSchema = z.lazy(() =>
+    z.object({
+        integratedLufs: z.number(),
+        truePeakDbtp: z.number(),
+    })
+);
 
 export type AudioLoudnessResponse = z.infer<typeof AudioLoudnessResponseSchema>;

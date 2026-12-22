@@ -10,56 +10,43 @@ import { BaseStationResponseSchema } from "./baseStationResponse";
 import { BaseVideoResponseSchema } from "./baseVideoResponse";
 import { PlaylistResponseItemSchema } from "./playlistResponseItem";
 
-export const CollectionPageResponseSchema = z.object({
-    collection: z.union([
-        z.lazy(() => BasePlaylistWithMediasResponseSchema),
-        z.lazy(() => BaseAlbumWithSongsResponseSchema),
-    ]),
-    items: z.array(
-        z.union([
-            z
-                .lazy(() => PlaylistResponseItemSchema)
-                .unwrap()
-                .extend({
+export const CollectionPageResponseSchema = z.lazy(() =>
+    z.object({
+        collection: z.union([
+            z.lazy(() => BasePlaylistWithMediasResponseSchema),
+            z.lazy(() => BaseAlbumWithSongsResponseSchema),
+        ]),
+        items: z.array(
+            z.union([
+                PlaylistResponseItemSchema.unwrap().extend({
                     item: z.union([
                         z.lazy(() => BaseSongWithAlbumResponseSchema),
                     ]),
                 }),
-            z
-                .lazy(() => PlaylistResponseItemSchema)
-                .unwrap()
-                .extend({
+                PlaylistResponseItemSchema.unwrap().extend({
                     item: z.union([z.lazy(() => BaseVideoResponseSchema)]),
                 }),
-            z
-                .lazy(() => PlaylistResponseItemSchema)
-                .unwrap()
-                .extend({
+                PlaylistResponseItemSchema.unwrap().extend({
                     item: z.union([z.lazy(() => BaseStationResponseSchema)]),
                 }),
-            z
-                .lazy(() => PlaylistResponseItemSchema)
-                .unwrap()
-                .extend({
+                PlaylistResponseItemSchema.unwrap().extend({
                     item: z.union([
                         z.lazy(() => BasePlaylistForPlaylistResponseSchema),
                     ]),
                 }),
-            z
-                .lazy(() => PlaylistResponseItemSchema)
-                .unwrap()
-                .extend({
+                PlaylistResponseItemSchema.unwrap().extend({
                     item: z.union([
                         z.lazy(() => BaseAlbumWithSongsResponseSchema),
                     ]),
                 }),
-        ])
-    ),
-    offset: z.number(),
-    limit: z.number(),
-    total: z.number(),
-    hasMore: z.boolean(),
-});
+            ])
+        ),
+        offset: z.number(),
+        limit: z.number(),
+        total: z.number(),
+        hasMore: z.boolean(),
+    })
+);
 
 export type CollectionPageResponse = z.infer<
     typeof CollectionPageResponseSchema

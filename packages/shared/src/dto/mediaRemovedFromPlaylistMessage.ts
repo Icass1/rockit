@@ -3,13 +3,15 @@
 
 import { z } from "zod";
 
-export const MediaRemovedFromPlaylistMessageSchema = z.object({
-    type: z
-        .union([z.literal("media_removed_from_playlist")])
-        .default("media_removed_from_playlist"),
-    publicId: z.string(),
-    playlistPublicId: z.string(),
-});
+export const MediaRemovedFromPlaylistMessageSchema = z.lazy(() =>
+    z.object({
+        type: z
+            .union([z.literal("media_removed_from_playlist")])
+            .default("media_removed_from_playlist"),
+        publicId: z.string(),
+        playlistPublicId: z.string(),
+    })
+);
 
 export type MediaRemovedFromPlaylistMessage = z.infer<
     typeof MediaRemovedFromPlaylistMessageSchema

@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const SpotifyExternalImageResponseSchema = z.object({
-    url: z.string(),
-    width: z.number().nullable().default(null),
-    height: z.number().nullable().default(null),
-});
+export const SpotifyExternalImageResponseSchema = z.lazy(() =>
+    z.object({
+        url: z.string(),
+        width: z.number().nullable().default(null),
+        height: z.number().nullable().default(null),
+    })
+);
 
 export type SpotifyExternalImageResponse = z.infer<
     typeof SpotifyExternalImageResponseSchema

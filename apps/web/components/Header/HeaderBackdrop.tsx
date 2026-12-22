@@ -1,7 +1,7 @@
 "use client";
 
 import {
-    useLayoutEffect,
+    useEffect,
     useRef,
     useState,
     type CSSProperties,
@@ -20,12 +20,13 @@ export default function HeaderBackdrop(): JSX.Element {
     const ref = useRef<HTMLDivElement>(null);
     // Matches the initial 56px logo + 32px padding; measure for zoom/resizing.
     const [headerHeight, setHeaderHeight] = useState(88);
-    useLayoutEffect(() => {
+    useEffect(() => {
         const header = ref.current?.parentElement;
         if (!header) return;
         const update = (): void =>
             setHeaderHeight(header.getBoundingClientRect().height);
-        update();
+        // The observer reports the first size itself, after the page's own
+        // layout and before it is painted.
         const observer = new ResizeObserver(update);
         observer.observe(header);
         return () => observer.disconnect();

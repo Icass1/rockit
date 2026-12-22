@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const QueueTypeRequestSchema = z.object({
-    queueType: z.enum(["RANDOM", "SORTED"]),
-});
+export const QueueTypeRequestSchema = z.lazy(() =>
+    z.object({
+        queueType: z.enum(["RANDOM", "SORTED"]),
+    })
+);
 
 export type QueueTypeRequest = z.infer<typeof QueueTypeRequestSchema>;

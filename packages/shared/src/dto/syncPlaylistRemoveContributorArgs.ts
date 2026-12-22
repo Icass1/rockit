@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const SyncPlaylistRemoveContributorArgsSchema = z.object({
-    playlistPublicId: z.string(),
-    userPublicId: z.string(),
-});
+export const SyncPlaylistRemoveContributorArgsSchema = z.lazy(() =>
+    z.object({
+        playlistPublicId: z.string(),
+        userPublicId: z.string(),
+    })
+);
 
 export type SyncPlaylistRemoveContributorArgs = z.infer<
     typeof SyncPlaylistRemoveContributorArgsSchema

@@ -1,18 +1,19 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.ormModels.serverUptime import ServerUptimeRow
 from core.access.db.ormModels.song import CoreSongRow
 from core.access.db.ormModels.user_media_listen_interval import UserMediaListenIntervalRow
 from core.access.db.ormModels.user_media_listened import UserMediaListenedRow
 from core.access.serverUptimeAccess import ForgivenDay, ServerUptimeAccess
-from core.access.statsAccess import get_streaks_for_users_async
+from core.access.statsAccess import get_streak_days_async, get_streaks_for_users_async
 from core.access.statsV2Access import StatsV2Access
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import serverUptime
@@ -50,7 +51,7 @@ async def test_every_streak_query_bridges_a_forgiven_day(database: AsyncSession)
     listened_days = (0, 1, 2, 4, 5, 6, 7)
     await database.execute(
         insert(UserMediaListenedRow),
-        [{"user_id": 1, "media_id": 51, "date_added": noon(days)} for days in listened_days],
+        [{"user_id": 1, "media_id": 51, "date_added": noon(days)} for days in (3,)],
     )
     await database.execute(
         insert(UserMediaListenIntervalRow),
@@ -60,7 +61,7 @@ async def test_every_streak_query_bridges_a_forgiven_day(database: AsyncSession)
                 "media_id": 51,
                 "date_added": noon(days),
                 "time_ms_start": 0,
-                "time_ms_end": 60_000,
+                "time_ms_end": 210_000,
             }
             for days in listened_days
         ],
@@ -126,3 +127,52 @@ async def test_monitor_forgives_the_days_the_backend_was_down(
     assert a_days.result() == {today - 2 * DAY, today - DAY}
     runs = (await database.execute(select(func.count()).select_from(ServerUptimeRow))).scalar()
     assert runs == 2
+
+
+async def test_daily_goal_and_local_midnight(
+    database: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await database.execute(
+        insert(CoreMediaRow),
+        {
+            "id": 52,
+            "public_id": "goal-song",
+            "provider_id": 1,
+            "media_type_key": MediaTypeEnum.SONG.value,
+        },
+    )
+    # UTC+1 local midnight
+    midnight = noon(5).replace(hour=23)
+    await database.execute(
+        insert(UserMediaListenIntervalRow),
+        [
+            {
+                "user_id": 1,
+                "media_id": 52,
+                "date_added": midnight + delta,
+                "time_ms_start": 100,
+                "time_ms_end": 100 + ms,
+            }
+            for delta, ms in [
+                (-3 * DAY, 90_000),
+                (-3 * DAY + timedelta(hours=1), 120_000),
+                (-DAY - timedelta(seconds=210, milliseconds=1), 209_999),
+                (-timedelta(seconds=210), 1),
+                (-timedelta(seconds=1), 210_999),
+                (2 * DAY - timedelta(seconds=1), 0),
+            ]
+        ],
+    )
+
+    async def qualified() -> set[date]:
+        result = await get_streak_days_async(
+            session=database, user_ids=[1], timezone_offset_minutes=-60
+        )
+        assert result.is_ok(), result.info()
+        return result.result()[0][1]
+
+    assert await qualified() == {(midnight - 2 * DAY).date(), midnight.date()}
+    monkeypatch.setattr(settings, "STREAK_MIDNIGHT_GRACE_SECONDS", 0)
+    assert await qualified() == {(midnight - 2 * DAY).date()}
+    monkeypatch.setattr(settings, "STREAK_MIN_LISTEN_SECONDS", 209)
+    assert await qualified() == {(midnight + d * DAY).date() for d in (-2, -1, 1)}

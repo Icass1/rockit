@@ -34,7 +34,9 @@ def test_records_include_full_history_but_totals_only_include_selected_period() 
         today - timedelta(days=1): 120_000,
         today - timedelta(days=1, hours=-6): 60_000,
     }
-    summary = summarize_listening(history, today - timedelta(days=7), today.date(), [])
+    summary = summarize_listening(
+        history, today - timedelta(days=7), today.date(), [], {t.date() for t in history}
+    )
     assert summary.minutes == 4
     assert (summary.currentStreak, summary.longestStreak) == (2, 3)
     assert summary.bestMonth == datetime(2026, 11, 1, tzinfo=UTC)

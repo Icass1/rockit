@@ -79,10 +79,15 @@ def test_friend_comparison_bridges_forgiven_days() -> None:
     today = datetime(2026, 12, 22, tzinfo=UTC)
     history = {today - offset * DAY: 60_000 for offset in (0, 1, 3, 4)}
     plain = summarize_listening(
-        history=history, start=today - 7 * DAY, today=today.date(), songs=[]
+        history=history,
+        qualified_days={t.date() for t in history},
+        start=today - 7 * DAY,
+        today=today.date(),
+        songs=[],
     )
     forgiving = summarize_listening(
         history=history,
+        qualified_days={t.date() for t in history},
         start=today - 7 * DAY,
         today=today.date(),
         songs=[],

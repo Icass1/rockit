@@ -18,6 +18,7 @@ from core.responses.statsMinutesEntryResponse import StatsMinutesEntryResponse
 from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.utils.safeAsyncCall import safe_async
 from core.utils.statsLabels import DAY_NAMES, MONTH_NAMES
+from core.utils.streak import FORGIVEN_DAYS_SQL, current_streak
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -142,13 +143,22 @@ class StatsV2Access:
             SELECT DATE(local_date_added) AS listen_date, SUM(duration_ms) AS duration_ms
             FROM listens GROUP BY listen_date
         ),
+        streak_days AS (
+            SELECT listen_date, 1 AS listened FROM daily
+            UNION ALL
+            -- Forgiven days without listening join the runs around them uncounted.
+            SELECT forgiven.day, 0 FROM ({FORGIVEN_DAYS_SQL}) forgiven
+            WHERE forgiven.day > (SELECT MIN(listen_date) FROM daily)
+              AND forgiven.day < (SELECT MAX(listen_date) FROM daily)
+              AND NOT EXISTS (SELECT 1 FROM daily WHERE daily.listen_date = forgiven.day)
+        ),
         streak_groups AS (
-            SELECT listen_date,
+            SELECT listen_date, listened,
                    listen_date - (ROW_NUMBER() OVER (ORDER BY listen_date))::int AS grp
-            FROM daily
+            FROM streak_days
         ),
         streaks AS (
-            SELECT COUNT(*)::int AS length FROM streak_groups GROUP BY grp
+            SELECT SUM(listened)::int AS length FROM streak_groups GROUP BY grp
         ),
         media_totals AS (
             SELECT media_id, SUM(duration_ms) AS listened_ms,
@@ -844,12 +854,13 @@ class StatsV2Access:
         user_id: int,
         timezone_offset_minutes: int = 0,
     ) -> Result[int]:
-        sql = text("""
+        sql = text(f"""
         SELECT DISTINCT DATE(date_added - (:timezone_offset_minutes * INTERVAL '1 minute')) AS
-        listen_date
+        day, TRUE AS listened
         FROM   core.user_media_listen_interval
         WHERE  user_id = :user_id
-        ORDER BY listen_date DESC
+        UNION ALL
+        SELECT forgiven.day, FALSE AS listened FROM ({FORGIVEN_DAYS_SQL}) forgiven
         """)
         rows = (
             await session.execute(
@@ -860,24 +871,9 @@ class StatsV2Access:
                 },
             )
         ).fetchall()
-        dates = [r.listen_date for r in rows]
-
-        if not dates:
-            return Result(code=ResultCode.OK, message="OK", result=0)
-
-        today = (datetime.now(UTC) - timedelta(minutes=timezone_offset_minutes)).date()
-        yesterday = today - timedelta(days=1)
-
-        if dates[0] < yesterday:
-            return Result(code=ResultCode.OK, message="OK", result=0)
-
-        streak = 0
-        expected = dates[0]
-        for d in dates:
-            if d == expected:
-                streak += 1
-                expected = d - timedelta(days=1)
-            else:
-                break
-
+        streak = current_streak(
+            listen_days=[r.day for r in rows if r.listened],
+            forgiven_days={r.day for r in rows if not r.listened},
+            today=(datetime.now(UTC) - timedelta(minutes=timezone_offset_minutes)).date(),
+        )
         return Result(code=ResultCode.OK, message="OK", result=streak)

@@ -108,11 +108,15 @@ from core.access.db.ormModels.playlist_media_expanded import (
 )
 from core.access.db.ormModels.provider import ProviderRow as ProviderRow
 from core.access.db.ormModels.requestLog import RequestLogRow as RequestLogRow
+from core.access.db.ormModels.serverUptime import ServerUptimeRow as ServerUptimeRow
 from core.access.db.ormModels.session import SessionRow as SessionRow
 from core.access.db.ormModels.song import CoreSongRow as CoreSongRow
 from core.access.db.ormModels.song_artist import CoreSongArtistRow as CoreSongArtistRow
 from core.access.db.ormModels.station import CoreStationRow as CoreStationRow
 from core.access.db.ormModels.storageObject import StorageObjectRow as StorageObjectRow
+from core.access.db.ormModels.streakForgivenDay import (
+    StreakForgivenDayRow as StreakForgivenDayRow,
+)
 from core.access.db.ormModels.user import UserRow as UserRow
 from core.access.db.ormModels.user_library_media import (
     UserLibraryMediaRow as UserLibraryMediaRow,

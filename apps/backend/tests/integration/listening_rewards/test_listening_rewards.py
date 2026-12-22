@@ -87,7 +87,8 @@ async def test_catalogue_backfill_is_batched_and_idempotent(
     )
     from core.framework.models.listeningRewards import ListeningRewardSummary
 
-    assert len(LISTENING_BADGES) == len({badge.key for badge in LISTENING_BADGES}) == 615
+    # Keys identify stored awards; the catalogue's size is covered by test_emblem_collection.
+    assert len(LISTENING_BADGES) == len({badge.key for badge in LISTENING_BADGES})
     summary = ListeningRewardSummary(
         total_ms=900000,
         session_ms=120000,

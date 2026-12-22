@@ -2,7 +2,6 @@
 
 import { useMemo, type JSX, type ReactNode } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import {
     BaseAlbumWithoutSongsResponse,
     BasePlaylistWithoutMediasResponse,
@@ -18,6 +17,7 @@ import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { artistPageUrl } from "@/lib/services/artistService";
 import Artists from "@/components/Artists/Artists";
+import Link from "@/components/Device/AppLink";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
 import {
     isZippable,

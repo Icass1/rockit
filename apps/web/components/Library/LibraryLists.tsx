@@ -2,7 +2,6 @@
 
 import { ReactNode, useContext, useMemo, useState, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import {
     BaseAlbumWithoutSongsResponse,
     BasePlaylistWithoutMediasResponse,
@@ -24,6 +23,7 @@ import { useIncrementalList } from "@/hooks/useIncrementalList";
 import { useInView } from "@/hooks/useInView";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { libraryTopAlbumsQuery } from "@/lib/runtime/libraryQueries";
+import Link from "@/components/Device/AppLink";
 import DownloadLibraryButton from "@/components/Library/DownloadLibraryButton";
 import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
 import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";

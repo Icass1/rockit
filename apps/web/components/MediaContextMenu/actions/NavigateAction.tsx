@@ -1,5 +1,4 @@
 import type { JSX } from "react";
-import { useRouter } from "next/navigation";
 import {
     EMediaType,
     getSearchAlbumPath,
@@ -7,6 +6,7 @@ import {
     isSearchResult,
 } from "@rockit/shared";
 import { ExternalLink } from "lucide-react";
+import { useNavigate } from "@/components/Device/DeviceNavigation";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
 import ContextMenuOption from "@/components/ui/ContextMenu/Option";
 
@@ -14,7 +14,7 @@ export default function NavigateAction({
     media,
     vocabulary,
 }: ActionComponentProps): JSX.Element {
-    const router = useRouter();
+    const openHref = useNavigate();
 
     const label =
         media.type === EMediaType.Album
@@ -26,9 +26,9 @@ export default function NavigateAction({
     const navigate = (): void => {
         if (isSearchResult(media)) {
             const albumPath = getSearchAlbumPath(media);
-            if (albumPath) router.push(albumPath);
+            if (albumPath) openHref(albumPath);
         } else if (isList(media) || media.type === EMediaType.Artist) {
-            router.push(media.url);
+            openHref(media.url);
         }
     };
 

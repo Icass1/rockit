@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { BaseSearchResultsItem } from "@/dto";
 import { LoaderCircle } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -12,6 +10,8 @@ import {
     rememberArtistPortrait,
     resolveArtistPageUrl,
 } from "@/lib/services/artistService";
+import Link from "@/components/Device/AppLink";
+import { useNavigate } from "@/components/Device/DeviceNavigation";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchRail from "@/components/Search/SearchRail";
 
@@ -20,7 +20,7 @@ export default function ArtistsSection({
 }: {
     artists: BaseSearchResultsItem[];
 }): JSX.Element | null {
-    const router = useRouter();
+    const navigate = useNavigate();
     const navigation = useRef(0);
     const [pending, setPending] = useState("");
     useEffect(
@@ -66,11 +66,11 @@ export default function ArtistsSection({
                             )
                                 .then((url) => {
                                     if (request === navigation.current)
-                                        router.push(url);
+                                        navigate(url);
                                 })
                                 .catch(() => {
                                     if (request === navigation.current)
-                                        router.push(artistPageUrl(artist.name));
+                                        navigate(artistPageUrl(artist.name));
                                 })
                                 .finally(() => {
                                     if (request === navigation.current)

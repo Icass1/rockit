@@ -1,9 +1,9 @@
 "use client";
 
 import { JSX, useMemo, useState } from "react";
-import Link from "next/link";
 import type { StatsRankedItemResponse } from "@/dto";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import Link from "@/components/Device/AppLink";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 interface RankingListProps {

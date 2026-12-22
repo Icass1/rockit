@@ -7,7 +7,6 @@ import {
     type JSX,
     type ReactNode,
 } from "react";
-import Link from "next/link";
 import type { ArtistMetadataIdentity, ArtistPageResponse } from "@/dto";
 import {
     ChevronRight,
@@ -34,6 +33,7 @@ import {
 import { playArtistSongs } from "@/lib/services/artistService";
 import ArtistSources from "@/components/Artist/ArtistSources";
 import ReleaseArtwork from "@/components/Artist/ReleaseArtwork";
+import Link from "@/components/Device/AppLink";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 export default function ArtistMetadataClient({

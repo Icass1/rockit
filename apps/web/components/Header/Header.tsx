@@ -2,8 +2,8 @@
 
 import type { JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Link from "@/components/Device/AppLink";
 import HeaderBackdrop from "@/components/Header/HeaderBackdrop";
 import HeaderRight from "@/components/Header/HeaderRight";
 import SearchBarInput from "@/components/Search/SearchBarInput";

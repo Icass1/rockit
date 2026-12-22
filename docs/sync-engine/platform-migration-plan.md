@@ -449,11 +449,30 @@ features are tested in the engine's own test suites and in the apps.
 
 ## 9. Platform notes
 
-**Next desktop.** Pages render the app shell on the server and never fetch user
-data. To keep hydration consistent, the server renders the same empty frame the
-client shows while storage loads (one IndexedDB read, measured in Phase 1). The
-storage read starts before React hydrates, so the frame is replaced before most
-users can see it.
+**Next desktop.** Screens that read only synced data are *device routes*, listed
+in `apps/web/lib/device/deviceRoutes.ts` and rendered by `DeviceScreens`. Moving
+a screen to the device means adding it to both; it needs no server page of its
+own beyond metadata and the signed-out view.
+
+- *Opening a URL.* The service worker answers every device route with one stored
+  document, `/app-shell`, if someone is signed in on this device. It is fetched
+  without cookies, so it holds no personal data, and is replaced on every build.
+  `DeviceBoot` reads the last session, language, theme, queue and pins, and
+  `DeviceFirstFrame` mounts the app once the synced copy is in memory. All of it
+  is provisional: the session, queue, pins and vocabulary are then loaded again.
+- *Moving inside the app.* `AppLink` and `useNavigate` open device routes with
+  `history.pushState`, without a server request. Use them instead of `next/link`
+  and `router.push`.
+- *Everything else* (first visits, signed-out visitors, link previews, screens
+  not moved yet) is still rendered by the server.
+
+Measured with a real account (3,090 rows, 2.1 MB; headless Chromium on a shared
+4-core server): reading and parsing the whole copy takes about 15 ms, so screens
+need no smaller first read. First paint is about 0.52 s for the library and
+0.56 s for a 648-song playlist, without skeletons; moving between them takes
+90-170 ms. The paint is over the 300 ms budget (§2). What is left is loading
+2.1 MB of JavaScript, about 135 ms of it evaluating modules, and rendering every
+library card at once.
 
 **iOS PWA (React Native Web).** IndexedDB can be evicted by iOS. Request
 persistent storage, detect eviction and re-bootstrap. The service worker keeps

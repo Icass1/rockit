@@ -2,9 +2,7 @@
 
 // import { Downloads } from "@/components/MusicDownloader";
 import { useEffect, useRef, useState, type JSX } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useStore } from "@nanostores/react";
 import {
     ChartLine,
     Download,
@@ -16,8 +14,9 @@ import {
     ShieldEllipsis,
     Users,
 } from "lucide-react";
-import { rockIt } from "@/lib/rockit/rockIt";
+import Link from "@/components/Device/AppLink";
 import NavigationPins from "@/components/Navigation/NavigationPins";
+import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 export default function Navigation(): JSX.Element {
@@ -25,7 +24,8 @@ export default function Navigation(): JSX.Element {
     const hoverTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     const $vocabulary = useVocabulary();
     const activePage = usePathname();
-    const $admin = useStore(rockIt.userManager.admin);
+    // The session is known on the first render, unlike the manager's atom.
+    const admin = useSession()?.admin ?? false;
 
     const handleMouseEnter = (): void => {
         hoverTimeout.current = setTimeout((): void => {
@@ -131,7 +131,7 @@ export default function Navigation(): JSX.Element {
                 </button>
                 {pages.map((page): JSX.Element => {
                     const hidden =
-                        "adminOnly" in page && page.adminOnly && !$admin;
+                        "adminOnly" in page && page.adminOnly && !admin;
                     return (
                         <Link
                             key={page.href}

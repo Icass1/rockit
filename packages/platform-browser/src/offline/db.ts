@@ -2,8 +2,9 @@ import type {
     BaseSongWithAlbumResponse,
     BaseSongWithoutAlbumResponse,
     HomeStatsResponse,
-    LibraryMediasResponse,
+    NavigationPinResponse,
     OfflineCollectionReference,
+    QueueResponse,
     SessionResponse,
     VocabularyResponse,
 } from "@rockit/shared";
@@ -33,6 +34,12 @@ export interface OfflineSongRecord {
     savedCollections?: OfflineCollectionReference[];
 }
 
+/** What one account's app frame showed last, besides its session. */
+export interface OfflineShellState {
+    queue?: QueueResponse;
+    pins: NavigationPinResponse[];
+}
+
 interface RockItOfflineDB extends DBSchema {
     songs: {
         key: string;
@@ -50,9 +57,10 @@ interface RockItOfflineDB extends DBSchema {
         key: string;
         value: { data: HomeStatsResponse; savedAt: number };
     };
+    /** Held library snapshots once; reused so the version need not change. */
     library: {
         key: string;
-        value: { data: LibraryMediasResponse; savedAt: number };
+        value: { data: OfflineShellState; savedAt: number };
     };
 }
 
@@ -79,6 +87,12 @@ function getDB(): Promise<IDBPDatabase<RockItOfflineDB>> {
                 if (!db.objectStoreNames.contains("library")) {
                     db.createObjectStore("library");
                 }
+            },
+            // The service worker keeps a connection too; without this, one
+            // left open would block a later version from upgrading.
+            blocking(_current, _blocked, event) {
+                (event.target as IDBDatabase).close();
+                dbPromise = null;
             },
         });
     }
@@ -362,8 +376,7 @@ export async function loadSessionOffline(): Promise<SessionResponse | null> {
 export async function clearSessionOffline(): Promise<void> {
     const db = await getDB();
     await db.delete("session", OFFLINE_CACHE_KEY);
-    // The library now lives in the sync engine's per-account database; drop
-    // the snapshots this store used to keep, whoever they belonged to.
+    // The queue and pins shown at start, whoever they belonged to.
     await db.clear("library");
 
     // Service worker caches hold user-scoped API data keyed by URL only.
@@ -382,6 +395,27 @@ export async function clearSessionOffline(): Promise<void> {
             "rockit-collections",
         ].map((cacheName) => caches.delete(cacheName))
     );
+}
+
+export async function saveShellOffline(
+    username: string,
+    state: OfflineShellState
+): Promise<void> {
+    if (!username) return;
+    const db = await getDB();
+    await db.put(
+        "library",
+        { data: state, savedAt: Date.now() },
+        `shell:${username}`
+    );
+}
+
+export async function loadShellOffline(
+    username: string
+): Promise<OfflineShellState | null> {
+    if (!username) return null;
+    const db = await getDB();
+    return (await db.get("library", `shell:${username}`))?.data ?? null;
 }
 
 export async function saveVocabularyOffline(

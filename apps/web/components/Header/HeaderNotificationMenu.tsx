@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type JSX } from "react";
-import { useRouter } from "next/navigation";
 import { useStore } from "@nanostores/react";
 import {
     Bell,
@@ -20,6 +19,7 @@ import {
     notificationVocabularyText,
     replaceNotificationGaps,
 } from "@/lib/notifications";
+import { useNavigate } from "@/components/Device/DeviceNavigation";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import {
     useLanguage,
@@ -57,7 +57,7 @@ export default function NotificationMenu({
     const [unreadOnly, setUnreadOnly] = useState(true);
     const [openingId, setOpeningId] = useState<string | null>(null);
     const listRef = useRef<HTMLUListElement>(null);
-    const router = useRouter();
+    const navigate = useNavigate();
     useEffect(() => {
         manager.setPage(0, unreadOnly);
     }, [manager, unreadOnly]);
@@ -220,7 +220,7 @@ export default function NotificationMenu({
                                             .destinationAsync(item)
                                             .then((url) => {
                                                 if (url) {
-                                                    router.push(url);
+                                                    navigate(url);
                                                     onClose();
                                                 }
                                             })

@@ -2,9 +2,9 @@
 
 import { useId, useState, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { useStore } from "@nanostores/react";
 import { ArrowUpRight, Inbox, Music2, Play, Send, Trash2 } from "lucide-react";
+import Link from "@/components/Device/AppLink";
 import styles from "@/components/Friends/Friends.module.css";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";

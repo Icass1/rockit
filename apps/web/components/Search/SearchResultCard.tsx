@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, type JSX, type ReactNode } from "react";
-import Link from "next/link";
 import { useStore } from "@nanostores/react";
 import {
     EMediaContextLocation,
@@ -9,6 +8,7 @@ import {
     type BaseSearchResultsItem,
 } from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
+import Link from "@/components/Device/AppLink";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import ProviderTag from "@/components/ProviderTag/ProviderTag";
 

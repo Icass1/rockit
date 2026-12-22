@@ -19,10 +19,13 @@ const RuntimeContext = createContext<RuntimeServices | undefined>(undefined);
 export function RuntimeProvider({
     children,
     initialSession,
+    provisional = false,
     services = rockIt,
 }: {
     children: ReactNode;
     initialSession?: SessionResponse;
+    /** The page was kept on the device: check the session with the server. */
+    provisional?: boolean;
     services?: RuntimeServices;
 }): JSX.Element {
     const lifecycle = useMemo(
@@ -30,8 +33,9 @@ export function RuntimeProvider({
         [services]
     );
     useEffect(() => {
-        if (initialSession) services.userManager.seedSession(initialSession);
-    }, [initialSession, services]);
+        if (initialSession)
+            services.userManager.seedSession(initialSession, provisional);
+    }, [initialSession, provisional, services]);
     useEffect(() => {
         void lifecycle.start().catch((error: unknown) => {
             console.error("Cannot initialize application runtime", error);

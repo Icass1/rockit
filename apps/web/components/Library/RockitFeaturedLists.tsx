@@ -1,10 +1,10 @@
 "use client";
 
 import type { JSX } from "react";
-import Link from "next/link";
 import { FeaturedArtwork } from "@rockit/ui";
 import type { RockitListKey } from "@/models/types/navigationPins";
 import { getRockitListName } from "@/lib/utils/navigationPins";
+import Link from "@/components/Device/AppLink";
 import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 

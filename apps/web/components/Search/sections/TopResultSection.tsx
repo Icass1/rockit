@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { BaseSearchResultsItem } from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
 import {
@@ -11,6 +9,8 @@ import {
     rememberArtistPortrait,
     resolveArtistPageUrl,
 } from "@/lib/services/artistService";
+import Link from "@/components/Device/AppLink";
+import { useNavigate } from "@/components/Device/DeviceNavigation";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchResultCard from "@/components/Search/SearchResultCard";
 import SearchSongPlayButton from "@/components/Search/SearchSongPlayButton";
@@ -21,7 +21,7 @@ export default function TopResultSection({
     media: BaseSearchResultsItem;
 }): JSX.Element {
     const vocabulary = useVocabulary();
-    const router = useRouter();
+    const navigate = useNavigate();
     const navigation = useRef(0);
     useEffect(
         () => () => {
@@ -96,11 +96,11 @@ export default function TopResultSection({
                         )
                             .then((url) => {
                                 if (request === navigation.current)
-                                    router.push(url);
+                                    navigate(url);
                             })
                             .catch(() => {
                                 if (request === navigation.current)
-                                    router.push(artistPageUrl(media.name));
+                                    navigate(artistPageUrl(media.name));
                             });
                     }}
                     className="bg-muted/50 hover:bg-muted focus-visible:outline-foreground-strong flex max-w-xl items-center gap-5 rounded-2xl p-5 focus-visible:outline-2 md:gap-6 md:p-6"

@@ -3,6 +3,7 @@
 import { useCallback, useMemo, type JSX, type ReactNode } from "react";
 import { SyncBootstrapGate, SyncProvider } from "@rockit/ui/headless/sync";
 import { WEB_SYNC_URL, webSyncAdapters } from "@/lib/runtime/webSyncAdapters";
+import DeviceFirstFrame from "@/components/Device/DeviceFirstFrame";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useSession } from "@/components/providers/SessionProvider";
 import SyncBootstrapFullScreen from "@/components/Sync/SyncBootstrapFullScreen";
@@ -36,10 +37,12 @@ export function WebSyncProvider({
     // Every feature reads the synced copy, so while the first sync runs the
     // app does not render at all: only its progress shows.
     const app = (
-        <SyncBootstrapGate screen={<SyncBootstrapFullScreen />}>
-            {children}
-            <SyncShell />
-        </SyncBootstrapGate>
+        <DeviceFirstFrame>
+            <SyncBootstrapGate screen={<SyncBootstrapFullScreen />}>
+                {children}
+                <SyncShell />
+            </SyncBootstrapGate>
+        </DeviceFirstFrame>
     );
     return (
         <SyncProvider

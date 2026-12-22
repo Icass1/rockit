@@ -126,10 +126,14 @@ export class UserManager extends BaseUserManager {
         return this._session.getReadonlyAtom();
     }
 
-    seedSession(session: SessionResponse): void {
+    /**
+     * Start from the session the page was rendered with. A ``provisional`` one
+     * comes from a page kept on the device, so ``init`` still asks the server.
+     */
+    seedSession(session: SessionResponse, provisional = false): void {
         if (this._init || this._session.get() === session) return;
         this._sessionRequest++;
-        this._bootstrapSession = session;
+        this._bootstrapSession = provisional ? undefined : session;
         this.applySession(session);
         this._sessionReady.set(true);
     }

@@ -2,7 +2,6 @@
 
 import { useState, type JSX } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import {
     formatFriendListeningMinutes,
     formatFriendListeningPoint,
@@ -24,6 +23,7 @@ import {
     YAxis,
 } from "recharts";
 import { Http } from "@/lib/api/browser";
+import Link from "@/components/Device/AppLink";
 import styles from "@/components/Friends/Friends.module.css";
 import {
     useLanguage,

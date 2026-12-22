@@ -1,7 +1,6 @@
 "use client";
 
 import { JSX, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
     EWebSocketMessage,
     formatStatsRange,
@@ -12,6 +11,7 @@ import useFetch from "@/hooks/useFetch";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { getLocalEndOfDay, getLocalStartOfDay } from "@/lib/utils/dateUtils";
+import Link from "@/components/Device/AppLink";
 import {
     useLanguage,
     useVocabulary,

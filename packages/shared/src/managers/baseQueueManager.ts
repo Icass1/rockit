@@ -95,6 +95,8 @@ export class BaseQueueManager {
     protected _init = false;
     private _hasInitialQueue = false;
     private _initialMediaPending = false;
+    /** The queue on screen came from a kept page and must still be loaded. */
+    private _provisionalQueue = false;
     private _initialization?: Promise<void>;
     protected _lifecycleGeneration = 0;
     private _refreshRequest = 0;
@@ -111,11 +113,17 @@ export class BaseQueueManager {
 
     // #region: Constructor
 
-    seedQueue(queue: QueueResponse): void {
+    /**
+     * Show ``queue`` before the app starts. A ``provisional`` one comes from a
+     * page kept on the device and may be out of date: it is only displayed, and
+     * ``init`` still loads the server's queue.
+     */
+    seedQueue(queue: QueueResponse, provisional = false): void {
         if (this._init || this._hasInitialQueue) return;
         this._applyQueueResponse(queue);
         this._hasInitialQueue = true;
-        this._initialMediaPending = true;
+        this._initialMediaPending = !provisional;
+        this._provisionalQueue = provisional;
     }
 
     init(): Promise<void> {
@@ -166,7 +174,18 @@ export class BaseQueueManager {
             user.repeatModeAtom.listen(schedule),
         ];
         this._initialization = (async (): Promise<void> => {
-            if (this._hasInitialQueue) {
+            if (this._provisionalQueue) {
+                this._provisionalQueue = false;
+                const shown = this._queueGeneration;
+                const refreshed = await this._refreshQueueAsync();
+                // Offline, the queue already on screen is the best there is.
+                if (
+                    !refreshed &&
+                    isCurrent() &&
+                    shown === this._queueGeneration
+                )
+                    void player.setMedia(true);
+            } else if (this._hasInitialQueue) {
                 if (this._initialMediaPending) {
                     this._initialMediaPending = false;
                     void player.setMedia(true);
@@ -209,6 +228,7 @@ export class BaseQueueManager {
         this.stop();
         this._hasInitialQueue = false;
         this._initialMediaPending = false;
+        this._provisionalQueue = false;
         this._queuePages.clear();
         this.sortedQueue = [];
         this.randomQueue = [];

@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState, type JSX } from "react";
-import Link from "next/link";
 import { useStore } from "@nanostores/react";
 import { Bell } from "lucide-react";
+import Link from "@/components/Device/AppLink";
 import NotificationMenu from "@/components/Header/HeaderNotificationMenu";
 import OnlineUserIndicator from "@/components/Header/HeaderOnlineUsers";
 import HeaderRightSkeleton from "@/components/Header/HeaderRightSkeleton";

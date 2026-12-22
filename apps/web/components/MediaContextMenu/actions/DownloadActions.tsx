@@ -1,11 +1,11 @@
 import type { JSX } from "react";
-import { useRouter } from "next/navigation";
 import type { BaseSearchResultsItem } from "@/dto";
 import { EEvent, isSearchResult } from "@rockit/shared";
 import { HardDriveDownload, Play, RefreshCw } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { downloadMediaAsZip } from "@/lib/services/downloadZip";
+import { useNavigate } from "@/components/Device/DeviceNavigation";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
 import ContextMenuOption from "@/components/ui/ContextMenu/Option";
 
@@ -71,7 +71,7 @@ function SearchResultDownloadOption({
     setLoading,
     addToLibrary,
 }: ActionComponentProps & { addToLibrary: boolean }): JSX.Element {
-    const router = useRouter();
+    const navigate = useNavigate();
     const download = async (): Promise<void> => {
         if (!isSearchResult(media) || loading) return;
         setLoading(true);
@@ -95,7 +95,7 @@ function SearchResultDownloadOption({
                     publicId: item.publicId,
                 });
             }
-            if (item.type === "album") router.push(item.url);
+            if (item.type === "album") navigate(item.url);
         } catch {
             rockIt.notificationManager.notifyError(
                 vocabulary.ERROR_STARTING_DOWNLOAD

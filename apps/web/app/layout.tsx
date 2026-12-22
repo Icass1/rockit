@@ -6,6 +6,7 @@ import "@/styles/globals.css";
 import { JSX } from "react";
 import type { Metadata, Viewport } from "next";
 import { SITE_URL } from "@/environment";
+import { DeviceBoot } from "@/components/Device/DeviceBoot";
 import { ServiceWorkerProvider } from "@/components/providers/ServiceWorkerProvider";
 import ToasterProvider from "@/components/ui/ToasterProvider";
 
@@ -74,22 +75,28 @@ export default async function RootLayout({
     );
 
     return (
-        <html lang={vocabulary.currentLang} data-theme={theme}>
+        <html
+            lang={vocabulary.currentLang}
+            data-theme={theme}
+            suppressHydrationWarning
+        >
             <head>
                 <link rel="icon" type="image/svg+xml" href="/rockit-logo.ico" />
             </head>
             <body className="antialiased">
-                <VocabularyProvider initial={vocabulary}>
-                    <ThemeProvider initial={theme}>
-                        {isDev ? (
-                            content
-                        ) : (
-                            <ServiceWorkerProvider>
-                                {content}
-                            </ServiceWorkerProvider>
-                        )}
-                    </ThemeProvider>
-                </VocabularyProvider>
+                <DeviceBoot>
+                    <VocabularyProvider initial={vocabulary}>
+                        <ThemeProvider initial={theme}>
+                            {isDev ? (
+                                content
+                            ) : (
+                                <ServiceWorkerProvider>
+                                    {content}
+                                </ServiceWorkerProvider>
+                            )}
+                        </ThemeProvider>
+                    </VocabularyProvider>
+                </DeviceBoot>
             </body>
         </html>
     );

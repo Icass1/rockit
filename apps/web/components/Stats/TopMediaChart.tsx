@@ -1,9 +1,9 @@
 "use client";
 
 import { JSX, useMemo } from "react";
-import Link from "next/link";
 import type { StatsRankedItemResponse } from "@/dto";
 import { Play } from "lucide-react";
+import Link from "@/components/Device/AppLink";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 interface TopMediaChartProps {

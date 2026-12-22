@@ -2,7 +2,6 @@
 
 import { JSX, ReactNode, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import {
     BaseAlbumWithoutSongsResponse,
     BasePlaylistWithoutMediasResponse,
@@ -20,6 +19,7 @@ import { isDownloadable } from "@/models/types/media";
 import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import Artists from "@/components/Artists/Artists";
+import Link from "@/components/Device/AppLink";
 import { DownloadStatusIcon } from "@/components/DownloadStatusIcon/DownloadStatusIcon";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
 import {

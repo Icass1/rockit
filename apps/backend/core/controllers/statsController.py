@@ -1,14 +1,12 @@
 from logging import Logger
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from core.framework.stats import Stats
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
-from core.requests.userStatsRequest import UserStatsRequest
 from core.responses.homeStatsResponse import HomeStatsResponse
 from core.responses.streakResponse import StreakResponse
-from core.responses.userStatsResponse import UserStatsResponse
 from logger import getLogger
 
 logger: Logger = getLogger(name=__name__)
@@ -16,32 +14,6 @@ router = APIRouter(
     prefix="/stats",
     tags=["Core", "Stats"],
 )
-
-
-@router.post("/user", dependencies=[Depends(AuthMiddleware.auth_dependency)])
-async def get_user_stats(
-    request: Request,
-    body: UserStatsRequest,
-) -> UserStatsResponse:
-    """Get user listening statistics."""
-    session = DBSessionMiddleware.get_session(request=request)
-    a_result_user = AuthMiddleware.get_current_user(request=request)
-
-    if a_result_user.is_not_ok():
-        raise HTTPException(status_code=401, detail="User not authenticated")
-
-    a_result = await Stats.get_user_stats_async(
-        session=session,
-        user_id=a_result_user.result().id,
-        range_value=body.range,
-        custom_start=body.start,
-        custom_end=body.end,
-    )
-
-    if a_result.is_not_ok():
-        raise HTTPException(status_code=400, detail=a_result.message())
-
-    return a_result.result()
 
 
 @router.get("/home", dependencies=[Depends(AuthMiddleware.optional_auth_dependency)])
@@ -66,6 +38,7 @@ async def get_home_stats(
 @router.get("/streak", dependencies=[Depends(AuthMiddleware.auth_dependency)])
 async def get_streak(
     request: Request,
+    timezone_offset_minutes: int = Query(default=0, ge=-840, le=840),
 ) -> StreakResponse:
     """Get current user streak count."""
 
@@ -76,6 +49,7 @@ async def get_streak(
         raise HTTPException(status_code=401, detail="User not authenticated")
 
     a_result = await Stats.get_streak_async(
+        timezone_offset_minutes=timezone_offset_minutes,
         session=session,
         user_id=a_result_user.result().id,
     )

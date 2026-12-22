@@ -13,7 +13,7 @@ export default function StreakIndicator(): JSX.Element | null {
     const [streak, setStreak] = useState<number | null>(null);
 
     useEffect(() => {
-        Http.getStreak().then((res) => {
+        Http.getStreak(new Date().getTimezoneOffset()).then((res) => {
             if (res.isOk()) {
                 setStreak(res.result.currentStreak);
             }

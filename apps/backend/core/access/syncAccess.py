@@ -404,11 +404,12 @@ class SyncAccess:
     async def credited_media_async(
         session: AsyncSession, artist_ids: list[int]
     ) -> Result[list[int]]:
-        """Return the albums and songs that credit any of the given artists."""
+        """Return the albums, songs and videos that credit any of the given artists."""
         if not artist_ids:
             return Result[list[int]].ok([])
         album_artist = shared_metadata.tables["core.album_artist"]
         song_artist = shared_metadata.tables["core.song_artist"]
+        video_artist = shared_metadata.tables["core.video_artist"]
         rows = (
             await session.execute(
                 union(
@@ -417,6 +418,9 @@ class SyncAccess:
                     ),
                     select(song_artist.c.song_id).where(
                         _any_id(song_artist.c.artist_id, artist_ids)
+                    ),
+                    select(video_artist.c.video_id).where(
+                        _any_id(video_artist.c.artist_id, artist_ids)
                     ),
                 )
             )

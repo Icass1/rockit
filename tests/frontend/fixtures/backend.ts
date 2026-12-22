@@ -554,28 +554,6 @@ export async function createFixtureBackend(port = 0) {
                     { segments: [] },
                     dto.ListeningHeatmapResponseSchema
                 );
-            if (path === "/stats/user") {
-                dto.UserStatsRequestSchema.parse(body);
-                return send(
-                    {
-                        summary: {
-                            mediasListened: 2,
-                            songsListened: 2,
-                            videosListened: 0,
-                            minutesListened: 12,
-                            avgMinutesPerSong: 6,
-                            currentStreak: 2,
-                        },
-                        minutes: [],
-                        topSongs: [],
-                        topVideos: [],
-                        topAlbums: [],
-                        topArtists: [],
-                        heatmap: [],
-                    },
-                    dto.UserStatsResponseSchema
-                );
-            }
             if (path === "/stats/v2/user") {
                 const { range } = dto.UserStatsV2RequestSchema.parse(body);
                 return send(

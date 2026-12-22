@@ -849,10 +849,6 @@ export {
 } from "./statsRankedItemResponse";
 export { StatsResponseSchema, type StatsResponse } from "./statsResponse";
 export {
-    StatsSummaryResponseSchema,
-    type StatsSummaryResponse,
-} from "./statsSummaryResponse";
-export {
     StatsV2SummaryResponseSchema,
     type StatsV2SummaryResponse,
 } from "./statsV2SummaryResponse";
@@ -1118,14 +1114,6 @@ export {
     UserSettingsResponseSchema,
     type UserSettingsResponse,
 } from "./userSettingsResponse";
-export {
-    UserStatsRequestSchema,
-    type UserStatsRequest,
-} from "./userStatsRequest";
-export {
-    UserStatsResponseSchema,
-    type UserStatsResponse,
-} from "./userStatsResponse";
 export {
     UserStatsV2RequestSchema,
     type UserStatsV2Request,

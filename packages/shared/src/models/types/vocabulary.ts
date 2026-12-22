@@ -2565,4 +2565,8 @@ export interface Vocabulary {
     SYNC_REJECTED_PLAYLIST_OWNER_ONLY: string;
     SYNC_REJECTED_PLAYLIST_OWNER_ROLE: string;
     SYNC_REJECTED_USER_NOT_FOUND: string;
+    STATS_SHIELDS: string;
+    STATS_SHIELDS_HINT: string;
+    STATS_SHIELDS_NEXT: string;
+    NOTIFICATION_STREAK_SHIELD_USED: string;
 }

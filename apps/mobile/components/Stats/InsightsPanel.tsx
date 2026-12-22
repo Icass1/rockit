@@ -1,28 +1,20 @@
 import { useState } from "react";
-import { statsInsightMetrics, type UserStatsRequest } from "@rockit/shared";
+import {
+    statsInsightMetrics,
+    type StatsInsightsResponse,
+} from "@rockit/shared";
 import { ActionButton, useDesignTheme } from "@rockit/ui";
-import { useAsyncResource } from "@rockit/ui/headless/useAsyncResource";
 import { Text, View } from "react-native";
-import { Http } from "@/lib/http";
 import { useVocabulary } from "@/lib/vocabulary";
 
 export default function InsightsPanel({
-    filter,
+    insights,
 }: {
-    filter: UserStatsRequest;
+    insights: StatsInsightsResponse;
 }) {
     const theme = useDesignTheme();
     const { vocabulary, lang } = useVocabulary();
     const [expanded, setExpanded] = useState(false);
-    const result = useAsyncResource(
-        async () => {
-            const response = await Http.getUserStatsV2(filter);
-            if (!response.isOk()) throw new Error(response.message);
-            return response.result;
-        },
-        JSON.stringify(filter),
-        expanded
-    );
     return (
         <View style={{ gap: theme.spacing.lg }}>
             <ActionButton
@@ -32,23 +24,8 @@ export default function InsightsPanel({
             />
             {expanded && (
                 <>
-                    {result.loading && (
-                        <Text style={{ color: theme.colors.foreground }}>
-                            {vocabulary.MOBILE_LOADING}
-                        </Text>
-                    )}
-                    {result.error && (
-                        <ActionButton
-                            label={vocabulary.RETRY}
-                            onPress={() => void result.refresh()}
-                        />
-                    )}
-                    {result.data &&
-                        statsInsightMetrics(
-                            result.data.insights,
-                            vocabulary,
-                            lang
-                        ).map((metric) => (
+                    {statsInsightMetrics(insights, vocabulary, lang).map(
+                        (metric) => (
                             <View
                                 key={metric.key}
                                 style={{
@@ -75,7 +52,8 @@ export default function InsightsPanel({
                                     {metric.value}
                                 </Text>
                             </View>
-                        ))}
+                        )
+                    )}
                 </>
             )}
         </View>

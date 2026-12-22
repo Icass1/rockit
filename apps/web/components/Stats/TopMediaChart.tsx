@@ -1,6 +1,6 @@
 "use client";
 
-import { JSX, useMemo } from "react";
+import { JSX, useMemo, useState } from "react";
 import type { StatsRankedItemResponse } from "@/dto";
 import { Play } from "lucide-react";
 import Link from "@/components/Device/AppLink";
@@ -25,10 +25,12 @@ export default function TopMediaChart({
 }: TopMediaChartProps): JSX.Element {
     const vocabulary = useVocabulary();
 
+    const [expanded, setExpanded] = useState(false);
     const ranked = useMemo(
-        () => [...items].sort((a, b) => b.value - a.value).slice(0, 10),
+        () => [...items].sort((a, b) => b.value - a.value),
         [items]
     );
+    const visible = expanded ? ranked : ranked.slice(0, 10);
     const max = ranked[0]?.value ?? 1;
 
     return (
@@ -36,7 +38,9 @@ export default function TopMediaChart({
             <div className="mb-6 flex items-end justify-between gap-4">
                 <div>
                     <p className="text-primary text-[10px] font-semibold tracking-[0.22em] uppercase">
-                        {vocabulary.STATS_TOP_TEN}
+                        {expanded && ranked.length > 10
+                            ? vocabulary.STATS_LEADERBOARDS
+                            : vocabulary.STATS_TOP_TEN}
                     </p>
                     <h3 className="text-foreground-strong mt-1 text-xl font-bold">
                         {title}
@@ -52,7 +56,7 @@ export default function TopMediaChart({
                 </div>
             ) : (
                 <div className="space-y-2.5">
-                    {ranked.map((item, index) => {
+                    {visible.map((item, index) => {
                         const body = (
                             <>
                                 <div
@@ -123,6 +127,18 @@ export default function TopMediaChart({
                             </Link>
                         );
                     })}
+                    {ranked.length > 10 && (
+                        <button
+                            type="button"
+                            aria-expanded={expanded}
+                            onClick={() => setExpanded((value) => !value)}
+                            className="text-muted-foreground hover:text-foreground-strong w-full py-3 text-sm font-medium"
+                        >
+                            {expanded
+                                ? vocabulary.STATS_SHOW_LESS
+                                : vocabulary.STATS_SHOW_MORE}
+                        </button>
+                    )}
                 </div>
             )}
         </section>

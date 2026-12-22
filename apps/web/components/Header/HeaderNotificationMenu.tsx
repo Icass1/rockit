@@ -12,6 +12,7 @@ import {
     Download,
     LoaderCircle,
     Music2,
+    ShieldCheck,
     UserRound,
     X,
 } from "lucide-react";
@@ -28,6 +29,8 @@ import {
 import Popover from "@/components/ui/Popover";
 
 function EventIcon({ event }: { event: string }): JSX.Element {
+    if (event === "STREAK_SHIELD_USED")
+        return <ShieldCheck size={18} aria-hidden="true" />;
     const Icon = event.endsWith("FAILED")
         ? CircleAlert
         : event.startsWith("DOWNLOAD") || event === "ZIP_READY"

@@ -1,56 +1,78 @@
-"""Listening streak rules shared by every streak calculation.
-
-A streak is a run of days with listening. A forgiven day (the backend was down for
-much of it) neither breaks the run nor adds to it; a day with listening counts
-whether or not it was forgiven. Today may still be empty without breaking it.
-"""
+"""Replay qualified listening days so every streak surface shares one shield balance."""
 
 from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 from datetime import date, timedelta
 
-DAY = timedelta(days=1)
-
-# Selects forgiven days next to a query's listening days, in one round trip.
+SHIELD_GOAL = 7
+SHIELD_LIMIT = 7
 FORGIVEN_DAYS_SQL = "SELECT day FROM core.streak_forgiven_day"
+
+
+@dataclass(frozen=True)
+class StreakState:
+    current: int
+    longest: int
+    shields: int
+    progress: int
+    protected_days: tuple[date, ...]
+
+
+def streak_state(
+    listen_days: Iterable[date],
+    forgiven_days: Collection[date],
+    today: date,
+    record_start: date | None = None,
+    record_end: date | None = None,
+) -> StreakState:
+    """Only real listening earns credit. Replay earlier days even for a scoped record."""
+    current = longest = scoped = shields = progress = 0
+    protected: list[date] = []
+    previous: date | None = None
+
+    def settle(last: date, until: date) -> None:
+        nonlocal current, scoped, shields
+        while (until - last).days > 1:
+            last += timedelta(days=1)
+            if last in forgiven_days:
+                continue
+            if shields == 0:
+                current = scoped = 0
+                break
+            shields -= 1
+            if (today - last).days <= SHIELD_LIMIT:
+                protected.append(last)
+
+    for day in sorted(set(listen_days)):
+        if day > today:
+            break
+        if previous is not None:
+            settle(previous, day)
+        current += 1
+        if (record_start is None or day >= record_start) and (
+            record_end is None or day < record_end
+        ):
+            scoped += 1
+            longest = max(longest, scoped)
+        if shields < SHIELD_LIMIT:
+            progress += 1
+            if progress == SHIELD_GOAL:
+                shields += 1
+                progress = 0
+        previous = day
+
+    # Today is still open. Only settle completed days since the last listen.
+    if previous is not None and previous < today:
+        settle(previous, today)
+    return StreakState(current, longest, shields, progress, tuple(protected))
 
 
 def current_streak(
     listen_days: Iterable[date], forgiven_days: Collection[date], today: date
 ) -> int:
-    """Count listening days in the run that reaches today or yesterday."""
-    listened = set(listen_days)
-    if not listened:
-        return 0
-    oldest = min(listened)
-    day = today if today in listened else today - DAY
-    streak = 0
-    while day >= oldest:
-        if day in listened:
-            streak += 1
-        elif day not in forgiven_days:
-            break
-        day -= DAY
-    return streak
+    return streak_state(listen_days, forgiven_days, today).current
 
 
 def longest_streak(listen_days: Iterable[date], forgiven_days: Collection[date]) -> int:
-    """Count listening days in the longest run, bridging gaps made only of forgiven days."""
-    run = longest = 0
-    previous: date | None = None
-    for day in sorted(set(listen_days)):
-        bridged = previous is not None and _only_forgiven_between(
-            start=previous, end=day, forgiven_days=forgiven_days
-        )
-        run = run + 1 if bridged else 1
-        longest = max(longest, run)
-        previous = day
-    return longest
-
-
-def _only_forgiven_between(start: date, end: date, forgiven_days: Collection[date]) -> bool:
-    day = start + DAY
-    while day < end:
-        if day not in forgiven_days:
-            return False
-        day += DAY
-    return True
+    days = set(listen_days)
+    return streak_state(days, forgiven_days, max(days, default=date.min)).longest

@@ -1,17 +1,18 @@
 import { useState } from "react";
-import type { StatsSummaryResponse, Vocabulary } from "@rockit/shared";
+import type { StatsV2SummaryResponse, Vocabulary } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { Clock, Music, TrendingUp } from "@rockit/ui/icons";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
+import { StreakShields } from "@rockit/ui/primitives/StreakShields";
 // expo-router bundles its own React Navigation: its hook sees the screen.
 import { useIsFocused } from "expo-router";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useVocabulary } from "@/lib/vocabulary";
 
 interface SummaryCardsProps {
-    summary: StatsSummaryResponse;
+    summary: StatsV2SummaryResponse;
 }
 
 function formatNumber(num: number, lang: string): string {
@@ -82,20 +83,20 @@ export default function SummaryCards({ summary }: SummaryCardsProps) {
     const numColumns = width > 500 ? 4 : 2;
     const [showMinutes, setShowMinutes] = useState(false);
 
-    const roundedMinutes = Math.round(summary.minutesListened);
+    const roundedMinutes = Math.round(summary.totalPlayTimeMinutes);
     const minutesDisplay = showMinutes
         ? (roundedMinutes === 1
               ? vocabulary.STATS_MINUTES_COUNT_ONE
               : vocabulary.STATS_MINUTES_COUNT_OTHER
           ).replace("{count}", roundedMinutes.toLocaleString(lang))
-        : formatDuration(summary.minutesListened, vocabulary, lang);
+        : formatDuration(summary.totalPlayTimeMinutes, vocabulary, lang);
 
     const cards = [
         <SummaryCard
             key="songs"
             icon={<Music size={16} color={theme.legacy.accent} />}
             label={vocabulary.SONGS_LISTENED}
-            value={formatNumber(summary.songsListened, lang)}
+            value={formatNumber(summary.uniqueSongsListened, lang)}
             accent
         />,
         <SummaryCard
@@ -108,11 +109,12 @@ export default function SummaryCards({ summary }: SummaryCardsProps) {
         <SummaryCard
             key="avg"
             icon={<TrendingUp size={16} color={theme.legacy.gray600} />}
-            label={vocabulary.AVERAGE_MINUTES_PER_SONG}
-            value={new Intl.NumberFormat(lang, {
-                minimumFractionDigits: 1,
-                maximumFractionDigits: 1,
-            }).format(summary.avgMinutesPerSong)}
+            label={vocabulary.STATS_AVERAGE_PLAY}
+            value={formatDuration(
+                summary.avgPlayTimePerMediaMs / 60000,
+                vocabulary,
+                lang
+            )}
         />,
         <SummaryCard
             key="streak"
@@ -144,6 +146,7 @@ export default function SummaryCards({ summary }: SummaryCardsProps) {
                     {row}
                 </View>
             ))}
+            <StreakShields summary={summary} vocabulary={vocabulary} />
         </View>
     );
 }

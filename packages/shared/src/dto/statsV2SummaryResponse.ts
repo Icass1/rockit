@@ -13,6 +13,10 @@ export const StatsV2SummaryResponseSchema = z.lazy(() =>
         totalPlayTimeMinutes: z.number(),
         avgPlayTimePerMediaMs: z.number(),
         currentStreak: z.number(),
+        streakShields: z.number().default(0),
+        streakShieldProgress: z.number().default(0),
+        streakShieldLimit: z.number().default(7),
+        streakShieldGoal: z.number().default(7),
     })
 );
 

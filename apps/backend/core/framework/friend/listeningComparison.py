@@ -14,7 +14,7 @@ from core.responses.friend.friendListeningComparisonResponse import (
 from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.utils.safeAsyncCall import safe_async
 from core.utils.statsRange import parse_range
-from core.utils.streak import current_streak, longest_streak
+from core.utils.streak import streak_state
 from result import Result, ResultCode
 
 CHART_POINT_LIMIT = 100
@@ -60,12 +60,11 @@ def summarize_listening(
             total += duration
 
     best_month = max(months, key=lambda month: (months[month], month), default=None)
+    streak = streak_state(qualified_days, forgiven_days, today)
     return FriendListeningSummary(
         minutes=total / MS_PER_MINUTE,
-        currentStreak=current_streak(
-            listen_days=qualified_days, forgiven_days=forgiven_days, today=today
-        ),
-        longestStreak=longest_streak(listen_days=qualified_days, forgiven_days=forgiven_days),
+        currentStreak=streak.current,
+        longestStreak=streak.longest,
         bestMonth=best_month,
         bestMonthMinutes=months[best_month] / MS_PER_MINUTE if best_month else 0,
         topSongs=songs,

@@ -17,6 +17,7 @@ from core.access.statsAccess import get_streak_days_async, get_streaks_for_users
 from core.access.statsV2Access import StatsV2Access
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import serverUptime
+from core.framework.statsV2 import StatsV2
 
 pytestmark = pytest.mark.integration
 
@@ -176,3 +177,37 @@ async def test_daily_goal_and_local_midnight(
     assert await qualified() == {(midnight - 2 * DAY).date()}
     monkeypatch.setattr(settings, "STREAK_MIN_LISTEN_SECONDS", 209)
     assert await qualified() == {(midnight + d * DAY).date() for d in (-2, -1, 1)}
+
+
+async def test_stats_and_friends_share_the_spent_shield(database: AsyncSession) -> None:
+    await database.execute(
+        insert(CoreMediaRow),
+        {
+            "id": 53,
+            "public_id": "shield-song",
+            "provider_id": 1,
+            "media_type_key": MediaTypeEnum.SONG.value,
+        },
+    )
+    await database.execute(
+        insert(UserMediaListenIntervalRow),
+        [
+            {
+                "user_id": 1,
+                "media_id": 53,
+                "date_added": noon(offset),
+                "time_ms_start": 0,
+                "time_ms_end": 210_000,
+            }
+            for offset in range(2, 9)
+        ],
+    )
+    for _ in range(2):
+        summary = await StatsV2.get_summary_async(
+            session=database, user_id=1, start_date=noon(3), end_date=noon(-1)
+        )
+        assert summary.is_ok(), summary.info()
+        assert summary.result().currentStreak == 7
+        assert summary.result().streakShields == 0
+        friends = await get_streaks_for_users_async(database, [1])
+        assert friends.result() == {1: 7}

@@ -11,6 +11,7 @@ from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.responses.statsV2SummaryResponse import StatsV2SummaryResponse
 from core.responses.userStatsV2Response import UserStatsV2Response
 from core.utils.statsRange import get_group_by, parse_range
+from core.utils.streak import SHIELD_GOAL, SHIELD_LIMIT, StreakState
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -25,6 +26,7 @@ class StatsV2:
         start_date: datetime,
         end_date: datetime,
         timezone_offset_minutes: int = 0,
+        streak: StreakState | None = None,
     ) -> Result[StatsV2SummaryResponse]:
         """Load the shared summary without building rankings or charts."""
         summary = await StatsV2Access.get_summary_async(
@@ -33,12 +35,17 @@ class StatsV2:
         if summary.is_not_ok():
             logger.error(f"Error getting stats summary: {summary.info()}")
             return Result(code=summary.code(), message=summary.message())
-        streak_result = await StatsV2Access.get_current_streak_async(
-            session=session, user_id=user_id, timezone_offset_minutes=timezone_offset_minutes
-        )
-        if streak_result.is_not_ok():
-            logger.error(f"Error getting stats streak: {streak_result.info()}")
-            return Result(code=streak_result.code(), message=streak_result.message())
+        if streak is None:
+            streak_result = await StatsV2Access.get_streak_state_async(
+                session=session,
+                user_id=user_id,
+                start_date=start_date,
+                end_date=end_date,
+                timezone_offset_minutes=timezone_offset_minutes,
+            )
+            if streak_result.is_not_ok():
+                return Result(code=streak_result.code(), message=streak_result.message())
+            streak = streak_result.result()
         s: StatsV2SummaryData = summary.result()
         return Result[StatsV2SummaryResponse].ok(
             StatsV2SummaryResponse(
@@ -49,7 +56,11 @@ class StatsV2:
                 totalPlayTimeMs=s.total_play_time_ms,
                 totalPlayTimeMinutes=round(s.total_play_time_minutes, 1),
                 avgPlayTimePerMediaMs=round(s.avg_play_time_per_media_ms, 2),
-                currentStreak=streak_result.result() or 0,
+                currentStreak=streak.current,
+                streakShields=streak.shields,
+                streakShieldProgress=streak.progress,
+                streakShieldGoal=SHIELD_GOAL,
+                streakShieldLimit=SHIELD_LIMIT,
             )
         )
 
@@ -89,7 +100,18 @@ class StatsV2:
                     start_date = first_date
 
         try:
+            streak_result = await StatsV2Access.get_streak_state_async(
+                session=session,
+                user_id=user_id,
+                start_date=start_date,
+                end_date=end_date,
+                timezone_offset_minutes=timezone_offset_minutes,
+            )
+            if streak_result.is_not_ok():
+                return Result(code=streak_result.code(), message=streak_result.message())
+            streak = streak_result.result()
             summary_result = await StatsV2.get_summary_async(
+                streak=streak,
                 session=session,
                 user_id=user_id,
                 start_date=start_date,
@@ -170,6 +192,7 @@ class StatsV2:
                         message=dependent_result.message(),
                     )
             insights_result: Result[StatsInsightsResponse] = await StatsV2Access.get_insights_async(
+                streak=streak,
                 session=session,
                 user_id=user_id,
                 start_date=start_date,

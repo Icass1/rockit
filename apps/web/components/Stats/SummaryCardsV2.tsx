@@ -4,6 +4,7 @@ import { JSX } from "react";
 import type { StatsV2SummaryResponse } from "@/dto";
 import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
+import { StreakShields } from "@rockit/ui/primitives/StreakShields";
 import { useDesignTheme } from "@rockit/ui/theme";
 import { Clock3, Headphones, Radio, Waves } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
@@ -183,6 +184,9 @@ export default function SummaryCardsV2({
                         </p>
                     </div>
                 ))}
+            </div>
+            <div className="lg:col-span-2">
+                <StreakShields summary={summary} vocabulary={vocabulary} />
             </div>
         </section>
     );

@@ -83,14 +83,17 @@ export default function Slider({
     } as CSSProperties;
 
     return (
+        // The fill and the thumb change every tick, so they share one grid cell
+        // instead of being absolutely positioned: browsers move absolute
+        // elements that change while zoomed out of view.
         <div
-            className={`group/slider relative rounded-full ${className}`}
+            className={`group/slider relative grid grid-cols-1 grid-rows-1 rounded-full ${className}`}
             style={style}
         >
             {/* The fill ends in a semicircle centered on the value. */}
             <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-y-0 left-0 rounded-full ${barClassName}`}
+                className={`pointer-events-none col-start-1 row-start-1 h-full justify-self-start rounded-full ${barClassName}`}
                 style={{ width: `calc(${center} + ${radius}px)` }}
             />
 
@@ -113,9 +116,10 @@ export default function Slider({
 
             <div
                 aria-hidden="true"
-                className="bg-on-media pointer-events-none absolute top-1/2 rounded-full opacity-0 transition-opacity group-hover/slider:opacity-100 peer-focus-visible:opacity-100 peer-disabled:hidden"
+                className="bg-on-media pointer-events-none col-start-1 row-start-1 self-start justify-self-start rounded-full opacity-0 transition-opacity group-hover/slider:opacity-100 peer-focus-visible:opacity-100 peer-disabled:hidden"
                 style={{
-                    left: center,
+                    marginLeft: center,
+                    marginTop: radius,
                     width: THUMB_SIZE,
                     height: THUMB_SIZE,
                     transform: "translate(-50%, -50%)",

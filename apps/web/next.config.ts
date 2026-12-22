@@ -17,6 +17,11 @@ cpSync(
     path.join(__dirname, "public/recap-covers"),
     { recursive: true }
 );
+cpSync(
+    path.join(workspaceRoot, "packages/ui/assets/home-mixes"),
+    path.join(__dirname, "public/home-mixes"),
+    { recursive: true }
+);
 const s3PublicEndpoint = process.env.NEXT_PUBLIC_S3_PUBLIC_ENDPOINT_URL;
 const s3PublicPattern = s3PublicEndpoint
     ? (() => {

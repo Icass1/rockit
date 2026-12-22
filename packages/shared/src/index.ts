@@ -105,8 +105,11 @@ export type { FeaturedCollectionKey } from "@/models/interfaces/featuredCollecti
 export {
     loadFeaturedCollection,
     featuredCollectionSeed,
+    featuredPlaylistReference,
     getRockitListName,
+    homeFeaturedCollectionKeys,
 } from "@/managers/featuredCollections";
+export { resolveFeaturedCollectionMedia } from "@/utils/resolveFeaturedCollectionMedia";
 
 export { StationManager } from "@/managers/stationManager";
 
@@ -174,3 +177,5 @@ export type { BinaryDownload } from "@/models/interfaces/binaryDownload";
 export { exportFilename, resolveExportIds } from "@/utils/downloadExport";
 
 export * from "@/lib/friendListeningComparison";
+export * from "@/lib/homeMix";
+export { getSpotifyChartTitle } from "@/lib/spotifyCharts";

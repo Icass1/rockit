@@ -7,6 +7,7 @@ import type {
     Vocabulary,
 } from "@rockit/shared";
 import { medalStory, medalTitle } from "@rockit/ui/headless/medalCopy";
+import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { useAsyncResource } from "@rockit/ui/headless/useAsyncResource";
 import {
     Award,
@@ -256,7 +257,10 @@ export function ListeningProfile({
                             <Text
                                 style={{
                                     color: streak
-                                        ? theme.colors["streak-foreground"]
+                                        ? streakCountColor(
+                                              profile.streak,
+                                              theme
+                                          )
                                         : color,
                                     fontSize: theme.typography.title,
                                     fontWeight: "600",

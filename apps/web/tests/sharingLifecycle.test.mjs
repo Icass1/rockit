@@ -100,8 +100,7 @@ function setup() {
         },
         mediaManager: { getMedia: (id) => http.getMedia(id) },
         queueManager: {
-            setMedia: (media, name) => playback.push(["set", media, name]),
-            moveToMedia: (id) => playback.push(["move", id]),
+            startQueue: async (request) => playback.push(["start", request]),
             addMediaToEnd: (media) => playback.push(["add", media]),
         },
         mediaPlayerManager: { play: () => playback.push(["play"]) },
@@ -360,13 +359,11 @@ test("media commands use the injected playback owners and preserve queueability"
     await play;
     assert.deepEqual(f.playback, [
         ["add", media],
-        ["set", [media], ""],
-        ["move", "song"],
-        ["play"],
+        ["start", { source: "media", media: [media], startPublicId: "song" }],
     ]);
     const unqueueable = f.manager.playSharedMedia("album");
     f.requests[2].resolve(ok({ media: { publicId: "album", type: "album" } }));
     await unqueueable;
-    assert.equal(f.playback.length, 4);
+    assert.equal(f.playback.length, 2);
     f.manager.stop();
 });

@@ -60,17 +60,43 @@ test("Friends uses a fluid dashboard with moving orbits, a full directory and li
             sam.evaluate((node) => getComputedStyle(node).offsetDistance)
         )
         .not.toBe(displaced);
-    const toggle = circle.getByRole("button", {
-        name: "Pause or resume the listening circle",
-    });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(
+        circle.getByRole("button", {
+            name: "Pause or resume the listening circle",
+        })
+    ).toHaveCount(0);
+    await expect(sam).not.toHaveAttribute("title", /.+/);
+
+    const portrait = (await sam.locator("span").first().boundingBox())!;
+    const target = (await sam.boundingBox())!;
+    expect(target.width - portrait.width).toBeGreaterThanOrEqual(16);
+    const preview = stage.getByTestId("listening-circle-preview");
     await expect
-        .poll(() =>
-            sam.evaluate((node) => getComputedStyle(node).animationPlayState)
-        )
-        .toBe("paused");
+        .poll(async () => {
+            const box = (await sam.boundingBox())!;
+            await page.mouse.move(
+                box.x + box.width / 2,
+                box.y + box.height / 2
+            );
+            return (await preview.allTextContents()).join("");
+        })
+        .toContain("Sam");
+    expect(
+        await stage
+            .locator("[data-ring]")
+            .evaluateAll((nodes) =>
+                nodes.every(
+                    (node) =>
+                        getComputedStyle(node).animationPlayState === "running"
+                )
+            )
+    ).toBe(true);
+    await page.mouse.move(0, 0);
     await sam.focus();
+    await expect(preview).toContainText("Sam");
+    expect(
+        await sam.evaluate((node) => getComputedStyle(node).animationPlayState)
+    ).toBe("running");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("listening-profile")).toBeVisible();
     await page.keyboard.press("Escape");

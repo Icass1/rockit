@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { CollectionHttp } from "../../../packages/shared/src/http/collectionHttp";
 import { getCollectionSongIds } from "../../../packages/shared/src/utils/collectionLikes";
 import { downloadCollectionOffline } from "../../../packages/shared/src/utils/downloadCollectionOffline";
+import { resolveFeaturedCollectionMedia } from "../../../packages/shared/src/utils/resolveFeaturedCollectionMedia";
 
 const artist = {
     type: "artist",
@@ -101,4 +102,30 @@ it("downloads featured contents and searches without database UUID requests", as
     );
     expect(page.isOk()).toBe(true);
     if (page.isOk()) expect(page.result.items).toEqual([]);
+});
+
+it("resolves featured media in order, once each", async () => {
+    let entries = ["song", "second", "song"].map((publicId) => ({
+        ...playlist.medias[0],
+        item: { ...song, publicId },
+    }));
+    class FeaturedClient extends CollectionHttp {
+        protected static override async baseApiFetchAsync(
+            path: string
+        ): Promise<Response> {
+            if (path === "/featured/recent-mix")
+                return Response.json({ ...playlist, medias: entries });
+            throw new Error(`Unexpected request: ${path}`);
+        }
+    }
+    await expect(
+        resolveFeaturedCollectionMedia(FeaturedClient, "recent-mix")
+    ).resolves.toEqual([
+        { publicId: "song", type: "song" },
+        { publicId: "second", type: "song" },
+    ]);
+    entries = [];
+    await expect(
+        resolveFeaturedCollectionMedia(FeaturedClient, "recent-mix")
+    ).rejects.toThrow();
 });

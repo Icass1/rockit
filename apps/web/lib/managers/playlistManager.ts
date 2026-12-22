@@ -3,6 +3,7 @@ import {
     BaseSearchResultsItem,
     EEvent,
     EWebSocketMessage,
+    resolveFeaturedCollectionMedia,
     type MediaAddedToPlaylistMessage,
     type MediaTypeName,
 } from "@rockit/shared";
@@ -121,6 +122,22 @@ export class PlaylistManager {
                 position: -1,
             })
         );
+    }
+
+    /**
+     * Adds a featured collection's media to a playlist, in order. Returns
+     * false when ``isCurrent`` turned false while the server resolved it.
+     */
+    async addFeaturedCollectionAsync(
+        client: SyncWriter,
+        publicId: string,
+        playlistPublicId: string,
+        isCurrent: () => boolean
+    ): Promise<boolean> {
+        const media = await resolveFeaturedCollectionMedia(Http, publicId);
+        if (!isCurrent()) return false;
+        for (const item of media) this.addMedia(client, playlistPublicId, item);
+        return true;
     }
 
     /** Removes every entry of a media through the sync engine. */

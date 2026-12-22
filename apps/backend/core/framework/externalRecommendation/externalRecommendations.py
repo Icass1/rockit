@@ -1,5 +1,6 @@
 import asyncio
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import timedelta
@@ -25,7 +26,7 @@ from core.framework.provider.baseExternalRecommendationProvider import (
 )
 from core.framework.recommendationRanking import RecommendationRanking
 from logger import getLogger
-from result import Result
+from result import Result, ResultCode
 
 logger = getLogger(__name__)
 
@@ -39,9 +40,12 @@ EMPTY_RESULT_CACHE_HOURS = 1.0
 # persisted) for this long: avoids hammering a broken service and repeating
 # the same warning on every page load.
 FAILURE_BACKOFF_SECONDS = 300.0
+RATE_LIMIT_BACKOFF_SECONDS = 15.0
+STALE_IF_ERROR = timedelta(days=7)
 FAILURE_BACKOFF_MAX_ENTRIES = 1024
 # Hard ceiling for a provider call, including rate-limit waits.
 PROVIDER_DEADLINE_FACTOR = 2.0
+MAX_CONCURRENT_REFRESHES = 4
 
 
 def _suggestion_from_dict(raw: dict[str, Any]) -> ExternalSuggestion | None:
@@ -91,6 +95,7 @@ class ExternalRecommendations:
         self._deadline = max(timeout_seconds, 0.1) * PROVIDER_DEADLINE_FACTOR
         self._clock = clock
         self._failed_until: dict[str, float] = {}
+        self._active_refreshes: Counter[str] = Counter()
 
     @property
     def providers(self) -> list[BaseExternalRecommendationProvider]:
@@ -116,13 +121,13 @@ class ExternalRecommendations:
             return False
         return True
 
-    def _record_failure(self, key: str) -> None:
+    def _record_failure(self, key: str, delay: float = FAILURE_BACKOFF_SECONDS) -> None:
         if len(self._failed_until) >= FAILURE_BACKOFF_MAX_ENTRIES:
             now = self._clock()
             self._failed_until = {k: v for k, v in self._failed_until.items() if v > now}
             if len(self._failed_until) >= FAILURE_BACKOFF_MAX_ENTRIES:
                 self._failed_until.clear()
-        self._failed_until[key] = self._clock() + FAILURE_BACKOFF_SECONDS
+        self._failed_until[key] = self._clock() + delay
 
     async def _fetch_async(
         self,
@@ -134,6 +139,7 @@ class ExternalRecommendations:
 
         cache_key = provider.cache_key(context)
 
+        stale: list[ExternalSuggestion] | None = None
         a_cached = await ExternalRecommendationCacheAccess.get_cached_async(
             session=session, cache_key=cache_key
         )
@@ -146,10 +152,16 @@ class ExternalRecommendations:
             max_age = self._cache_max_age if cached else self._empty_cache_max_age
             if age <= max_age:
                 return cached
+            if cached and max_age > timedelta(0) and age <= max_age + STALE_IF_ERROR:
+                stale = cached
 
-        if self._in_backoff(cache_key):
-            return None
+        if (
+            self._in_backoff(cache_key)
+            or self._active_refreshes[provider.key] >= MAX_CONCURRENT_REFRESHES
+        ):
+            return stale
 
+        self._active_refreshes[provider.key] += 1
         try:
             a_fresh: Result[list[ExternalSuggestion]] = await asyncio.wait_for(
                 provider.get_suggestions_async(context=context, limit=EXTERNAL_CANDIDATE_POOL),
@@ -158,21 +170,30 @@ class ExternalRecommendations:
         except TimeoutError:
             logger.warning(
                 f"{provider.display_name} recommendations exceeded "
-                f"{self._deadline:.1f}s, using local recommendations only"
+                f"{self._deadline:.1f}s, using available recommendations"
             )
             self._record_failure(cache_key)
-            return None
+            return stale
         except Exception as e:
             logger.error(f"{provider.display_name} provider raised: {e}", exc_info=True)
             self._record_failure(cache_key)
-            return None
+            return stale
+        finally:
+            self._active_refreshes[provider.key] -= 1
 
         if a_fresh.is_not_ok():
             logger.warning(
                 f"{provider.display_name} recommendations unavailable: {a_fresh.message()}"
             )
-            self._record_failure(cache_key)
-            return None
+            self._record_failure(
+                cache_key,
+                delay=(
+                    RATE_LIMIT_BACKOFF_SECONDS
+                    if a_fresh.code() == ResultCode.RATE_LIMITED
+                    else FAILURE_BACKOFF_SECONDS
+                ),
+            )
+            return stale
 
         suggestions = a_fresh.result()
         a_saved = await ExternalRecommendationCacheAccess.set_cached_async(

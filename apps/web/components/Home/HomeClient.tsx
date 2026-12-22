@@ -17,20 +17,21 @@ import HomeHeroCoverflow, {
 } from "@/components/Home/HomeHeroCoverflow";
 import { useGreeting } from "@/components/Home/hooks/useGreeting";
 import RecentlyClickedSection from "@/components/Home/RecentlyClickedSection";
-import BentoSection from "@/components/Home/sections/BentoSection";
-import QuickSelectionsSection from "@/components/Home/sections/QuickSelectionsSection";
+import HomeCoverSection from "@/components/Home/sections/HomeCoverSection";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 export default function HomeClient({
     data,
     username,
     initialHour,
-    discovery,
+    quickSelections,
+    forYou,
 }: {
     data: HomeData;
     username: string;
     initialHour: number;
-    discovery: ReactNode;
+    quickSelections: ReactNode;
+    forYou: ReactNode;
 }): JSX.Element {
     const greeting = useGreeting(initialHour);
     const $vocabulary = useVocabulary();
@@ -64,7 +65,7 @@ export default function HomeClient({
         }
         if (data.monthlyTop.length > 0) {
             cards.push({
-                eyebrow: $vocabulary.MOST_LISTENED,
+                eyebrow: $vocabulary.NAV_LAST_MONTH,
                 song: data.monthlyTop[0],
                 queue: data.monthlyTop,
             });
@@ -78,7 +79,7 @@ export default function HomeClient({
         }
         if (data.nostalgicMix.length > 0) {
             cards.push({
-                eyebrow: $vocabulary.RECENT_MIX,
+                eyebrow: $vocabulary.HOME_NOSTALGIC_MIX,
                 song: data.nostalgicMix[0],
                 queue: data.nostalgicMix,
             });
@@ -132,7 +133,7 @@ export default function HomeClient({
 
     return (
         <div className="flex flex-col">
-            {/* Ambient glow — covers Hero + Quick Selections */}
+            {/* Ambient glow — covers the coverflow */}
             <div className="relative -mt-24 pt-24">
                 <div
                     className="home-ambient-glow pointer-events-none absolute inset-0 -z-10"
@@ -177,81 +178,38 @@ export default function HomeClient({
                             : []
                     }
                 />
-
-                {/* Quick selections grid */}
-                {data.quickSelections.length > 0 && (
-                    <QuickSelectionsSection
-                        title={$vocabulary.QUICK_SELECTIONS}
-                        songs={data.quickSelections}
-                    />
-                )}
             </div>
 
-            {data.recommendations ? (
-                <>
-                    <BentoSection
-                        title={$vocabulary.FOR_YOU}
-                        songs={data.recommendations.songs}
-                    />
-                </>
-            ) : data.recommendationsLoading ? (
-                <div className="px-5 py-6 md:px-12" aria-busy="true">
-                    <div className="skeleton mb-4 h-7 w-40 rounded" />
-                    <div className="flex gap-4 overflow-hidden">
-                        {[0, 1, 2, 3].map((index) => (
-                            <div
-                                key={index}
-                                className="skeleton h-40 w-40 shrink-0 rounded-2xl"
-                            />
-                        ))}
-                    </div>
-                </div>
-            ) : null}
+            {quickSelections}
+            {forYou}
 
-            {discovery}
-
-            {/* Bento sections — each section gets its own grid layout */}
             <RecentlyClickedSection items={data.recentlyClickedMedia} />
 
             {data.songsByTimePlayed.length > 0 && (
-                <BentoSection
+                <HomeCoverSection
                     title={$vocabulary.RECENTLY_PLAYED}
                     songs={data.songsByTimePlayed}
                 />
             )}
 
             {data.hiddenGems.length > 0 && (
-                <BentoSection
+                <HomeCoverSection
                     title={$vocabulary.HIDDEN_GEMS}
                     songs={data.hiddenGems}
                 />
             )}
 
             {data.communityTop.length > 0 && (
-                <BentoSection
+                <HomeCoverSection
                     title={$vocabulary.COMMUNITY_TOP}
                     songs={data.communityTop}
                 />
             )}
 
-            {data.monthlyTop.length > 0 && (
-                <BentoSection
-                    title={$vocabulary.MOST_LISTENED}
-                    songs={data.monthlyTop}
-                />
-            )}
-
             {data.moodSongs.length > 0 && (
-                <BentoSection
+                <HomeCoverSection
                     title={$vocabulary.MOOD_SONGS}
                     songs={data.moodSongs}
-                />
-            )}
-
-            {data.nostalgicMix.length > 0 && (
-                <BentoSection
-                    title={$vocabulary.RECENT_MIX}
-                    songs={data.nostalgicMix}
                 />
             )}
         </div>

@@ -42,13 +42,14 @@ function fixture() {
         http: { getMediaAsync: () => result },
         queueManager: {
             init: async () => calls.push("queue-init"),
-            setMedia: (items) => {
-                calls.push(["queue", items]);
-                runtime.queueManager.currentMedia = items[0];
+            startQueue: async (request) => {
+                calls.push(["start-queue", request]);
+                runtime.queueManager.currentMedia = request.media.find(
+                    (item) => item.publicId === request.startPublicId
+                );
                 runtime.queueManager.queueIdentity = {};
                 runtime.queueManager.currentQueueMediaId = 0;
             },
-            moveToMedia: (id) => calls.push(["select", id]),
         },
         mediaPlayerManager: {
             pause: () => calls.push("pause"),
@@ -284,8 +285,15 @@ test("a shared recording replaces the queue and opens the player after startup",
         "init",
         "queue-init",
         "pause",
-        ["queue", [media]],
-        ["select", "shared"],
+        [
+            "start-queue",
+            {
+                source: "media",
+                media: [media],
+                startPublicId: "shared",
+                autoplay: false,
+            },
+        ],
         "open",
     ]);
 });

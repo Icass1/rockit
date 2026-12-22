@@ -19,6 +19,7 @@ import {
     isSong,
     isVideo,
     redownloadMedia,
+    resolveFeaturedCollectionMedia,
     TMedia,
 } from "@rockit/shared";
 import { libraryCommands } from "@rockit/shared/lib/sync/domain/commands/libraryCommands";
@@ -754,41 +755,24 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                         ) {
                             const session =
                                 rockIt.userManager.sessionAtom.get();
+                            const isCurrent = () =>
+                                !!session &&
+                                rockIt.userManager.sessionAtom.get() ===
+                                    session;
                             try {
-                                const ids = isFeaturedCollectionId(publicId)
-                                    ? await Http.resolveCollectionQueue(
+                                const media = isFeaturedCollectionId(publicId)
+                                    ? await resolveFeaturedCollectionMedia(
+                                          Http,
                                           publicId
-                                      ).then((response) => {
-                                          if (!response.isOk())
-                                              throw new Error(response.message);
-                                          return [
-                                              ...new Set(
-                                                  response.result.queue.map(
-                                                      (entry) =>
-                                                          entry.media.publicId
-                                                  )
-                                              ),
-                                          ];
-                                      })
-                                    : [publicId];
-                                if (!ids.length)
-                                    throw new Error("Empty collection");
-                                if (
-                                    rockIt.userManager.sessionAtom.get() !==
-                                    session
-                                )
-                                    return;
-                                // A Rockit list resolves to its songs; anything else is one entry.
-                                const type =
-                                    ids.length === 1 && ids[0] === publicId
-                                        ? item.type
-                                        : undefined;
-                                for (const mediaPublicId of ids)
+                                      )
+                                    : [{ publicId, type: item.type }];
+                                if (!isCurrent()) return;
+                                for (const entry of media)
                                     playlistCommands.addMedia(
                                         syncClient,
                                         pl.publicId,
-                                        mediaPublicId,
-                                        type
+                                        entry.publicId,
+                                        entry.type
                                     );
                                 toasterManager.notifySuccess(
                                     vocabulary.ADDED_TO_PLAYLIST

@@ -12,7 +12,7 @@ interface HorizontalScrollListProps {
 export default function HorizontalScrollList({
     title,
     children,
-    contentPaddingHorizontal = 16,
+    contentPaddingHorizontal,
 }: HorizontalScrollListProps) {
     const styles = useThemedStyles(createStyles);
     return (
@@ -23,7 +23,12 @@ export default function HorizontalScrollList({
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={[
                     styles.scrollContent,
-                    { paddingHorizontal: contentPaddingHorizontal },
+                    contentPaddingHorizontal === undefined
+                        ? undefined
+                        : {
+                              paddingStart: contentPaddingHorizontal,
+                              paddingEnd: contentPaddingHorizontal,
+                          },
                 ]}
             >
                 {children}
@@ -40,5 +45,7 @@ const createStyles = (theme: DesignTheme) =>
         scrollContent: {
             gap: theme.spacing.md,
             paddingBottom: theme.spacing.sm,
+            paddingStart: theme.spacing.lg + theme.spacing.sm,
+            paddingEnd: theme.spacing.lg,
         },
     });

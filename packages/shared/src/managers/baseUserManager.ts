@@ -114,6 +114,31 @@ export class BaseUserManager {
         return true;
     }
 
+    /**
+     * Save whether the mobile app opens on the library instead of home. The
+     * choice is read from the session the next time the app starts.
+     */
+    async setMobileStartInLibraryAsync(
+        startInLibrary: boolean
+    ): Promise<boolean> {
+        const session = this._session.get();
+        if (!session) return false;
+        const revision = this._sessionRevision;
+        const result = await getRockIt().http.updateMobileStartPage({
+            startInLibrary,
+        });
+        const current = this._session.get();
+        if (
+            !result.isOk() ||
+            revision !== this._sessionRevision ||
+            !current ||
+            current.username !== session.username
+        )
+            return false;
+        this._session.set({ ...current, mobileStartInLibrary: startInLibrary });
+        return true;
+    }
+
     toggleRandomQueue(): void {
         const rockIt = getRockIt();
         const queueType =

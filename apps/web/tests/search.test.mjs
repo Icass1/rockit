@@ -71,8 +71,7 @@ function setup(count = 1, demand = false) {
     const playback = [];
     const rockIt = {
         queueManager: {
-            setMedia: (...args) => playback.push(["queue", ...args]),
-            moveToMedia: (id) => playback.push(["move", id]),
+            startQueue: async (request) => playback.push(["queue", request]),
         },
         mediaPlayerManager: { play: () => playback.push(["play"]) },
         notificationManager: {
@@ -445,10 +444,13 @@ test("downloaded search songs resolve their existing media before playback", asy
         item("Already here", { publicId: song.publicId, downloaded: true })
     );
     assert.deepEqual(requested, [song.publicId]);
-    assert.equal(playback[0][0], "queue");
-    assert.equal(playback[0][1][0], song);
-    assert.equal(playback[1][1], song.publicId);
-    assert.equal(playback[2][0], "play");
+    assert.equal(playback.length, 1);
+    const [kind, request] = playback[0];
+    assert.equal(kind, "queue");
+    assert.equal(request.media[0], song);
+    assert.equal(request.startPublicId, song.publicId);
+    // Starting the queue plays it unless autoplay is turned off.
+    assert.notEqual(request.autoplay, false);
 });
 
 test("undownloaded, missing-id and non-song search items never request playback", async () => {

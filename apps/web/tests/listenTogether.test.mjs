@@ -250,10 +250,9 @@ test("a newer snapshot supersedes playback that is still loading", async () => {
         new Promise((resolve) => {
             finishLoading = resolve;
         });
-    rockIt.queueManager.setMedia = (medias) => {
-        rockIt.queueManager.currentMedia = medias[0];
+    rockIt.queueManager.startQueue = async (request) => {
+        rockIt.queueManager.currentMedia = request.media[0];
     };
-    rockIt.queueManager.moveToMedia = () => {};
     receive([
         session({
             currentMedia: {
@@ -261,6 +260,10 @@ test("a newer snapshot supersedes playback that is still loading", async () => {
             },
         }),
     ]);
+    // The newer snapshot arrives while the first one's media loads.
+    for (let step = 0; !finishLoading && step < 100; step++)
+        await Promise.resolve();
+    assert.ok(finishLoading, "the first snapshot never started loading");
     receive([session({ isPlaying: false })]);
     finishLoading();
     await flush();
@@ -390,10 +393,9 @@ test("late guest media loads cannot play or seek after account replacement or a 
         const f = setup();
         const load = deferred();
         f.rockIt.mediaPlayerManager.setMedia = () => load.promise;
-        f.rockIt.queueManager.setMedia = (medias) => {
-            f.rockIt.queueManager.currentMedia = medias[0];
+        f.rockIt.queueManager.startQueue = async (request) => {
+            f.rockIt.queueManager.currentMedia = request.media[0];
         };
-        f.rockIt.queueManager.moveToMedia = () => {};
         await f.manager.join("session");
         f.receive([
             session({ currentMedia: { media: station }, currentTimeMs: 9000 }),

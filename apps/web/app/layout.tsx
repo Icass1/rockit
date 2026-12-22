@@ -6,7 +6,7 @@ import "@/styles/globals.css";
 import { JSX } from "react";
 import type { Metadata, Viewport } from "next";
 import { SITE_URL } from "@/environment";
-import { SerwistProvider } from "@serwist/turbopack/react";
+import { ServiceWorkerProvider } from "@/components/providers/ServiceWorkerProvider";
 import ToasterProvider from "@/components/ui/ToasterProvider";
 
 const TITLE = "RockIt!";
@@ -84,9 +84,9 @@ export default async function RootLayout({
                         {isDev ? (
                             content
                         ) : (
-                            <SerwistProvider swUrl="/serwist/sw.js">
+                            <ServiceWorkerProvider>
                                 {content}
-                            </SerwistProvider>
+                            </ServiceWorkerProvider>
                         )}
                     </ThemeProvider>
                 </VocabularyProvider>

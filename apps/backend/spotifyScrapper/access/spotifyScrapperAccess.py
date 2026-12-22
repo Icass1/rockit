@@ -102,6 +102,7 @@ class SpotifyScrapperAccess:
         return Result(code=ResultCode.OK, message="OK", result=list(songs.values()))
 
     @staticmethod
+    @safe_async
     async def get_downloaded_search_ids_async(
         session: AsyncSession, spotify_ids: list[str]
     ) -> Result[dict[str, str]]:

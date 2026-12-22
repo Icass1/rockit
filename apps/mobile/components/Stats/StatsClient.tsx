@@ -61,7 +61,7 @@ export default function StatsClient() {
             let timer: ReturnType<typeof setTimeout> | undefined;
             try {
                 const response = await Promise.race([
-                    Http.getUserStats(filter),
+                    Http.getUserStatsV2(filter),
                     new Promise<never>((_, reject) => {
                         timer = setTimeout(
                             () => reject(new Error(vocabulary.ERROR)),
@@ -255,21 +255,7 @@ export default function StatsClient() {
             {data && (
                 <>
                     <UserStats data={data} rangeLabel={rangeLabel} />
-                    <InsightsPanel
-                        filter={{
-                            range,
-                            start:
-                                range === "custom" && customStart
-                                    ? statsDateBoundary(customStart, "start")
-                                    : null,
-                            end:
-                                range === "custom" && customEnd
-                                    ? statsDateBoundary(customEnd, "end")
-                                    : null,
-                            timezoneOffsetMinutes:
-                                new Date().getTimezoneOffset(),
-                        }}
-                    />
+                    <InsightsPanel insights={data.insights} />
                 </>
             )}
         </View>

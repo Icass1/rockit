@@ -12,7 +12,7 @@ from core.access.db.ormModels.song import CoreSongRow
 from core.access.db.ormModels.user_media_listen_interval import UserMediaListenIntervalRow
 from core.access.db.ormModels.user_media_listened import UserMediaListenedRow
 from core.access.serverUptimeAccess import ForgivenDay, ServerUptimeAccess
-from core.access.statsAccess import StatsAccess, get_streaks_for_users_async
+from core.access.statsAccess import get_streaks_for_users_async
 from core.access.statsV2Access import StatsV2Access
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import serverUptime
@@ -66,7 +66,7 @@ async def test_every_streak_query_bridges_a_forgiven_day(database: AsyncSession)
         ],
     )
 
-    a_v1 = await StatsAccess.get_current_streak_async(session=database, user_id=1)
+    a_v2 = await StatsV2Access.get_current_streak_async(session=database, user_id=1)
     a_insights = await StatsV2Access.get_insights_async(
         session=database,
         user_id=1,
@@ -74,7 +74,7 @@ async def test_every_streak_query_bridges_a_forgiven_day(database: AsyncSession)
         end_date=noon(-1),
         timezone_offset_minutes=0,
     )
-    assert a_v1.is_ok() and a_v1.result() == 3
+    assert a_v2.is_ok() and a_v2.result() == 3
     assert a_insights.is_ok() and a_insights.result().longestStreak == 4
 
     forgiven = ForgivenDay(day=noon(3).date(), downtime_seconds=86_400)
@@ -82,7 +82,6 @@ async def test_every_streak_query_bridges_a_forgiven_day(database: AsyncSession)
         stored = await ServerUptimeAccess.add_forgiven_days_async(session=database, days=[forgiven])
         assert stored.is_ok(), stored.message()
 
-    a_v1 = await StatsAccess.get_current_streak_async(session=database, user_id=1)
     a_v2 = await StatsV2Access.get_current_streak_async(session=database, user_id=1)
     a_friends = await get_streaks_for_users_async(database, [1, 2])
     a_insights = await StatsV2Access.get_insights_async(
@@ -92,9 +91,8 @@ async def test_every_streak_query_bridges_a_forgiven_day(database: AsyncSession)
         end_date=noon(-1),
         timezone_offset_minutes=0,
     )
-    for result in (a_v1, a_v2, a_friends, a_insights):
+    for result in (a_v2, a_friends, a_insights):
         assert result.is_ok(), result.info()
-    assert a_v1.result() == 7
     assert a_v2.result() == 7
     assert a_friends.result() == {1: 7, 2: 0}
     assert a_insights.result().longestStreak == 7

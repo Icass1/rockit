@@ -1,11 +1,11 @@
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.collectionAccess import CollectionAccess
 from core.access.recommendationAccess import RecommendationAccess
 from core.access.statsAccess import StatsAccess
+from core.access.statsV2Access import StatsV2Access
 from core.access.userLikedMediaAccess import UserLikedMediaAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.media.media import Media
@@ -14,71 +14,10 @@ from core.responses.basePlaylistWithoutMediasResponse import BasePlaylistWithout
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.homeStatsResponse import HomeStatsResponse
 from core.responses.mediaResponse import MediaResponse
-from core.responses.statsHeatmapCellResponse import StatsHeatmapCellResponse
-from core.responses.statsMinutesEntryResponse import StatsMinutesEntryResponse
-from core.responses.statsRankedItemResponse import StatsRankedItemResponse
-from core.responses.statsSummaryResponse import StatsSummaryResponse
-from core.responses.userStatsResponse import UserStatsResponse
 from logger import getLogger
 from result import Result, ResultCode
 
 logger = getLogger(__name__)
-
-
-def _parse_range(
-    range_value: str,
-    custom_start: datetime | None = None,
-    custom_end: datetime | None = None,
-) -> tuple[datetime, datetime]:
-    now = datetime.now(UTC)
-    end_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-
-    if range_value == "7d":
-        start_date = end_of_today - timedelta(days=7)
-        end_date = end_of_today
-    elif range_value == "30d":
-        start_date = end_of_today - timedelta(days=30)
-        end_date = end_of_today
-    elif range_value == "1y":
-        start_date = end_of_today - timedelta(days=365)
-        end_date = end_of_today
-    elif range_value == "custom" and custom_start and custom_end:
-        start_date = custom_start
-        end_date = custom_end
-    elif range_value == "all":
-        start_date = now
-        end_date = end_of_today
-    else:
-        start_date = end_of_today - timedelta(days=7)
-        end_date = end_of_today
-
-    return start_date, end_date
-
-
-def _get_group_by(
-    range_value: str,
-    start_date: datetime | None = None,
-    end_date: datetime | None = None,
-) -> str:
-    if range_value == "7d":
-        return "day"
-    elif range_value == "30d":
-        return "week"
-    elif range_value == "1y":
-        return "month"
-    elif range_value == "all":
-        return "month"
-    elif range_value == "custom" and start_date and end_date:
-        days = (end_date - start_date).days
-        if days <= 1:
-            return "hour"
-        elif days <= 31:
-            return "day"
-        elif days <= 90:
-            return "week"
-        else:
-            return "month"
-    return "week"
 
 
 class Stats:
@@ -182,17 +121,17 @@ class Stats:
         # --- weekly stats (streak + minutes this week) ---
         week_ago: datetime = now - timedelta(days=7)
 
-        a_weekly_summary: Result[dict[str, Any]] = await StatsAccess.get_summary_async(
+        a_weekly_summary = await StatsV2Access.get_summary_async(
             session=session,
             user_id=user_id,
             start_date=week_ago,
             end_date=now,
         )
         minutes_this_week: float = (
-            a_weekly_summary.result().get("total_minutes", 0.0) if a_weekly_summary.is_ok() else 0.0
+            a_weekly_summary.result().total_play_time_minutes if a_weekly_summary.is_ok() else 0.0
         )
 
-        a_streak: Result[int] = await StatsAccess.get_current_streak_async(
+        a_streak: Result[int] = await StatsV2Access.get_current_streak_async(
             session=session, user_id=user_id
         )
         current_streak: int = a_streak.result() if a_streak.is_ok() else 0
@@ -297,127 +236,13 @@ class Stats:
         )
 
     @staticmethod
-    async def get_user_stats_async(
-        session: AsyncSession,
-        user_id: int,
-        range_value: str,
-        custom_start: datetime | None = None,
-        custom_end: datetime | None = None,
-    ) -> Result[UserStatsResponse]:
-        start_date, end_date = _parse_range(range_value, custom_start, custom_end)
-        group_by: str = _get_group_by(range_value, start_date, end_date)
-
-        if range_value == "all":
-            a_first = await StatsAccess.get_first_listen_date_async(
-                session=session, user_id=user_id
-            )
-            if a_first.is_ok():
-                first_date = a_first.result()
-                if first_date is not None:
-                    start_date = first_date
-
-        try:
-            summary_result: Result[dict[str, Any]] = await StatsAccess.get_summary_async(
-                session=session,
-                user_id=user_id,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            if summary_result.is_not_ok():
-                logger.error(f"Error getting stats summary: {summary_result.info()}")
-                return Result(code=summary_result.code(), message=summary_result.message())
-
-            s = summary_result.result()
-
-            minutes_result: Result[
-                list[StatsMinutesEntryResponse]
-            ] = await StatsAccess.get_minutes_by_period_async(
-                session=session,
-                user_id=user_id,
-                start_date=start_date,
-                end_date=end_date,
-                group_by=group_by,
-            )
-            top_songs_result: Result[
-                list[StatsRankedItemResponse]
-            ] = await StatsAccess.get_top_songs_async(
-                session=session,
-                user_id=user_id,
-                start_date=start_date,
-                end_date=end_date,
-                limit=25,
-            )
-            top_videos_result: Result[
-                list[StatsRankedItemResponse]
-            ] = await StatsAccess.get_top_videos_async(
-                session=session,
-                user_id=user_id,
-                start_date=start_date,
-                end_date=end_date,
-                limit=25,
-            )
-            top_artists_result: Result[
-                list[StatsRankedItemResponse]
-            ] = await StatsAccess.get_top_artists_async(
-                session=session,
-                user_id=user_id,
-                start_date=start_date,
-                end_date=end_date,
-                limit=25,
-            )
-            top_albums_result: Result[
-                list[StatsRankedItemResponse]
-            ] = await StatsAccess.get_top_albums_async(
-                session=session,
-                user_id=user_id,
-                start_date=start_date,
-                end_date=end_date,
-                limit=25,
-            )
-            heatmap_result: Result[
-                list[StatsHeatmapCellResponse]
-            ] = await StatsAccess.get_heatmap_async(
-                session=session,
-                user_id=user_id,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            streak_result: Result[int] = await StatsAccess.get_current_streak_async(
-                session, user_id
-            )
-
-            response = UserStatsResponse(
-                summary=StatsSummaryResponse(
-                    mediasListened=s["medias_listened"],
-                    songsListened=s["songs_listened"],
-                    videosListened=s["videos_listened"],
-                    minutesListened=round(s["total_minutes"], 1),
-                    avgMinutesPerSong=round(s["avg_minutes"], 2),
-                    currentStreak=streak_result.result() or 0,
-                ),
-                minutes=minutes_result.result() or [],
-                topSongs=top_songs_result.result() or [],
-                topVideos=top_videos_result.result() or [],
-                topAlbums=top_albums_result.result() or [],
-                topArtists=top_artists_result.result() or [],
-                heatmap=heatmap_result.result() or [],
-            )
-            return await Media.attach_stats_playables_async(session=session, response=response)
-        except Exception as e:
-            logger.error(f"Error getting user stats: {e}", exc_info=True)
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Error getting user stats: {str(e)}",
-            )
-
-    @staticmethod
     async def get_streak_async(
         session: AsyncSession,
         user_id: int,
     ) -> Result[int]:
         """Get current user streak count."""
 
-        a_result: Result[int] = await StatsAccess.get_current_streak_async(
+        a_result: Result[int] = await StatsV2Access.get_current_streak_async(
             session=session, user_id=user_id
         )
         if a_result.is_not_ok():

@@ -130,7 +130,7 @@ try {
         await fetch(`http://127.0.0.1:${backend}/fixture/status`)
     ).json();
     assert.equal(libraryState.calls["/user/library/medias"], 1);
-    assert.equal(libraryState.calls["/stats/user"], 1);
+    assert.equal(libraryState.calls["/stats/v2/user"], 1);
     assert.match(libraryHtml, /href="\/playlist\/latest-downloads"/);
     assert.match(libraryHtml, /Últimas descargas/);
     for (const [session, expected, absent] of [

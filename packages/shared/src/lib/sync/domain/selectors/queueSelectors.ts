@@ -134,11 +134,13 @@ function walkCollection(
  * The queue of an album or playlist: every song and video it holds (see
  * ``walkCollection``), split into bookmark sections. ``null`` while the device
  * does not hold the list, a list inside it or one of its media, so the caller
- * can ask the server instead of playing part of it.
+ * can ask the server instead of playing part of it. The media the user picked,
+ * ``startPublicId``, plays whole the first time it appears.
  */
 export function selectCollectionQueue(
     reader: SyncReader,
-    publicId: string
+    publicId: string,
+    startPublicId?: string
 ): SyncQueueEntry[] | null {
     const ordered: QueuedMedia[] = [];
     const complete = walkCollection(reader, publicId, (mediaPublicId) => {
@@ -147,12 +149,16 @@ export function selectCollectionQueue(
         ordered.push(media);
         return true;
     });
-    return complete
-        ? ordered.flatMap((media) => sectionsOf(reader, media))
-        : null;
+    if (!complete) return null;
+    const picked = ordered.findIndex(
+        (media) => media.publicId === startPublicId
+    );
+    return ordered.flatMap((media, index) =>
+        index === picked ? [wholeMedia(media)] : sectionsOf(reader, media)
+    );
 }
 
-/** Whole media, without bookmark sections, as featured queues are built. */
+/** A media as one entry, without bookmark sections, as featured queues are built. */
 function wholeMedia(media: QueuedMedia): SyncQueueEntry {
     return { media, startTimeMs: null, endTimeMs: null, bookmarkName: null };
 }

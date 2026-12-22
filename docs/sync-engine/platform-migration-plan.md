@@ -747,7 +747,7 @@ verification items are listed so that none is skipped.
 
 **Queue generation** (done ahead of the queue table: starting a list never waits for the network)
 
-- [x] Build queues on the device from synced rows, following the server's `Collection.queue_async`: `selectCollectionQueue` (nested lists expanded in place, repeats kept, cycles skipped, songs and videos only, bookmark sections from the `bookmarks` table), `selectLikedQueue`, `selectMediaQueue` and `selectLibraryPlayback` (`queueSelectors.test.ts`)
+- [x] Build queues on the device from synced rows, following the server's `Collection.queue_async`: `selectCollectionQueue` (nested lists expanded in place, repeats kept, cycles skipped, songs and videos only, bookmark sections from the `bookmarks` table, the picked media whole), `selectLikedQueue`, `selectMediaQueue` and `selectLibraryPlayback` (`queueSelectors.test.ts`)
 - [x] `playCollection` builds the queue locally and plays in the same tick: the chosen item starts and leads the random order, as on the server; the queue reaches the server and the user's other devices through the existing `current_queue` message, so the playback protocol is unchanged (`localQueue.test.ts` fails on any request)
 - [x] Adding a list to the queue (top, random, end) reads the list from the device
 - [x] "Play library" reads the library from the device (`LibraryPlaybackManager`), and web's play albums and play playlists use `playCollectionsAsync`; `expandAlbumsToPlayable` and `expandPlaylistsToPlayable` are deleted

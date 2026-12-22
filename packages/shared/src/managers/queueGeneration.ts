@@ -55,9 +55,13 @@ function entriesOf(items: readonly QueueResponseItem[]): SyncQueueEntry[] {
  * device cannot build it: no complete copy, a list or media not synced, or a
  * featured list the server computes whose songs are not cached. Albums,
  * playlists and the liked songs are synced; other featured lists use their
- * cached song ids.
+ * cached song ids. ``startPublicId`` is the media the user picked, which an
+ * album or playlist queues whole instead of in bookmark sections.
  */
-export function listQueueFromDevice(publicId: string): SyncQueueEntry[] | null {
+export function listQueueFromDevice(
+    publicId: string,
+    startPublicId?: string
+): SyncQueueEntry[] | null {
     const sync = getActiveSync();
     if (!sync?.client.status.get().hasData) return null;
     if (publicId === LIKED_PLAYLIST_ID)
@@ -70,7 +74,7 @@ export function listQueueFromDevice(publicId: string): SyncQueueEntry[] | null {
             : null;
     }
     return sync.client.read((reader) =>
-        selectCollectionQueue(reader, publicId)
+        selectCollectionQueue(reader, publicId, startPublicId)
     );
 }
 
@@ -121,7 +125,7 @@ async function resolveOfflineList(
 ): Promise<ResolvedQueue> {
     const { http, notificationManager, queuePlatform, vocabularyManager } =
         getRockIt();
-    let list = listQueueFromDevice(publicId);
+    let list = listQueueFromDevice(publicId, startPublicId);
     if (!list) {
         // A list the device does not hold: walk the pages saved with its download.
         const songs: TPlayableMedia[] = [];
@@ -177,7 +181,7 @@ async function resolveList(
             request.preview,
             isCurrent
         );
-    const local = listQueueFromDevice(publicId);
+    const local = listQueueFromDevice(publicId, startPublicId);
     if (
         local &&
         (!startPublicId ||
@@ -227,7 +231,9 @@ async function resolveLists(
     isCurrent: () => boolean
 ): Promise<ResolvedQueue> {
     const { http, notificationManager, vocabularyManager } = getRockIt();
-    const parts = request.publicIds.map(listQueueFromDevice);
+    const parts = request.publicIds.map((publicId) =>
+        listQueueFromDevice(publicId)
+    );
     const missing = request.publicIds.filter((_, index) => !parts[index]);
     let failed = false;
     const resolved = new Map<string, SyncQueueEntry[]>();

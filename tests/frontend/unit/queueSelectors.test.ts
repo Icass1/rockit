@@ -164,6 +164,33 @@ describe("selectCollectionQueue", () => {
         ]);
     });
 
+    it("queues the picked media whole once and still splits the others", () => {
+        const store = storeWith([
+            collection("p1", [
+                entry("s1", "song"),
+                entry("s2", "song"),
+                entry("s2", "song"),
+            ]),
+            media("s1"),
+            media("s2"),
+            bookmark("b1", "s1", 10),
+            bookmark("b2", "s2", 20),
+            bookmark("b3", "s2", 40),
+        ]);
+        const sections = (start?: string) =>
+            selectCollectionQueue(store, "p1", start)?.map((item) => [
+                item.media.publicId,
+                item.startTimeMs,
+            ]);
+        expect(sections("s2")).toEqual([
+            ["s1", 10_000],
+            ["s2", null],
+            ["s2", 20_000],
+            ["s2", 40_000],
+        ]);
+        expect(sections()).toHaveLength(5);
+    });
+
     it("labels a section with the oldest bookmark at its time", () => {
         const store = storeWith([
             collection("p1", [entry("s1", "song")]),

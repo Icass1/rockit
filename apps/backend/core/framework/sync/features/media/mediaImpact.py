@@ -104,6 +104,14 @@ class SyncImpactResolver:
                     impact.entities.update(
                         i for row in rows for i in (_int(row, "song_id"),) if i is not None
                     )
+                case "video_artist":
+                    impact.entities.update(
+                        i for row in rows for i in (_int(row, "video_id"),) if i is not None
+                    )
+                case "video":
+                    impact.entities.update(
+                        i for row in rows for i in (_int(row, "id"),) if i is not None
+                    )
                 case "song":
                     # A song is also an entry of its album, before and after the change.
                     impact.entities.update(

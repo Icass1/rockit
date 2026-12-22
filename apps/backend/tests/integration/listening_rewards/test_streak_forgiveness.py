@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
 from core.access.db.ormModels.media import CoreMediaRow
+from core.access.db.ormModels.notification import NotificationRow
 from core.access.db.ormModels.serverUptime import ServerUptimeRow
 from core.access.db.ormModels.song import CoreSongRow
 from core.access.db.ormModels.user_media_listen_interval import UserMediaListenIntervalRow
@@ -17,6 +18,7 @@ from core.access.statsAccess import get_streak_days_async, get_streaks_for_users
 from core.access.statsV2Access import StatsV2Access
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import serverUptime
+from core.framework.stats import Stats
 from core.framework.statsV2 import StatsV2
 
 pytestmark = pytest.mark.integration
@@ -211,3 +213,14 @@ async def test_stats_and_friends_share_the_spent_shield(database: AsyncSession) 
         assert summary.result().streakShields == 0
         friends = await get_streaks_for_users_async(database, [1])
         assert friends.result() == {1: 7}
+        header = await Stats.get_streak_async(session=database, user_id=1)
+        assert header.is_ok() and header.result() == 7
+    notices = (
+        await database.scalars(
+            select(NotificationRow).where(NotificationRow.event_key == "STREAK_SHIELD_USED")
+        )
+    ).all()
+    assert len(notices) == 1
+    assert notices[0].user_id == 1
+    assert notices[0].destination == {"path": "/stats"}
+    assert notices[0].replacements == [{"key": "DATE", "value": noon(1).strftime("%d/%m/%Y")}]

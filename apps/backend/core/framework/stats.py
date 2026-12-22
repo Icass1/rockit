@@ -1,19 +1,23 @@
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.collectionAccess import CollectionAccess
+from core.access.notificationAccess import NotificationAccess
 from core.access.recommendationAccess import RecommendationAccess
-from core.access.statsAccess import StatsAccess
+from core.access.statsAccess import StatsAccess, get_streak_days_async
 from core.access.statsV2Access import StatsV2Access
 from core.access.userLikedMediaAccess import UserLikedMediaAccess
 from core.enums.mediaTypeEnum import MediaTypeEnum
+from core.framework.friend.notifications import notify_notifications_after_commit
 from core.framework.media.media import Media
 from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
 from core.responses.basePlaylistWithoutMediasResponse import BasePlaylistWithoutMediasResponse
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.homeStatsResponse import HomeStatsResponse
 from core.responses.mediaResponse import MediaResponse
+from core.utils.streak import streak_state
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -243,11 +247,24 @@ class Stats:
     ) -> Result[int]:
         """Get current user streak count."""
 
-        a_result: Result[int] = await StatsV2Access.get_current_streak_async(
-            session=session, user_id=user_id, timezone_offset_minutes=timezone_offset_minutes
+        a_result = await get_streak_days_async(
+            session=session, user_ids=[user_id], timezone_offset_minutes=timezone_offset_minutes
         )
         if a_result.is_not_ok():
             logger.error(f"Error getting streak. {a_result.info()}")
             return Result(code=a_result.code(), message=a_result.message())
 
-        return Result(code=ResultCode.OK, message="OK", result=a_result.result())
+        days, forgiven = a_result.result()
+        today = (datetime.now(UTC) - timedelta(minutes=timezone_offset_minutes)).date()
+        state = streak_state(days[user_id], forgiven, today)
+        if state.protected_days:
+            try:
+                async with session.begin_nested():
+                    inserted = await NotificationAccess.deliver_shield_days_async(
+                        session=session, user_id=user_id, days=state.protected_days
+                    )
+                if inserted:
+                    notify_notifications_after_commit(session, user_id)
+            except SQLAlchemyError:
+                logger.exception("Could not deliver streak shield notifications")
+        return Result(code=ResultCode.OK, message="OK", result=state.current)

@@ -2094,6 +2094,7 @@
     "NOTIFICATION_IMPORT_FAILED": "Import failed: {TITLE}",
     "NOTIFICATION_LEGACY_MESSAGE": "{MESSAGE} {DETAIL}",
     "NOTIFICATION_MEDIA_SHARED": "A friend shared media with you. {MESSAGE}",
+    "NOTIFICATION_STREAK_SHIELD_USED": "A shield protected your streak on {DATE}.",
     "NOTIFICATION_UNKNOWN": "Notification",
     "NOTIFICATION_ZIP_READY": "Download ready: {TITLE}",
     "NOVEMBER": "November",

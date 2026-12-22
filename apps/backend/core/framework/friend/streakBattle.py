@@ -1,5 +1,4 @@
 import uuid
-from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,26 +33,6 @@ class StreakBattle:
             message="OK",
             result={"publicId": row.public_id},
         )
-
-    @staticmethod
-    def _calculate_streak(dates: list[date | str]) -> int:
-        if not dates:
-            return 0
-        days = sorted(
-            {datetime.fromisoformat(d).date() if isinstance(d, str) else d for d in dates},
-            reverse=True,
-        )
-        today = datetime.now(UTC).date()
-        if days[0] < today - timedelta(days=1):
-            return 0
-        streak = 0
-        expected = days[0]
-        for day in days:
-            if day != expected:
-                break
-            streak += 1
-            expected -= timedelta(days=1)
-        return streak
 
     @staticmethod
     async def get_streak_for_user_async(session: AsyncSession, user_id: int) -> Result[int]:

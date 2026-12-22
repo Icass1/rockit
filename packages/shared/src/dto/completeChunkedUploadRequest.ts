@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const CompleteChunkedUploadRequestSchema = z.object({
-    uploadId: z.string(),
-});
+export const CompleteChunkedUploadRequestSchema = z.lazy(() =>
+    z.object({
+        uploadId: z.string(),
+    })
+);
 
 export type CompleteChunkedUploadRequest = z.infer<
     typeof CompleteChunkedUploadRequestSchema

@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { SessionResponse } from "@/dto";
 import type { RuntimeServices } from "@/models/interfaces/runtimeServices";
+import { afterFirstPaint } from "@/lib/device/firstPaint";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { ConnectionLifecycle } from "@/lib/runtime/connectionLifecycle";
 import { RecommendationArtworkProvider } from "@/components/providers/RecommendationArtworkProvider";
@@ -37,11 +38,19 @@ export function RuntimeProvider({
             services.userManager.seedSession(initialSession, provisional);
     }, [initialSession, provisional, services]);
     useEffect(() => {
-        void lifecycle.start().catch((error: unknown) => {
-            console.error("Cannot initialize application runtime", error);
-        });
-        return () => lifecycle.stop();
-    }, [lifecycle]);
+        const start = (): void => {
+            void lifecycle.start().catch((error: unknown) => {
+                console.error("Cannot initialize application runtime", error);
+            });
+        };
+        // The app shell shows the device's state first; connect behind it.
+        const cancel = provisional ? afterFirstPaint(start) : undefined;
+        if (!provisional) start();
+        return () => {
+            cancel?.();
+            lifecycle.stop();
+        };
+    }, [lifecycle, provisional]);
     return (
         <RuntimeContext value={services}>
             <RecommendationArtworkProvider>

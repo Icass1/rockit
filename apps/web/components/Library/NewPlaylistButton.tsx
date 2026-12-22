@@ -87,6 +87,7 @@ export default function NewPlaylistButton({
                                 src="/rockit-background.png"
                                 width={600}
                                 height={600}
+                                sizes="(max-width: 640px) 50vw, 250px"
                                 priority
                             />
                             <Plus className="cover absolute top-0 left-0 aspect-square h-auto w-full rounded-md p-6 select-none" />

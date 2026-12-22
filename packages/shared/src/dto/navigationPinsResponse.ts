@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { NavigationPinResponseSchema } from "./navigationPinResponse";
 
-export const NavigationPinsResponseSchema = z.object({
-    pins: z.array(z.lazy(() => NavigationPinResponseSchema)),
-});
+export const NavigationPinsResponseSchema = z.lazy(() =>
+    z.object({
+        pins: z.array(z.lazy(() => NavigationPinResponseSchema)),
+    })
+);
 
 export type NavigationPinsResponse = z.infer<
     typeof NavigationPinsResponseSchema

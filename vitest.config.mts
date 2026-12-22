@@ -49,6 +49,10 @@ export default defineConfig({
                 replacement: path.resolve("packages/shared/src/index.ts"),
             },
             {
+                find: /^@\/lib\/device\/(.+)$/,
+                replacement: path.resolve("apps/web/lib/device") + "/$1",
+            },
+            {
                 find: /^@\/components\/Lyrics\/(.+)$/,
                 replacement: path.resolve("apps/web/components/Lyrics") + "/$1",
             },

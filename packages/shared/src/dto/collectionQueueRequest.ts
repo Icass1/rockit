@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const CollectionQueueRequestSchema = z.object({
-    startPublicId: z.string().nullable().default(null),
-});
+export const CollectionQueueRequestSchema = z.lazy(() =>
+    z.object({
+        startPublicId: z.string().nullable().default(null),
+    })
+);
 
 export type CollectionQueueRequest = z.infer<
     typeof CollectionQueueRequestSchema

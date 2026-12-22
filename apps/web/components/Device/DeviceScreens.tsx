@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, type JSX, type ReactNode } from "react";
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    type JSX,
+    type ReactNode,
+} from "react";
 import { usePathname } from "next/navigation";
 import type { SyncCollectionRow } from "@/dto";
 import { EMediaType } from "@rockit/shared";
@@ -68,11 +74,14 @@ function DeviceTitle({ route }: { route: DeviceRoute }): null {
 }
 
 /** A new screen starts at the top; the scroll container outlives it. */
-function ScrollToTop(): null {
+function useScrollToTop(pathname: string): void {
+    const shown = useRef(pathname);
     useLayoutEffect(() => {
+        // Scrolling forces a layout, which the first screen does not need.
+        if (shown.current === pathname) return;
+        shown.current = pathname;
         document.getElementById("main-scroll-container")?.scrollTo(0, 0);
-    }, []);
-    return null;
+    }, [pathname]);
 }
 
 /**
@@ -88,10 +97,10 @@ export default function DeviceScreens({
     const pathname = usePathname();
     const session = useSession();
     const route = session ? matchDeviceRoute(pathname) : null;
+    useScrollToTop(pathname);
     if (!route) return <>{children}</>;
     return (
         <div key={pathname} className="contents">
-            <ScrollToTop />
             <DeviceTitle route={route} />
             {screenOf(route)}
         </div>

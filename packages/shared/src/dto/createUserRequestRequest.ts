@@ -3,21 +3,23 @@
 
 import { z } from "zod";
 
-export const CreateUserRequestRequestSchema = z.object({
-    mediaPublicId: z.string(),
-    requestType: z.enum([
-        "LYRICS",
-        "TITLE",
-        "ARTIST",
-        "ALBUM",
-        "GENRE",
-        "METADATA",
-        "COVER_ART",
-        "OTHER",
-    ]),
-    proposedValue: z.string(),
-    comment: z.string().nullable().default(null),
-});
+export const CreateUserRequestRequestSchema = z.lazy(() =>
+    z.object({
+        mediaPublicId: z.string(),
+        requestType: z.enum([
+            "LYRICS",
+            "TITLE",
+            "ARTIST",
+            "ALBUM",
+            "GENRE",
+            "METADATA",
+            "COVER_ART",
+            "OTHER",
+        ]),
+        proposedValue: z.string(),
+        comment: z.string().nullable().default(null),
+    })
+);
 
 export type CreateUserRequestRequest = z.infer<
     typeof CreateUserRequestRequestSchema

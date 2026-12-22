@@ -3,12 +3,14 @@
 
 import { z } from "zod";
 
-export const AdminRequestStatsResponseSchema = z.object({
-    total: z.number(),
-    pending: z.number(),
-    accepted: z.number(),
-    rejected: z.number(),
-});
+export const AdminRequestStatsResponseSchema = z.lazy(() =>
+    z.object({
+        total: z.number(),
+        pending: z.number(),
+        accepted: z.number(),
+        rejected: z.number(),
+    })
+);
 
 export type AdminRequestStatsResponse = z.infer<
     typeof AdminRequestStatsResponseSchema

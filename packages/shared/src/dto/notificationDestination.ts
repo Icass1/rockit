@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const NotificationDestinationSchema = z.object({
-    path: z.string(),
-});
+export const NotificationDestinationSchema = z.lazy(() =>
+    z.object({
+        path: z.string(),
+    })
+);
 
 export type NotificationDestination = z.infer<
     typeof NotificationDestinationSchema

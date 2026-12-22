@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const SessionIdResponseSchema = z.object({
-    sessionId: z.string(),
-});
+export const SessionIdResponseSchema = z.lazy(() =>
+    z.object({
+        sessionId: z.string(),
+    })
+);
 
 export type SessionIdResponse = z.infer<typeof SessionIdResponseSchema>;

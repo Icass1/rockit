@@ -20,6 +20,7 @@ export default function Header(): JSX.Element {
                 <Image
                     width={2048}
                     height={614}
+                    sizes="187px"
                     src="/logo-banner.png"
                     alt="RockIt"
                     className="brand-image h-14 w-auto"

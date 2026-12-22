@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const FriendStreakResponseSchema = z.object({
-    currentStreak: z.number(),
-});
+export const FriendStreakResponseSchema = z.lazy(() =>
+    z.object({
+        currentStreak: z.number(),
+    })
+);
 
 export type FriendStreakResponse = z.infer<typeof FriendStreakResponseSchema>;

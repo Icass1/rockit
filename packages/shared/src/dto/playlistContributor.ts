@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const PlaylistContributorSchema = z.object({
-    userPublicId: z.string(),
-    username: z.string(),
-    role: z.enum(["OWNER", "EDITOR", "VIEWER"]),
-});
+export const PlaylistContributorSchema = z.lazy(() =>
+    z.object({
+        userPublicId: z.string(),
+        username: z.string(),
+        role: z.enum(["OWNER", "EDITOR", "VIEWER"]),
+    })
+);
 
 export type PlaylistContributor = z.infer<typeof PlaylistContributorSchema>;

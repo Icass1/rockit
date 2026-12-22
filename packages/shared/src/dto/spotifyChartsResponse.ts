@@ -4,8 +4,10 @@
 import { z } from "zod";
 import { SpotifyChartSummarySchema } from "./spotifyChartSummary";
 
-export const SpotifyChartsResponseSchema = z.object({
-    charts: z.array(z.lazy(() => SpotifyChartSummarySchema)),
-});
+export const SpotifyChartsResponseSchema = z.lazy(() =>
+    z.object({
+        charts: z.array(z.lazy(() => SpotifyChartSummarySchema)),
+    })
+);
 
 export type SpotifyChartsResponse = z.infer<typeof SpotifyChartsResponseSchema>;

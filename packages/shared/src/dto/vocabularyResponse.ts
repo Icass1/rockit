@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const VocabularyResponseSchema = z.object({
-    vocabulary: z.record(z.string(), z.string()),
-    currentLang: z.string(),
-});
+export const VocabularyResponseSchema = z.lazy(() =>
+    z.object({
+        vocabulary: z.record(z.string(), z.string()),
+        currentLang: z.string(),
+    })
+);
 
 export type VocabularyResponse = z.infer<typeof VocabularyResponseSchema>;

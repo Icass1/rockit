@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const UpdateLoudnessNormalizationRequestSchema = z.object({
-    enabled: z.boolean(),
-});
+export const UpdateLoudnessNormalizationRequestSchema = z.lazy(() =>
+    z.object({
+        enabled: z.boolean(),
+    })
+);
 
 export type UpdateLoudnessNormalizationRequest = z.infer<
     typeof UpdateLoudnessNormalizationRequestSchema

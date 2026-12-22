@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const ContentRatingLookupRequestSchema = z.object({
-    publicIds: z.array(z.string()),
-});
+export const ContentRatingLookupRequestSchema = z.lazy(() =>
+    z.object({
+        publicIds: z.array(z.string()),
+    })
+);
 
 export type ContentRatingLookupRequest = z.infer<
     typeof ContentRatingLookupRequestSchema

@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { QueueItemSchema } from "./queueItem";
 
-export const CurrentQueueMessageSchema = z.object({
-    type: z.union([z.literal("current_queue")]).default("current_queue"),
-    queue: z.array(z.lazy(() => QueueItemSchema)),
-});
+export const CurrentQueueMessageSchema = z.lazy(() =>
+    z.object({
+        type: z.union([z.literal("current_queue")]).default("current_queue"),
+        queue: z.array(z.lazy(() => QueueItemSchema)),
+    })
+);
 
 export type CurrentQueueMessage = z.infer<typeof CurrentQueueMessageSchema>;

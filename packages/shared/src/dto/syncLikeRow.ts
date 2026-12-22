@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const SyncLikeRowSchema = z.object({
-    publicId: z.string(),
-    addedAt: z.iso.datetime(),
-});
+export const SyncLikeRowSchema = z.lazy(() =>
+    z.object({
+        publicId: z.string(),
+        addedAt: z.iso.datetime(),
+    })
+);
 
 export type SyncLikeRow = z.infer<typeof SyncLikeRowSchema>;

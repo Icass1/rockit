@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const RequestLogHourlyStatsSchema = z.object({
-    hour: z.number(),
-    count: z.number(),
-    avgTimeMs: z.number(),
-});
+export const RequestLogHourlyStatsSchema = z.lazy(() =>
+    z.object({
+        hour: z.number(),
+        count: z.number(),
+        avgTimeMs: z.number(),
+    })
+);
 
 export type RequestLogHourlyStats = z.infer<typeof RequestLogHourlyStatsSchema>;

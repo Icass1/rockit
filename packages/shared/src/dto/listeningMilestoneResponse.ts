@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const ListeningMilestoneResponseSchema = z.object({
-    minutes: z.number(),
-    xp: z.number(),
-    reached: z.boolean(),
-});
+export const ListeningMilestoneResponseSchema = z.lazy(() =>
+    z.object({
+        minutes: z.number(),
+        xp: z.number(),
+        reached: z.boolean(),
+    })
+);
 
 export type ListeningMilestoneResponse = z.infer<
     typeof ListeningMilestoneResponseSchema

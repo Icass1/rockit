@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const ListenTogetherInviteRequestSchema = z.object({
-    userPublicId: z.string(),
-});
+export const ListenTogetherInviteRequestSchema = z.lazy(() =>
+    z.object({
+        userPublicId: z.string(),
+    })
+);
 
 export type ListenTogetherInviteRequest = z.infer<
     typeof ListenTogetherInviteRequestSchema

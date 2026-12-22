@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const UpdateVolumeRequestSchema = z.object({
-    volume: z.number(),
-});
+export const UpdateVolumeRequestSchema = z.lazy(() =>
+    z.object({
+        volume: z.number(),
+    })
+);
 
 export type UpdateVolumeRequest = z.infer<typeof UpdateVolumeRequestSchema>;

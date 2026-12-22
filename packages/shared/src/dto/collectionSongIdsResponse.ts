@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const CollectionSongIdsResponseSchema = z.object({
-    songIds: z.array(z.string()),
-});
+export const CollectionSongIdsResponseSchema = z.lazy(() =>
+    z.object({
+        songIds: z.array(z.string()),
+    })
+);
 
 export type CollectionSongIdsResponse = z.infer<
     typeof CollectionSongIdsResponseSchema

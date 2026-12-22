@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const SyncPlaylistRenameArgsSchema = z.object({
-    publicId: z.string(),
-    name: z.string(),
-});
+export const SyncPlaylistRenameArgsSchema = z.lazy(() =>
+    z.object({
+        publicId: z.string(),
+        name: z.string(),
+    })
+);
 
 export type SyncPlaylistRenameArgs = z.infer<
     typeof SyncPlaylistRenameArgsSchema

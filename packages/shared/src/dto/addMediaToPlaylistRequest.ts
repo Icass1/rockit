@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const AddMediaToPlaylistRequestSchema = z.object({
-    mediaPublicId: z.string(),
-});
+export const AddMediaToPlaylistRequestSchema = z.lazy(() =>
+    z.object({
+        mediaPublicId: z.string(),
+    })
+);
 
 export type AddMediaToPlaylistRequest = z.infer<
     typeof AddMediaToPlaylistRequestSchema

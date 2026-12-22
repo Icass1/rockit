@@ -10,16 +10,18 @@ import { BaseSongWithAlbumResponseSchema } from "./baseSongWithAlbumResponse";
 import { BaseStationResponseSchema } from "./baseStationResponse";
 import { BaseVideoResponseSchema } from "./baseVideoResponse";
 
-export const MediaResponseSchema = z.object({
-    media: z.union([
-        z.lazy(() => BaseSongWithAlbumResponseSchema),
-        z.lazy(() => BaseAlbumWithSongsResponseSchema),
-        z.lazy(() => BaseArtistResponseSchema),
-        z.lazy(() => BasePlaylistWithMediasResponseSchema),
-        z.lazy(() => BasePlaylistWithoutMediasResponseSchema),
-        z.lazy(() => BaseVideoResponseSchema),
-        z.lazy(() => BaseStationResponseSchema),
-    ]),
-});
+export const MediaResponseSchema = z.lazy(() =>
+    z.object({
+        media: z.union([
+            z.lazy(() => BaseSongWithAlbumResponseSchema),
+            z.lazy(() => BaseAlbumWithSongsResponseSchema),
+            z.lazy(() => BaseArtistResponseSchema),
+            z.lazy(() => BasePlaylistWithMediasResponseSchema),
+            z.lazy(() => BasePlaylistWithoutMediasResponseSchema),
+            z.lazy(() => BaseVideoResponseSchema),
+            z.lazy(() => BaseStationResponseSchema),
+        ]),
+    })
+);
 
 export type MediaResponse = z.infer<typeof MediaResponseSchema>;

@@ -3,10 +3,14 @@
 
 import { z } from "zod";
 
-export const SyncBootstrapBeginMessageSchema = z.object({
-    type: z.union([z.literal("bootstrap_begin")]).default("bootstrap_begin"),
-    totals: z.record(z.string(), z.number()),
-});
+export const SyncBootstrapBeginMessageSchema = z.lazy(() =>
+    z.object({
+        type: z
+            .union([z.literal("bootstrap_begin")])
+            .default("bootstrap_begin"),
+        totals: z.record(z.string(), z.number()),
+    })
+);
 
 export type SyncBootstrapBeginMessage = z.infer<
     typeof SyncBootstrapBeginMessageSchema

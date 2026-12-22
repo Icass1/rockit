@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const LoginRequestSchema = z.object({
-    username: z.string(),
-    password: z.string(),
-    platform: z.enum(["WEB", "MOBILE"]),
-    rememberMe: z.boolean(),
-});
+export const LoginRequestSchema = z.lazy(() =>
+    z.object({
+        username: z.string(),
+        password: z.string(),
+        platform: z.enum(["WEB", "MOBILE"]),
+        rememberMe: z.boolean(),
+    })
+);
 
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;

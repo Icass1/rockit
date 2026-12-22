@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const MediaEndedMessageRequestSchema = z.object({
-    playbackId: z.string(),
-    queueMediaId: z.number(),
-    mediaPublicId: z.string(),
-});
+export const MediaEndedMessageRequestSchema = z.lazy(() =>
+    z.object({
+        playbackId: z.string(),
+        queueMediaId: z.number(),
+        mediaPublicId: z.string(),
+    })
+);
 
 export type MediaEndedMessageRequest = z.infer<
     typeof MediaEndedMessageRequestSchema

@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const ArtistMetadataIdentitySchema = z.object({
-    id: z.string(),
-    name: z.string(),
-    note: z.string(),
-});
+export const ArtistMetadataIdentitySchema = z.lazy(() =>
+    z.object({
+        id: z.string(),
+        name: z.string(),
+        note: z.string(),
+    })
+);
 
 export type ArtistMetadataIdentity = z.infer<
     typeof ArtistMetadataIdentitySchema

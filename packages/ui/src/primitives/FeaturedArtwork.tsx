@@ -17,12 +17,15 @@ import { useDesignTheme } from "@rockit/ui/theme";
 /** Official RockIt artwork, bundled on native and hosted locally on each web origin. */
 export function FeaturedArtwork({
     kind,
+    uri,
     label,
     size,
     fluid = false,
     caption,
 }: {
     kind: string;
+    /** The artwork resized by the app, when it can. */
+    uri?: string;
     label?: string;
     size?: number;
     fluid?: boolean;
@@ -31,7 +34,7 @@ export function FeaturedArtwork({
     const theme = useDesignTheme();
     const length = size ?? theme.layout.artistArtwork;
     const Icon = featuredIcons.get(kind) ?? CalendarDays;
-    const background = featuredArtworkSource(kind);
+    const background = uri ? { uri } : featuredArtworkSource(kind);
     return (
         <View
             aria-hidden={label === undefined ? true : undefined}

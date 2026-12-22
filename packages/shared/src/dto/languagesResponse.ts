@@ -4,8 +4,10 @@
 import { z } from "zod";
 import { LanguageItemSchema } from "./languageItem";
 
-export const LanguagesResponseSchema = z.object({
-    languages: z.array(z.lazy(() => LanguageItemSchema)),
-});
+export const LanguagesResponseSchema = z.lazy(() =>
+    z.object({
+        languages: z.array(z.lazy(() => LanguageItemSchema)),
+    })
+);
 
 export type LanguagesResponse = z.infer<typeof LanguagesResponseSchema>;

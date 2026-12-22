@@ -3,13 +3,15 @@
 
 import { z } from "zod";
 
-export const GetAllRequestsRequestSchema = z.object({
-    status: z
-        .enum(["PENDING", "ACCEPTED", "REJECTED"])
-        .nullable()
-        .default(null),
-    limit: z.number().default(50),
-    offset: z.number().default(0),
-});
+export const GetAllRequestsRequestSchema = z.lazy(() =>
+    z.object({
+        status: z
+            .enum(["PENDING", "ACCEPTED", "REJECTED"])
+            .nullable()
+            .default(null),
+        limit: z.number().default(50),
+        offset: z.number().default(0),
+    })
+);
 
 export type GetAllRequestsRequest = z.infer<typeof GetAllRequestsRequestSchema>;

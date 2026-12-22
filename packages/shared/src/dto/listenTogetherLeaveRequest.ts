@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const ListenTogetherLeaveRequestSchema = z.object({
-    sessionPublicId: z.string(),
-});
+export const ListenTogetherLeaveRequestSchema = z.lazy(() =>
+    z.object({
+        sessionPublicId: z.string(),
+    })
+);
 
 export type ListenTogetherLeaveRequest = z.infer<
     typeof ListenTogetherLeaveRequestSchema

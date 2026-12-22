@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const ContentRatingResponseSchema = z.object({
-    publicId: z.string(),
-    explicit: z.boolean().nullable(),
-    source: z.string().nullable(),
-    manual: z.boolean(),
-});
+export const ContentRatingResponseSchema = z.lazy(() =>
+    z.object({
+        publicId: z.string(),
+        explicit: z.boolean().nullable(),
+        source: z.string().nullable(),
+        manual: z.boolean(),
+    })
+);
 
 export type ContentRatingResponse = z.infer<typeof ContentRatingResponseSchema>;

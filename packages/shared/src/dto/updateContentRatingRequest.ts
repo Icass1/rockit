@@ -3,13 +3,15 @@
 
 import { z } from "zod";
 
-export const UpdateContentRatingRequestSchema = z.object({
-    value: z.union([
-        z.literal("explicit"),
-        z.literal("clean"),
-        z.literal("unknown"),
-    ]),
-});
+export const UpdateContentRatingRequestSchema = z.lazy(() =>
+    z.object({
+        value: z.union([
+            z.literal("explicit"),
+            z.literal("clean"),
+            z.literal("unknown"),
+        ]),
+    })
+);
 
 export type UpdateContentRatingRequest = z.infer<
     typeof UpdateContentRatingRequestSchema

@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const SyncPlaylistSetDisabledArgsSchema = z.object({
-    playlistPublicId: z.string(),
-    mediaPublicId: z.string(),
-    disabled: z.boolean(),
-});
+export const SyncPlaylistSetDisabledArgsSchema = z.lazy(() =>
+    z.object({
+        playlistPublicId: z.string(),
+        mediaPublicId: z.string(),
+        disabled: z.boolean(),
+    })
+);
 
 export type SyncPlaylistSetDisabledArgs = z.infer<
     typeof SyncPlaylistSetDisabledArgsSchema

@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const NotificationDestinationResponseSchema = z.object({
-    url: z.string(),
-    newTab: z.boolean(),
-});
+export const NotificationDestinationResponseSchema = z.lazy(() =>
+    z.object({
+        url: z.string(),
+        newTab: z.boolean(),
+    })
+);
 
 export type NotificationDestinationResponse = z.infer<
     typeof NotificationDestinationResponseSchema

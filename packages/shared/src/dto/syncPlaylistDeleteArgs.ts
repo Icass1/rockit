@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const SyncPlaylistDeleteArgsSchema = z.object({
-    publicId: z.string(),
-});
+export const SyncPlaylistDeleteArgsSchema = z.lazy(() =>
+    z.object({
+        publicId: z.string(),
+    })
+);
 
 export type SyncPlaylistDeleteArgs = z.infer<
     typeof SyncPlaylistDeleteArgsSchema

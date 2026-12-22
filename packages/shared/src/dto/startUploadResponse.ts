@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const StartUploadResponseSchema = z.object({
-    uploadId: z.string(),
-});
+export const StartUploadResponseSchema = z.lazy(() =>
+    z.object({
+        uploadId: z.string(),
+    })
+);
 
 export type StartUploadResponse = z.infer<typeof StartUploadResponseSchema>;

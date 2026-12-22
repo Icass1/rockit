@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const SyncLibraryMediaArgsSchema = z.object({
-    mediaPublicId: z.string(),
-});
+export const SyncLibraryMediaArgsSchema = z.lazy(() =>
+    z.object({
+        mediaPublicId: z.string(),
+    })
+);
 
 export type SyncLibraryMediaArgs = z.infer<typeof SyncLibraryMediaArgsSchema>;

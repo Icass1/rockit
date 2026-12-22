@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const SyncPlaylistAddContributorArgsSchema = z.object({
-    playlistPublicId: z.string(),
-    userPublicId: z.string(),
-    role: z.union([z.literal("EDITOR"), z.literal("VIEWER")]),
-});
+export const SyncPlaylistAddContributorArgsSchema = z.lazy(() =>
+    z.object({
+        playlistPublicId: z.string(),
+        userPublicId: z.string(),
+        role: z.union([z.literal("EDITOR"), z.literal("VIEWER")]),
+    })
+);
 
 export type SyncPlaylistAddContributorArgs = z.infer<
     typeof SyncPlaylistAddContributorArgsSchema

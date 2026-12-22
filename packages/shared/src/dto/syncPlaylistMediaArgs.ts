@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const SyncPlaylistMediaArgsSchema = z.object({
-    playlistPublicId: z.string(),
-    mediaPublicId: z.string(),
-});
+export const SyncPlaylistMediaArgsSchema = z.lazy(() =>
+    z.object({
+        playlistPublicId: z.string(),
+        mediaPublicId: z.string(),
+    })
+);
 
 export type SyncPlaylistMediaArgs = z.infer<typeof SyncPlaylistMediaArgsSchema>;

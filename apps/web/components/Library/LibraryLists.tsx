@@ -24,6 +24,9 @@ import { useInView } from "@/hooks/useInView";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { libraryTopAlbumsQuery } from "@/lib/runtime/libraryQueries";
 import Link from "@/components/Device/AppLink";
+import VisibleFirst, {
+    type VisibleFirstItem,
+} from "@/components/Device/VisibleFirst";
 import DownloadLibraryButton from "@/components/Library/DownloadLibraryButton";
 import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
 import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
@@ -57,6 +60,9 @@ const GRID_CLASS =
 
 const CHIP_GRID_CLASS =
     "grid grid-cols-[repeat(auto-fit,_minmax(200px,250px))] justify-start gap-0.5 px-2 py-1";
+
+/** Height of a card's title and artist links. */
+const ARTISTS_TEXT_CLASS = "h-[calc(3rem+1px)]";
 
 /* ------------------------------------------------------- */
 /* INTERLEAVE UTILITY                                      */
@@ -140,6 +146,49 @@ function EmptyState({ message }: { message: string }): JSX.Element {
     );
 }
 
+/** The card of one item, and the empty space it takes: its cover and two lines. */
+function toCardItem(m: AllGridItem): VisibleFirstItem {
+    const key = m.item.publicId;
+    const space = (cover: string, text: string): JSX.Element => (
+        <div className="mx-auto w-full max-w-62.5">
+            <div className={cover} />
+            <div className={text} />
+        </div>
+    );
+    switch (m.kind) {
+        case "playlist":
+            return {
+                key,
+                content: <PlaylistCard playlist={m.item} />,
+                space: space("aspect-square", "h-12"),
+            };
+        case "album":
+            return {
+                key,
+                content: <AlbumCard album={m.item} />,
+                space: space("aspect-square", ARTISTS_TEXT_CLASS),
+            };
+        case "video":
+            return {
+                key,
+                content: <VideoCard video={m.item} />,
+                space: space("aspect-video", ARTISTS_TEXT_CLASS),
+            };
+        case "song":
+            return {
+                key,
+                content: <SongCard song={m.item} />,
+                space: space("aspect-square", ARTISTS_TEXT_CLASS),
+            };
+        case "station":
+            return {
+                key,
+                content: <StationCard station={m.item} />,
+                space: null,
+            };
+    }
+}
+
 /* ------------------------------------------------------- */
 /* ALL TAB — GRID (grouped by type)                        */
 /* ------------------------------------------------------- */
@@ -157,43 +206,18 @@ function SectionedAllGrid({
     songs: BaseSongWithoutAlbumResponse[];
     stations: BaseStationResponse[];
 }): JSX.Element {
-    const mixed = useMemo(
-        () => interleaveGridItems(playlists, albums, videos, songs, stations),
+    const items = useMemo(
+        () =>
+            interleaveGridItems(playlists, albums, videos, songs, stations).map(
+                toCardItem
+            ),
         [playlists, albums, videos, songs, stations]
     );
 
     return (
-        <div className={GRID_CLASS}>
+        <VisibleFirst items={items} className={GRID_CLASS}>
             <NewPlaylistButton variant="card" />
-            {mixed.map((m): JSX.Element => {
-                switch (m.kind) {
-                    case "playlist":
-                        return (
-                            <PlaylistCard
-                                key={m.item.publicId}
-                                playlist={m.item}
-                            />
-                        );
-                    case "album":
-                        return (
-                            <AlbumCard key={m.item.publicId} album={m.item} />
-                        );
-                    case "video":
-                        return (
-                            <VideoCard key={m.item.publicId} video={m.item} />
-                        );
-                    case "song":
-                        return <SongCard key={m.item.publicId} song={m.item} />;
-                    case "station":
-                        return (
-                            <StationCard
-                                key={m.item.publicId}
-                                station={m.item}
-                            />
-                        );
-                }
-            })}
-        </div>
+        </VisibleFirst>
     );
 }
 
@@ -213,43 +237,18 @@ function SectionedAllMasonry({
     songs: BaseSongWithoutAlbumResponse[];
     stations: BaseStationResponse[];
 }): JSX.Element {
-    const mixed = useMemo(
-        () => interleaveGridItems(playlists, albums, videos, songs, stations),
+    const items = useMemo(
+        () =>
+            interleaveGridItems(playlists, albums, videos, songs, stations).map(
+                toCardItem
+            ),
         [playlists, albums, videos, songs, stations]
     );
 
     return (
-        <div className="masonry-grid px-4 pt-4 pb-4">
+        <VisibleFirst items={items} className="masonry-grid px-4 pt-4 pb-4">
             <NewPlaylistButton variant="card" />
-            {mixed.map((m): JSX.Element => {
-                switch (m.kind) {
-                    case "playlist":
-                        return (
-                            <PlaylistCard
-                                key={m.item.publicId}
-                                playlist={m.item}
-                            />
-                        );
-                    case "album":
-                        return (
-                            <AlbumCard key={m.item.publicId} album={m.item} />
-                        );
-                    case "video":
-                        return (
-                            <VideoCard key={m.item.publicId} video={m.item} />
-                        );
-                    case "song":
-                        return <SongCard key={m.item.publicId} song={m.item} />;
-                    case "station":
-                        return (
-                            <StationCard
-                                key={m.item.publicId}
-                                station={m.item}
-                            />
-                        );
-                }
-            })}
-        </div>
+        </VisibleFirst>
     );
 }
 

@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const BaseLyricsResponseSchema = z.object({
-    provider: z.string(),
-    publicId: z.string(),
-    lines: z.array(z.string()),
-});
+export const BaseLyricsResponseSchema = z.lazy(() =>
+    z.object({
+        provider: z.string(),
+        publicId: z.string(),
+        lines: z.array(z.string()),
+    })
+);
 
 export type BaseLyricsResponse = z.infer<typeof BaseLyricsResponseSchema>;

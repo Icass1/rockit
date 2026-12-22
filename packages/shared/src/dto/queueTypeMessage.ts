@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const QueueTypeMessageSchema = z.object({
-    type: z.union([z.literal("queue_type")]).default("queue_type"),
-    queueType: z.enum(["RANDOM", "SORTED"]),
-    refreshQueue: z.boolean().default(false),
-});
+export const QueueTypeMessageSchema = z.lazy(() =>
+    z.object({
+        type: z.union([z.literal("queue_type")]).default("queue_type"),
+        queueType: z.enum(["RANDOM", "SORTED"]),
+        refreshQueue: z.boolean().default(false),
+    })
+);
 
 export type QueueTypeMessage = z.infer<typeof QueueTypeMessageSchema>;

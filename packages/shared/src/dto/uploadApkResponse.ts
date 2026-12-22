@@ -3,10 +3,12 @@
 
 import { z } from "zod";
 
-export const UploadApkResponseSchema = z.object({
-    message: z.union([z.literal("BUILD_UPLOAD_SUCCESS")]),
-    publicId: z.string(),
-    filename: z.string(),
-});
+export const UploadApkResponseSchema = z.lazy(() =>
+    z.object({
+        message: z.union([z.literal("BUILD_UPLOAD_SUCCESS")]),
+        publicId: z.string(),
+        filename: z.string(),
+    })
+);
 
 export type UploadApkResponse = z.infer<typeof UploadApkResponseSchema>;

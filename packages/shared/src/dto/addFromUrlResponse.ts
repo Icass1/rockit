@@ -10,16 +10,18 @@ import { BaseSongWithAlbumResponseSchema } from "./baseSongWithAlbumResponse";
 import { BaseStationResponseSchema } from "./baseStationResponse";
 import { BaseVideoResponseSchema } from "./baseVideoResponse";
 
-export const AddFromUrlResponseSchema = z.object({
-    data: z.union([
-        z.lazy(() => BaseSongWithAlbumResponseSchema),
-        z.lazy(() => BaseVideoResponseSchema),
-        z.lazy(() => BasePlaylistWithoutMediasResponseSchema),
-        z.lazy(() => BasePlaylistWithMediasResponseSchema),
-        z.lazy(() => BaseAlbumWithSongsResponseSchema),
-        z.lazy(() => BaseArtistResponseSchema),
-        z.lazy(() => BaseStationResponseSchema),
-    ]),
-});
+export const AddFromUrlResponseSchema = z.lazy(() =>
+    z.object({
+        data: z.union([
+            z.lazy(() => BaseSongWithAlbumResponseSchema),
+            z.lazy(() => BaseVideoResponseSchema),
+            z.lazy(() => BasePlaylistWithoutMediasResponseSchema),
+            z.lazy(() => BasePlaylistWithMediasResponseSchema),
+            z.lazy(() => BaseAlbumWithSongsResponseSchema),
+            z.lazy(() => BaseArtistResponseSchema),
+            z.lazy(() => BaseStationResponseSchema),
+        ]),
+    })
+);
 
 export type AddFromUrlResponse = z.infer<typeof AddFromUrlResponseSchema>;

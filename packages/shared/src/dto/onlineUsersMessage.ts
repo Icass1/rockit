@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const OnlineUsersMessageSchema = z.object({
-    type: z.union([z.literal("online_users")]).default("online_users"),
-    count: z.number(),
-});
+export const OnlineUsersMessageSchema = z.lazy(() =>
+    z.object({
+        type: z.union([z.literal("online_users")]).default("online_users"),
+        count: z.number(),
+    })
+);
 
 export type OnlineUsersMessage = z.infer<typeof OnlineUsersMessageSchema>;

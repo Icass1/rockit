@@ -18,10 +18,10 @@ We build the new data layer completely, then move the existing applications
 onto it one feature ("slice") at a time. Each slice deletes the old path for that
 feature in the same pull request.
 
-| Option | Why not |
-| --- | --- |
-| Rewrite the apps from the sync-lab | The sync-lab is about 1,000 lines of UI. The apps are about 460 (web) and 260 (mobile) source files, plus `packages/ui`, `packages/theme` and `packages/platform-browser`. Most of their value is platform work that took many iterations to get right: iOS PWA playback and safe areas, Android Bluetooth autoplay, Media Session, crossfade, loudness normalization, offline media, PiP. A rewrite would rebuild all of that while `develop` keeps shipping features it would also have to copy. |
-| Refactor the current managers in place | The current flow is the problem. Web managers own atoms that are refreshed by about 154 `Http` calls, 21 WebSocket message types and `eventManager` listeners. Mobile skips managers and fetches inside about 40 hooks and components. Patching this leaves two sources of truth side by side. |
+| Option                                 | Why not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rewrite the apps from the sync-lab     | The sync-lab is about 1,000 lines of UI. The apps are about 460 (web) and 260 (mobile) source files, plus `packages/ui`, `packages/theme` and `packages/platform-browser`. Most of their value is platform work that took many iterations to get right: iOS PWA playback and safe areas, Android Bluetooth autoplay, Media Session, crossfade, loudness normalization, offline media, PiP. A rewrite would rebuild all of that while `develop` keeps shipping features it would also have to copy. |
+| Refactor the current managers in place | The current flow is the problem. Web managers own atoms that are refreshed by about 154 `Http` calls, 21 WebSocket message types and `eventManager` listeners. Mobile skips managers and fetches inside about 40 hooks and components. Patching this leaves two sources of truth side by side.                                                                                                                                                                                                     |
 
 The approach is safe because of how the engine is built: Postgres triggers write
 every change to watched `core` tables into the change log. A feature that still
@@ -35,28 +35,28 @@ These budgets are the acceptance criteria for every slice. They are measured on
 a mid-range Android phone (APK), an iPhone PWA and desktop Chrome, using the
 large-library fixture (§6.2).
 
-| Interaction | Budget |
-| --- | --- |
-| Navigate to any screen whose data is synced | Content in the first frame after navigation; no skeleton, no spinner |
-| Any user mutation (rename, like, add to playlist, reorder, settings) | Visible in the same frame as the input |
-| Same mutation on the user's other connected devices | Under 500 ms on a normal connection |
-| Cold start with local data | Last-known data on screen within 300 ms of the JS bundle running |
-| Offline | Every synced screen works; mutations queue and replay on reconnect |
-| Remote-only data (provider search, recommendations, stats) | Cached result first, refreshed in the background; a first-ever request may wait on the network, and this is the only exception |
+| Interaction                                                          | Budget                                                                                                                         |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Navigate to any screen whose data is synced                          | Content in the first frame after navigation; no skeleton, no spinner                                                           |
+| Any user mutation (rename, like, add to playlist, reorder, settings) | Visible in the same frame as the input                                                                                         |
+| Same mutation on the user's other connected devices                  | Under 500 ms on a normal connection                                                                                            |
+| Cold start with local data                                           | Last-known data on screen within 300 ms of the JS bundle running                                                               |
+| Offline                                                              | Every synced screen works; mutations queue and replay on reconnect                                                             |
+| Remote-only data (provider search, recommendations, stats)           | Cached result first, refreshed in the background; a first-ever request may wait on the network, and this is the only exception |
 
 Measured so far on the large-library fixture (`large-library-fixture.md`).
 Only desktop-class Chromium on a development server has been measured; the
 mid-range Android phone and the iPhone PWA are still to be measured on devices.
 
-| Measurement | Budget | Desktop-class Chromium | Android APK | iPhone PWA |
-| --- | --- | --- | --- | --- |
-| Cold start from storage until it can render | 300 ms | 0.53 s (IndexedDB) | not measured | not measured |
-| Memory growth after bootstrap | none set yet | 77 MB | not measured | not measured |
-| First-login bootstrap, server build | none set yet (progress bar) | 11.5 s | same server | same server |
-| First-login bootstrap, client in memory / durable | none set yet (progress bar) | 0.82 s / 1.3 s | not measured | not measured |
-| Library selector over the whole library | within the first frame | 25 ms | not measured | not measured |
-| Build the queue of a 5,000-entry playlist (`selectCollectionQueue`) | within the first frame | 10 ms | not measured | not measured |
-| Build "play library" over the whole library and 300 playlists (`selectLibraryPlayback`) | within the first frame | 66 ms (was about 75 rounds of `/playable` requests) | not measured | not measured |
+| Measurement                                                                             | Budget                      | Desktop-class Chromium                              | Android APK  | iPhone PWA   |
+| --------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------------- | ------------ | ------------ |
+| Cold start from storage until it can render                                             | 300 ms                      | 0.53 s (IndexedDB)                                  | not measured | not measured |
+| Memory growth after bootstrap                                                           | none set yet                | 77 MB                                               | not measured | not measured |
+| First-login bootstrap, server build                                                     | none set yet (progress bar) | 11.5 s                                              | same server  | same server  |
+| First-login bootstrap, client in memory / durable                                       | none set yet (progress bar) | 0.82 s / 1.3 s                                      | not measured | not measured |
+| Library selector over the whole library                                                 | within the first frame      | 25 ms                                               | not measured | not measured |
+| Build the queue of a 5,000-entry playlist (`selectCollectionQueue`)                     | within the first frame      | 10 ms                                               | not measured | not measured |
+| Build "play library" over the whole library and 300 playlists (`selectLibraryPlayback`) | within the first frame      | 66 ms (was about 75 rounds of `/playable` requests) | not measured | not measured |
 
 The network is still involved in three places, and the plan does not hide that:
 provider search, the first time a catalog item outside the user's data is opened,
@@ -83,7 +83,7 @@ On `refactor/sync-engine`:
   `bookmark.add`, `bookmark.update` and `bookmark.remove` (the client picks a
   new bookmark's id); queues read it for their sections.
 - Change log: `sync.change` written by triggers, commit sequence, `NOTIFY
-  rockit_sync`, `sync.applied_mutation` for idempotency, 30-day pruning. A client
+rockit_sync`, `sync.applied_mutation` for idempotency, 30-day pruning. A client
   whose cursor is older than the log re-bootstraps.
 - `/sync/v1` WebSocket, separate from the playback socket `/ws`.
 - Integration tests for the connection and the engine.
@@ -182,13 +182,13 @@ the first one.
 
 ### 4.2 Classes of data
 
-| Class | Storage | Read path | Write path | Examples |
-| --- | --- | --- | --- | --- |
-| Synced user state | `SyncStore`, persisted | Selectors, synchronous | Optimistic mutation | Library, playlists, likes, settings, pins, bookmarks, queue contents, downloads, notifications, friends |
-| Cached catalog | `SyncStore`, kept while referenced | Selectors after `subscribe` | Server only (or a metadata mutation) | Songs, albums, artists, videos, stations reached from user data or opened on demand |
-| Live | In-memory atoms | `/ws` message → atom | `/ws` message | Playback ownership and position, presence, download percentage, listen together |
-| Remote query | `RemoteQuery` cache, persisted per account | Cached value, then refreshed in the background | None (read only) | Provider search, recommendations, stats, featured mixes, artist pages, lyrics, radio browsing |
-| Write-only events | Outbox, persisted | — | Batched outbox flush | Listens, listen intervals, skips, seeks, clicks |
+| Class             | Storage                                    | Read path                                      | Write path                           | Examples                                                                                                |
+| ----------------- | ------------------------------------------ | ---------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Synced user state | `SyncStore`, persisted                     | Selectors, synchronous                         | Optimistic mutation                  | Library, playlists, likes, settings, pins, bookmarks, queue contents, downloads, notifications, friends |
+| Cached catalog    | `SyncStore`, kept while referenced         | Selectors after `subscribe`                    | Server only (or a metadata mutation) | Songs, albums, artists, videos, stations reached from user data or opened on demand                     |
+| Live              | In-memory atoms                            | `/ws` message → atom                           | `/ws` message                        | Playback ownership and position, presence, download percentage, listen together                         |
+| Remote query      | `RemoteQuery` cache, persisted per account | Cached value, then refreshed in the background | None (read only)                     | Provider search, recommendations, stats, featured mixes, artist pages, lyrics, radio browsing           |
+| Write-only events | Outbox, persisted                          | —                                              | Batched outbox flush                 | Listens, listen intervals, skips, seeks, clicks                                                         |
 
 ### 4.3 Package layout
 
@@ -231,33 +231,33 @@ library results shown immediately while provider results load.
 
 "Replaces" lists what the slice deletes.
 
-| Domain | Class | Client table(s) / primitive | Mutations / operations | Replaces |
-| --- | --- | --- | --- | --- |
-| Library | Synced | `library` (exists) | `library.add`, `library.remove` | `library_media_added/removed` WS, `libraryManager`, mobile `useLibraryData` |
-| Playlists | Synced | `collections`, `media` (exist) | create, rename, delete, addMedia, removeMedia, reorder, setDisabled, addContributor, removeContributor, setImage (image uploaded via REST, then the mutation points to it) | `playlist_created/renamed/deleted`, `media_added/removed_to_playlist` WS, `playlistManager`, `albumManager` |
-| Albums, songs, artists, videos | Cached catalog | `collections`, `media`, `albums`, `artists` | — | `/media/album`, `/media/song`, `/media/{id}` fetches in managers and mobile `useMedia` |
-| Liked media | Synced | `likes` | `like.add`, `like.remove` | `/user/liked-media`, `/user/like/*`, `mediaManager` like state |
-| User settings | Synced | `settings` (one row) | lang, theme, crossfade, volume, repeat mode, random queue, loudness normalization, download settings, heatmap visibility | `/user/*` setters, `userManager` / `baseUserManager` mirrored atoms |
-| Profile, password, avatar | REST | `settings` / `profile` row reflects the result | — | Kept; mobile and web read the profile from sync |
-| Navigation pins | Synced | `pins` | pin, unpin, reorder | `navigation_pins_changed` WS, `navigationPinsManager` fetches |
-| Bookmarks | Synced | `bookmarks` | add, update, remove | `/bookmark/*`, both `bookmarkManager` fetch paths |
-| Library song search | Local | selector over `library` + `collections` + `media` | — | `/user/library/songs/search`, `usePagedSearch` for the library |
-| Queue generation | Local | Selectors over `collections`, `media`, `likes`, `bookmarks` (`queueSelectors.ts`); featured lists the server computes read their cached song ids | — | `POST /media/collection/{id}/queue`, `POST /featured/{id}/queue` and the `/playable` fan-out when a list is started, added to the queue or played from the library (kept as a fallback for lists not on the device, and for clients from before the sync engine) |
-| Queue contents | Synced | `queue` (items + queue type) | set, insert, move, remove, setType | `current_queue`, `queue_type` WS; queue loading in `baseQueueManager` |
-| Playback | Live | `/ws` (protocol in `docs/backend/playback-synchronization.md`, unchanged) | — | Nothing; the playback socket keeps its ownership model |
-| Downloads | Synced + live | `downloads`, `download_groups` + `/ws` progress | start, retry, cancel, delete, markSeen | `/downloader/downloads` polling, mobile `useDownloads`, `downloaderManager` list state |
-| Notifications | Synced | `notifications` | markRead, markAllRead | `notifications_changed`, `notification_state` WS, inbox fetches |
-| Friends, requests, blocks, shares | Synced | `friends`, `friend_requests`, `shares` | request, accept, reject, remove, block, unblock, share, markShareSeen, deleteShare | `social_changed` WS, `friendManager` / `sharingManager` fetches |
-| Presence, online users | Live | `/ws` | — | Kept |
-| Friend activity, stats, levels, leaderboard, vibe | Remote query | `RemoteQuery` | — | `friend_activity` WS becomes an invalidation signal |
-| Listen together | Live | `/ws` | invite/join/leave stay REST commands | Kept |
-| Listening events | Write-only | Outbox → `listen.record` batch | — | `media_listened` WS as a data carrier; listen POSTs |
-| Recently played | Synced | `recent` (last N items) | Written by the server from listens | Home "recently played" fetch |
-| Home, stats, featured mixes, year recap, heatmap, streak, recommendations | Remote query | `RemoteQuery`, invalidated by the outbox | — | `/stats/*`, `/featured/*`, `/recommendation/*` fetches in pages, managers and mobile hooks |
-| Artist page, related songs, lyrics, audio bounds | Remote query (bounds move into the `media` row) | `RemoteQuery` | Lyrics correction and metadata edits as mutations on catalog rows | Direct fetches in `ArtistScreen`, `PlayerLyrics`, `PlayerRelated` |
-| Provider search, URL match, radio browsing | Remote query | `RemoteQuery` | `url.add` stays REST (it starts server work) | `searchManager` fetches, mobile `useSearch` |
-| Vocabulary | Static | Versioned bundle cached per language | — | Fetch-on-start in `vocabularyManager` |
-| Auth, admin, builds, version, uploads, zip export, images, audio | REST | — | — | Out of scope; unchanged |
+| Domain                                                                    | Class                                           | Client table(s) / primitive                                                                                                                      | Mutations / operations                                                                                                                                                     | Replaces                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Library                                                                   | Synced                                          | `library` (exists)                                                                                                                               | `library.add`, `library.remove`                                                                                                                                            | `library_media_added/removed` WS, `libraryManager`, mobile `useLibraryData`                                                                                                                                                                                      |
+| Playlists                                                                 | Synced                                          | `collections`, `media` (exist)                                                                                                                   | create, rename, delete, addMedia, removeMedia, reorder, setDisabled, addContributor, removeContributor, setImage (image uploaded via REST, then the mutation points to it) | `playlist_created/renamed/deleted`, `media_added/removed_to_playlist` WS, `playlistManager`, `albumManager`                                                                                                                                                      |
+| Albums, songs, artists, videos                                            | Cached catalog                                  | `collections`, `media`, `albums`, `artists`                                                                                                      | —                                                                                                                                                                          | `/media/album`, `/media/song`, `/media/{id}` fetches in managers and mobile `useMedia`                                                                                                                                                                           |
+| Liked media                                                               | Synced                                          | `likes`                                                                                                                                          | `like.add`, `like.remove`                                                                                                                                                  | `/user/liked-media`, `/user/like/*`, `mediaManager` like state                                                                                                                                                                                                   |
+| User settings                                                             | Synced                                          | `settings` (one row)                                                                                                                             | lang, theme, crossfade, volume, repeat mode, random queue, loudness normalization, download settings, heatmap visibility                                                   | `/user/*` setters, `userManager` / `baseUserManager` mirrored atoms                                                                                                                                                                                              |
+| Profile, password, avatar                                                 | REST                                            | `settings` / `profile` row reflects the result                                                                                                   | —                                                                                                                                                                          | Kept; mobile and web read the profile from sync                                                                                                                                                                                                                  |
+| Navigation pins                                                           | Synced                                          | `pins`                                                                                                                                           | pin, unpin, reorder                                                                                                                                                        | `navigation_pins_changed` WS, `navigationPinsManager` fetches                                                                                                                                                                                                    |
+| Bookmarks                                                                 | Synced                                          | `bookmarks`                                                                                                                                      | add, update, remove                                                                                                                                                        | `/bookmark/*`, both `bookmarkManager` fetch paths                                                                                                                                                                                                                |
+| Library song search                                                       | Local                                           | selector over `library` + `collections` + `media`                                                                                                | —                                                                                                                                                                          | `/user/library/songs/search`, `usePagedSearch` for the library                                                                                                                                                                                                   |
+| Queue generation                                                          | Local                                           | Selectors over `collections`, `media`, `likes`, `bookmarks` (`queueSelectors.ts`); featured lists the server computes read their cached song ids | —                                                                                                                                                                          | `POST /media/collection/{id}/queue`, `POST /featured/{id}/queue` and the `/playable` fan-out when a list is started, added to the queue or played from the library (kept as a fallback for lists not on the device, and for clients from before the sync engine) |
+| Queue contents                                                            | Synced                                          | `queue` (items + queue type)                                                                                                                     | set, insert, move, remove, setType                                                                                                                                         | `current_queue`, `queue_type` WS; queue loading in `baseQueueManager`                                                                                                                                                                                            |
+| Playback                                                                  | Live                                            | `/ws` (protocol in `docs/backend/playback-synchronization.md`, unchanged)                                                                        | —                                                                                                                                                                          | Nothing; the playback socket keeps its ownership model                                                                                                                                                                                                           |
+| Downloads                                                                 | Synced + live                                   | `downloads`, `download_groups` + `/ws` progress                                                                                                  | start, retry, cancel, delete, markSeen                                                                                                                                     | `/downloader/downloads` polling, mobile `useDownloads`, `downloaderManager` list state                                                                                                                                                                           |
+| Notifications                                                             | Synced                                          | `notifications`                                                                                                                                  | markRead, markAllRead                                                                                                                                                      | `notifications_changed`, `notification_state` WS, inbox fetches                                                                                                                                                                                                  |
+| Friends, requests, blocks, shares                                         | Synced                                          | `friends`, `friend_requests`, `shares`                                                                                                           | request, accept, reject, remove, block, unblock, share, markShareSeen, deleteShare                                                                                         | `social_changed` WS, `friendManager` / `sharingManager` fetches                                                                                                                                                                                                  |
+| Presence, online users                                                    | Live                                            | `/ws`                                                                                                                                            | —                                                                                                                                                                          | Kept                                                                                                                                                                                                                                                             |
+| Friend activity, stats, levels, leaderboard, vibe                         | Remote query                                    | `RemoteQuery`                                                                                                                                    | —                                                                                                                                                                          | `friend_activity` WS becomes an invalidation signal                                                                                                                                                                                                              |
+| Listen together                                                           | Live                                            | `/ws`                                                                                                                                            | invite/join/leave stay REST commands                                                                                                                                       | Kept                                                                                                                                                                                                                                                             |
+| Listening events                                                          | Write-only                                      | Outbox → `listen.record` batch                                                                                                                   | —                                                                                                                                                                          | `media_listened` WS as a data carrier; listen POSTs                                                                                                                                                                                                              |
+| Recently played                                                           | Synced                                          | `recent` (last N items)                                                                                                                          | Written by the server from listens                                                                                                                                         | Home "recently played" fetch                                                                                                                                                                                                                                     |
+| Home, stats, featured mixes, year recap, heatmap, streak, recommendations | Remote query                                    | `RemoteQuery`, invalidated by the outbox                                                                                                         | —                                                                                                                                                                          | `/stats/*`, `/featured/*`, `/recommendation/*` fetches in pages, managers and mobile hooks                                                                                                                                                                       |
+| Artist page, related songs, lyrics, audio bounds                          | Remote query (bounds move into the `media` row) | `RemoteQuery`                                                                                                                                    | Lyrics correction and metadata edits as mutations on catalog rows                                                                                                          | Direct fetches in `ArtistScreen`, `PlayerLyrics`, `PlayerRelated`                                                                                                                                                                                                |
+| Provider search, URL match, radio browsing                                | Remote query                                    | `RemoteQuery`                                                                                                                                    | `url.add` stays REST (it starts server work)                                                                                                                               | `searchManager` fetches, mobile `useSearch`                                                                                                                                                                                                                      |
+| Vocabulary                                                                | Static                                          | Versioned bundle cached per language                                                                                                             | —                                                                                                                                                                          | Fetch-on-start in `vocabularyManager`                                                                                                                                                                                                                            |
+| Auth, admin, builds, version, uploads, zip export, images, audio          | REST                                            | —                                                                                                                                                | —                                                                                                                                                                          | Out of scope; unchanged                                                                                                                                                                                                                                          |
 
 ## 6. Phase 1 — finish the engine
 
@@ -367,7 +367,7 @@ depends on it.
 - **The first sync gates the whole app.** The sync engine is the data layer of
   every feature, not of the library alone, so an app that renders before the
   copy is complete shows half-empty screens. `SyncBootstrapGate` renders the
-  bootstrap screen *in place of* the app whenever the device holds no complete
+  bootstrap screen _in place of_ the app whenever the device holds no complete
   copy: the first login, after the browser evicts storage, or when a schema
   change re-bootstraps. It stays out of the way while the device's copy is
   read (so returning users never see it) and while signed out. The screen
@@ -428,51 +428,60 @@ A slice is one pull request (or a small stack) from a branch off
 
 ### 8.2 Order
 
-| Slice | Contents | Why here |
-| --- | --- | --- |
-| **S0 Shell** | `SyncProvider` in both apps, storage adapters, account lifecycle, bootstrap screen, diagnostics panel, lint rule (enforced in migrated folders) | Everything else plugs into it; no feature changes yet |
-| **S1 Library and playlists** | Library page, sidebar playlists, playlist page, album page, add to playlist, drag and drop, the remaining playlist mutations | Already proven in the lab; the largest share of daily use |
-| **S2 Likes** | Like buttons everywhere, the liked playlist | Small; touches many screens, which tests row-level rendering |
-| **S3 Settings** | Settings screen, player preferences | Removes the mirrored atoms in `userManager` |
-| **S4 Pins and bookmarks** | Navigation pins, bookmarks | Small, self-contained |
-| **S5 Local library search** | Library search screens | Deletes a REST route and the server-side search path |
-| **S6 Queue** | Queue contents and type through sync; playback stays on `/ws` | Needs S1; must be coordinated with the playback protocol |
-| **S7 Downloads** | Download list, actions, live progress | First slice combining synced rows and live state |
-| **S8 Notifications** | Inbox, read state | Small |
-| **S9 Social** | Friends, requests, blocks, shares, presence | First cross-user source |
-| **S10 Listens and derived views** | Outbox, `recent`, home, stats, featured mixes, recap, heatmap, streak, recommendations | Introduces `RemoteQuery` invalidation |
-| **S11 Catalog and search** | Artist page, lyrics, related songs, provider search, radio; prefetch on hover (desktop) and when a row is visible (mobile) | Remote-only data, made to feel instant |
-| **S12 Cleanup** | Lint rule everywhere; durable messages removed from `/ws`; unused REST routes removed; Next `(app)/page.tsx` server fetch removed; old `useFetch` hooks deleted | Ends the migration |
+| Slice                             | Contents                                                                                                                                                        | Why here                                                     |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **S0 Shell**                      | `SyncProvider` in both apps, storage adapters, account lifecycle, bootstrap screen, diagnostics panel, lint rule (enforced in migrated folders)                 | Everything else plugs into it; no feature changes yet        |
+| **S1 Library and playlists**      | Library page, sidebar playlists, playlist page, album page, add to playlist, drag and drop, the remaining playlist mutations                                    | Already proven in the lab; the largest share of daily use    |
+| **S2 Likes**                      | Like buttons everywhere, the liked playlist                                                                                                                     | Small; touches many screens, which tests row-level rendering |
+| **S3 Settings**                   | Settings screen, player preferences                                                                                                                             | Removes the mirrored atoms in `userManager`                  |
+| **S4 Pins and bookmarks**         | Navigation pins, bookmarks                                                                                                                                      | Small, self-contained                                        |
+| **S5 Local library search**       | Library search screens                                                                                                                                          | Deletes a REST route and the server-side search path         |
+| **S6 Queue**                      | Queue contents and type through sync; playback stays on `/ws`                                                                                                   | Needs S1; must be coordinated with the playback protocol     |
+| **S7 Downloads**                  | Download list, actions, live progress                                                                                                                           | First slice combining synced rows and live state             |
+| **S8 Notifications**              | Inbox, read state                                                                                                                                               | Small                                                        |
+| **S9 Social**                     | Friends, requests, blocks, shares, presence                                                                                                                     | First cross-user source                                      |
+| **S10 Listens and derived views** | Outbox, `recent`, home, stats, featured mixes, recap, heatmap, streak, recommendations                                                                          | Introduces `RemoteQuery` invalidation                        |
+| **S11 Catalog and search**        | Artist page, lyrics, related songs, provider search, radio; prefetch on hover (desktop) and when a row is visible (mobile)                                      | Remote-only data, made to feel instant                       |
+| **S12 Cleanup**                   | Lint rule everywhere; durable messages removed from `/ws`; unused REST routes removed; Next `(app)/page.tsx` server fetch removed; old `useFetch` hooks deleted | Ends the migration                                           |
 
 `apps/sync-lab` is no longer maintained. It still builds, but new engine
 features are tested in the engine's own test suites and in the apps.
 
 ## 9. Platform notes
 
-**Next desktop.** Screens that read only synced data are *device routes*, listed
+**Next desktop.** Screens that read only synced data are _device routes_, listed
 in `apps/web/lib/device/deviceRoutes.ts` and rendered by `DeviceScreens`. Moving
 a screen to the device means adding it to both; it needs no server page of its
 own beyond metadata and the signed-out view.
 
-- *Opening a URL.* The service worker answers every device route with one stored
+- _Opening a URL._ The service worker answers every device route with one stored
   document, `/app-shell`, if someone is signed in on this device. It is fetched
   without cookies, so it holds no personal data, and is replaced on every build.
   `DeviceBoot` reads the last session, language, theme, queue and pins, and
   `DeviceFirstFrame` mounts the app once the synced copy is in memory. All of it
   is provisional: the session, queue, pins and vocabulary are then loaded again.
-- *Moving inside the app.* `AppLink` and `useNavigate` open device routes with
+- _Moving inside the app._ `AppLink` and `useNavigate` open device routes with
   `history.pushState`, without a server request. Use them instead of `next/link`
   and `router.push`.
-- *Everything else* (first visits, signed-out visitors, link previews, screens
+- _Everything else_ (first visits, signed-out visitors, link previews, screens
   not moved yet) is still rendered by the server.
 
-Measured with a real account (3,090 rows, 2.1 MB; headless Chromium on a shared
-4-core server): reading and parsing the whole copy takes about 15 ms, so screens
-need no smaller first read. First paint is about 0.52 s for the library and
-0.56 s for a 648-song playlist, without skeletons; moving between them takes
-90-170 ms. The paint is over the 300 ms budget (§2). What is left is loading
-2.1 MB of JavaScript, about 135 ms of it evaluating modules, and rendering every
-library card at once.
+The first frame holds only what is on screen. Keep it that way:
+
+- `VisibleFirst` draws the items of a long list that are on screen, in their final
+  place, and the others right after the paint.
+- `afterFirstPaint` starts what the first frame does not show: the connection, the
+  vocabulary refresh and the closed player panel.
+- `ContextMenuBody` creates a menu's contents when it is first opened.
+- Generated schemas are lazy, so only the ones in use are built.
+
+Measured with a real account (3,090 rows, 2.1 MB; headless Chromium without a GPU
+on a shared 4-core server): reading and parsing the whole copy takes about 15 ms,
+so screens need no smaller first read. First paint is about 0.38 s for the library
+(0.52 s before the rules above) and 0.45 s for a 648-song playlist (0.56 s), without
+skeletons; moving between them takes 50-140 ms. The paint is still over the 300 ms
+budget (§2). What is left is spread out: about 2 MB of JavaScript (55 ms to
+evaluate), rendering the frame of the app, and drawing the frame itself.
 
 **iOS PWA (React Native Web).** IndexedDB can be evicted by iOS. Request
 persistent storage, detect eviction and re-bootstrap. The service worker keeps
@@ -496,14 +505,14 @@ work without a connection.
 
 ## 11. Risks and open decisions
 
-| Risk | Mitigation |
-| --- | --- |
-| Memory and bootstrap time for large libraries | Measured in §6.2 before any app work; paging is the fallback |
-| iOS evicts IndexedDB | Persistent storage request; eviction detection; re-bootstrap |
-| Queue edits are frequent and bloat the change log | Measure log growth in S6; coalesce queue edits into one row per queue if needed |
-| A catalog change (an album rename) fans out to many users | `changes_async` resolves affected users with one indexed query; measure in S1 |
-| The APK lags behind backend deploys | One release of protocol backward compatibility (§6.5) |
-| Optimistic apply differs from the server handler | Integration tests compare the client's optimistic rows with the rows the log delivers, for every mutation |
+| Risk                                                      | Mitigation                                                                                                |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Memory and bootstrap time for large libraries             | Measured in §6.2 before any app work; paging is the fallback                                              |
+| iOS evicts IndexedDB                                      | Persistent storage request; eviction detection; re-bootstrap                                              |
+| Queue edits are frequent and bloat the change log         | Measure log growth in S6; coalesce queue edits into one row per queue if needed                           |
+| A catalog change (an album rename) fans out to many users | `changes_async` resolves affected users with one indexed query; measure in S1                             |
+| The APK lags behind backend deploys                       | One release of protocol backward compatibility (§6.5)                                                     |
+| Optimistic apply differs from the server handler          | Integration tests compare the client's optimistic rows with the rows the log delivers, for every mutation |
 
 Open decisions, to settle in the slice where they come up:
 

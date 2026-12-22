@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { FriendActivityItemSchema } from "./friendActivityItem";
 
-export const FriendActivityResponseSchema = z.object({
-    activities: z.array(z.lazy(() => FriendActivityItemSchema)),
-});
+export const FriendActivityResponseSchema = z.lazy(() =>
+    z.object({
+        activities: z.array(z.lazy(() => FriendActivityItemSchema)),
+    })
+);
 
 export type FriendActivityResponse = z.infer<
     typeof FriendActivityResponseSchema

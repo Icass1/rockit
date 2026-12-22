@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { ListenTogetherSessionResponseSchema } from "./listenTogetherSessionResponse";
 
-export const ListenTogetherListResponseSchema = z.object({
-    sessions: z.array(z.lazy(() => ListenTogetherSessionResponseSchema)),
-});
+export const ListenTogetherListResponseSchema = z.lazy(() =>
+    z.object({
+        sessions: z.array(z.lazy(() => ListenTogetherSessionResponseSchema)),
+    })
+);
 
 export type ListenTogetherListResponse = z.infer<
     typeof ListenTogetherListResponseSchema

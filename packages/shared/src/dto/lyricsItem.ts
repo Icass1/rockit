@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export const LyricsItemSchema = z.object({
-    text: z.string(),
-});
+export const LyricsItemSchema = z.lazy(() =>
+    z.object({
+        text: z.string(),
+    })
+);
 
 export type LyricsItem = z.infer<typeof LyricsItemSchema>;

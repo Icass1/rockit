@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const UpdateListeningHeatmapRequestSchema = z.object({
-    enabled: z.boolean(),
-});
+export const UpdateListeningHeatmapRequestSchema = z.lazy(() =>
+    z.object({
+        enabled: z.boolean(),
+    })
+);
 
 export type UpdateListeningHeatmapRequest = z.infer<
     typeof UpdateListeningHeatmapRequestSchema

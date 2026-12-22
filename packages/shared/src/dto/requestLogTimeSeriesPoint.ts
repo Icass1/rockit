@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const RequestLogTimeSeriesPointSchema = z.object({
-    timestamp: z.string(),
-    count: z.number(),
-    avgTimeMs: z.number(),
-});
+export const RequestLogTimeSeriesPointSchema = z.lazy(() =>
+    z.object({
+        timestamp: z.string(),
+        count: z.number(),
+        avgTimeMs: z.number(),
+    })
+);
 
 export type RequestLogTimeSeriesPoint = z.infer<
     typeof RequestLogTimeSeriesPointSchema

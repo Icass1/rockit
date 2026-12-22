@@ -3,12 +3,14 @@
 
 import { z } from "zod";
 
-export const StartChunkedUploadRequestSchema = z.object({
-    fileName: z.string(),
-    totalSize: z.number(),
-    version: z.string(),
-    description: z.string().nullable().default(null),
-});
+export const StartChunkedUploadRequestSchema = z.lazy(() =>
+    z.object({
+        fileName: z.string(),
+        totalSize: z.number(),
+        version: z.string(),
+        description: z.string().nullable().default(null),
+    })
+);
 
 export type StartChunkedUploadRequest = z.infer<
     typeof StartChunkedUploadRequestSchema

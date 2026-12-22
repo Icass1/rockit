@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { afterFirstPaint } from "@/lib/device/firstPaint";
 import { saveShellOffline } from "@/lib/offline/db";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useDeviceBoot } from "@/components/Device/deviceBootContext";
@@ -19,7 +20,8 @@ export default function DeviceStateRecorder(): null {
 
     // The shell starts in the last language and texts this device saw.
     useEffect(() => {
-        if (boot) void rockIt.vocabularyManager.init();
+        if (!boot) return;
+        return afterFirstPaint(() => void rockIt.vocabularyManager.init());
     }, [boot]);
 
     useEffect(() => {

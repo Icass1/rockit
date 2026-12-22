@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const SyncWelcomeMessageSchema = z.object({
-    type: z.union([z.literal("welcome")]).default("welcome"),
-    protocol: z.number(),
-    schemaVersion: z.number(),
-    mode: z.union([z.literal("bootstrap"), z.literal("catchup")]),
-});
+export const SyncWelcomeMessageSchema = z.lazy(() =>
+    z.object({
+        type: z.union([z.literal("welcome")]).default("welcome"),
+        protocol: z.number(),
+        schemaVersion: z.number(),
+        mode: z.union([z.literal("bootstrap"), z.literal("catchup")]),
+    })
+);
 
 export type SyncWelcomeMessage = z.infer<typeof SyncWelcomeMessageSchema>;

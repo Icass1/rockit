@@ -3,11 +3,13 @@
 
 import { z } from "zod";
 
-export const LatestAndroidApkResponseSchema = z.object({
-    buildNumber: z.number(),
-    versionCode: z.number().nullable(),
-    apkUrl: z.string(),
-});
+export const LatestAndroidApkResponseSchema = z.lazy(() =>
+    z.object({
+        buildNumber: z.number(),
+        versionCode: z.number().nullable(),
+        apkUrl: z.string(),
+    })
+);
 
 export type LatestAndroidApkResponse = z.infer<
     typeof LatestAndroidApkResponseSchema

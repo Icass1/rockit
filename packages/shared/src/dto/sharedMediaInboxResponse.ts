@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { SharedMediaItemSchema } from "./sharedMediaItem";
 
-export const SharedMediaInboxResponseSchema = z.object({
-    items: z.array(z.lazy(() => SharedMediaItemSchema)),
-});
+export const SharedMediaInboxResponseSchema = z.lazy(() =>
+    z.object({
+        items: z.array(z.lazy(() => SharedMediaItemSchema)),
+    })
+);
 
 export type SharedMediaInboxResponse = z.infer<
     typeof SharedMediaInboxResponseSchema

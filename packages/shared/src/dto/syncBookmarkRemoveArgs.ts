@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const SyncBookmarkRemoveArgsSchema = z.object({
-    publicId: z.string(),
-});
+export const SyncBookmarkRemoveArgsSchema = z.lazy(() =>
+    z.object({
+        publicId: z.string(),
+    })
+);
 
 export type SyncBookmarkRemoveArgs = z.infer<
     typeof SyncBookmarkRemoveArgsSchema

@@ -3,9 +3,11 @@
 
 import { z } from "zod";
 
-export const AddContributorRequestSchema = z.object({
-    userPublicId: z.string(),
-    role: z.enum(["OWNER", "EDITOR", "VIEWER"]),
-});
+export const AddContributorRequestSchema = z.lazy(() =>
+    z.object({
+        userPublicId: z.string(),
+        role: z.enum(["OWNER", "EDITOR", "VIEWER"]),
+    })
+);
 
 export type AddContributorRequest = z.infer<typeof AddContributorRequestSchema>;

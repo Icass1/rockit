@@ -116,23 +116,49 @@ try {
     const libraryResponse = await fetch(
         `http://127.0.0.1:${frontend}/library`,
         {
-            headers: { cookie: "session_id=fixture" },
+            headers: { cookie: "session_id=fixture", accept: "text/html" },
             signal: AbortSignal.timeout(15000),
         }
     );
     assert.equal(libraryResponse.status, 200);
     const libraryHtml = await libraryResponse.text();
-    // The library renders from the sync engine's copy on the device: the
-    // server sends the page frame and the lists' placeholder, and fetches
-    // neither the library nor the stats behind its top albums.
+    // The library renders from the sync engine's copy on the device. The server
+    // sends its first view so no placeholder shows until that copy is read, but
+    // never waits for the slow stats behind the top albums.
     assert.match(libraryHtml, /<h1[^>]*>Biblioteca de prueba<\/h1>/);
-    assert.match(libraryHtml, /<section aria-busy="true"/);
-    assert.doesNotMatch(libraryHtml, /SSR library song|SSR top album/);
+    assert.match(libraryHtml, /SSR library song/);
+    assert.doesNotMatch(
+        libraryHtml,
+        /<section aria-busy="true"|SSR top album|<meta name="rockit-snapshot"/
+    );
     const libraryState = await (
         await fetch(`http://127.0.0.1:${backend}/fixture/status`)
     ).json();
-    assert.equal(libraryState.calls["/user/library/medias"] ?? 0, 0);
+    assert.equal(libraryState.calls["/user/library/medias"], 1);
     assert.equal(libraryState.calls["/stats/user"] ?? 0, 0);
+    // The service worker's request gets everything the first frame shows, and a
+    // mark that tells it whether the page may be kept.
+    const snapshot = async (cookie) =>
+        (
+            await fetch(`http://127.0.0.1:${frontend}/library`, {
+                headers: { cookie, "x-rockit-snapshot": "1" },
+                signal: AbortSignal.timeout(15000),
+            })
+        ).text();
+    const kept = await snapshot("session_id=fixture");
+    assert.match(kept, /<meta name="rockit-snapshot" content="ready"/);
+    assert.match(kept, /SSR library song/);
+    assert.match(kept, /SSR top album/);
+    const signedOut = await snapshot("");
+    assert.match(
+        signedOut,
+        /<meta name="rockit-snapshot" content="signed-out"/
+    );
+    assert.doesNotMatch(signedOut, /SSR library song/);
+    assert.doesNotMatch(
+        await snapshot("session_id=fixture-error"),
+        /<meta name="rockit-snapshot"/
+    );
     for (const [session, expected, absent] of [
         ["fixture", "Latest viewer download", "Other viewer download"],
         ["fixture-other", "Other viewer download", "Latest viewer download"],
@@ -211,7 +237,7 @@ try {
                 currentMediaInServerFooter: true,
                 coreContentBeforeDiscovery: true,
                 deduplicatedServerRequests: true,
-                libraryFrameWithoutServerFetch: true,
+                libraryFirstViewFromServer: true,
                 nativeAuthForm: true,
                 firstContentMs,
             },

@@ -5,12 +5,16 @@ import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { useDesignTheme } from "@rockit/ui/theme";
 import { Http } from "@/lib/http";
 import StreakFlame from "@/components/Header/StreakFlame";
+import { useShellSnapshot } from "@/components/providers/ShellSnapshotProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 export default function StreakIndicator(): JSX.Element | null {
     const theme = useDesignTheme();
     const vocabulary = useVocabulary();
-    const [streak, setStreak] = useState<number | null>(null);
+    const snapshot = useShellSnapshot();
+    const [streak, setStreak] = useState<number | null>(
+        snapshot?.streak ?? null
+    );
 
     useEffect(() => {
         Http.getStreak().then((res) => {

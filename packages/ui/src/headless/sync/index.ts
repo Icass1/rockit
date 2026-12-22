@@ -33,7 +33,11 @@ export {
     useLikedMedia,
 } from "./useLikes";
 export { useOptionalSyncQuery } from "./useOptionalSyncQuery";
-export { useRemoteQuery, type RemoteQueryResult } from "./useRemoteQuery";
+export {
+    useOptionalRemoteQuery,
+    useRemoteQuery,
+    type RemoteQueryResult,
+} from "./useRemoteQuery";
 export {
     SYNC_DIAGNOSTICS_REFRESH_MS,
     useSyncDiagnostics,

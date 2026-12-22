@@ -10,6 +10,8 @@ import { CalendarDays, Disc3, Heart, History, Pin } from "lucide-react";
 import { getNavigationPinName } from "@/lib/utils/navigationPins";
 import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
+import { useSession } from "@/components/providers/SessionProvider";
+import { useShellSnapshot } from "@/components/providers/ShellSnapshotProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 function PinShortcut({
@@ -96,7 +98,16 @@ export default function NavigationPins({
     expanded: boolean;
 }): JSX.Element {
     const { navigationPinsManager } = useRuntimeServices();
-    const pins = useStore(navigationPinsManager.pinsAtom);
+    const loaded = useStore(navigationPinsManager.pinsAtom);
+    const status = useStore(navigationPinsManager.statusAtom);
+    const session = useSession();
+    const snapshot = useShellSnapshot();
+    // A page kept on the device shows the pins it was kept with until the
+    // server's list arrives.
+    const pins =
+        status !== "ready" && loaded.length === 0 && session && snapshot
+            ? snapshot.pins
+            : loaded;
     const pending = useStore(navigationPinsManager.pendingAtom);
     const vocabulary = useVocabulary();
     // Both empty SSR and the initial client render have no section or divider.

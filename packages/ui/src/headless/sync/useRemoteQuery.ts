@@ -1,4 +1,4 @@
-import { useContext, useMemo } from "react";
+import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { remoteQueryKey } from "@rockit/shared/lib/sync/engine/remoteQuery";
 import type {
     RemoteQueryDefinition,
@@ -37,4 +37,30 @@ export function useRemoteQuery<P, T>(
         () => ({ ...state, refetch: handle.refetch }),
         [state, handle]
     );
+}
+
+const noop = (): void => undefined;
+
+/**
+ * ``useRemoteQuery`` for components that also render without a sync client
+ * (server render, hydration, before the client starts): null until there is one.
+ */
+export function useOptionalRemoteQuery<P, T>(
+    definition: RemoteQueryDefinition<P, T>,
+    params: P
+): RemoteQueryState<T> | null {
+    const client = useContext(RemoteQueryContext);
+    const key = remoteQueryKey(definition, params);
+    const handle = useMemo(
+        () => client?.query(definition, params) ?? null,
+        // ``key`` identifies ``params``.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [client, definition, key]
+    );
+    const subscribe = useCallback(
+        (onChange: () => void) => handle?.listen(onChange) ?? noop,
+        [handle]
+    );
+    const snapshot = useCallback(() => handle?.get() ?? null, [handle]);
+    return useSyncExternalStore(subscribe, snapshot, () => null);
 }

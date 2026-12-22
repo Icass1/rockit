@@ -1,6 +1,14 @@
 "use client";
 
-import { ReactNode, useContext, useMemo, useState, type JSX } from "react";
+import {
+    ReactNode,
+    useCallback,
+    useContext,
+    useMemo,
+    useState,
+    useSyncExternalStore,
+    type JSX,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -13,17 +21,18 @@ import {
 } from "@/dto";
 import {
     SyncClientContext,
-    useRemoteQuery,
-    useSyncStatus,
+    useOptionalRemoteQuery,
 } from "@rockit/ui/headless/sync";
 import { Play } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import { EViewMode } from "@/models/enums/viewMode";
+import type { InitialLibrary } from "@/models/interfaces/initialLibrary";
 import { ILibraryListsProps } from "@/models/interfaces/library";
 import { useIncrementalList } from "@/hooks/useIncrementalList";
 import { useInView } from "@/hooks/useInView";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { libraryTopAlbumsQuery } from "@/lib/runtime/libraryQueries";
+import { LIBRARY_PAGE_SIZE } from "@/lib/utils/libraryPage";
 import DownloadLibraryButton from "@/components/Library/DownloadLibraryButton";
 import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
 import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
@@ -457,27 +466,40 @@ function LibraryListsPlaceholder(): JSX.Element {
     );
 }
 
-function SyncedLibraryLists(props: ILibraryListsProps): JSX.Element {
-    const { hasData } = useSyncStatus();
-    return hasData ? (
-        <LibraryListsContent {...props} />
-    ) : (
-        <LibraryListsPlaceholder />
+/** Whether the synced copy can be read; false on the server and while hydrating. */
+function useSyncedCopyReady(): boolean {
+    const status = useContext(SyncClientContext)?.status;
+    const subscribe = useCallback(
+        (onChange: () => void) => status?.listen(onChange) ?? (() => undefined),
+        [status]
+    );
+    return useSyncExternalStore(
+        subscribe,
+        () => status?.get().hasData ?? false,
+        () => false
     );
 }
 
 /**
- * The library's lists, read from the synced copy on this device. The server
- * and the first client render show the placeholder; the lists replace it as
- * soon as the sync client has read its storage, without waiting for the
- * network.
+ * The library's lists, read from the synced copy on this device. Until it is
+ * readable they show what the server rendered, so the page has content from its
+ * first frame; the copy then replaces it in place, without waiting for the
+ * network. The placeholder is left for a server that could not answer in time.
  */
-export function LibraryLists(props: ILibraryListsProps): JSX.Element {
-    const client = useContext(SyncClientContext);
-    return client ? (
-        <SyncedLibraryLists {...props} />
-    ) : (
-        <LibraryListsPlaceholder />
+export function LibraryLists({
+    initial,
+    ...props
+}: ILibraryListsProps & {
+    initial: InitialLibrary | null;
+}): JSX.Element {
+    const ready = useSyncedCopyReady();
+    if (!ready && !initial) return <LibraryListsPlaceholder />;
+    return (
+        <LibraryListsContent
+            {...props}
+            initial={ready ? null : (initial?.items ?? null)}
+            initialTopAlbums={initial?.topAlbums ?? null}
+        />
     );
 }
 
@@ -486,19 +508,29 @@ function LibraryListsContent({
     searchQuery,
     activeType,
     viewMode,
-}: ILibraryListsProps): JSX.Element {
+    initial,
+    initialTopAlbums,
+}: ILibraryListsProps & {
+    initial: InitialLibrary["items"] | null;
+    initialTopAlbums: InitialLibrary["topAlbums"];
+}): JSX.Element {
     const $vocabulary = useVocabulary();
     const { filtered, librarySongIds } = useLibraryData({
         filterMode,
         searchQuery,
+        initial,
     });
 
     const searching = !!searchQuery.trim();
 
     // Keep the All view bounded too; the playback/search source remains complete.
     const listKey = `${filterMode}:${searchQuery}`;
-    const [allPage, setAllPage] = useState({ key: listKey, limit: 100 });
-    const allLimit = allPage.key === listKey ? allPage.limit : 100;
+    const [allPage, setAllPage] = useState({
+        key: listKey,
+        limit: LIBRARY_PAGE_SIZE,
+    });
+    const allLimit =
+        allPage.key === listKey ? allPage.limit : LIBRARY_PAGE_SIZE;
     const allHasMore = [
         filtered.albums,
         filtered.playlists,
@@ -530,7 +562,10 @@ function LibraryListsContent({
     );
 
     const TOP_LIMIT = 5;
-    const topAlbums = useRemoteQuery(libraryTopAlbumsQuery, null).data ?? [];
+    const topAlbums =
+        useOptionalRemoteQuery(libraryTopAlbumsQuery, null)?.data ??
+        initialTopAlbums ??
+        [];
 
     const showAll = activeType === EContentType.All;
     const hasGeneralMatches = [
@@ -691,7 +726,7 @@ function LibraryListsContent({
                             onClick={() =>
                                 setAllPage({
                                     key: listKey,
-                                    limit: allLimit + 100,
+                                    limit: allLimit + LIBRARY_PAGE_SIZE,
                                 })
                             }
                             className="mx-auto my-4 block rounded-lg px-4 py-2 text-sm"

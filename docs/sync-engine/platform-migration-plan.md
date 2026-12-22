@@ -657,7 +657,7 @@ verification items are listed so that none is skipped.
 
 **Web**
 
-- [x] Library page reads selectors (the server sends only the frame; top albums are a `RemoteQuery`; the offline route renders from the synced copy, so the offline library snapshot is gone)
+- [x] Library page reads selectors (the server also sends the first view, and the service worker opens a kept copy of it, see `docs/web/nextjs-refactor-progress.md`; top albums are a `RemoteQuery`; the offline route renders from the synced copy, so the offline library snapshot is gone)
 - [x] Sidebar playlists read selectors (web has no sidebar list; the library playlists that the context menu, the download card and library drag and drop offer come from `useLibraryPlaylists`, and `playlistManager` no longer fetches or holds them)
 - [x] Playlist page reads selectors and subscribes to non-owned playlists (`SyncCollectionClient`; `useCollection` subscribes while a collection outside the library is open, and the rows stay cached afterwards; the list, nested lists and in-list search page through `SyncCollectionPager` from the synced copy; `generateMetadata` still asks the server for link previews)
 - [x] Album page reads selectors and subscribes to the album (same component and hook as the playlist page)

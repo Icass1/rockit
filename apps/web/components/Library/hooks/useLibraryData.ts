@@ -1,13 +1,23 @@
 "use client";
 
 import { useMemo } from "react";
-import { useLibrary } from "@rockit/ui/headless/sync";
+import { useOptionalSyncQuery } from "@rockit/ui/headless/sync";
 import { EFilterMode } from "@/models/enums/filterMode";
+import type { SyncLibraryItems } from "@/models/interfaces/syncLibrary";
 import {
     IUseLibraryDataProps,
     IUseLibraryDataReturn,
     TFilteredLibrary,
 } from "@/models/interfaces/useLibraryData";
+import { selectLibraryItems } from "@/lib/sync/domain/selectors/librarySelectors";
+
+const EMPTY: SyncLibraryItems = {
+    albums: [],
+    playlists: [],
+    songs: [],
+    videos: [],
+    stations: [],
+};
 
 type SearchableItem = {
     name?: string;
@@ -54,13 +64,18 @@ function sortItems<T extends { name?: string }>(
 
 /**
  * The library page's lists, read from the synced copy and filtered and sorted
- * for display. Call it inside ``SyncProvider`` once the client has data.
+ * for display. ``initial`` stands in while there is no copy to read yet.
  */
 export function useLibraryData({
     filterMode,
     searchQuery,
+    initial,
 }: IUseLibraryDataProps): IUseLibraryDataReturn {
-    const library = useLibrary();
+    const library = useOptionalSyncQuery(
+        (reader) => initial ?? selectLibraryItems(reader),
+        [initial],
+        initial ?? EMPTY
+    );
     const items = useMemo(
         (): TFilteredLibrary => ({
             albums: library.albums.map((entry) => entry.item),

@@ -951,3 +951,27 @@ Checks: workspace typecheck (web and mobile), web lint and unit tests;
 frontend unit tests; backend lint, types and tests, including the sync
 integration and two-client tests against a local PostgreSQL. Not yet verified
 in a browser against a running backend.
+
+## Instant library page
+
+Opening `/library` paints the library in the first frame, before the network
+answers and before the synced copy is read:
+
+- The server renders the first view of the library (up to 100 items per kind).
+  A normal load waits at most 500 ms for it, then falls back to the placeholder.
+- The service worker keeps that page in `rockit-documents-<build>` and answers
+  the next navigation with it. Its own request (`x-rockit-snapshot`) also gets
+  the slow parts: top albums, navigation pins and the streak.
+- The page renews its copy once per visit, when the shown data changes, and when
+  it is hidden with changes pending. A new build prepares its copy on install.
+- The kept page is private: signing in, signing out and an expired session
+  delete it, and a renewal in flight at that moment cannot restore it.
+- Its queue and session are provisional: shown at once, then loaded again from
+  the server before any media is prepared.
+
+To keep another page, add its path to `SNAPSHOT_PATHS` and render the
+`rockit-snapshot` mark in it.
+
+Checks: workspace typecheck, web lint, frontend unit suites, production build
+and SSR smoke test, and desktop Chromium with a real account against a local
+production build. Not yet verified: the deployed site, Safari and Firefox.

@@ -5,6 +5,7 @@ import { SyncClientContext } from "@rockit/ui/headless/sync";
 import { SyncDiagnosticsPanel } from "@rockit/ui/primitives/SyncDiagnosticsPanel";
 import { SyncRejectionToast } from "@rockit/ui/primitives/SyncRejectionToast";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { useDocumentSnapshots } from "@/components/Sync/useDocumentSnapshots";
 
 /** ``localStorage`` key that shows the sync panel in development builds. */
 const DIAGNOSTICS_KEY = "rockit:sync-diagnostics";
@@ -24,6 +25,7 @@ function useDiagnosticsEnabled(): boolean {
 }
 
 function SyncClientShell(): JSX.Element {
+    useDocumentSnapshots();
     const vocabulary = useVocabulary();
     const diagnostics = useDiagnosticsEnabled();
     return (

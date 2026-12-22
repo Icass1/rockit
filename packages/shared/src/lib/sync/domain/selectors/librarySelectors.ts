@@ -18,14 +18,26 @@ type CollectionSummaryOf<K extends CollectionSummary["type"]> = Extract<
     { type: K }
 >;
 
-function newestFirst<T>(entries: SyncLibraryEntry<T>[]): SyncLibraryEntry<T>[] {
-    return entries.sort((a, b) =>
-        a.addedAt < b.addedAt ? 1 : a.addedAt > b.addedAt ? -1 : 0
-    );
+/**
+ * Newest first; items saved together (an import) order by id. The server's
+ * render and the device's copy must agree on the order, or the library would
+ * rearrange itself when one replaces the other.
+ */
+export function newestFirst<T extends { publicId: string }>(
+    entries: readonly SyncLibraryEntry<T>[]
+): SyncLibraryEntry<T>[] {
+    return entries
+        .map((entry) => ({ entry, addedAt: Date.parse(entry.addedAt) }))
+        .sort(
+            (a, b) =>
+                b.addedAt - a.addedAt ||
+                (a.entry.item.publicId < b.entry.item.publicId ? -1 : 1)
+        )
+        .map(({ entry }) => entry);
 }
 
 /** Library rows of one type with the row each points at, skipping any not here yet. */
-function entriesOf<T>(
+function entriesOf<T extends { publicId: string }>(
     reader: SyncReader,
     type: MediaTypeName,
     resolve: (publicId: string) => T | null

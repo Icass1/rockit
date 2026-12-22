@@ -9,6 +9,7 @@ import type {
 } from "@rockit/shared";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { atom } from "nanostores";
+import { clearDocumentSnapshots } from "./documentSnapshots";
 
 export interface OfflineSongRecord {
     publicId: string;
@@ -372,6 +373,7 @@ export async function clearSessionOffline(): Promise<void> {
     // private playlists. Audio and images are global content and stay.
     if (typeof caches === "undefined") return;
 
+    await clearDocumentSnapshots();
     await Promise.all(
         [
             "rockit-pages",

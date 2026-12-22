@@ -31,8 +31,9 @@ export function QueueProvider({
     const manager = suppliedManager ?? services.queueManager;
     const value = useMemo(() => ({ initial, manager }), [initial, manager]);
     useEffect(() => {
-        if (initial.queue) manager.seedQueue(initial.queue);
-    }, [initial.queue, manager]);
+        if (initial.queue)
+            manager.seedQueue(initial.queue, initial.provisional);
+    }, [initial.queue, initial.provisional, manager]);
     return <QueueContext value={value}>{children}</QueueContext>;
 }
 

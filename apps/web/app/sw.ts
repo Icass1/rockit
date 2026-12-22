@@ -1,7 +1,15 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
+import {
+    DocumentSnapshots,
+    REFRESH_SNAPSHOTS_MESSAGE,
+} from "@rockit/platform-browser/offline/documentSnapshots";
 import { defaultCache } from "@serwist/turbopack/worker";
-import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
+import type {
+    PrecacheEntry,
+    RouteHandlerCallbackOptions,
+    SerwistGlobalConfig,
+} from "serwist";
 import {
     CacheableResponsePlugin,
     CacheFirst,
@@ -18,6 +26,20 @@ declare global {
     }
 }
 declare const self: ServiceWorkerGlobalScope;
+
+const precacheEntries = self.__SW_MANIFEST;
+
+/** Identifies this build: its precache list names every hashed asset. */
+function buildId(): string {
+    let hash = 0;
+    for (const char of JSON.stringify(precacheEntries ?? []))
+        hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0;
+    return (hash >>> 0).toString(36);
+}
+
+const snapshots = new DocumentSnapshots(buildId());
+// Shared, so Serwist gives both routes below the same offline fallback.
+const networkDocument = new NetworkOnly();
 
 // Let the browser handle media and byte ranges directly. Even NetworkOnly
 // routes pass streaming responses through the worker's fetch event, which can
@@ -155,6 +177,24 @@ const runtimeCaching = [
             ],
         }),
     },
+    // Kept pages open at once. They hold one account's data, so signing in or
+    // out deletes them, and the page renews what may have changed since.
+    {
+        matcher: ({
+            url,
+            request,
+            sameOrigin,
+        }: {
+            url: URL;
+            request: Request;
+            sameOrigin: boolean;
+        }) =>
+            sameOrigin && request.mode === "navigate" && snapshots.handles(url),
+        handler: async (options: RouteHandlerCallbackOptions) =>
+            (await snapshots
+                .match(new URL(options.request.url))
+                .catch(() => undefined)) ?? networkDocument.handle(options),
+    },
     {
         matcher: ({
             request,
@@ -166,14 +206,14 @@ const runtimeCaching = [
             sameOrigin &&
             (request.headers.get("RSC") === "1" ||
                 request.destination === "document"),
-        // Authenticated HTML/RSC must never be replayed across accounts/router trees.
-        handler: new NetworkOnly(),
+        // Other authenticated HTML/RSC is never replayed across accounts/router trees.
+        handler: networkDocument,
     },
     ...defaultCache,
 ];
 
 const serwist = new Serwist({
-    precacheEntries: self.__SW_MANIFEST,
+    precacheEntries,
     skipWaiting: true,
     clientsClaim: true,
     navigationPreload: true,
@@ -190,9 +230,26 @@ const serwist = new Serwist({
     },
 });
 
+// A new build renders its own pages before it replaces the previous worker, so
+// the first visit after a deployment is as fast as any other.
+self.addEventListener("install", (event) => {
+    event.waitUntil(snapshots.prepare().catch(() => undefined));
+});
+
 // Remove personalized documents cached by previous worker versions.
 self.addEventListener("activate", (event) => {
-    event.waitUntil(caches.delete("rockit-pages"));
+    event.waitUntil(
+        Promise.all([
+            caches.delete("rockit-pages"),
+            snapshots.discardOtherBuilds(),
+        ])
+    );
+});
+
+self.addEventListener("message", (event) => {
+    const data = event.data as { type?: unknown } | null;
+    if (data?.type === REFRESH_SNAPSHOTS_MESSAGE)
+        event.waitUntil(snapshots.refresh());
 });
 
 serwist.addEventListeners();

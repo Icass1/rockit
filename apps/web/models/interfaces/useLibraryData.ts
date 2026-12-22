@@ -6,10 +6,13 @@ import {
     BaseVideoResponse,
 } from "@/dto";
 import { EFilterMode } from "@/models/enums/filterMode";
+import type { SyncLibraryItems } from "@/models/interfaces/syncLibrary";
 
 export interface IUseLibraryDataProps {
     filterMode: EFilterMode;
     searchQuery: string;
+    /** Shown until the synced copy is read; null once it is. */
+    initial: SyncLibraryItems | null;
 }
 
 export type TFilteredLibrary = {

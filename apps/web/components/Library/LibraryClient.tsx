@@ -18,6 +18,7 @@ import {
 import { EContentType } from "@/models/enums/contentType";
 import { EFilterMode } from "@/models/enums/filterMode";
 import { EViewMode } from "@/models/enums/viewMode";
+import type { InitialLibrary } from "@/models/interfaces/initialLibrary";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { downloadMediaAsZip } from "@/lib/services/downloadZip";
 import { cycleEnum } from "@/lib/utils/cycleEnum";
@@ -161,7 +162,12 @@ function SelectionScrollSpacer(): null {
     return null;
 }
 
-export default function LibraryClient(): JSX.Element {
+export default function LibraryClient({
+    initial = null,
+}: {
+    /** The library as the server rendered it; null when it could not. */
+    initial?: InitialLibrary | null;
+}): JSX.Element {
     const [filterMode, setFilterMode] = useState<EFilterMode>(
         EFilterMode.DEFAULT
     );
@@ -320,6 +326,7 @@ export default function LibraryClient(): JSX.Element {
 
                     <LibrarySelectionBar />
                     <LibraryLists
+                        initial={initial}
                         filterMode={filterMode}
                         searchQuery={searchQuery}
                         activeType={activeType}

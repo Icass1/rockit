@@ -2,6 +2,7 @@
 
 import { Suspense, type JSX } from "react";
 import type { QueueResponse, SessionResponse } from "@/dto";
+import type { ShellSnapshot } from "@/models/interfaces/shellSnapshot";
 import Footer from "@/components/Footer/Footer";
 import ShareMediaDialog from "@/components/Friends/ShareMediaDialog";
 import Header from "@/components/Header/Header";
@@ -12,24 +13,37 @@ import { PlaybackProvider } from "@/components/providers/PlaybackProvider";
 import { QueueProvider } from "@/components/providers/QueueProvider";
 import { RuntimeProvider } from "@/components/providers/RuntimeProvider";
 import { SessionProvider } from "@/components/providers/SessionProvider";
+import { ShellSnapshotProvider } from "@/components/providers/ShellSnapshotProvider";
 import { WebSyncProvider } from "@/components/providers/WebSyncProvider";
 import SharedMediaLink from "@/components/Sharing/SharedMediaLink";
 
 export default function AppClientLayout({
     session,
     queue,
+    snapshot,
     children,
 }: {
     session?: SessionResponse;
     queue?: QueueResponse;
+    /** Set when the service worker keeps this page to open it later. */
+    snapshot?: ShellSnapshot;
     children: React.ReactNode;
 }): JSX.Element {
+    const provisional = snapshot !== undefined;
     return (
-        <RuntimeProvider initialSession={session}>
+        <RuntimeProvider initialSession={session} provisional={provisional}>
+            {/* A kept page is complete, so paint it whole: without this the
+                browser first paints it half parsed, without header or
+                navigation and with the library's columns still moving. */}
+            {provisional && (
+                <link rel="expect" href="#app-navigation" blocking="render" />
+            )}
             <PlaybackProvider>
                 <SessionProvider initial={session}>
                     <WebSyncProvider>
-                        <QueueProvider initial={{ session, queue }}>
+                        <QueueProvider
+                            initial={{ session, queue, provisional }}
+                        >
                             <KeyboardHandler />
                             <Suspense fallback={null}>
                                 <SharedMediaLink />
@@ -60,15 +74,20 @@ export default function AppClientLayout({
                                 <Footer />
                             </div>
 
-                            {/* Desktop Header */}
-                            <div className="fixed top-0 right-0 left-12 z-40 h-24 w-auto">
-                                <Header />
-                            </div>
+                            <ShellSnapshotProvider snapshot={snapshot}>
+                                {/* Desktop Header */}
+                                <div className="fixed top-0 right-0 left-12 z-40 h-24 w-auto">
+                                    <Header />
+                                </div>
 
-                            {/* Desktop Navigation */}
-                            <div className="fixed top-0 bottom-24 left-0 z-40">
-                                <Navigation />
-                            </div>
+                                {/* Desktop Navigation */}
+                                <div
+                                    id="app-navigation"
+                                    className="fixed top-0 bottom-24 left-0 z-40"
+                                >
+                                    <Navigation />
+                                </div>
+                            </ShellSnapshotProvider>
 
                             <ShareMediaDialog />
                         </QueueProvider>

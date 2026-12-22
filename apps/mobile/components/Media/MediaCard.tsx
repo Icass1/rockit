@@ -2,8 +2,6 @@ import { memo } from "react";
 import {
     BaseSearchResultsItem,
     getMediaSubtitle,
-    getSearchAlbumPath,
-    isList,
     isSearchResult,
     TMedia,
 } from "@rockit/shared";
@@ -12,7 +10,11 @@ import { Image } from "expo-image";
 import { StyleSheet, Text, View } from "react-native";
 import { useOfflineArtwork } from "@/hooks/useOfflineArtwork";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
-import { CollectionPlay, PlaybackArt } from "@/components/Media/Playback";
+import {
+    CollectionPlay,
+    mediaTargets,
+    PlaybackArt,
+} from "@/components/Media/Playback";
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
@@ -30,11 +32,7 @@ const MediaCardInner = memo(function MediaCardInner({
         isSearchResult(media) ? undefined : media.publicId,
         media.imageUrl
     );
-    const collection = isSearchResult(media)
-        ? getSearchAlbumPath(media)?.split("/").pop()
-        : isList(media)
-          ? media.publicId
-          : undefined;
+    const { id, collection } = mediaTargets(media);
     return (
         <MediaPressableWrapper
             media={media}
@@ -43,13 +41,7 @@ const MediaCardInner = memo(function MediaCardInner({
         >
             <View style={styles.container}>
                 <View>
-                    <PlaybackArt
-                        id={
-                            collection || isSearchResult(media)
-                                ? undefined
-                                : media.publicId
-                        }
-                    >
+                    <PlaybackArt id={id}>
                         <Image
                             source={imageUrl}
                             style={[

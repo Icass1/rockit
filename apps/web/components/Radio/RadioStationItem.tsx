@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useStore } from "@nanostores/react";
 import {
     EMediaContextLocation,
+    getStationId,
     isSearchResult,
     type BaseSearchResultsItem,
     type BaseStationResponse,
@@ -41,9 +42,7 @@ export default function RadioStationItem({
     const [image, setImage] = useState(
         station.imageUrl?.trim() || "/radio-placeholder.png"
     );
-    const id = isSearchResult(station)
-        ? (station.url || station.providerUrl).split("/").pop()
-        : station.publicId;
+    const id = getStationId(station);
     const active = current?.publicId === id;
     const play = (): void => {
         if (active) rockIt.mediaPlayerManager.togglePlayPause();

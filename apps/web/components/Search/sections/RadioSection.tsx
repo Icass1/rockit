@@ -2,7 +2,10 @@
 
 import { JSX, useState } from "react";
 import Image from "next/image";
-import type { BaseSearchResultsItem } from "@rockit/shared";
+import {
+    getSearchPlaybackId,
+    type BaseSearchResultsItem,
+} from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchRail from "@/components/Search/SearchRail";
@@ -10,28 +13,25 @@ import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 function RadioStationCard({
     station,
-    onPlay,
 }: {
     station: BaseSearchResultsItem;
-    onPlay: (station: BaseSearchResultsItem) => void;
 }): JSX.Element {
     const [imgSrc, setImgSrc] = useState(
         station.imageUrl.trim() || "/radio-placeholder.png"
     );
 
+    const id = getSearchPlaybackId(station);
     return (
-        <div
+        <button
+            type="button"
+            disabled={!id}
             className="play-target w-36 flex-none cursor-pointer md:w-48"
-            onClick={(): void => {
-                if (
-                    !toggleCurrent(
-                        station.publicId ?? station.url?.split("/").pop()
-                    )
-                )
-                    void onPlay(station);
+            onClick={() => {
+                if (id && !toggleCurrent(id))
+                    void rockIt.stationManager.playStationByPublicId(id);
             }}
         >
-            <PlaybackArt id={station.publicId ?? station.url?.split("/").pop()}>
+            <PlaybackArt id={id} disabled={!id}>
                 <Image
                     sizes="(min-width: 768px) 192px, 144px"
                     width={350}
@@ -47,7 +47,7 @@ function RadioStationCard({
             <span className="mt-2 block truncate text-center font-semibold">
                 {station.name}
             </span>
-        </div>
+        </button>
     );
 }
 
@@ -59,15 +59,6 @@ export default function RadioSection({
     const $vocabulary = useVocabulary();
 
     if (stations.length === 0) return null;
-
-    const handlePlay = async (
-        station: BaseSearchResultsItem
-    ): Promise<void> => {
-        const publicId = station.url?.split("/").pop();
-        if (publicId) {
-            await rockIt.stationManager.playStationByPublicId(publicId);
-        }
-    };
 
     return (
         <section className="text-foreground-strong py-2 md:py-6 md:pl-12">
@@ -81,7 +72,6 @@ export default function RadioSection({
                         <RadioStationCard
                             key={station.providerUrl + station.name}
                             station={station}
-                            onPlay={handlePlay}
                         />
                     ))}
             </SearchRail>

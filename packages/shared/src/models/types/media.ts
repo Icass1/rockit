@@ -82,6 +82,33 @@ export function getSearchAlbumPath(
     return publicId ? `/album/${encodeURIComponent(publicId)}` : undefined;
 }
 
+export function getSearchCollectionPath(
+    media: BaseSearchResultsItem
+): string | undefined {
+    if (media.type === "playlist" && media.downloaded && media.publicId)
+        return "/playlist/" + encodeURIComponent(media.publicId);
+    return getSearchAlbumPath(media);
+}
+
+export function getStationId(
+    media: BaseSearchResultsItem | BaseStationResponse
+): string | undefined {
+    if (!isSearchResult(media)) return media.publicId;
+    return (
+        media.publicId ||
+        (media.url || media.providerUrl)?.split("/").filter(Boolean).pop()
+    );
+}
+
+export function getSearchPlaybackId(
+    media: BaseSearchResultsItem
+): string | undefined {
+    if (media.type === "radio") return getStationId(media);
+    if ((media.type === "song" || media.type === "video") && media.downloaded)
+        return media.publicId || undefined;
+    return undefined;
+}
+
 export function isDownloadable(media: TMedia): media is DownloadableMediaType {
     switch (media.type) {
         case "song":

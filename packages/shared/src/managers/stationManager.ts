@@ -5,7 +5,7 @@ import {
 } from "@/dto";
 import type { IRockItContainer } from "@/rockit/rockitRef";
 import type { RadioCacheEntry } from "@/models/interfaces/radioCache";
-import { isSearchResult } from "@/models/types/media";
+import { getStationId, isSearchResult } from "@/models/types/media";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
 
 function trimImageUrl<T extends { imageUrl?: string | null }>(item: T): T {
@@ -82,10 +82,7 @@ export class StationManager {
         station: BaseStationResponse | BaseSearchResultsItem
     ): Promise<BaseStationResponse> {
         if (!isSearchResult(station)) return Promise.resolve(station);
-        const publicId = (station.url || station.providerUrl)
-            .split("/")
-            .filter(Boolean)
-            .pop();
+        const publicId = getStationId(station);
         if (!publicId)
             return Promise.reject(
                 new Error(

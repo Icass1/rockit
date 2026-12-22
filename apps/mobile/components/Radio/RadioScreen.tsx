@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import countries from "@/assets/data/radio-world.json";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import {
+    getStationId,
     isSearchResult,
     locatedRadioStations,
     type BaseSearchResultsItem,
@@ -62,7 +63,7 @@ export default function RadioScreen() {
         setSubmitted(query.trim());
     };
     const act = async (item: Station, action: "play" | "queue" | "save") => {
-        if (action === "play" && toggleCurrent(item.publicId)) return;
+        if (action === "play" && toggleCurrent(getStationId(item))) return;
         setBusy(item.name);
         try {
             const station = await rockIt.stationManager.resolve(item);
@@ -329,7 +330,7 @@ export default function RadioScreen() {
                                 <MediaIdentity
                                     artwork={
                                         <ChipArtwork
-                                            id={item.publicId}
+                                            id={getStationId(item)}
                                             uri={item.imageUrl}
                                             name={item.name}
                                         />

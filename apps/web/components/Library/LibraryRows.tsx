@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type JSX, type ReactNode } from "react";
+import { useMemo, type JSX, type KeyboardEvent, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -229,6 +229,21 @@ export function PlaylistRow({
     );
 }
 
+const rowButton = {
+    role: "button",
+    tabIndex: 0,
+    "data-library-drag-handle": "true",
+    onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+        if (
+            event.target === event.currentTarget &&
+            (event.key === "Enter" || event.key === " ")
+        ) {
+            event.preventDefault();
+            event.currentTarget.click();
+        }
+    },
+};
+
 export function VideoRow({
     video: _video,
 }: {
@@ -251,6 +266,7 @@ export function VideoRow({
             <SelectableRow media={$video}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 transition-colors"
+                    {...rowButton}
                     onClick={handlePlay}
                 >
                     <PlaybackArt chip id={$video.publicId}>
@@ -301,18 +317,7 @@ export function SongRow({
             <SelectableRow media={$song}>
                 <div
                     className="hover:bg-muted focus-visible:outline-primary flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 focus-visible:outline-2"
-                    role="button"
-                    data-library-drag-handle="true"
-                    tabIndex={0}
-                    onKeyDown={(event): void => {
-                        if (
-                            event.target === event.currentTarget &&
-                            (event.key === "Enter" || event.key === " ")
-                        ) {
-                            event.preventDefault();
-                            event.currentTarget.click();
-                        }
-                    }}
+                    {...rowButton}
                     onClick={handlePlay}
                 >
                     <PlaybackArt chip id={$song.publicId}>
@@ -381,6 +386,7 @@ export function StationRow({
             <SelectableRow media={$station}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2"
+                    {...rowButton}
                     onClick={handlePlay}
                 >
                     <PlaybackArt chip id={$station.publicId}>

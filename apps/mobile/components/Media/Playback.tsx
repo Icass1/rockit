@@ -1,4 +1,12 @@
 import { type ReactNode } from "react";
+import {
+    getSearchCollectionPath,
+    getSearchPlaybackId,
+    isList,
+    isSearchResult,
+    type BaseSearchResultsItem,
+    type TMedia,
+} from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import { MediaArtwork, useDesignTheme } from "@rockit/ui";
 import { createPlaybackTargets } from "@rockit/ui/headless/usePlaybackTarget";
@@ -11,6 +19,20 @@ import { useLibrarySelection } from "@/components/Library/LibrarySelectionContex
 const { usePlaying, playCollection, toggleCurrent } =
     createPlaybackTargets(rockIt);
 export { toggleCurrent };
+
+export function mediaTargets(media: TMedia | BaseSearchResultsItem) {
+    const collection = isSearchResult(media)
+        ? getSearchCollectionPath(media)?.split("/").pop()
+        : isList(media)
+          ? media.publicId
+          : undefined;
+    const id = isSearchResult(media)
+        ? getSearchPlaybackId(media)
+        : !collection && media.type !== "artist"
+          ? media.publicId
+          : undefined;
+    return { id, collection };
+}
 
 // Touch surfaces have no persistent hover. Keep artwork clear until playback.
 export function PlaybackArt({

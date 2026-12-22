@@ -10,12 +10,13 @@ import {
 } from "@rockit/shared";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { useAsyncResource } from "@rockit/ui/headless/useAsyncResource";
-import { Image } from "expo-image";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Line, Polyline } from "react-native-svg";
 import { Http } from "@/lib/http";
+import { usePlayerServices } from "@/lib/PlayerContext";
 import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
+import { ChipArtwork, toggleCurrent } from "@/components/Media/Playback";
 
 const CHART_HEIGHT = 170;
 const CHART_PADDING = 8;
@@ -191,6 +192,7 @@ function ComparisonSongs({
     const { vocabulary: v, lang } = useVocabulary();
     const styles = useThemedStyles(createStyles);
     const { push } = useTypedRouter();
+    const { sharingManager } = usePlayerServices();
     return (
         <View style={styles.songList}>
             <Text style={styles.subheading}>{name}</Text>
@@ -198,18 +200,28 @@ function ComparisonSongs({
                 <Text style={styles.label}>{v.STATS_PERIOD_EMPTY}</Text>
             )}
             {summary.topSongs.map((song) => (
-                <Pressable
-                    key={song.publicId}
-                    accessibilityRole="link"
-                    onPress={() => push(song.href)}
-                    style={styles.song}
-                >
-                    <Image
-                        source={song.imageUrl ?? undefined}
-                        accessibilityIgnoresInvertColors
-                        style={styles.cover}
-                    />
-                    <View style={styles.songCopy}>
+                <View key={song.publicId} style={styles.song}>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${v.PLAY}: ${song.name}`}
+                        onPress={() => {
+                            if (!toggleCurrent(song.publicId))
+                                void sharingManager.playSharedMedia(
+                                    song.publicId
+                                );
+                        }}
+                    >
+                        <ChipArtwork
+                            id={song.publicId}
+                            uri={song.imageUrl}
+                            name={song.name}
+                        />
+                    </Pressable>
+                    <Pressable
+                        accessibilityRole="link"
+                        onPress={() => push(song.href)}
+                        style={styles.songCopy}
+                    >
                         <Text numberOfLines={1} style={styles.text}>
                             {song.name}
                         </Text>
@@ -221,8 +233,8 @@ function ComparisonSongs({
                                 v
                             )}
                         </Text>
-                    </View>
-                </Pressable>
+                    </Pressable>
+                </View>
             ))}
         </View>
     );
@@ -475,12 +487,6 @@ const createStyles = (theme: DesignTheme) =>
             padding: theme.spacing.xs,
             gap: theme.spacing.xs,
             backgroundColor: theme.colors.secondary,
-        },
-        cover: {
-            width: 32,
-            height: 32,
-            borderRadius: theme.radius.sm,
-            backgroundColor: theme.colors["surface-raised"],
         },
         songCopy: { flex: 1, minWidth: 0 },
     });

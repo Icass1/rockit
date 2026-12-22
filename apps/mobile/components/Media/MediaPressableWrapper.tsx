@@ -12,6 +12,8 @@ import {
     getMediaSubtitle,
     getMediaVideoUrl,
     getSearchAlbumPath,
+    getSearchCollectionPath,
+    getSearchPlaybackId,
     isFeaturedCollectionId,
     isList,
     isPlayable,
@@ -875,7 +877,8 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
         if (
             !isSearchResult(media) ||
             sources?.length ||
-            media.type === "album"
+            getSearchCollectionPath(media) ||
+            getSearchPlaybackId(media)
         ) {
             const active =
                 sources?.find(
@@ -900,11 +903,19 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             onPress();
             return;
         }
-        const albumPath = isSearchResult(media)
-            ? getSearchAlbumPath(media)
+        const path = isSearchResult(media)
+            ? getSearchCollectionPath(media)
             : undefined;
-        if (!menuOnly && albumPath) {
-            router.push(albumPath);
+        const id = isSearchResult(media)
+            ? getSearchPlaybackId(media)
+            : undefined;
+        if (!menuOnly && path) {
+            router.push(path);
+        } else if (!menuOnly && id) {
+            if (toggleCurrent(id)) return;
+            if (media.type === "radio")
+                void rockIt.stationManager.playStationByPublicId(id);
+            else void rockIt.sharingManager.playSharedMedia(id);
         } else if (menuOnly || isSearchResult(media)) {
             const active =
                 sources?.find(

@@ -5,13 +5,17 @@ import Link from "next/link";
 import { useStore } from "@nanostores/react";
 import {
     EMediaContextLocation,
-    getSearchAlbumPath,
+    getSearchCollectionPath,
+    getSearchPlaybackId,
     type BaseSearchResultsItem,
 } from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import ProviderTag from "@/components/ProviderTag/ProviderTag";
-import { CollectionPlay } from "@/components/ui/Playback/Playback";
+import {
+    CollectionPlay,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 
 export default function SearchResultCard({
     media,
@@ -24,27 +28,17 @@ export default function SearchResultCard({
 }): JSX.Element {
     useStore(rockIt.searchManager.resultsAtom);
     const sources = rockIt.searchManager.getSources(media);
-    const albumPath =
-        getSearchAlbumPath(media) ??
-        (media.type === "playlist" && media.publicId && media.downloaded
-            ? "/playlist/" + media.publicId
-            : undefined);
+    const collectionPath = getSearchCollectionPath(media);
     const playing = useRef(false);
-    const canPlay =
-        (media.type === "song" || media.type === "video") &&
-        Boolean(media.downloaded && media.publicId);
+    const id = getSearchPlaybackId(media);
+    const canPlay = Boolean(id);
     const play = async (): Promise<void> => {
-        if (!canPlay || playing.current) return;
-        if (
-            rockIt.queueManager.currentMediaAtom.get()?.publicId ===
-            media.publicId
-        ) {
-            rockIt.mediaPlayerManager.togglePlayPauseOrSetMedia();
-            return;
-        }
+        if (!id || playing.current || toggleCurrent(id)) return;
         playing.current = true;
         try {
-            if (media.type === "video" && media.publicId) {
+            if (media.type === "radio")
+                await rockIt.stationManager.playStationByPublicId(id);
+            else if (media.type === "video" && media.publicId) {
                 const result = await rockIt.mediaManager.getMedia(
                     media.publicId
                 );
@@ -107,26 +101,31 @@ export default function SearchResultCard({
             media={media}
             sources={sources}
             location={EMediaContextLocation.SEARCH}
-            openOnLeftClick={!albumPath && !canPlay && media.type !== "radio"}
+            openOnLeftClick={
+                !collectionPath && !canPlay && media.type !== "radio"
+            }
         >
             <div
                 className={
-                    featured && albumPath
+                    featured && collectionPath
                         ? "play-target relative flex max-w-xl items-center gap-2"
                         : "play-target relative w-fit max-w-full"
                 }
             >
-                {albumPath ? (
+                {collectionPath ? (
                     <>
                         <Link
-                            href={albumPath}
+                            href={collectionPath}
                             prefetch={false}
                             className="focus-visible:outline-ring block rounded-lg focus-visible:outline-2"
                         >
                             {card}
                         </Link>
                         <CollectionPlay
-                            id={media.publicId || albumPath.split("/").pop()}
+                            id={
+                                media.publicId ||
+                                collectionPath.split("/").pop()
+                            }
                             name={media.name}
                             chip={featured}
                         />

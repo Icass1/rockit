@@ -1512,8 +1512,18 @@ export class BaseHttp {
         return this.apiGetAsync(`/stats/home`, dto.HomeStatsResponseSchema);
     }
 
-    static async getStreak() {
-        return this.apiGetAsync(`/stats/streak`, dto.StreakResponseSchema);
+    static async getStreak(timezoneOffsetMinutes?: number) {
+        const queryParams = new URLSearchParams();
+        if (timezoneOffsetMinutes !== undefined)
+            queryParams.append(
+                "timezone_offset_minutes",
+                `${timezoneOffsetMinutes}`
+            );
+        const queryString = queryParams.toString();
+        return this.apiGetAsync(
+            `/stats/streak${queryString ? `?${queryString}` : ""}`,
+            dto.StreakResponseSchema
+        );
     }
 
     static async getUserStatsV2(payload: dto.UserStatsV2Request) {

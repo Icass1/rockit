@@ -239,11 +239,12 @@ class Stats:
     async def get_streak_async(
         session: AsyncSession,
         user_id: int,
+        timezone_offset_minutes: int = 0,
     ) -> Result[int]:
         """Get current user streak count."""
 
         a_result: Result[int] = await StatsV2Access.get_current_streak_async(
-            session=session, user_id=user_id
+            session=session, user_id=user_id, timezone_offset_minutes=timezone_offset_minutes
         )
         if a_result.is_not_ok():
             logger.error(f"Error getting streak. {a_result.info()}")

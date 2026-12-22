@@ -2540,4 +2540,7 @@ export interface Vocabulary {
     SETTINGS_START_PAGE: string;
     SETTINGS_MOBILE_START_IN_LIBRARY: string;
     SETTINGS_MOBILE_START_IN_LIBRARY_DESCRIPTION: string;
+    STATS_SHIELDS: string;
+    STATS_SHIELDS_HINT: string;
+    STATS_SHIELDS_NEXT: string;
 }

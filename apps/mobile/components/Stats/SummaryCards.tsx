@@ -5,6 +5,7 @@ import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { streakCountColor } from "@rockit/ui/headless/streakArtwork";
 import { Clock, Music, TrendingUp } from "@rockit/ui/icons";
 import { StreakFlame } from "@rockit/ui/primitives/StreakFlame";
+import { StreakShields } from "@rockit/ui/primitives/StreakShields";
 // expo-router bundles its own React Navigation: its hook sees the screen.
 import { useIsFocused } from "expo-router";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -145,6 +146,7 @@ export default function SummaryCards({ summary }: SummaryCardsProps) {
                     {row}
                 </View>
             ))}
+            <StreakShields summary={summary} vocabulary={vocabulary} />
         </View>
     );
 }

@@ -1,4 +1,4 @@
-import type { UserStatsResponse } from "@rockit/shared";
+import type { UserStatsV2Response } from "@rockit/shared";
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -9,7 +9,7 @@ import StatsSectionCard from "@/components/Stats/StatsSectionCard";
 import SummaryCards from "@/components/Stats/SummaryCards";
 
 interface UserStatsProps {
-    data: UserStatsResponse;
+    data: UserStatsV2Response;
     rangeLabel: string;
 }
 

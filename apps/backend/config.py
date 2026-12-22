@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     # A UTC day on which the backend was down for at least this share of the day
     # never breaks a listening streak.
     STREAK_FORGIVENESS_DOWNTIME_RATIO: float = Field(default=0.25, gt=0, le=1)
+    STREAK_MIN_LISTEN_SECONDS: int = Field(default=210, gt=0, le=86400)
+    STREAK_MIDNIGHT_GRACE_SECONDS: int = Field(default=210, ge=0, lt=86400)
 
     @field_validator("YTDLP_PROXIES", mode="before")
     @classmethod

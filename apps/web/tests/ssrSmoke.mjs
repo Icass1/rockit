@@ -132,7 +132,7 @@ try {
         await fetch(`http://127.0.0.1:${backend}/fixture/status`)
     ).json();
     assert.equal(libraryState.calls["/user/library/medias"] ?? 0, 0);
-    assert.equal(libraryState.calls["/stats/user"] ?? 0, 0);
+    assert.equal(libraryState.calls["/stats/v2/user"] ?? 0, 0);
     for (const [session, expected, absent] of [
         ["fixture", "Latest viewer download", "Other viewer download"],
         ["fixture-other", "Other viewer download", "Latest viewer download"],

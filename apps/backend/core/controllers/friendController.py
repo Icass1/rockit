@@ -16,7 +16,7 @@ from core.framework.friend.sharing import Sharing
 from core.framework.friend.streakBattle import StreakBattle
 from core.framework.friend.vibe import Vibe
 from core.framework.media.image import Image
-from core.framework.stats import Stats as StatsFramework
+from core.framework.statsV2 import StatsV2
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.friend.friendRequests import (
@@ -595,14 +595,9 @@ async def get_friend_stats(request: Request, user_public_id: str) -> FriendStats
     target = a_target.result()
     await _require_friend(session, user.id, target.id)
 
-    from core.requests.userStatsRequest import UserStatsRequest
-
-    stats_req = UserStatsRequest(range="7d")
-
-    a_stats = await StatsFramework.get_user_stats_async(
+    a_stats = await StatsV2.get_weekly_summary_async(
         session=session,
         user_id=target.id,
-        range_value=stats_req.range,
     )
     if a_stats.is_not_ok():
         logger.error(f"Error getting user stats: {a_stats.info()}")
@@ -618,9 +613,9 @@ async def get_friend_stats(request: Request, user_public_id: str) -> FriendStats
     xp = 0
 
     if a_stats.is_ok():
-        minutes = a_stats.result().summary.minutesListened
-        songs = a_stats.result().summary.songsListened
-        streak = a_stats.result().summary.currentStreak
+        minutes = a_stats.result().totalPlayTimeMinutes
+        songs = a_stats.result().uniqueSongsListened
+        streak = a_stats.result().currentStreak
 
     if a_level.is_ok():
         level = a_level.result().level
@@ -696,19 +691,13 @@ async def compare_stats(request: Request, user_public_id: str) -> CompareStatsRe
     target = a_target.result()
     await _require_friend(session, user.id, target.id)
 
-    from core.requests.userStatsRequest import UserStatsRequest
-
-    stats_req = UserStatsRequest(range="7d")
-
-    a_my_stats = await StatsFramework.get_user_stats_async(
+    a_my_stats = await StatsV2.get_weekly_summary_async(
         session=session,
         user_id=user.id,
-        range_value=stats_req.range,
     )
-    a_friend_stats = await StatsFramework.get_user_stats_async(
+    a_friend_stats = await StatsV2.get_weekly_summary_async(
         session=session,
         user_id=target.id,
-        range_value=stats_req.range,
     )
 
     a_my_level = await Levels.get_user_level_async(session=session, user_id=user.id)
@@ -740,18 +729,18 @@ async def compare_stats(request: Request, user_public_id: str) -> CompareStatsRe
         myStats=FriendStatsResponse(
             username=user.username,
             imageUrl=await _get_image_url_async(user.image),
-            minutesListened=my_stats.summary.minutesListened if my_stats else 0,
-            songsListened=my_stats.summary.songsListened if my_stats else 0,
-            currentStreak=my_stats.summary.currentStreak if my_stats else 0,
+            minutesListened=my_stats.totalPlayTimeMinutes if my_stats else 0,
+            songsListened=my_stats.uniqueSongsListened if my_stats else 0,
+            currentStreak=my_stats.currentStreak if my_stats else 0,
             level=my_level_row.level if my_level_row else 1,
             xp=my_level_row.xp if my_level_row else 0,
         ),
         friendStats=FriendStatsResponse(
             username=target.username,
             imageUrl=await _get_image_url_async(target.image),
-            minutesListened=friend_stats.summary.minutesListened if friend_stats else 0,
-            songsListened=friend_stats.summary.songsListened if friend_stats else 0,
-            currentStreak=friend_stats.summary.currentStreak if friend_stats else 0,
+            minutesListened=friend_stats.totalPlayTimeMinutes if friend_stats else 0,
+            songsListened=friend_stats.uniqueSongsListened if friend_stats else 0,
+            currentStreak=friend_stats.currentStreak if friend_stats else 0,
             level=friend_level_row.level if friend_level_row else 1,
             xp=friend_level_row.xp if friend_level_row else 0,
         ),

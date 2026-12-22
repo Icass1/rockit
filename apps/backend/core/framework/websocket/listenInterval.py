@@ -1,4 +1,5 @@
 import time as time_module
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,6 +68,9 @@ async def close_listen_interval_async(
         a_result_insert_close: Result[
             UserMediaListenIntervalRow
         ] = await User.record_media_listen_interval_async(
+            started_at=datetime.fromtimestamp(playback_state.active_interval_start_timestamp, UTC)
+            if playback_state.active_interval_start_timestamp is not None
+            else None,
             session=session,
             user_id=user_id,
             media_id=playback_state.active_interval_media_id,
@@ -277,6 +281,7 @@ async def maybe_flush_listen_interval_async(
         a_result_insert: Result[
             UserMediaListenIntervalRow
         ] = await User.record_media_listen_interval_async(
+            started_at=datetime.fromtimestamp(playback_state.active_interval_start_timestamp, UTC),
             session=session,
             user_id=user_id,
             media_id=playback_state.active_interval_media_id,

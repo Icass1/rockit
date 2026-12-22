@@ -7,19 +7,16 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.access.statsAccess import StatsAccess
 from core.access.statsV2Access import StatsV2Access
 
 
-@pytest.mark.parametrize("access_class", [StatsAccess, StatsV2Access])
 @pytest.mark.parametrize("failing_phase", [1, 2])
 async def test_album_query_failures_return_an_error_and_roll_back(
     monkeypatch: pytest.MonkeyPatch,
     failing_phase: int,
-    access_class: type[StatsAccess] | type[StatsV2Access],
 ) -> None:
     monkeypatch.setattr(
-        f"{access_class.__module__}._get_album_info_cte",
+        f"{StatsV2Access.__module__}._get_album_info_cte",
         Mock(return_value="album_info AS (SELECT 1)"),
     )
     totals = Mock()
@@ -40,7 +37,7 @@ async def test_album_query_failures_return_an_error_and_roll_back(
         else [totals, RuntimeError("Database unavailable")]
     )
 
-    result = await access_class.get_top_albums_async(
+    result = await StatsV2Access.get_top_albums_async(
         session=session,
         user_id=42,
         start_date=datetime(2026, 11, 17, tzinfo=UTC),

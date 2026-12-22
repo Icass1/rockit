@@ -54,12 +54,6 @@ describe("real generated HTTP contracts against the local backend", () => {
             Client.getArtistPageByName("Fixture Ensemble"),
             Client.getMediaAsync("song-1"),
             Client.getRelatedSongs("song-1"),
-            Client.getUserStats({
-                range: "7d",
-                start: null,
-                end: null,
-                timezoneOffsetMinutes: 0,
-            }),
             Client.getUserStatsV2({
                 range: "7d",
                 start: null,

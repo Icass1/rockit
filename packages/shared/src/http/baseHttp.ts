@@ -1519,16 +1519,17 @@ export class BaseHttp {
         return this.apiGetAsync(`/stats/home`, dto.HomeStatsResponseSchema);
     }
 
-    static async getStreak() {
-        return this.apiGetAsync(`/stats/streak`, dto.StreakResponseSchema);
-    }
-
-    static async getUserStats(payload: dto.UserStatsRequest) {
-        return this.apiPostAsync(
-            `/stats/user`,
-            dto.UserStatsRequestSchema,
-            dto.UserStatsResponseSchema,
-            payload
+    static async getStreak(timezoneOffsetMinutes?: number) {
+        const queryParams = new URLSearchParams();
+        if (timezoneOffsetMinutes !== undefined)
+            queryParams.append(
+                "timezone_offset_minutes",
+                `${timezoneOffsetMinutes}`
+            );
+        const queryString = queryParams.toString();
+        return this.apiGetAsync(
+            `/stats/streak${queryString ? `?${queryString}` : ""}`,
+            dto.StreakResponseSchema
         );
     }
 

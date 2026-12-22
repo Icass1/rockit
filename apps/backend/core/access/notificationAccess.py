@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -14,6 +14,32 @@ from result import Result, ResultCode
 
 
 class NotificationAccess:
+    @staticmethod
+    async def deliver_shield_days_async(
+        session: AsyncSession, user_id: int, days: tuple[date, ...]
+    ) -> int:
+        """One private inbox entry per protected date, even with concurrent devices."""
+        if not days:
+            return 0
+        rows = [
+            {
+                "user_id": user_id,
+                "public_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"rockit:shield:{user_id}:{day}")),
+                "event_key": "STREAK_SHIELD_USED",
+                "vocabulary_key": "NOTIFICATION_STREAK_SHIELD_USED",
+                "replacements": [{"key": "DATE", "value": day.strftime("%d/%m/%Y")}],
+                "destination": {"path": "/stats"},
+            }
+            for day in days
+        ]
+        inserted = await session.scalars(
+            insert(NotificationRow)
+            .values(rows)
+            .on_conflict_do_nothing(index_elements=[NotificationRow.public_id])
+            .returning(NotificationRow.id)
+        )
+        return len(inserted.all())
+
     @staticmethod
     async def get_subscriptions_async(session: AsyncSession, user_id: int) -> Result[list[str]]:
         """List a user's subscribed event keys."""

@@ -211,15 +211,35 @@ const server = http.createServer(async (req, res) => {
             250
         );
     }
-    if (url.pathname === "/stats/user")
+    if (url.pathname === "/stats/v2/user")
         return send({
             summary: {
-                mediasListened: 1,
-                songsListened: 1,
-                videosListened: 0,
-                minutesListened: 1,
-                avgMinutesPerSong: 1,
+                uniqueMediasListened: 1,
+                uniqueSongsListened: 1,
+                uniqueVideosListened: 0,
+                totalListenSessions: 1,
+                totalPlayTimeMs: 60000,
+                totalPlayTimeMinutes: 1,
+                avgPlayTimePerMediaMs: 60000,
                 currentStreak: 1,
+            },
+            insights: {
+                activeDays: 0,
+                longestStreak: 0,
+                longestSessionMs: 0,
+                averageSessionMs: 0,
+                completionRate: 0,
+                replayRate: 0,
+                discoveryCount: 0,
+                likesAdded: 0,
+                libraryAdds: 0,
+                skips: 0,
+                seekCount: 0,
+                minutesSkipped: 0,
+                peakHour: null,
+                peakDay: null,
+                nightOwlMinutes: 0,
+                earlyBirdMinutes: 0,
             },
             minutes: [],
             topSongs: [],

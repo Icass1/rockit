@@ -1,3 +1,4 @@
+from datetime import datetime
 from logging import Logger
 
 from passlib.context import CryptContext
@@ -431,6 +432,7 @@ class UserAccess:
         media_id: int,
         time_ms_start: int,
         time_ms_end: int,
+        started_at: datetime | None = None,
     ) -> Result[UserMediaListenIntervalRow]:
         """Record a listen interval with start and end times."""
 
@@ -440,6 +442,8 @@ class UserAccess:
             time_ms_start=time_ms_start,
             time_ms_end=time_ms_end,
         )
+        if started_at is not None:
+            interval.date_added = started_at
         session.add(instance=interval)
         await session.commit()
         await session.refresh(instance=interval)

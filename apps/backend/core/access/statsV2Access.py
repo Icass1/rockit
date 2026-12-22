@@ -10,6 +10,7 @@ from core.access.mediaInfoCte import (
     get_artist_info_cte,
     get_media_info_cte,
 )
+from core.access.statsAccess import get_streaks_for_users_async, qualifying_days_sql
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.media.image import Image
 from core.responses.statsHeatmapCellResponse import StatsHeatmapCellResponse
@@ -18,7 +19,7 @@ from core.responses.statsMinutesEntryResponse import StatsMinutesEntryResponse
 from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.utils.safeAsyncCall import safe_async
 from core.utils.statsLabels import DAY_NAMES, MONTH_NAMES
-from core.utils.streak import FORGIVEN_DAYS_SQL, current_streak
+from core.utils.streak import FORGIVEN_DAYS_SQL
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -143,14 +144,19 @@ class StatsV2Access:
             SELECT DATE(local_date_added) AS listen_date, SUM(duration_ms) AS duration_ms
             FROM listens GROUP BY listen_date
         ),
+        streak_intervals AS (
+            SELECT 0 AS user_id, local_date_added AT TIME ZONE 'UTC' AS started_at, duration_ms
+            FROM listens
+        ),
+        qualified AS ({qualifying_days_sql()}),
         streak_days AS (
-            SELECT listen_date, 1 AS listened FROM daily
+            SELECT listen_date, 1 AS listened FROM qualified
             UNION ALL
             -- Forgiven days without listening join the runs around them uncounted.
             SELECT forgiven.day, 0 FROM ({FORGIVEN_DAYS_SQL}) forgiven
-            WHERE forgiven.day > (SELECT MIN(listen_date) FROM daily)
-              AND forgiven.day < (SELECT MAX(listen_date) FROM daily)
-              AND NOT EXISTS (SELECT 1 FROM daily WHERE daily.listen_date = forgiven.day)
+            WHERE forgiven.day > (SELECT MIN(listen_date) FROM qualified)
+              AND forgiven.day < (SELECT MAX(listen_date) FROM qualified)
+              AND NOT EXISTS (SELECT 1 FROM qualified WHERE qualified.listen_date = forgiven.day)
         ),
         streak_groups AS (
             SELECT listen_date, listened,
@@ -856,26 +862,9 @@ class StatsV2Access:
         user_id: int,
         timezone_offset_minutes: int = 0,
     ) -> Result[int]:
-        sql = text(f"""
-        SELECT DISTINCT DATE(date_added - (:timezone_offset_minutes * INTERVAL '1 minute')) AS
-        day, TRUE AS listened
-        FROM   core.user_media_listen_interval
-        WHERE  user_id = :user_id
-        UNION ALL
-        SELECT forgiven.day, FALSE AS listened FROM ({FORGIVEN_DAYS_SQL}) forgiven
-        """)
-        rows = (
-            await session.execute(
-                sql,
-                {
-                    "user_id": user_id,
-                    "timezone_offset_minutes": timezone_offset_minutes,
-                },
-            )
-        ).fetchall()
-        streak = current_streak(
-            listen_days=[r.day for r in rows if r.listened],
-            forgiven_days={r.day for r in rows if not r.listened},
-            today=(datetime.now(UTC) - timedelta(minutes=timezone_offset_minutes)).date(),
+        result = await get_streaks_for_users_async(
+            session=session, user_ids=[user_id], timezone_offset_minutes=timezone_offset_minutes
         )
-        return Result(code=ResultCode.OK, message="OK", result=streak)
+        if result.is_not_ok():
+            return Result(code=result.code(), message=result.message())
+        return Result(code=ResultCode.OK, message="OK", result=result.result()[user_id])

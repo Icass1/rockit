@@ -24,7 +24,9 @@ export default function Header({ showNotifications = false }: HeaderProps) {
     const styles = useThemedStyles(createStyles);
     const onlineUsers = useStore(webSocketManager.onlineUsersAtom);
     const { vocabulary, lang } = useVocabulary();
-    const { data } = useFetch(Http.getStreak);
+    const { data } = useFetch(() =>
+        Http.getStreak(new Date().getTimezoneOffset())
+    );
     const streak = data?.currentStreak ?? 0;
     const showStreak = showNotifications && streak > 0;
     const streakLabel = streak.toLocaleString(lang);

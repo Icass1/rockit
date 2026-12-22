@@ -16,6 +16,7 @@ from core.framework.externalRecommendation.rateLimiter import RateLimiter
 from core.framework.models.recommendation import (
     ExternalRecommendationContext,
     ExternalSuggestion,
+    SeedTrack,
 )
 from core.framework.provider.baseExternalRecommendationProvider import (
     BaseExternalRecommendationProvider,
@@ -28,9 +29,12 @@ from result import Result, ResultCode
 logger = getLogger(__name__)
 
 LASTFM_API_URL = "https://ws.audioscrobbler.com/2.0/"
-# Last.fm allows a few requests per second per key; stay well below it.
-LASTFM_MIN_REQUEST_INTERVAL_SECONDS = 0.25
-LASTFM_MAX_RATE_LIMIT_WAIT_SECONDS = 2.5
+# Conservative budget shared by Last.fm discovery and artwork in this process.
+LASTFM_MIN_REQUEST_INTERVAL_SECONDS = 1.0
+LASTFM_MAX_RATE_LIMIT_WAIT_SECONDS = 1.2
+LASTFM_SIMILAR_MAX_PENDING = 4
+LASTFM_SIMILAR_CACHE_ENTRIES = 256
+LASTFM_SIMILAR_CACHE_SECONDS = 60.0
 LASTFM_USER_AGENT = "RockIt/0.0.1 ( https://github.com/Icass1/rockit )"
 
 # Last.fm error codes (returned in the JSON body, sometimes with HTTP 200).
@@ -63,6 +67,12 @@ class LastfmProvider(BaseExternalRecommendationProvider):
         )
         # Only set by tests, to mock HTTP.
         self._transport = transport
+        self._similar_tasks: dict[
+            tuple[str, int], asyncio.Task[Result[list[ExternalSuggestion]]]
+        ] = {}
+        self._recent_similar: dict[
+            tuple[str, int], tuple[float, Result[list[ExternalSuggestion]]]
+        ] = {}
         self._artwork_cache: dict[tuple[str, str], tuple[float, Result[str]]] = {}
         self._artwork_tasks: dict[tuple[str, str], asyncio.Task[Result[str]]] = {}
         self._artwork_slots = asyncio.Semaphore(2)
@@ -95,6 +105,41 @@ class LastfmProvider(BaseExternalRecommendationProvider):
         if seed is None:
             return Result(code=ResultCode.BAD_REQUEST, message="No seed track")
 
+        key = (self.cache_key(context), limit)
+        cached = self._recent_similar.get(key)
+        if cached is not None and cached[0] > time.monotonic():
+            return cached[1]
+
+        task = self._similar_tasks.get(key)
+        if task is None:
+            if self._limiter.cooldown_remaining() > 0:
+                return Result(code=ResultCode.RATE_LIMITED, message="Last.fm cooldown active")
+            if len(self._similar_tasks) >= LASTFM_SIMILAR_MAX_PENDING:
+                return Result(code=ResultCode.RATE_LIMITED, message="Last.fm discovery queue full")
+            task = asyncio.create_task(self._fetch_similar_async(key=key, seed=seed, limit=limit))
+            self._similar_tasks[key] = task
+        return await asyncio.shield(task)
+
+    async def _fetch_similar_async(
+        self, key: tuple[str, int], seed: SeedTrack, limit: int
+    ) -> Result[list[ExternalSuggestion]]:
+        try:
+            result = await self._lookup_similar_async(seed=seed, limit=limit)
+            # Bridge concurrent callers until the shared DB cache is committed.
+            if result.is_ok():
+                if len(self._recent_similar) >= LASTFM_SIMILAR_CACHE_ENTRIES:
+                    self._recent_similar.pop(next(iter(self._recent_similar)))
+                self._recent_similar[key] = (
+                    time.monotonic() + LASTFM_SIMILAR_CACHE_SECONDS,
+                    result,
+                )
+            return result
+        finally:
+            self._similar_tasks.pop(key, None)
+
+    async def _lookup_similar_async(
+        self, seed: SeedTrack, limit: int
+    ) -> Result[list[ExternalSuggestion]]:
         try:
             async with httpx.AsyncClient(
                 timeout=self._timeout,
@@ -118,7 +163,7 @@ class LastfmProvider(BaseExternalRecommendationProvider):
                     },
                 )
         except Exception as e:
-            logger.error(f"Unexpected Last.fm error: {e}", exc_info=True)
+            logger.error(f"Unexpected Last.fm error: {type(e).__name__}")
             return Result(code=ResultCode.GENERAL_ERROR, message="Unexpected Last.fm error")
 
         if a_response.is_not_ok():
@@ -136,7 +181,7 @@ class LastfmProvider(BaseExternalRecommendationProvider):
                 # Unknown track: a valid "nothing similar" answer.
                 return Result(code=ResultCode.OK, message="OK", result=[])
             if error_code == LASTFM_ERROR_RATE_LIMIT:
-                self._limiter.update_from_response(status_code=429, headers={})
+                self._limiter.update_from_response(status_code=429, headers=response.headers)
                 return Result(
                     code=ResultCode.RATE_LIMITED,
                     message="Last.fm rate limit exceeded",
@@ -188,8 +233,11 @@ class LastfmProvider(BaseExternalRecommendationProvider):
             return cached[1]
         task = self._artwork_tasks.get(key)
         if task is None:
-            if len(self._artwork_tasks) >= 16:
-                logger.warning("Last.fm artwork queue is full")
+            if self._similar_tasks or self._limiter.cooldown_remaining() > 0:
+                return Result(
+                    code=ResultCode.RATE_LIMITED, message="Last.fm discovery has priority"
+                )
+            if len(self._artwork_tasks) >= 2:
                 return Result(code=ResultCode.RATE_LIMITED, message="Artwork queue full")
             task = asyncio.create_task(
                 self._cached_artwork_async(key=key, artist_name=artist_name, track_name=track_name)
@@ -235,6 +283,7 @@ class LastfmProvider(BaseExternalRecommendationProvider):
                 provider_name=self.display_name,
                 method="GET",
                 url=LASTFM_API_URL,
+                wait_for_slot=False,
                 params={
                     "method": "track.getInfo",
                     "artist": artist_name,
@@ -260,7 +309,7 @@ class LastfmProvider(BaseExternalRecommendationProvider):
             return Result(code=ResultCode.OK, message="Track not found", result="")
         if "error" in data:
             if data.get("error") == LASTFM_ERROR_RATE_LIMIT:
-                self._limiter.update_from_response(status_code=429, headers={})
+                self._limiter.update_from_response(status_code=429, headers=raw_response.headers)
             logger.warning("Last.fm artwork returned an API error")
             return Result(code=ResultCode.GENERAL_ERROR, message="Artwork API failed")
         track = as_json_object(data.get("track")) or {}

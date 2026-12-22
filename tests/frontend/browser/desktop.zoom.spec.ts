@@ -222,10 +222,16 @@ test("zoom keeps progress attached to the footer and the closed player hidden", 
     const progress = footer.locator('input[type="range"]').first();
     const fill = progress.locator("..").locator("div").first();
     await mouseZoom(page, 1.5);
-    // The footer is now below the screen. Playback still updates its fill.
+    // The footer is now below the screen. Playback still updates its fill,
+    // which is exactly as wide as the track is tall at the start.
     await expect
-        .poll(() => fill.evaluate((element) => parseFloat(element.style.width)))
-        .toBeGreaterThan(1);
+        .poll(() =>
+            fill.evaluate(
+                (element: HTMLElement) =>
+                    element.offsetWidth - element.offsetHeight
+            )
+        )
+        .toBeGreaterThan(0);
     const attached = await progress.evaluate((element) => {
         const track = element.parentElement!.getBoundingClientRect();
         const fill =

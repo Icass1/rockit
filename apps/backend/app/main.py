@@ -58,12 +58,14 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     )
     # asyncio.create_task(telegram_bot_task(), name="Rockit Telegram Bot")
     from core.framework.audio.loudness import loudness_scanner
+    from spotifyScrapper.framework.spotifyCharts import SpotifyCharts
 
     loudness_task = (
         asyncio.create_task(loudness_scanner.run_async(), name="Loudness Scanner")
         if settings.LOUDNESS_ANALYSIS_ENABLED
         else None
     )
+    spotify_charts_task = asyncio.create_task(SpotifyCharts.run_async(), name="Spotify Charts")
 
     try:
         yield
@@ -72,7 +74,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
         await shutdown_bounds()
         await sync_hub.stop_async()
-        for task in (download_task, loudness_task):
+        for task in (download_task, loudness_task, spotify_charts_task):
             if task is None:
                 continue
             task.cancel()
@@ -81,7 +83,9 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             except asyncio.CancelledError:
                 pass
         from core.framework.websocket.webSocketManager import ws_manager
+        from spotifyScrapper.framework.spotifyScrapperApi import spotify_scrapper_api
 
+        await spotify_scrapper_api.aclose()
         closed_sockets = await ws_manager.close_all_async()
         logger.info(f"Closed {closed_sockets} WebSocket connection(s) on shutdown.")
 

@@ -135,12 +135,12 @@ class BookmarkAccess:
 
     @staticmethod
     @safe_async
-    async def delete_bookmark_async(session: AsyncSession, bookmark: BookmarkRow) -> Result[None]:
+    async def delete_bookmark_async(session: AsyncSession, bookmark: BookmarkRow) -> Result[bool]:
         """Delete a bookmark."""
 
         await session.delete(bookmark)
         await session.flush()
-        return Result(code=ResultCode.OK, message="OK")
+        return Result(code=ResultCode.OK, message="OK", result=True)
 
     @staticmethod
     @safe_async

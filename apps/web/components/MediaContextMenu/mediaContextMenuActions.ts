@@ -4,6 +4,7 @@ import {
     EMediaType,
     getSearchAlbumPath,
     isDownloadable,
+    isFeaturedCollectionId,
 } from "@rockit/shared";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -107,6 +108,7 @@ const ACTION_REGISTRY: ActionDef[] = [
             EMediaType.Artist,
         ],
         excludeLocations: [EMediaContextLocation.LIBRARY],
+        condition: (m) => !isFeaturedCollectionId(m.publicId ?? ""),
     },
     {
         id: EMediaContextAction.RemoveFromLibrary,
@@ -122,6 +124,7 @@ const ACTION_REGISTRY: ActionDef[] = [
             EMediaType.Artist,
         ],
         locations: [EMediaContextLocation.LIBRARY],
+        condition: (m) => !isFeaturedCollectionId(m.publicId ?? ""),
     },
     {
         id: EMediaContextAction.PlayList,
@@ -180,7 +183,8 @@ const ACTION_REGISTRY: ActionDef[] = [
             EMediaContextLocation.LIBRARY,
             EMediaContextLocation.PLAYLIST,
         ],
-        condition: (m) => !isSearchResult(m),
+        condition: (m) =>
+            !isSearchResult(m) && !isFeaturedCollectionId(m.publicId),
     },
     {
         id: EMediaContextAction.RetryDownload,

@@ -103,8 +103,11 @@ export type { FeaturedCollectionKey } from "@/models/interfaces/featuredCollecti
 export {
     loadFeaturedCollection,
     featuredCollectionSeed,
+    featuredPlaylistReference,
     getRockitListName,
+    homeFeaturedCollectionKeys,
 } from "@/managers/featuredCollections";
+export { copyFeaturedCollectionToPlaylist } from "@/utils/copyFeaturedCollectionToPlaylist";
 
 export { StationManager } from "@/managers/stationManager";
 
@@ -173,3 +176,7 @@ export { parseLyricsSourceId } from "@/utils/lyricsSource";
 export type { OfflineCollectionReference } from "@/models/interfaces/offlineCollection";
 export type { BinaryDownload } from "@/models/interfaces/binaryDownload";
 export { exportFilename, resolveExportIds } from "@/utils/downloadExport";
+
+export * from "@/lib/friendListeningComparison";
+export * from "@/lib/homeMix";
+export { getSpotifyChartTitle } from "@/lib/spotifyCharts";

@@ -53,6 +53,7 @@ class ScrappedPlaylist:
     description: str = ""
     images: list[ScrappedImage] = field(default_factory=list[ScrappedImage])
     owner: str = ""
+    total_tracks: int | None = None
     tracks: list["ScrappedPlaylistItem"] = field(
         default_factory=lambda: cast(list["ScrappedPlaylistItem"], [])
     )

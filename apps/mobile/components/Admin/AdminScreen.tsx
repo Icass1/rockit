@@ -66,7 +66,7 @@ export default function AdminScreen() {
             <View style={styles.header}>
                 <IconButton
                     label={v.UI_BACK}
-                    onPress={() => router.replace("/(app)/settings")}
+                    onPress={() => router.navigate("/(app)/settings")}
                 >
                     <ArrowLeft size={21} color={theme.colors.foreground} />
                 </IconButton>

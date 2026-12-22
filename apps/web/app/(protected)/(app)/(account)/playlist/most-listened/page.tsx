@@ -19,18 +19,16 @@ const getFeatured = cache(
 );
 
 export async function generateMetadata(): Promise<{ title: string }> {
-    const [playlist, { vocabulary }] = await Promise.all([
-        getFeatured(),
-        getRequestVocabulary(),
-    ]);
-    return {
-        title: playlist?.name ?? vocabulary.MOST_LISTENED,
-    };
+    const { vocabulary } = await getRequestVocabulary();
+    return { title: vocabulary.MOST_LISTENED };
 }
 
 export default async function MostListenedPage(): Promise<JSX.Element> {
     if (!(await getUserInServer())) return <></>;
-    const playlistResponse = await getFeatured();
+    const [playlistResponse, { vocabulary }] = await Promise.all([
+        getFeatured(),
+        getRequestVocabulary(),
+    ]);
 
     if (!playlistResponse) {
         notFound();
@@ -46,10 +44,10 @@ export default async function MostListenedPage(): Promise<JSX.Element> {
         <RenderListClient
             publicId="most-listened"
             type={EMediaType.Playlist}
-            title={playlistResponse.name}
+            title={vocabulary.MOST_LISTENED}
             artists={[playlistResponse.owner]}
             media={playlistMedia}
-            listMedia={playlistResponse}
+            listMedia={{ ...playlistResponse, name: vocabulary.MOST_LISTENED }}
             image={playlistResponse.imageUrl}
             showMediaImage
             showMediaIndex={false}

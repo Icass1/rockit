@@ -1,22 +1,26 @@
 import {
     BaseSongWithAlbumResponse,
     BaseVideoResponse,
-    buildRecommendationQueue,
     HomeStatsResponseSchema,
     MediaResponse,
     mixHomeRecommendations,
+    placeHomeRecommendations,
 } from "@rockit/shared";
 import { Http } from "@/lib/http";
 import useFetch from "@/lib/useFetch";
 
 async function fetchRecommendations() {
-    return Http.getRecommendationsForYou(20, true);
+    return Http.getRecommendationsForYou(20, false);
 }
+
+const fetchDailyMix = () => Http.getRecommendationsForYou(20, true, "daily");
+const fetchWeeklyMix = () => Http.getRecommendationsForYou(20, true, "weekly");
 
 export interface HomeData {
     songsByTimePlayed: BaseSongWithAlbumResponse[];
     randomSongsLastMonth: BaseSongWithAlbumResponse[];
     hiddenGems: BaseSongWithAlbumResponse[];
+    nostalgicMix: BaseSongWithAlbumResponse[];
     communityTop: (BaseSongWithAlbumResponse | BaseVideoResponse)[];
     monthlyTop: BaseSongWithAlbumResponse[];
     recentlyClickedMedia: MediaResponse["media"][];
@@ -45,12 +49,14 @@ function transformStats(
         hiddenGems.length === 0 &&
         communityTop.length === 0 &&
         monthlyTop.length === 0 &&
+        dataResponse.nostalgicMix.length === 0 &&
         recentlyClickedMedia.length === 0;
 
     return {
         songsByTimePlayed,
         randomSongsLastMonth,
         hiddenGems,
+        nostalgicMix: dataResponse.nostalgicMix,
         communityTop,
         monthlyTop,
         recentlyClickedMedia,
@@ -60,30 +66,28 @@ function transformStats(
 
 export function useHomeData() {
     const { data, loading, error } = useFetch(Http.getHomeStats);
-    const { data: response } = useFetch(fetchRecommendations);
-    const selected = response
-        ? buildRecommendationQueue(response, new Set())
-        : [];
-    const recommendations = response
-        ? {
-              ...response,
-              songs: selected.flatMap((entry) =>
-                  entry.kind === "song" ? [entry.song] : []
-              ),
-              discover: selected.flatMap((entry) =>
-                  entry.kind === "discover" ? [entry.item] : []
-              ),
-          }
-        : undefined;
+    const { data: recommendations } = useFetch(fetchRecommendations);
+    const dailyMix = useFetch(fetchDailyMix);
+    const weeklyMix = useFetch(fetchWeeklyMix);
+    const charts = useFetch(Http.listSpotifyCharts);
 
     const hasRecommendations = Boolean(
-        recommendations?.songs.length || recommendations?.discover.length
+        recommendations?.songs.length ||
+        dailyMix.data?.songs.length ||
+        dailyMix.data?.discover.length ||
+        weeklyMix.data?.songs.length ||
+        weeklyMix.data?.discover.length ||
+        charts.data?.charts.length
     );
 
     if (!data && !hasRecommendations) {
         return {
             data: null,
-            loading,
+            loading:
+                loading ||
+                dailyMix.loading ||
+                weeklyMix.loading ||
+                charts.loading,
             error,
         };
     }
@@ -94,19 +98,31 @@ export function useHomeData() {
               songsByTimePlayed: [],
               randomSongsLastMonth: [],
               hiddenGems: [],
+              nostalgicMix: [],
               communityTop: [],
               monthlyTop: [],
               recentlyClickedMedia: [],
               isEmpty: true,
           };
+    const selections = placeHomeRecommendations(
+        recommendations?.songs ?? [],
+        mixHomeRecommendations(
+            recommendations?.songs ?? [],
+            stats.randomSongsLastMonth
+        ),
+        dailyMix.data,
+        weeklyMix.data
+    );
     return {
         data: {
             ...stats,
             recommendations,
-            quickSelections: mixHomeRecommendations(
-                recommendations?.songs ?? [],
-                stats.randomSongsLastMonth
-            ),
+            dailyMix: dailyMix.data,
+            weeklyMix: weeklyMix.data,
+            spotifyCharts: charts.data?.charts ?? [],
+            mixesLoading: dailyMix.loading || weeklyMix.loading,
+            quickSelections: selections.quick,
+            forYou: selections.forYou,
         },
         loading: false,
         error: undefined,

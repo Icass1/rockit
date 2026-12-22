@@ -9,6 +9,7 @@ import {
     LanguageSection,
     LogsButton,
     ProfileSection,
+    StartPageSettings,
     StorageButton,
 } from "@/components/Settings";
 import AndroidReleaseSection from "@/components/Settings/AndroidReleaseSection";
@@ -44,6 +45,10 @@ export default function SettingsScreen() {
 
                 <SettingsSection title={vocabulary.SETTINGS_THEME}>
                     <ThemeSection />
+                </SettingsSection>
+
+                <SettingsSection title={vocabulary.SETTINGS_START_PAGE}>
+                    <StartPageSettings />
                 </SettingsSection>
 
                 <SettingsSection title={vocabulary.LANGUAGE}>

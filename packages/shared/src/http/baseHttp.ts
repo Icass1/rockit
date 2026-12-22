@@ -738,6 +738,19 @@ export class BaseHttp {
         );
     }
 
+    static async getFriendListeningComparison(
+        userPublicId: string,
+        period?: string
+    ) {
+        const queryParams = new URLSearchParams();
+        if (period !== undefined) queryParams.append("period", `${period}`);
+        const queryString = queryParams.toString();
+        return this.apiGetAsync(
+            `/friends/compare/${encodeURIComponent(userPublicId)}/listening${queryString ? `?${queryString}` : ""}`,
+            dto.FriendListeningComparisonResponseSchema
+        );
+    }
+
     static async getLeaderboard() {
         return this.apiGetAsync(
             `/friends/leaderboard`,
@@ -1339,11 +1352,16 @@ export class BaseHttp {
         );
     }
 
-    static async getRecommendationsForYou(limit?: number, external?: boolean) {
+    static async getRecommendationsForYou(
+        limit?: number,
+        external?: boolean,
+        mix?: string
+    ) {
         const queryParams = new URLSearchParams();
         if (limit !== undefined) queryParams.append("limit", `${limit}`);
         if (external !== undefined)
             queryParams.append("external", `${external}`);
+        if (mix !== undefined) queryParams.append("mix", `${mix}`);
         const queryString = queryParams.toString();
         return this.apiGetAsync(
             `/recommendation/for-you${queryString ? `?${queryString}` : ""}`,
@@ -1459,6 +1477,20 @@ export class BaseHttp {
         return this.apiGetAsync(
             `/spotify_scrapper/artist/${encodeURIComponent(spotifyId)}`,
             dto.BaseArtistResponseSchema
+        );
+    }
+
+    static async listSpotifyCharts() {
+        return this.apiGetAsync(
+            `/spotify_scrapper/charts`,
+            dto.SpotifyChartsResponseSchema
+        );
+    }
+
+    static async getSpotifyChart(key: string) {
+        return this.apiGetAsync(
+            `/spotify_scrapper/charts/${encodeURIComponent(key)}`,
+            dto.SpotifyChartResponseSchema
         );
     }
 
@@ -1690,6 +1722,17 @@ export class BaseHttp {
         return this.apiPostAsync(
             `/user/loudness-normalization`,
             dto.UpdateLoudnessNormalizationRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
+    static async updateMobileStartPage(
+        payload: dto.UpdateMobileStartPageRequest
+    ) {
+        return this.apiPostAsync(
+            `/user/mobile-start-page`,
+            dto.UpdateMobileStartPageRequestSchema,
             dto.OkResponseSchema,
             payload
         );

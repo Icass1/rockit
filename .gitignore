@@ -141,3 +141,4 @@ apps/backend/media/
 # Generated from shared official artwork.
 /apps/web/public/rockit-background.png
 /apps/web/public/recap-covers/
+/apps/web/public/home-mixes/

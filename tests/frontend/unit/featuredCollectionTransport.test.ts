@@ -4,6 +4,7 @@ import {
     getCollectionSongIds,
     setCollectionSongsLiked,
 } from "../../../packages/shared/src/utils/collectionLikes";
+import { copyFeaturedCollectionToPlaylist } from "../../../packages/shared/src/utils/copyFeaturedCollectionToPlaylist";
 import { downloadCollectionOffline } from "../../../packages/shared/src/utils/downloadCollectionOffline";
 
 const artist = {
@@ -104,6 +105,63 @@ it("downloads featured contents and searches without database UUID requests", as
     );
     expect(page.isOk()).toBe(true);
     if (page.isOk()) expect(page.result.items).toEqual([]);
+});
+
+it("copies missing featured tracks in order and resumes without duplicates after an error", async () => {
+    const entries = ["song", "second", "third"].map((publicId) => ({
+        ...playlist.medias[0],
+        item: { ...song, publicId },
+    }));
+    const saved = new Set(["song"]);
+    const writes: string[] = [];
+    let rejectThird = true;
+    class CopyClient extends CollectionHttp {
+        protected static override async baseApiFetchAsync(
+            path: string,
+            options?: RequestInit
+        ): Promise<Response> {
+            if (path === "/featured/recent-mix")
+                return Response.json({ ...playlist, medias: entries });
+            if (path.startsWith("/media/collection/destination/items?")) {
+                const items = entries.filter(({ item }) =>
+                    saved.has(item.publicId)
+                );
+                return Response.json({
+                    collection: { ...playlist, publicId: "destination" },
+                    items,
+                    offset: 0,
+                    limit: 100,
+                    total: items.length,
+                    hasMore: false,
+                });
+            }
+            if (path === "/default/playlist/destination/media") {
+                const { mediaPublicId } = JSON.parse(String(options?.body));
+                writes.push(mediaPublicId);
+                if (mediaPublicId === "third" && rejectThird)
+                    return Response.json(
+                        { detail: "Write failed" },
+                        { status: 500 }
+                    );
+                saved.add(mediaPublicId);
+                return Response.json({});
+            }
+            throw new Error(`Unexpected request: ${path}`);
+        }
+    }
+    const copy = () =>
+        copyFeaturedCollectionToPlaylist(
+            CopyClient,
+            "recent-mix",
+            "destination",
+            () => true
+        );
+    await expect(copy()).rejects.toThrow();
+    expect([...saved]).toEqual(["song", "second"]);
+    rejectThird = false;
+    await expect(copy()).resolves.toBe("song");
+    expect(writes).toEqual(["second", "third", "third"]);
+    expect([...saved]).toEqual(["song", "second", "third"]);
 });
 
 it("likes catalog songs without requesting their playback metadata", async () => {

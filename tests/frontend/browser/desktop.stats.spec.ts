@@ -106,8 +106,11 @@ test("monthly timelines keep every month label and identify multi-year tooltip d
                     await expect(tooltip).toContainText("2024");
                 else await expect(tooltip).not.toContainText("2026");
             }).toPass();
-            await bars.last().scrollIntoViewIfNeeded();
-            await expect(bars.last()).toBeInViewport();
+            // Recharts replaces the bars while it re-renders the chart.
+            await expect(async () => {
+                await bars.last().scrollIntoViewIfNeeded({ timeout: 1000 });
+                await expect(bars.last()).toBeInViewport({ timeout: 500 });
+            }).toPass();
         }
     }
 });

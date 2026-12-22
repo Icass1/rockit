@@ -1516,15 +1516,6 @@ export class BaseHttp {
         return this.apiGetAsync(`/stats/streak`, dto.StreakResponseSchema);
     }
 
-    static async getUserStats(payload: dto.UserStatsRequest) {
-        return this.apiPostAsync(
-            `/stats/user`,
-            dto.UserStatsRequestSchema,
-            dto.UserStatsResponseSchema,
-            payload
-        );
-    }
-
     static async getUserStatsV2(payload: dto.UserStatsV2Request) {
         return this.apiPostAsync(
             `/stats/v2/user`,

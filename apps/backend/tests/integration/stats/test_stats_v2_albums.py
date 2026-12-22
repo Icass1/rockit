@@ -13,13 +13,11 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 from core.access.db import migrations
-from core.access.statsAccess import StatsAccess
 from core.access.statsV2Access import StatsV2Access
 from core.framework.media.image import Image
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.parametrize("access_class", [StatsAccess, StatsV2Access]),
 ]
 
 
@@ -115,17 +113,16 @@ async def test_album_rankings_preserve_totals_credits_and_merge_matching_albums(
     stats_database: AsyncEngine,
     days: int,
     multiplier: int,
-    access_class: type[StatsAccess] | type[StatsV2Access],
 ) -> None:
     async with AsyncSession(stats_database) as session:
         end = datetime(2026, 11, 24, tzinfo=UTC)
         start = end - timedelta(days=days)
-        result = await access_class.get_top_albums_async(
+        result = await StatsV2Access.get_top_albums_async(
             session=session, user_id=42, start_date=start, end_date=end, limit=25
         )
         assert result.is_ok(), result.info()
         albums = result.result()
-        multiplier *= 1 if access_class is StatsAccess else 1000
+        multiplier *= 1000
         assert [(row.publicId, row.subtitle, row.value) for row in albums] == [
             ("spotify-album", "Artist A, Guest", 11 * multiplier),
             ("other-artist", "Artist B", 4 * multiplier),
@@ -133,20 +130,18 @@ async def test_album_rankings_preserve_totals_credits_and_merge_matching_albums(
         ]
         assert all(row.imageUrl == "/cover" for row in albums)
         assert albums[0].href == "/album/spotify-album"
-        limited = await access_class.get_top_albums_async(
+        limited = await StatsV2Access.get_top_albums_async(
             session=session, user_id=42, start_date=start, end_date=end, limit=1
         )
         assert limited.is_ok(), limited.info()
         assert limited.result() == albums[:1]
 
 
-async def test_empty_range_skips_metadata_enrichment(
-    stats_database: AsyncEngine, access_class: type[StatsAccess] | type[StatsV2Access]
-) -> None:
+async def test_empty_range_skips_metadata_enrichment(stats_database: AsyncEngine) -> None:
     async with AsyncSession(stats_database) as session:
         execute = AsyncMock(wraps=session.execute)
         session.execute = execute
-        result = await access_class.get_top_albums_async(
+        result = await StatsV2Access.get_top_albums_async(
             session=session,
             user_id=123,
             start_date=datetime(2026, 11, 17, tzinfo=UTC),
@@ -163,7 +158,7 @@ def _plan_nodes(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
 
 
 async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
-    stats_database: AsyncEngine, access_class: type[StatsAccess] | type[StatsV2Access]
+    stats_database: AsyncEngine,
 ) -> None:
     async with AsyncSession(stats_database) as session:
         await session.execute(
@@ -193,7 +188,7 @@ async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
             await session.execute(text(statement))
         execute = AsyncMock(wraps=session.execute)
         session.execute = execute
-        result = await access_class.get_top_albums_async(
+        result = await StatsV2Access.get_top_albums_async(
             session=session,
             user_id=42,
             start_date=datetime(2026, 11, 17, tzinfo=UTC),
@@ -201,7 +196,7 @@ async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
             limit=25,
         )
         assert result.is_ok(), result.info()
-        assert result.result()[0].value == (6022 if access_class is StatsAccess else 180022000)
+        assert result.result()[0].value == 180022000
         assert execute.await_count == 2
         for call in execute.await_args_list:
             plan_result = await AsyncSession.execute(
@@ -212,21 +207,10 @@ async def test_metadata_work_is_bounded_by_albums_and_range_uses_index(
             subplans = [n for n in nodes if n.get("Subplan Name", "").startswith("SubPlan")]
             assert all(n["Actual Loops"] <= 4 for n in subplans)
             assert not plan.get("JIT", {}).get("Options", {}).get("Optimization", False)
-            if access_class is StatsAccess:
-                track_scans = [n for n in nodes if n.get("Relation Name") == "song"]
-                assert track_scans
-                assert all(
-                    n["Actual Rows"] + n.get("Rows Removed by Filter", 0) <= 5 for n in track_scans
-                )
         await AsyncSession.execute(session, text("SET LOCAL enable_seqscan = off"))
-        if access_class is StatsAccess:
-            aggregate = "COUNT(*)"
-            table = "core.user_media_listened"
-            index_name = "uq_user_media_listened_user_date"
-        else:
-            aggregate = "SUM(time_ms_end - time_ms_start)"
-            table = "core.user_media_listen_interval"
-            index_name = "ix_user_media_listen_interval_user_date"
+        aggregate = "SUM(time_ms_end - time_ms_start)"
+        table = "core.user_media_listen_interval"
+        index_name = "ix_user_media_listen_interval_user_date"
         plan_result = await AsyncSession.execute(
             session,
             text(

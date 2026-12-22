@@ -1,7 +1,6 @@
 "use client";
 
 import { JSX, useCallback, useState } from "react";
-import Link from "next/link";
 import type { UserStatsV2Request } from "@/dto";
 import { formatStatsRange, statsRangeOptions } from "@rockit/shared";
 import { useLiveStatsV2 } from "@/hooks/useLiveStatsV2";
@@ -90,17 +89,9 @@ export default function StatsClientV2(): JSX.Element {
                 style={{ animationDelay: "50ms" }}
             >
                 <div className="min-w-0">
-                    <div className="flex items-center gap-3">
-                        <h1 className="text-foreground-strong text-4xl font-bold tracking-tight md:text-5xl">
-                            {$vocabulary.STATS}
-                        </h1>
-                        <Link
-                            href="/stats"
-                            className="border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-medium transition-colors"
-                        >
-                            v1
-                        </Link>
-                    </div>
+                    <h1 className="text-foreground-strong text-4xl font-bold tracking-tight md:text-5xl">
+                        {$vocabulary.STATS}
+                    </h1>
                     <p className="text-subtle-foreground mt-1.5 text-sm md:text-base">
                         {$vocabulary.MOBILE_STATS_FOR}{" "}
                         <span className="text-muted-foreground font-medium">

@@ -546,16 +546,36 @@ test("library loader forwards the account session and rejects failed or invalid 
                 shared: [],
             });
         }
-        assert.equal(path, "/stats/user");
+        assert.equal(path, "/stats/v2/user");
         if (failure === "stats") return Response.json({}, { status: 503 });
         return Response.json({
             summary: {
-                mediasListened: 0,
-                songsListened: 0,
-                videosListened: 0,
-                minutesListened: 0,
-                avgMinutesPerSong: 0,
+                uniqueMediasListened: 0,
+                uniqueSongsListened: 0,
+                uniqueVideosListened: 0,
+                totalListenSessions: 0,
+                totalPlayTimeMs: 0,
+                totalPlayTimeMinutes: 0,
+                avgPlayTimePerMediaMs: 0,
                 currentStreak: 0,
+            },
+            insights: {
+                activeDays: 0,
+                longestStreak: 0,
+                longestSessionMs: 0,
+                averageSessionMs: 0,
+                completionRate: 0,
+                replayRate: 0,
+                discoveryCount: 0,
+                likesAdded: 0,
+                libraryAdds: 0,
+                skips: 0,
+                seekCount: 0,
+                minutesSkipped: 0,
+                peakHour: null,
+                peakDay: null,
+                nightOwlMinutes: 0,
+                earlyBirdMinutes: 0,
             },
             minutes: [],
             topSongs: [],
@@ -580,7 +600,7 @@ test("library loader forwards the account session and rejects failed or invalid 
                     .filter((call) => call.cookie === `session_id=${account}`)
                     .map((call) => call.path)
                     .sort(),
-                ["/stats/user", "/user/library/medias", "/user/session"]
+                ["/stats/v2/user", "/user/library/medias", "/user/session"]
             );
         }
         assert.ok(calls.every((call) => call.cache === "no-store"));

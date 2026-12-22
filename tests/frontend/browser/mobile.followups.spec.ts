@@ -115,7 +115,7 @@ test("31 bars and labels fit the stats card on narrow mobile screens", async ({
     request,
 }, testInfo) => {
     const stats = await (
-        await request.post(backend + "/stats/user", {
+        await request.post(backend + "/stats/v2/user", {
             headers,
             data: {
                 range: "30d",
@@ -132,7 +132,7 @@ test("31 bars and labels fit the stats card on narrow mobile screens", async ({
         label: String(i + 1),
     }));
     await request.post(backend + "/__fixture/fault", {
-        data: { path: "/stats/user", body: { ...stats, minutes } },
+        data: { path: "/stats/v2/user", body: { ...stats, minutes } },
     });
     for (const width of [320, 390, 430]) {
         await page.setViewportSize({ width, height: 844 });

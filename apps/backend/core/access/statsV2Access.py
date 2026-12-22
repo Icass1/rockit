@@ -260,6 +260,7 @@ class StatsV2Access:
         )
 
     @staticmethod
+    @safe_async
     async def get_summary_async(
         session: AsyncSession,
         user_id: int,
@@ -849,6 +850,7 @@ class StatsV2Access:
         return Result(code=ResultCode.OK, message="OK", result=_utc(row.first_date))
 
     @staticmethod
+    @safe_async
     async def get_current_streak_async(
         session: AsyncSession,
         user_id: int,

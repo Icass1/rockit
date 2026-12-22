@@ -35,7 +35,7 @@ export function PlaybackArt({
                         StyleSheet.absoluteFill,
                         {
                             backgroundColor: withAlpha(
-                                theme.colors.background,
+                                theme.colors.backdrop,
                                 0.42
                             ),
                             alignItems: "center",
@@ -102,7 +102,7 @@ export function CollectionPlay({
                     borderRadius: 18,
                     alignItems: "center",
                     justifyContent: "center",
-                    boxShadow: "0 3px 10px rgba(0,0,0,0.5)",
+                    boxShadow: `0 3px 10px ${withAlpha(theme.colors.backdrop, 0.5)}`,
                 }}
             >
                 <Icon

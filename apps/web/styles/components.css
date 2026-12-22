@@ -734,8 +734,8 @@ img {
     --play-zoom: 1;
 }
 .play-art > img,
-.play-collection img,
-.play-collection > [role="img"] {
+.play-collection > img:not(.absolute),
+.play-collection > :is([role="img"], [aria-hidden="true"]):first-child {
     transform-origin: center;
     transition: scale 420ms cubic-bezier(0.2, 0.65, 0.25, 1);
 }
@@ -753,15 +753,17 @@ img {
     pointer-events: none;
 }
 .play-veil {
-    background: rgb(0 0 0 / 42%);
-    color: white;
+    background: color-mix(in srgb, var(--theme-backdrop) 42%, transparent);
+    color: var(--theme-on-media);
     opacity: 0;
     transition: opacity 280ms;
 }
 .play-veil > svg {
     width: clamp(40px, 32%, 72px);
     height: auto;
-    filter: drop-shadow(0 2px 6px #0006);
+    filter: drop-shadow(
+        0 2px 6px color-mix(in srgb, var(--theme-backdrop) 40%, transparent)
+    );
     scale: 0.88;
     transition: scale 300ms;
 }
@@ -783,10 +785,11 @@ img {
     flex: none;
 }
 .play-disc {
-    background: white;
-    color: #101010;
+    background: var(--theme-on-media);
+    color: var(--theme-backdrop);
     border-radius: 50%;
-    box-shadow: 0 4px 14px #0009;
+    box-shadow: 0 4px 14px
+        color-mix(in srgb, var(--theme-backdrop) 60%, transparent);
     width: 44px;
     height: 44px;
     cursor: pointer;
@@ -824,22 +827,27 @@ img {
 }
 .play-art[data-download="true"] .play-veil svg {
     width: 28px;
-    background: #000b;
+    background: color-mix(in srgb, var(--theme-backdrop) 73%, transparent);
     padding: 6px;
     border-radius: 50%;
     scale: 1;
 }
 .play-target:focus-within .play-art > img,
-.play-target:focus-within .play-collection img {
+.play-target:focus-within .play-collection > img:not(.absolute),
+.play-target:focus-within
+    .play-collection
+    > :is([role="img"], [aria-hidden="true"]):first-child {
     scale: var(--play-zoom, 1.06);
 }
 .play-target:focus-within .play-corner {
-    background: #0003;
+    background: color-mix(in srgb, var(--theme-backdrop) 20%, transparent);
 }
 @media (hover: hover) {
     .play-target:hover .play-art > img,
-    .play-target:hover .play-collection img,
-    .play-target:hover .play-collection > [role="img"] {
+    .play-target:hover .play-collection > img:not(.absolute),
+    .play-target:hover
+        .play-collection
+        > :is([role="img"], [aria-hidden="true"]):first-child {
         scale: var(--play-zoom, 1.06);
     }
     .play-target:hover .play-veil,
@@ -854,7 +862,7 @@ img {
         pointer-events: auto;
     }
     .play-target:hover .play-corner {
-        background: #0003;
+        background: color-mix(in srgb, var(--theme-backdrop) 20%, transparent);
     }
     .play-target .play-disc:hover {
         scale: 1.07;
@@ -869,8 +877,8 @@ img {
 }
 @media (prefers-reduced-motion: reduce) {
     .play-art > img,
-    .play-collection img,
-    .play-collection > [role="img"],
+    .play-collection > img:not(.absolute),
+    .play-collection > :is([role="img"], [aria-hidden="true"]):first-child,
     .play-disc,
     .play-veil,
     .play-veil svg,

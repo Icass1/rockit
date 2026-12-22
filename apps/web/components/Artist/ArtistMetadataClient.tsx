@@ -35,6 +35,10 @@ import { playArtistSongs } from "@/lib/services/artistService";
 import ArtistSources from "@/components/Artist/ArtistSources";
 import ReleaseArtwork from "@/components/Artist/ReleaseArtwork";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 
 export default function ArtistMetadataClient({
     name,
@@ -551,7 +555,8 @@ function MetadataCatalog({
                             aria-label={`${song.downloaded ? v.ARTIST_PLAY : v.ARTIST_DOWNLOAD}: ${item.title}`}
                             onClick={() =>
                                 song.downloaded
-                                    ? playArtistSongs(songs, song.publicId)
+                                    ? toggleCurrent(song.publicId) ||
+                                      playArtistSongs(songs, song.publicId)
                                     : void rockIt.downloaderManager.downloadMediaAsync(
                                           [song.publicId],
                                           song.name
@@ -570,14 +575,20 @@ function MetadataCatalog({
                             {content}
                         </CatalogSources>
                     ) : (
-                        <Link
-                            key={item.id}
-                            className="artist-metadata-row"
-                            href={`/album/${match.publicId}`}
-                            aria-label={`${v.ARTIST_OPEN_ALBUM}: ${item.title}`}
-                        >
-                            {content}
-                        </Link>
+                        <div key={item.id} className="play-target relative">
+                            <Link
+                                className="artist-metadata-row"
+                                href={`/album/${match.publicId}`}
+                                aria-label={`${v.ARTIST_OPEN_ALBUM}: ${item.title}`}
+                            >
+                                {content}
+                            </Link>
+                            <CollectionPlay
+                                chip={!albums}
+                                id={match.publicId}
+                                name={item.title}
+                            />
+                        </div>
                     );
                 })}
             </div>

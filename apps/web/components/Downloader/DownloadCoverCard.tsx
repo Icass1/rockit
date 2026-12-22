@@ -28,6 +28,7 @@ import SubContextMenuContent from "@/components/ui/ContextMenu/SubContextMenu/Co
 import SubContextMenu from "@/components/ui/ContextMenu/SubContextMenu/ContextMenu";
 import SubContextMenuTrigger from "@/components/ui/ContextMenu/SubContextMenu/Trigger";
 import ContextMenuTrigger from "@/components/ui/ContextMenu/Trigger";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 function DownloadCoverCard({
     item,
@@ -81,6 +82,7 @@ function DownloadCoverCard({
         const media = await fetchMediaAsync();
         if (!media) return;
         if (isPlayable(media)) {
+            if (toggleCurrent(media.publicId)) return;
             rockIt.queueManager.setMedia([media], media.publicId);
             rockIt.queueManager.moveToMedia(media.publicId);
             rockIt.mediaPlayerManager.play();
@@ -107,25 +109,30 @@ function DownloadCoverCard({
         <ContextMenu>
             <ContextMenuTrigger>
                 <div
-                    className={`group flex cursor-pointer flex-col gap-2 ${isCompleted ? "" : ""}`}
+                    className="play-target group flex cursor-pointer flex-col gap-2"
                     aria-busy={!!pending}
                     onClick={isCompleted && !pending ? handlePlay : undefined}
                 >
                     <div className="bg-muted relative aspect-square overflow-hidden rounded-lg">
-                        {item.imageUrl ? (
-                            <Image
-                                src={item.imageUrl}
-                                alt={item.name}
-                                fill
-                                sizes="200px"
-                                className="object-cover"
-                            />
-                        ) : (
-                            <div className="text-disabled-foreground flex h-full w-full items-center justify-center">
-                                <Music size={28} />
-                            </div>
-                        )}
-
+                        <PlaybackArt
+                            className="size-full"
+                            disabled={!isCompleted || !!pending}
+                            id={item.mediaPublicId}
+                        >
+                            {item.imageUrl ? (
+                                <Image
+                                    src={item.imageUrl}
+                                    alt={item.name}
+                                    fill
+                                    sizes="200px"
+                                    className="object-cover"
+                                />
+                            ) : (
+                                <div className="text-disabled-foreground flex h-full w-full items-center justify-center">
+                                    <Music size={28} />
+                                </div>
+                            )}
+                        </PlaybackArt>
                         {pending && (
                             <div
                                 role="status"
@@ -218,14 +225,6 @@ function DownloadCoverCard({
                             <>
                                 <div className="bg-success text-primary-foreground absolute top-1.5 right-1.5 rounded-full p-1">
                                     <Check size={12} />
-                                </div>
-                                <div className="bg-backdrop/0 group-hover:bg-backdrop/40 absolute inset-0 flex items-center justify-center opacity-0 transition-all group-hover:opacity-100">
-                                    <div className="bg-foreground-strong/20 rounded-full p-3 backdrop-blur-sm">
-                                        <Play
-                                            size={24}
-                                            className="fill-foreground-strong text-foreground-strong"
-                                        />
-                                    </div>
                                 </div>
                             </>
                         )}

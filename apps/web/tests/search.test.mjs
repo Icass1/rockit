@@ -12,7 +12,7 @@ import ts from "typescript";
 
 const { outputFiles } = await build({
     stdin: {
-        contents: `export {SearchManager} from './lib/managers/searchManager'; export {default as ProviderTag} from './components/ProviderTag/ProviderTag'; export {getActionsForMedia} from './components/MediaContextMenu/mediaContextMenuActions'; export {getSearchAlbumPath} from '@rockit/shared';`,
+        contents: `export {SearchManager} from './lib/managers/searchManager'; export {default as ProviderTag} from './components/ProviderTag/ProviderTag'; export {getActionsForMedia} from './components/MediaContextMenu/mediaContextMenuActions'; export {getSearchAlbumPath,getSearchPlaybackId,getSearchCollectionPath} from '@rockit/shared';`,
         resolveDir: new URL("../", import.meta.url).pathname,
     },
     bundle: true,
@@ -101,6 +101,8 @@ function setup(count = 1, demand = false) {
         ProviderTag: context.module.ProviderTag,
         getActionsForMedia: context.module.getActionsForMedia,
         getSearchAlbumPath: context.module.getSearchAlbumPath,
+        getSearchPlaybackId: context.module.getSearchPlaybackId,
+        getSearchCollectionPath: context.module.getSearchCollectionPath,
         calls,
         http,
         playback,
@@ -542,4 +544,36 @@ test("an exact metadata match outranks lyrics and retains downloaded source", as
     assert.equal(results[0].name, "Hello");
     assert.equal(results[0].providerUrl, "/downloaded");
     assert.equal(manager.getSources(results[0]).length, 2);
+});
+
+test("search targets distinguish navigation, local playback, stations and unavailable results", () => {
+    const { getSearchCollectionPath, getSearchPlaybackId } = setup();
+    for (const type of ["song", "video"]) {
+        const media = item("Title", { type, publicId: "local" });
+        assert.equal(getSearchPlaybackId(media), undefined);
+        assert.equal(
+            getSearchPlaybackId({ ...media, downloaded: true }),
+            "local"
+        );
+    }
+    const radio = item("Radio", {
+        type: "radio",
+        searchResult: true,
+        providerUrl: "/radio/station-1/",
+    });
+    assert.equal(getSearchPlaybackId(radio), "station-1");
+    assert.equal(
+        getSearchPlaybackId({ ...radio, publicId: "station-2" }),
+        "station-2"
+    );
+    const playlist = item("List", { type: "playlist", publicId: "p" });
+    assert.equal(getSearchCollectionPath(playlist), undefined);
+    assert.equal(
+        getSearchCollectionPath({ ...playlist, downloaded: true }),
+        "/playlist/p"
+    );
+    assert.equal(
+        getSearchPlaybackId({ ...playlist, downloaded: true }),
+        undefined
+    );
 });

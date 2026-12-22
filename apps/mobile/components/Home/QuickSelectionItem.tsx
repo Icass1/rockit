@@ -9,6 +9,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { PlaybackArt, toggleCurrent } from "@/components/Media/Playback";
 
 interface QuickSelectionItemProps {
     song: BaseSongWithAlbumResponse;
@@ -45,17 +46,21 @@ export default function QuickSelectionItem({
         <Animated.View style={{ transform: [{ scale }], flex: 1 }}>
             <TouchableOpacity
                 style={styles.container}
-                onPress={() => onPress(song, songs)}
+                onPress={() => {
+                    if (!toggleCurrent(song.publicId)) onPress(song, songs);
+                }}
                 onPressIn={handlePressIn}
                 onPressOut={handlePressOut}
                 activeOpacity={1}
             >
-                <Image
-                    source={{ uri: song.imageUrl }}
-                    style={styles.image}
-                    contentFit="cover"
-                    transition={200}
-                />
+                <PlaybackArt chip id={song.publicId}>
+                    <Image
+                        source={{ uri: song.imageUrl }}
+                        style={styles.image}
+                        contentFit="cover"
+                        transition={200}
+                    />
+                </PlaybackArt>
                 <View style={styles.textContainer}>
                     <Text style={styles.name} numberOfLines={1}>
                         {song.name}

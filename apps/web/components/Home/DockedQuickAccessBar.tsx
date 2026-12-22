@@ -7,8 +7,7 @@ import { useStore } from "@nanostores/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { isSongWithAlbum } from "@/models/types/media";
 import { rockIt } from "@/lib/rockit/rockIt";
-import PlayButton from "@/components/Home/PlayButton";
-import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 interface DockedItem {
     song: BaseSongWithAlbumResponse;
@@ -27,12 +26,12 @@ export default function DockedQuickAccessBar({
 }: DockedQuickAccessBarProps): JSX.Element {
     const $currentMedia = useStore(rockIt.queueManager.currentMediaAtom);
     const $playing = useStore(rockIt.mediaPlayerManager.playingAtom);
-    const $vocabulary = useVocabulary();
 
     function handleClick(
         song: BaseSongWithAlbumResponse,
         queue: BaseSongWithAlbumResponse[]
     ): void {
+        if (toggleCurrent(song.publicId)) return;
         const playableSongs = queue.filter(isSongWithAlbum);
         if (playableSongs.length > 0) {
             rockIt.queueManager.setMedia(playableSongs, "home");
@@ -63,32 +62,20 @@ export default function DockedQuickAccessBar({
                                     type="button"
                                     aria-label={label}
                                     onClick={() => handleClick(song, queue)}
-                                    className="group hover:bg-foreground-strong/10 flex items-center gap-2 rounded-full py-1 pr-3 pl-1 transition"
+                                    className="play-target group hover:bg-foreground-strong/10 flex items-center gap-2 rounded-full py-1 pr-3 pl-1 transition"
                                 >
-                                    <Image
-                                        src={song.imageUrl}
-                                        alt=""
-                                        width={32}
-                                        height={32}
-                                        className="rounded-full object-cover"
-                                    />
+                                    <PlaybackArt chip playing={isThisPlaying}>
+                                        <Image
+                                            src={song.imageUrl}
+                                            alt=""
+                                            width={32}
+                                            height={32}
+                                            className="rounded-full object-cover"
+                                        />
+                                    </PlaybackArt>
                                     <span className="text-foreground-strong hidden max-w-28 truncate text-sm font-medium sm:inline">
                                         {song.name}
                                     </span>
-                                    {isThisPlaying && (
-                                        <PlayButton
-                                            isPlaying
-                                            size={20}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleClick(song, queue);
-                                            }}
-                                            label={$vocabulary.PAUSE_SONG_NAME.replace(
-                                                "{name}",
-                                                song.name
-                                            )}
-                                        />
-                                    )}
                                 </button>
                             );
                         })}

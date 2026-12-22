@@ -25,10 +25,12 @@ import {
 } from "recharts";
 import { Http } from "@/lib/api/browser";
 import styles from "@/components/Friends/Friends.module.css";
+import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import {
     useLanguage,
     useVocabulary,
 } from "@/components/providers/VocabularyProvider";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 const SELF_COLOR = "var(--theme-social-tint)";
 const FRIEND_COLOR = "var(--theme-info)";
@@ -183,6 +185,7 @@ function TopSongs({
 }): JSX.Element {
     const v = useVocabulary();
     const lang = useLanguage();
+    const { sharingManager } = useRuntimeServices();
     return (
         <div className={styles.comparisonTop}>
             <h4>{name}</h4>
@@ -190,24 +193,36 @@ function TopSongs({
                 <p className={styles.quietMessage}>{v.STATS_PERIOD_EMPTY}</p>
             )}
             {summary.topSongs.map((song) => (
-                <Link
+                <div
                     key={song.publicId}
-                    href={song.href}
-                    className={styles.comparisonSong}
+                    className={`play-target ${styles.comparisonSong}`}
                 >
-                    <span className={styles.liveCover} aria-hidden>
-                        {song.imageUrl ? (
-                            <Image
-                                src={song.imageUrl}
-                                alt=""
-                                width={42}
-                                height={42}
-                            />
-                        ) : (
-                            <Music2 size={16} aria-hidden />
-                        )}
-                    </span>
-                    <span className={styles.liveCopy}>
+                    <button
+                        type="button"
+                        aria-label={`${v.PLAY}: ${song.name}`}
+                        onClick={() => {
+                            if (!toggleCurrent(song.publicId))
+                                void sharingManager.playSharedMedia(
+                                    song.publicId
+                                );
+                        }}
+                    >
+                        <PlaybackArt chip id={song.publicId}>
+                            <span className={styles.liveCover} aria-hidden>
+                                {song.imageUrl ? (
+                                    <Image
+                                        src={song.imageUrl}
+                                        alt=""
+                                        width={42}
+                                        height={42}
+                                    />
+                                ) : (
+                                    <Music2 size={16} aria-hidden />
+                                )}
+                            </span>
+                        </PlaybackArt>
+                    </button>
+                    <Link href={song.href} className={styles.liveCopy}>
                         <strong>{song.name}</strong>
                         <small>
                             {song.subtitle ? `${song.subtitle} · ` : ""}
@@ -217,8 +232,8 @@ function TopSongs({
                                 v
                             )}
                         </small>
-                    </span>
-                </Link>
+                    </Link>
+                </div>
             ))}
         </div>
     );

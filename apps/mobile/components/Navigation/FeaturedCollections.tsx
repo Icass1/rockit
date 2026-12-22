@@ -14,6 +14,7 @@ import { rockIt } from "@/lib/rockit/rockIt";
 import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 import CollectionMenuTrigger from "@/components/Media/CollectionMenuTrigger";
+import { CollectionPlay } from "@/components/Media/Playback";
 
 const keys: FeaturedCollectionKey[] = [
     "liked",
@@ -134,7 +135,7 @@ export default function FeaturedCollections() {
                                                 pointerEvents="none"
                                                 style={{
                                                     position: "absolute",
-                                                    right: theme.spacing.xs,
+                                                    left: theme.spacing.xs,
                                                     bottom: theme.spacing.xs,
                                                     padding: theme.spacing.xs,
                                                     borderRadius:
@@ -152,6 +153,14 @@ export default function FeaturedCollections() {
                                                     }
                                                 />
                                             </View>
+                                        )}
+                                        {(key ||
+                                            pin?.type === "album" ||
+                                            pin?.type === "playlist") && (
+                                            <CollectionPlay
+                                                id={key ?? pin?.publicId}
+                                                name={name}
+                                            />
                                         )}
                                     </View>
                                     <Text

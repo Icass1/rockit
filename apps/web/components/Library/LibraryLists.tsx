@@ -11,7 +11,6 @@ import {
     BaseStationResponse,
     BaseVideoResponse,
 } from "@/dto";
-import { Play } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import { EViewMode } from "@/models/enums/viewMode";
 import { ILibraryListsProps } from "@/models/interfaces/library";
@@ -46,6 +45,10 @@ import RockitFeaturedLists from "@/components/Library/RockitFeaturedLists";
 import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    PlaybackGlyph,
+} from "@/components/ui/Playback/Playback";
 
 /* ------------------------------------------------------- */
 /* LAYOUT CONSTANTS                                        */
@@ -109,7 +112,9 @@ function SectionPlayButton({
             title={label}
             className="from-primary to-brand-light flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-linear-to-r transition-transform md:hover:scale-105"
         >
-            <Play className="fill-on-media h-1/2 w-1/2" />
+            <span className="text-on-media [&>svg]:size-4">
+                <PlaybackGlyph />
+            </span>
         </button>
     );
 }
@@ -571,31 +576,38 @@ export function LibraryLists({
                                 cover={album.imageUrl}
                                 className="w-40 shrink-0"
                             >
-                                <Link
-                                    key={album.publicId}
-                                    href={album.href}
-                                    className="w-40 flex-none transition duration-75 select-none [-webkit-touch-callout:none] md:hover:scale-105"
-                                >
-                                    <Image
-                                        alt={album.name}
-                                        src={
-                                            album.imageUrl ??
-                                            "/song-placeholder.png"
-                                        }
-                                        width={160}
-                                        height={160}
-                                        className="aspect-square w-full rounded-md object-cover select-none"
-                                    />
-                                    <p className="mt-1 truncate text-center font-semibold">
-                                        {album.name}
-                                    </p>
-                                    <p
-                                        className="text-muted-foreground truncate text-center text-sm"
-                                        title={album.subtitle ?? undefined}
+                                <div className="play-target relative">
+                                    <Link
+                                        href={album.href}
+                                        className="block w-40 select-none [-webkit-touch-callout:none]"
                                     >
-                                        {album.subtitle}
-                                    </p>
-                                </Link>{" "}
+                                        <div className="play-collection rounded-md">
+                                            <Image
+                                                alt={album.name}
+                                                src={
+                                                    album.imageUrl ??
+                                                    "/song-placeholder.png"
+                                                }
+                                                width={160}
+                                                height={160}
+                                                className="aspect-square w-full rounded-md object-cover select-none"
+                                            />
+                                        </div>
+                                        <p className="mt-1 truncate text-center font-semibold">
+                                            {album.name}
+                                        </p>
+                                        <p
+                                            className="text-muted-foreground truncate text-center text-sm"
+                                            title={album.subtitle ?? undefined}
+                                        >
+                                            {album.subtitle}
+                                        </p>
+                                    </Link>
+                                    <CollectionPlay
+                                        id={album.publicId}
+                                        name={album.name}
+                                    />
+                                </div>
                             </NavigationPinMenu>
                         ))}
                     </div>

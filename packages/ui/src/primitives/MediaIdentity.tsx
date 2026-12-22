@@ -10,6 +10,7 @@ export function MediaIdentity({
     subtitle = "",
     imageUrl,
     imageLabel,
+    artwork,
     fallbackUri,
     round = false,
     explicit,
@@ -19,6 +20,7 @@ export function MediaIdentity({
     subtitle?: string;
     imageUrl?: string | null;
     imageLabel?: string;
+    artwork?: React.ReactNode;
     fallbackUri?: string;
     round?: boolean;
     explicit?: boolean | null;
@@ -35,12 +37,14 @@ export function MediaIdentity({
                 flex: 1,
             }}
         >
-            <MediaArtwork
-                uri={imageUrl}
-                fallbackUri={fallbackUri}
-                label={imageLabel ?? title}
-                round={round}
-            />
+            {artwork ?? (
+                <MediaArtwork
+                    uri={imageUrl}
+                    fallbackUri={fallbackUri}
+                    label={imageLabel ?? title}
+                    round={round}
+                />
+            )}
             <View style={{ flex: 1, minWidth: 0 }}>
                 <View
                     style={{

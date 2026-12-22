@@ -13,6 +13,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import { PlaybackArt, toggleCurrent } from "@/components/Media/Playback";
 
 type Song = BaseSongWithAlbumResponse | BaseVideoResponse;
 
@@ -53,6 +54,7 @@ export default function HomeCoverGrid({
                                   accessibilityRole="button"
                                   accessibilityLabel={`${action} · ${track.name} · ${artist}`}
                                   onPress={() =>
+                                      toggleCurrent(track.publicId) ||
                                       void rockIt.queueManager.playHomeMixAsync(
                                           recommendations,
                                           entry
@@ -60,13 +62,16 @@ export default function HomeCoverGrid({
                                   }
                               >
                                   <View>
-                                      <Image
-                                          source={
-                                              track.imageUrl || PLACEHOLDER.song
-                                          }
-                                          style={styles.cover}
-                                          accessible={false}
-                                      />
+                                      <PlaybackArt id={track.publicId}>
+                                          <Image
+                                              source={
+                                                  track.imageUrl ||
+                                                  PLACEHOLDER.song
+                                              }
+                                              style={styles.cover}
+                                              accessible={false}
+                                          />
+                                      </PlaybackArt>
                                       {!track.downloaded && (
                                           <View style={styles.badge}>
                                               <Download
@@ -88,13 +93,15 @@ export default function HomeCoverGrid({
                                   media={track}
                                   allMedia={songs}
                               >
-                                  <Image
-                                      source={
-                                          track.imageUrl || PLACEHOLDER.song
-                                      }
-                                      style={styles.cover}
-                                      accessible={false}
-                                  />
+                                  <PlaybackArt id={track.publicId}>
+                                      <Image
+                                          source={
+                                              track.imageUrl || PLACEHOLDER.song
+                                          }
+                                          style={styles.cover}
+                                          accessible={false}
+                                      />
+                                  </PlaybackArt>
                                   <Text style={styles.name} numberOfLines={1}>
                                       {track.name}
                                   </Text>

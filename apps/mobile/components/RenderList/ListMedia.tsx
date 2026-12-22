@@ -12,6 +12,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { useMedia } from "@/hooks/useMedia";
 import { webSocketManager } from "@/lib/webSocketManager";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import { CollectionPlay } from "@/components/Media/Playback";
 
 function ListArtists({ media }: { media: TListMedia }) {
     const styles = useThemedStyles(createStyles);
@@ -97,6 +98,11 @@ export function ListMedia({
                         </Text>
                         <ListArtists media={$media} />
                     </View>
+                    <CollectionPlay
+                        chip
+                        id={$media.publicId}
+                        name={$media.name}
+                    />
                     {expanded ? (
                         <ChevronDown size={16} color={theme.legacy.gray400} />
                     ) : (

@@ -21,6 +21,7 @@ import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { OfflineIndicator } from "@/components/OfflineIndicator/OfflineIndicator";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import ProviderTag from "@/components/ProviderTag/ProviderTag";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 function getArtistNames(
     media: TPlayableMedia,
@@ -66,7 +67,7 @@ export function PlayableMedia({
                 [$media.publicId],
                 $media.name
             );
-        } else if (listPublicId) {
+        } else if (listPublicId && !toggleCurrent($media.publicId)) {
             void rockIt.queueManager.playCollection(
                 listPublicId,
                 $media.publicId
@@ -83,7 +84,7 @@ export function PlayableMedia({
             listPublicId={listPublicId}
         >
             <div
-                className="group flex min-w-0 cursor-pointer flex-row items-center gap-1.5"
+                className="play-target group flex min-w-0 cursor-pointer flex-row items-center gap-1.5"
                 onClick={handleClick}
             >
                 {showMediaIndex && (
@@ -92,13 +93,19 @@ export function PlayableMedia({
                     </p>
                 )}
                 {showMediaImage && (
-                    <Image
-                        className="h-12 w-auto rounded select-none"
-                        src={$media.imageUrl}
-                        alt={$media.name}
-                        width={50}
-                        height={50}
-                    />
+                    <PlaybackArt
+                        chip
+                        id={$media.publicId}
+                        disabled={!downloaded || !listPublicId}
+                    >
+                        <Image
+                            className="h-12 w-auto rounded select-none"
+                            src={$media.imageUrl}
+                            alt={$media.name}
+                            width={50}
+                            height={50}
+                        />
+                    </PlaybackArt>
                 )}
                 <div className={`relative flex w-full min-w-0 flex-col`}>
                     <div className="flex min-w-0 items-center gap-1.5">

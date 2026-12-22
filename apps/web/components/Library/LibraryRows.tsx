@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type JSX, type ReactNode } from "react";
+import { useMemo, type JSX, type KeyboardEvent, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -26,6 +26,11 @@ import {
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { OfflineIndicator } from "@/components/OfflineIndicator/OfflineIndicator";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    PlaybackArt,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 
 function SelectableRow({
     media,
@@ -45,7 +50,9 @@ function SelectableRow({
         <LibraryDragDropSurface
             media={media}
             layout="row"
-            className="relative"
+            className={
+                selectable ? "selecting-media relative" : "play-target relative"
+            }
             onClickCapture={(event): void => {
                 if (
                     !selectable ||
@@ -140,7 +147,11 @@ export function AlbumRow({
         >
             <SelectableRow media={album}>
                 <div className="hover:bg-muted flex items-center gap-3 rounded-md px-2 py-2 transition-colors select-none">
-                    <Link prefetch={false} href={album.url}>
+                    <Link
+                        className="flex min-w-0 flex-1 items-center gap-3"
+                        prefetch={false}
+                        href={album.url}
+                    >
                         <SquareCover
                             src={
                                 album.imageUrl ??
@@ -148,31 +159,32 @@ export function AlbumRow({
                             }
                             alt={album.name}
                         />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                                <p className="text-foreground-strong truncate font-medium">
+                                    {album.name}
+                                </p>
+                                {album.undownloadedCount === 0 && (
+                                    <CircleCheck className="text-primary h-5 w-5 shrink-0" />
+                                )}
+                            </div>
+                            <Artists
+                                linkable={false}
+                                artists={album.artists}
+                                className="text-muted-foreground justify-start text-sm"
+                            />
+                        </div>
                     </Link>
-                    <div className="min-w-0 flex-1">
-                        <Link
-                            prefetch={false}
-                            href={album.url}
-                            className="flex items-center gap-1.5"
-                        >
-                            <p className="text-foreground-strong truncate font-medium">
-                                {album.name}
-                            </p>
-                            {album.undownloadedCount === 0 && (
-                                <CircleCheck className="text-primary h-5 w-5 shrink-0" />
-                            )}
-                        </Link>
-                        <Artists
-                            artists={album.artists}
-                            className="text-muted-foreground justify-start text-sm"
-                        />
-                    </div>
+                    <CollectionPlay
+                        chip
+                        id={album.publicId}
+                        name={album.name}
+                    />
                 </div>
             </SelectableRow>
         </MediaContextMenu>
     );
 }
-
 export function PlaylistRow({
     playlist,
 }: {
@@ -184,31 +196,53 @@ export function PlaylistRow({
             location={EMediaContextLocation.LIBRARY}
         >
             <SelectableRow media={playlist}>
-                <Link
-                    prefetch={false}
-                    href={playlist.url}
-                    className="hover:bg-muted flex items-center gap-3 rounded-md px-2 py-2 transition-colors select-none [-webkit-touch-callout:none]"
-                >
-                    <SquareCover
-                        src={
-                            playlist.imageUrl ??
-                            rockIt.PLAYLIST_PLACEHOLDER_IMAGE_URL
-                        }
-                        alt={playlist.name}
+                <div className="hover:bg-muted flex items-center gap-2 rounded-md pr-2">
+                    <Link
+                        prefetch={false}
+                        href={playlist.url}
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 transition-colors select-none [-webkit-touch-callout:none]"
+                    >
+                        <SquareCover
+                            src={
+                                playlist.imageUrl ??
+                                rockIt.PLAYLIST_PLACEHOLDER_IMAGE_URL
+                            }
+                            alt={playlist.name}
+                        />
+                        <div className="min-w-0 flex-1">
+                            <p className="text-foreground-strong truncate font-medium">
+                                {playlist.name}
+                            </p>
+                            <p className="text-muted-foreground truncate text-sm">
+                                {playlist.owner.name}
+                            </p>
+                        </div>
+                    </Link>
+                    <CollectionPlay
+                        chip
+                        id={playlist.publicId}
+                        name={playlist.name}
                     />
-                    <div className="min-w-0 flex-1">
-                        <p className="text-foreground-strong truncate font-medium">
-                            {playlist.name}
-                        </p>
-                        <p className="text-muted-foreground truncate text-sm">
-                            {playlist.owner.name}
-                        </p>
-                    </div>
-                </Link>
+                </div>
             </SelectableRow>
         </MediaContextMenu>
     );
 }
+
+const rowButton = {
+    role: "button",
+    tabIndex: 0,
+    "data-library-drag-handle": "true",
+    onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+        if (
+            event.target === event.currentTarget &&
+            (event.key === "Enter" || event.key === " ")
+        ) {
+            event.preventDefault();
+            event.currentTarget.click();
+        }
+    },
+};
 
 export function VideoRow({
     video: _video,
@@ -218,6 +252,7 @@ export function VideoRow({
     const $video = useMedia(_video);
 
     const handlePlay = (): void => {
+        if (toggleCurrent($video.publicId)) return;
         rockIt.queueManager.setMedia([$video], $video.publicId);
         rockIt.queueManager.moveToMedia($video.publicId);
         rockIt.mediaPlayerManager.play();
@@ -231,14 +266,18 @@ export function VideoRow({
             <SelectableRow media={$video}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 transition-colors"
+                    {...rowButton}
                     onClick={handlePlay}
                 >
-                    <VideoCover
-                        src={
-                            $video.imageUrl ?? rockIt.SONG_PLACEHOLDER_IMAGE_URL
-                        }
-                        alt={$video.name}
-                    />
+                    <PlaybackArt chip id={$video.publicId}>
+                        <VideoCover
+                            src={
+                                $video.imageUrl ??
+                                rockIt.SONG_PLACEHOLDER_IMAGE_URL
+                            }
+                            alt={$video.name}
+                        />
+                    </PlaybackArt>
                     <div className="min-w-0 flex-1">
                         <p className="text-foreground-strong truncate font-medium">
                             {$video.name}
@@ -267,6 +306,7 @@ export function SongRow({
     const $song = useMedia(_song);
 
     const handlePlay = (): void => {
+        if (toggleCurrent($song.publicId)) return;
         rockIt.queueManager.setMedia([$song], $song.publicId);
         rockIt.queueManager.moveToMedia($song.publicId);
         rockIt.mediaPlayerManager.play();
@@ -277,26 +317,18 @@ export function SongRow({
             <SelectableRow media={$song}>
                 <div
                     className="hover:bg-muted focus-visible:outline-primary flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 focus-visible:outline-2"
-                    role="button"
-                    data-library-drag-handle="true"
-                    tabIndex={0}
-                    onKeyDown={(event): void => {
-                        if (
-                            event.target === event.currentTarget &&
-                            (event.key === "Enter" || event.key === " ")
-                        ) {
-                            event.preventDefault();
-                            event.currentTarget.click();
-                        }
-                    }}
+                    {...rowButton}
                     onClick={handlePlay}
                 >
-                    <SquareCover
-                        src={
-                            $song.imageUrl ?? rockIt.SONG_PLACEHOLDER_IMAGE_URL
-                        }
-                        alt={$song.name}
-                    />
+                    <PlaybackArt chip id={$song.publicId}>
+                        <SquareCover
+                            src={
+                                $song.imageUrl ??
+                                rockIt.SONG_PLACEHOLDER_IMAGE_URL
+                            }
+                            alt={$song.name}
+                        />
+                    </PlaybackArt>
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                             <p className="text-foreground-strong truncate font-medium">
@@ -340,6 +372,7 @@ export function StationRow({
     const $station = useMedia(_station);
 
     const handlePlay = (): void => {
+        if (toggleCurrent($station.publicId)) return;
         rockIt.queueManager.setMedia([$station], $station.publicId);
         rockIt.queueManager.moveToMedia($station.publicId);
         rockIt.mediaPlayerManager.play();
@@ -353,13 +386,16 @@ export function StationRow({
             <SelectableRow media={$station}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2"
+                    {...rowButton}
                     onClick={handlePlay}
                 >
-                    <SquareCover
-                        src={$station.imageUrl}
-                        alt={$station.name}
-                        fallback="/radio-placeholder.png"
-                    />
+                    <PlaybackArt chip id={$station.publicId}>
+                        <SquareCover
+                            src={$station.imageUrl}
+                            alt={$station.name}
+                            fallback="/radio-placeholder.png"
+                        />
+                    </PlaybackArt>
                     <div className="min-w-0 flex-1">
                         <p className="text-foreground-strong truncate font-medium">
                             {$station.name}

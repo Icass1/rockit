@@ -13,6 +13,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { useMedia } from "@/hooks/useMedia";
 import { useMediaOffline } from "@/hooks/useMediaOffline";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import { PlaybackArt } from "@/components/Media/Playback";
 import MediaSubTitle from "@/components/MediaSubTitle";
 
 function formatDuration(seconds: number): string {
@@ -61,11 +62,13 @@ export const PlayableMedia = memo(function PlayableMedia({
                         </View>
                     )}
                     {showMediaImage && (
-                        <Image
-                            source={{ uri: $media.imageUrl }}
-                            style={styles.image}
-                            contentFit="cover"
-                        />
+                        <PlaybackArt chip id={$media.publicId}>
+                            <Image
+                                source={{ uri: $media.imageUrl }}
+                                style={styles.image}
+                                contentFit="cover"
+                            />
+                        </PlaybackArt>
                     )}
                 </View>
 

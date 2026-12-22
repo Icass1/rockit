@@ -7,10 +7,11 @@ import {
     getMediaArtistsString,
     type AutoplayRecommendation,
 } from "@rockit/shared";
-import { Download, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 export default function HomeMix({
     tracks,
@@ -55,29 +56,25 @@ export default function HomeMix({
                             title={`${action} · ${track.name}`}
                             aria-label={`${action} · ${track.name} · ${artist}`}
                             onClick={() =>
+                                toggleCurrent(track.publicId) ||
                                 void rockIt.queueManager.playHomeMixAsync(
                                     tracks,
                                     entry
                                 )
                             }
-                            className="group w-28 shrink-0 rounded-md text-left sm:w-32"
+                            className="play-target group w-28 shrink-0 rounded-md text-left sm:w-32"
                         >
-                            <div className="relative">
+                            <PlaybackArt
+                                id={track.publicId}
+                                download={!track.downloaded}
+                            >
                                 <RecommendationArtwork
                                     src={track.imageUrl}
                                     size={160}
                                     className="aspect-square w-full rounded-md object-cover"
                                     alt=""
                                 />
-                                {!track.downloaded && (
-                                    <span className="absolute right-1 bottom-1 grid size-7 place-items-center rounded-full bg-black/75 text-white">
-                                        <Download
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
-                                    </span>
-                                )}
-                            </div>
+                            </PlaybackArt>
                             <span className="mt-1.5 block truncate text-sm font-medium group-hover:underline">
                                 {track.name}
                             </span>

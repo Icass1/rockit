@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.friendListeningAccess import FriendListeningAccess
+from core.access.serverUptimeAccess import ServerUptimeAccess
 from core.access.statsV2Access import StatsV2Access
 from core.responses.friend.friendListeningComparisonResponse import (
     FriendListeningComparisonResponse,
@@ -13,6 +14,7 @@ from core.responses.friend.friendListeningComparisonResponse import (
 from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.utils.safeAsyncCall import safe_async
 from core.utils.statsRange import parse_range
+from core.utils.streak import current_streak, longest_streak
 from result import Result, ResultCode
 
 CHART_POINT_LIMIT = 100
@@ -46,6 +48,7 @@ def summarize_listening(
     start: datetime,
     today: date,
     songs: list[StatsRankedItemResponse],
+    forgiven_days: frozenset[date] = frozenset(),
 ) -> FriendListeningSummary:
     day_totals: dict[date, int] = defaultdict(int)
     months: dict[datetime, int] = defaultdict(int)
@@ -57,18 +60,13 @@ def summarize_listening(
         if timestamp >= start:
             total += duration
 
-    run = longest = 0
-    previous: date | None = None
-    for day in sorted(day_totals):
-        run = run + 1 if previous is not None and day == previous + DAY else 1
-        longest = max(longest, run)
-        previous = day
-    current = run if previous in {today, today - DAY} else 0
     best_month = max(months, key=lambda month: (months[month], month), default=None)
     return FriendListeningSummary(
         minutes=total / MS_PER_MINUTE,
-        currentStreak=current,
-        longestStreak=longest,
+        currentStreak=current_streak(
+            listen_days=day_totals, forgiven_days=forgiven_days, today=today
+        ),
+        longestStreak=longest_streak(listen_days=day_totals, forgiven_days=forgiven_days),
         bestMonth=best_month,
         bestMonthMinutes=months[best_month] / MS_PER_MINUTE if best_month else 0,
         topSongs=songs,
@@ -93,6 +91,10 @@ class ListeningComparison:
         if a_history.is_not_ok():
             return Result(code=a_history.code(), message=a_history.message())
         history = a_history.result()
+        a_forgiven = await ServerUptimeAccess.get_forgiven_days_async(session=session)
+        if a_forgiven.is_not_ok():
+            return Result(code=a_forgiven.code(), message=a_forgiven.message())
+        forgiven = a_forgiven.result()
         mine, theirs = history[user_id], history[friend_id]
         a_my_songs = await StatsV2Access.get_top_songs_async(
             session=session,
@@ -128,7 +130,19 @@ class ListeningComparison:
             message="OK",
             result=FriendListeningComparisonResponse(
                 points=sample_listening_points(points),
-                mine=summarize_listening(mine, start, today, a_my_songs.result()),
-                friend=summarize_listening(theirs, start, today, a_friend_songs.result()),
+                mine=summarize_listening(
+                    history=mine,
+                    start=start,
+                    today=today,
+                    songs=a_my_songs.result(),
+                    forgiven_days=forgiven,
+                ),
+                friend=summarize_listening(
+                    history=theirs,
+                    start=start,
+                    today=today,
+                    songs=a_friend_songs.result(),
+                    forgiven_days=forgiven,
+                ),
             ),
         )

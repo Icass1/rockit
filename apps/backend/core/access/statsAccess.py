@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -21,6 +21,7 @@ from core.responses.statsMinutesEntryResponse import StatsMinutesEntryResponse
 from core.responses.statsRankedItemResponse import StatsRankedItemResponse
 from core.utils.safeAsyncCall import safe_async
 from core.utils.statsLabels import DAY_NAMES, MONTH_NAMES
+from core.utils.streak import FORGIVEN_DAYS_SQL, current_streak
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -633,33 +634,19 @@ class StatsAccess:
         session: AsyncSession,
         user_id: int,
     ) -> Result[int]:
-        sql = text("""
-        SELECT DISTINCT DATE(date_added) AS listen_date
+        sql = text(f"""
+        SELECT DISTINCT DATE(date_added) AS day, TRUE AS listened
         FROM   core.user_media_listened
         WHERE  user_id = :user_id
-        ORDER BY listen_date DESC
+        UNION ALL
+        SELECT forgiven.day, FALSE AS listened FROM ({FORGIVEN_DAYS_SQL}) forgiven
         """)
         rows = (await session.execute(sql, {"user_id": user_id})).fetchall()
-        dates = [r.listen_date for r in rows]
-
-        if not dates:
-            return Result(code=ResultCode.OK, message="OK", result=0)
-
-        today = datetime.now(UTC).date()
-        yesterday = today - timedelta(days=1)
-
-        if dates[0] < yesterday:
-            return Result(code=ResultCode.OK, message="OK", result=0)
-
-        streak = 0
-        expected = dates[0]
-        for d in dates:
-            if d == expected:
-                streak += 1
-                expected = d - timedelta(days=1)
-            else:
-                break
-
+        streak = current_streak(
+            listen_days=[r.day for r in rows if r.listened],
+            forgiven_days={r.day for r in rows if not r.listened},
+            today=datetime.now(UTC).date(),
+        )
         return Result(code=ResultCode.OK, message="OK", result=streak)
 
     @staticmethod
@@ -915,19 +902,24 @@ async def get_streaks_for_users_async(
 
     @safe_async
     async def query(session: AsyncSession) -> Result[dict[int, int]]:
-        sql = text("""SELECT DISTINCT user_id, DATE(date_added) AS day
+        sql = text(f"""SELECT DISTINCT user_id, DATE(date_added) AS day
             FROM core.user_media_listened WHERE user_id IN :user_ids
-            ORDER BY user_id, day DESC""").bindparams(bindparam("user_ids", expanding=True))
+            UNION ALL
+            SELECT NULL::int AS user_id, forgiven.day FROM ({FORGIVEN_DAYS_SQL}) forgiven
+            """).bindparams(bindparam("user_ids", expanding=True))
         rows = await session.execute(sql, {"user_ids": user_ids})
         today = datetime.now(UTC).date()
-        streaks = dict.fromkeys(user_ids, 0)
-        expected: dict[int, Any] = {}
+        listen_days: dict[int, list[date]] = {user_id: [] for user_id in user_ids}
+        forgiven_days: set[date] = set()
         for user_id, day in rows:
-            if user_id not in expected:
-                expected[user_id] = day if day >= today - timedelta(days=1) else None
-            if day == expected[user_id]:
-                streaks[user_id] += 1
-                expected[user_id] = day - timedelta(days=1)
+            if user_id is None:
+                forgiven_days.add(day)
+            else:
+                listen_days[user_id].append(day)
+        streaks = {
+            user_id: current_streak(listen_days=days, forgiven_days=forgiven_days, today=today)
+            for user_id, days in listen_days.items()
+        }
         return Result(code=ResultCode.OK, message="OK", result=streaks)
 
     return await query(session)

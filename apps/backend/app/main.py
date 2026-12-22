@@ -66,6 +66,9 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         else None
     )
     spotify_charts_task = asyncio.create_task(SpotifyCharts.run_async(), name="Spotify Charts")
+    from core.framework.serverUptime import server_uptime_monitor
+
+    uptime_task = asyncio.create_task(server_uptime_monitor.run_async(), name="Server Uptime")
 
     try:
         yield
@@ -74,7 +77,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
         await shutdown_bounds()
         await sync_hub.stop_async()
-        for task in (download_task, loudness_task, spotify_charts_task):
+        for task in (download_task, loudness_task, spotify_charts_task, uptime_task):
             if task is None:
                 continue
             task.cancel()
@@ -82,6 +85,10 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
                 await task
             except asyncio.CancelledError:
                 pass
+        try:
+            await server_uptime_monitor.stop_async()
+        except Exception:
+            logger.exception("Error recording shutdown time")
         from core.framework.websocket.webSocketManager import ws_manager
         from spotifyScrapper.framework.spotifyScrapperApi import spotify_scrapper_api
 

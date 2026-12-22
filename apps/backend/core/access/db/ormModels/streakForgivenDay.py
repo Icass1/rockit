@@ -19,6 +19,11 @@ class StreakForgivenDayRow(CoreBase, TableAutoincrementId, TableDateAdded):
     day: Mapped[date] = mapped_column(Date, nullable=False, unique=True)
     downtime_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    def __init__(self, day: date, downtime_seconds: int) -> None:
-        self.day = day
-        self.downtime_seconds = downtime_seconds
+    def __init__(self, day: date, downtime_seconds: int, id: int | None = None) -> None:
+        kwargs: dict[str, None | date | int] = {}
+        kwargs["day"] = day
+        kwargs["downtime_seconds"] = downtime_seconds
+        if id is not None:
+            kwargs["id"] = id
+        for k, v in kwargs.items():
+            setattr(self, k, v)

@@ -281,9 +281,7 @@ async def maybe_flush_listen_interval_async(
         a_result_insert: Result[
             UserMediaListenIntervalRow
         ] = await User.record_media_listen_interval_async(
-            started_at=datetime.fromtimestamp(playback_state.active_interval_start_timestamp, UTC)
-            if playback_state.active_interval_start_timestamp is not None
-            else None,
+            started_at=datetime.fromtimestamp(playback_state.active_interval_start_timestamp, UTC),
             session=session,
             user_id=user_id,
             media_id=playback_state.active_interval_media_id,

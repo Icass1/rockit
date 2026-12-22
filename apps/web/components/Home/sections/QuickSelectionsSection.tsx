@@ -6,11 +6,12 @@ import {
     getMediaArtistsString,
     type AutoplayRecommendation,
 } from "@rockit/shared";
-import { Download, Play } from "lucide-react";
+import { Download } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import QuickSelectionsSong from "@/components/Home/QuickSelectionsSong";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 export default function QuickSelectionsSection({
     title,
@@ -46,25 +47,32 @@ export default function QuickSelectionsSection({
                         const action = track.downloaded
                             ? vocabulary.PLAY
                             : vocabulary.DOWNLOAD;
-                        const Icon = track.downloaded ? Play : Download;
+
                         return (
                             <button
                                 key={`${track.name}:${getMediaArtistsString(track)}`}
                                 type="button"
-                                className="group hover:bg-muted flex min-w-0 items-center gap-2 rounded-lg py-2 pr-1 text-left"
+                                className="play-target group hover:bg-muted flex min-w-0 items-center gap-2 rounded-lg py-2 pr-1 text-left"
                                 title={`${action} · ${track.name}`}
                                 onClick={() =>
+                                    toggleCurrent(track.publicId) ||
                                     void rockIt.queueManager.playHomeMixAsync(
                                         entries,
                                         entry
                                     )
                                 }
                             >
-                                <RecommendationArtwork
-                                    src={track.imageUrl}
-                                    size={56}
-                                    className="size-12 shrink-0 rounded-md object-cover"
-                                />
+                                <PlaybackArt
+                                    chip
+                                    id={track.publicId}
+                                    disabled={!track.downloaded}
+                                >
+                                    <RecommendationArtwork
+                                        src={track.imageUrl}
+                                        size={56}
+                                        className="size-12 shrink-0 rounded-md object-cover"
+                                    />
+                                </PlaybackArt>
                                 <span className="flex min-w-0 flex-1 flex-col">
                                     <span className="truncate text-sm font-semibold">
                                         {track.name}
@@ -73,10 +81,12 @@ export default function QuickSelectionsSection({
                                         {getMediaArtistsString(track)}
                                     </span>
                                 </span>
-                                <Icon
-                                    className="text-muted-foreground size-3.5 shrink-0"
-                                    aria-label={action}
-                                />
+                                {!track.downloaded && (
+                                    <Download
+                                        className="text-muted-foreground size-3.5 shrink-0"
+                                        aria-label={action}
+                                    />
+                                )}
                             </button>
                         );
                     })}

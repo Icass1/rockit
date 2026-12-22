@@ -8,7 +8,6 @@ import {
     Heart,
     ListPlus,
     Music2,
-    Play,
     Share2,
 } from "lucide-react";
 import type { FriendActivity } from "@/models/interfaces";
@@ -16,6 +15,7 @@ import { rockIt } from "@/lib/rockit/rockIt";
 import styles from "@/components/Friends/Friends.module.css";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 function timeAgo(date: string, now: string, units: string[]): string {
     const minutes = Math.max(
@@ -48,31 +48,36 @@ function ActivitySleeve({ item }: { item: FriendActivity }): JSX.Element {
         }
     };
     return (
-        <article className={styles.listenRow}>
-            <div className={styles.sleeve}>
-                {item.mediaImageUrl && failedImage !== item.mediaImageUrl ? (
-                    <Image
-                        src={item.mediaImageUrl}
-                        alt=""
-                        width={250}
-                        height={250}
-                        className={styles.sleeveImage}
-                        onError={() => setFailedImage(item.mediaImageUrl)}
-                    />
-                ) : (
-                    <Music2 size={28} strokeWidth={1} aria-hidden="true" />
-                )}
-                <button
-                    className={styles.sleevePlay}
-                    disabled={busy}
-                    aria-label={`${v.PLAY}: ${item.mediaName}`}
-                    onClick={() => {
-                        void play();
-                    }}
+        <article className={`play-target ${styles.listenRow}`}>
+            <button
+                type="button"
+                className={styles.sleeve}
+                disabled={busy}
+                aria-label={`${v.PLAY}: ${item.mediaName}`}
+                onClick={() => {
+                    if (!toggleCurrent(item.mediaPublicId)) void play();
+                }}
+            >
+                <PlaybackArt
+                    className="size-full"
+                    busy={busy}
+                    id={item.mediaPublicId}
                 >
-                    <Play size={18} fill="currentColor" aria-hidden="true" />
-                </button>
-            </div>
+                    {item.mediaImageUrl &&
+                    failedImage !== item.mediaImageUrl ? (
+                        <Image
+                            src={item.mediaImageUrl}
+                            alt=""
+                            width={250}
+                            height={250}
+                            className={styles.sleeveImage}
+                            onError={() => setFailedImage(item.mediaImageUrl)}
+                        />
+                    ) : (
+                        <Music2 size={28} strokeWidth={1} aria-hidden="true" />
+                    )}
+                </PlaybackArt>
+            </button>
             <div className={styles.listenCopy}>
                 <div className={styles.attribution}>
                     <span className={styles.listenerAvatar} aria-hidden="true">

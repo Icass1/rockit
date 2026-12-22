@@ -35,6 +35,11 @@ import { getTime } from "@/lib/utils/getTime";
 import { isPinnableMedia } from "@/lib/utils/navigationPins";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import {
+    CollectionPlay,
+    PlaybackArt,
+    toggleCurrent,
+} from "@/components/ui/Playback/Playback";
 import "@/components/Artist/artist.css";
 import ArtistMetadataClient from "@/components/Artist/ArtistMetadataClient";
 
@@ -231,26 +236,36 @@ export default function ArtistClient({
                         page.albums.length > 0 ? (
                             <div className="artist-albums artist-local-albums">
                                 {page.albums.map((album) => (
-                                    <Link
+                                    <div
                                         key={album.publicId}
-                                        href={`/album/${album.publicId}`}
-                                        className="artist-album"
+                                        className="play-target artist-release-target relative"
                                     >
-                                        <Image
-                                            src={
-                                                album.imageUrl ||
-                                                rockIt.SONG_PLACEHOLDER_IMAGE_URL
-                                            }
-                                            width={220}
-                                            height={220}
-                                            sizes="(max-width: 720px) 42vw, 180px"
-                                            alt=""
+                                        <Link
+                                            href={`/album/${album.publicId}`}
+                                            className="artist-album"
+                                        >
+                                            <div className="play-collection">
+                                                <Image
+                                                    src={
+                                                        album.imageUrl ||
+                                                        rockIt.SONG_PLACEHOLDER_IMAGE_URL
+                                                    }
+                                                    width={220}
+                                                    height={220}
+                                                    sizes="(max-width: 720px) 42vw, 180px"
+                                                    alt=""
+                                                />
+                                            </div>
+                                            <strong>{album.name}</strong>
+                                            <span>
+                                                {album.releaseDate?.slice(0, 4)}
+                                            </span>
+                                        </Link>
+                                        <CollectionPlay
+                                            id={album.publicId}
+                                            name={album.name}
                                         />
-                                        <strong>{album.name}</strong>
-                                        <span>
-                                            {album.releaseDate?.slice(0, 4)}
-                                        </span>
-                                    </Link>
+                                    </div>
                                 ))}
                             </div>
                         ) : undefined
@@ -304,10 +319,13 @@ export default function ArtistClient({
                             ).map((song, index) => (
                                 <li key={song.publicId}>
                                     <button
-                                        className="artist-track"
+                                        className="play-target artist-track"
                                         onClick={() =>
                                             song.downloaded
-                                                ? playArtistSongs(
+                                                ? toggleCurrent(
+                                                      song.publicId
+                                                  ) ||
+                                                  playArtistSongs(
                                                       songs,
                                                       song.publicId
                                                   )
@@ -321,15 +339,21 @@ export default function ArtistClient({
                                         <span className="artist-track-number">
                                             {index + 1}
                                         </span>
-                                        <Image
-                                            src={
-                                                song.imageUrl ||
-                                                rockIt.SONG_PLACEHOLDER_IMAGE_URL
-                                            }
-                                            width={44}
-                                            height={44}
-                                            alt=""
-                                        />
+                                        <PlaybackArt
+                                            chip
+                                            id={song.publicId}
+                                            disabled={!song.downloaded}
+                                        >
+                                            <Image
+                                                src={
+                                                    song.imageUrl ||
+                                                    rockIt.SONG_PLACEHOLDER_IMAGE_URL
+                                                }
+                                                width={44}
+                                                height={44}
+                                                alt=""
+                                            />
+                                        </PlaybackArt>
                                         <span className="artist-track-info">
                                             <strong>{song.name}</strong>
                                             <span>

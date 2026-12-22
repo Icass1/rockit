@@ -19,9 +19,9 @@ import { rockIt } from "@/lib/rockit/rockIt";
 import { useCoverflow } from "@/components/Home/hooks/useCoverflow";
 import { parseDominantColor } from "@/components/Home/hooks/useDominantColor";
 import { useHomeSubtitle } from "@/components/Home/hooks/useHomeSubtitle";
-import PlayButton from "@/components/Home/PlayButton";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 // Types
 
@@ -88,6 +88,7 @@ function CoverflowCardComponent({
 
     function handlePlay(e: React.MouseEvent): void {
         e.stopPropagation();
+        if (toggleCurrent(song.publicId)) return;
         void rockIt.queueManager.playRecommendedMediaAsync(song, card.queue);
     }
 
@@ -102,19 +103,56 @@ function CoverflowCardComponent({
             onOpenChange={onMenuOpenChange}
         >
             {/* Album art background — full card */}
-            <Image
-                src={song.imageUrl}
-                alt=""
-                fill
-                sizes={`${Math.ceil(cardSize)}px`}
-                className={`object-cover opacity-100 transition-opacity duration-500`}
-                draggable={false}
-                aria-hidden="true"
-            />
+            {isCenter ? (
+                <button
+                    type="button"
+                    className="play-target absolute inset-0"
+                    onClick={handlePlay}
+                    aria-label={
+                        !song.downloaded
+                            ? $vocabulary.CLICK_TO_DOWNLOAD
+                            : isThisPlaying
+                              ? $vocabulary.PAUSE_SONG_NAME.replace(
+                                    "{name}",
+                                    song.name
+                                )
+                              : $vocabulary.PLAY_SONG_NAME.replace(
+                                    "{name}",
+                                    song.name
+                                )
+                    }
+                >
+                    <PlaybackArt
+                        className="size-full"
+                        playing={isThisPlaying}
+                        download={!song.downloaded}
+                    >
+                        <Image
+                            src={song.imageUrl}
+                            alt=""
+                            fill
+                            sizes={`${Math.ceil(cardSize)}px`}
+                            className={`object-cover opacity-100 transition-opacity duration-500`}
+                            draggable={false}
+                            aria-hidden="true"
+                        />
+                    </PlaybackArt>
+                </button>
+            ) : (
+                <Image
+                    src={song.imageUrl}
+                    alt=""
+                    fill
+                    sizes={`${Math.ceil(cardSize)}px`}
+                    className={`object-cover opacity-100 transition-opacity duration-500`}
+                    draggable={false}
+                    aria-hidden="true"
+                />
+            )}
 
             {/* Dark gradient overlay — dark at bottom for text readability */}
             <div
-                className="absolute inset-0 rounded-[18px]"
+                className="pointer-events-none absolute inset-0 rounded-[18px]"
                 style={{
                     background:
                         "linear-gradient(to top, color-mix(in srgb, var(--theme-backdrop) 70%, transparent) 0%, color-mix(in srgb, var(--theme-backdrop) 30%, transparent) 40%, transparent 70%)",
@@ -124,7 +162,7 @@ function CoverflowCardComponent({
 
             {/* Content — visible only on center card */}
             {isCenter && (
-                <div className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between px-4 pb-4">
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between px-4 pb-4">
                     <div className="min-w-0 flex-1">
                         <span className="text-on-media/60 block text-[10px] font-semibold tracking-wider uppercase">
                             {card.eyebrow}
@@ -136,26 +174,6 @@ function CoverflowCardComponent({
                             {song.artists[0]?.name}
                         </span>
                     </div>
-
-                    <PlayButton
-                        isPlaying={!!isThisPlaying}
-                        download={!song.downloaded}
-                        onClick={handlePlay}
-                        size={42}
-                        label={
-                            !song.downloaded
-                                ? $vocabulary.CLICK_TO_DOWNLOAD
-                                : isThisPlaying
-                                  ? $vocabulary.PAUSE_SONG_NAME.replace(
-                                        "{name}",
-                                        song.name
-                                    )
-                                  : $vocabulary.PLAY_SONG_NAME.replace(
-                                        "{name}",
-                                        song.name
-                                    )
-                        }
-                    />
                 </div>
             )}
         </MediaContextMenu>

@@ -12,11 +12,13 @@ import {
     type FeaturedCollectionKey,
 } from "@rockit/shared";
 import { FeaturedArtwork } from "@rockit/ui";
+import { rockIt } from "@/lib/rockit/rockIt";
 import HomeMix from "@/components/Home/HomeMix";
 import ChartTracks from "@/components/Home/HomeSpotifyCharts";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
+import { CollectionPlay } from "@/components/ui/Playback/Playback";
 
 export default function HomeCollections({
     mixes,
@@ -61,7 +63,7 @@ export default function HomeCollections({
                 {entries.map(({ key, title, image, playlist }) => {
                     const content = (
                         <>
-                            <span className="group-aria-expanded:ring-primary relative block overflow-hidden rounded-lg group-aria-expanded:ring-2">
+                            <span className="play-collection group-aria-expanded:ring-primary relative block overflow-hidden rounded-lg group-aria-expanded:ring-2">
                                 {image === undefined ? (
                                     <FeaturedArtwork
                                         kind={key}
@@ -96,7 +98,7 @@ export default function HomeCollections({
                         </>
                     );
                     const classes =
-                        "group w-[clamp(5.5rem,10%,7rem)] shrink-0 rounded-lg text-left hover:text-primary";
+                        "play-target relative group w-[clamp(5.5rem,10%,7rem)] shrink-0 rounded-lg text-left hover:text-primary";
                     return playlist ? (
                         <MediaContextMenu
                             key={key}
@@ -112,20 +114,34 @@ export default function HomeCollections({
                             >
                                 {content}
                             </Link>
+                            <CollectionPlay id={key} name={title} />
                         </MediaContextMenu>
                     ) : (
-                        <button
-                            className={classes}
-                            key={key}
-                            type="button"
-                            title={title}
-                            aria-expanded={key === selected}
-                            onClick={() =>
-                                setSelected(key === selected ? undefined : key)
-                            }
-                        >
-                            {content}
-                        </button>
+                        <div key={key} className={classes}>
+                            <button
+                                className="group w-full text-left"
+                                type="button"
+                                title={title}
+                                aria-expanded={key === selected}
+                                onClick={() =>
+                                    setSelected(
+                                        key === selected ? undefined : key
+                                    )
+                                }
+                            >
+                                {content}
+                            </button>
+                            <CollectionPlay
+                                name={title}
+                                onPlay={() =>
+                                    void rockIt.queueManager.playHomeCollectionAsync(
+                                        key,
+                                        mixes.find((m) => m.period === key)
+                                            ?.tracks
+                                    )
+                                }
+                            />
+                        </div>
                     );
                 })}
             </div>

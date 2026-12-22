@@ -7,6 +7,7 @@ import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Image } from "expo-image";
 import { Animated, StyleSheet, Text } from "react-native";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import { PlaybackArt } from "@/components/Media/Playback";
 
 const CARD_WIDTH = 140;
 
@@ -29,12 +30,14 @@ const SongCard = memo(function SongCard({
     return (
         <Animated.View style={{ transform: [{ scale }], width: CARD_WIDTH }}>
             <MediaPressableWrapper media={song} allMedia={songs}>
-                <Image
-                    source={{ uri: song.imageUrl }}
-                    style={styles.image}
-                    contentFit="cover"
-                    transition={200}
-                />
+                <PlaybackArt id={song.publicId}>
+                    <Image
+                        source={{ uri: song.imageUrl }}
+                        style={styles.image}
+                        contentFit="cover"
+                        transition={200}
+                    />
+                </PlaybackArt>
                 <Text style={styles.name} numberOfLines={2}>
                     {song.name}
                 </Text>

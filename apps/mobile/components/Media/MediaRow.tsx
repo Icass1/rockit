@@ -10,6 +10,11 @@ import { StyleSheet, View } from "react-native";
 import { useOfflineArtwork } from "@/hooks/useOfflineArtwork";
 import { useVocabulary } from "@/lib/vocabulary";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import {
+    ChipArtwork,
+    CollectionPlay,
+    mediaTargets,
+} from "@/components/Media/Playback";
 
 interface MediaRowProps {
     media: TMedia | BaseSearchResultsItem;
@@ -23,6 +28,7 @@ function MediaRow({ media, rightElement }: MediaRowProps) {
     );
     const { vocabulary } = useVocabulary();
     const styles = useThemedStyles(createStyles);
+    const { id, collection } = mediaTargets(media);
     return (
         <MediaPressableWrapper
             media={media}
@@ -30,6 +36,15 @@ function MediaRow({ media, rightElement }: MediaRowProps) {
         >
             <View style={styles.container}>
                 <MediaIdentity
+                    artwork={
+                        id ? (
+                            <ChipArtwork
+                                id={id}
+                                uri={imageUrl}
+                                name={media.name}
+                            />
+                        ) : undefined
+                    }
                     title={media.name}
                     explicit={
                         media.type === "song" && !isSearchResult(media)
@@ -41,6 +56,9 @@ function MediaRow({ media, rightElement }: MediaRowProps) {
                     imageUrl={imageUrl}
                     round={media.type === "artist"}
                 />
+                {collection && (
+                    <CollectionPlay chip id={collection} name={media.name} />
+                )}
                 {rightElement && (
                     <View style={styles.rightElement}>{rightElement}</View>
                 )}

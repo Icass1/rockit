@@ -4,7 +4,7 @@ import { JSX } from "react";
 import Image from "next/image";
 import { useStore } from "@nanostores/react";
 import { ExplicitBadge } from "@rockit/ui";
-import { Bookmark, GripVertical, Pause, Play } from "lucide-react";
+import { Bookmark, GripVertical } from "lucide-react";
 import {
     getQueueItemDuration,
     type QueueItem,
@@ -16,6 +16,7 @@ import Artists from "@/components/Artists/Artists";
 import { OfflineIndicator } from "@/components/OfflineIndicator/OfflineIndicator";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import ProviderTag from "@/components/ProviderTag/ProviderTag";
+import { PlaybackArt } from "@/components/ui/Playback/Playback";
 
 export function QueueMedia({
     media,
@@ -35,7 +36,7 @@ export function QueueMedia({
     return (
         <div
             onClick={onClick}
-            className={`group flex cursor-grab items-center gap-x-2 rounded p-2 transition-colors active:cursor-grabbing ${
+            className={`play-target group flex cursor-grab items-center gap-x-2 rounded p-2 transition-colors active:cursor-grabbing ${
                 isCurrent ? "bg-accent/40" : "md:hover:bg-hover/40"
             } ${isDownloadable(media.media) && !media.media.downloaded && "pointer-events-none opacity-50"}`}
         >
@@ -50,19 +51,21 @@ export function QueueMedia({
             </div>
 
             <div className="relative shrink-0">
-                <Image
-                    draggable={false}
-                    src={
-                        media.media.imageUrl ||
-                        (media.media.type === "station"
-                            ? "/radio-placeholder.png"
-                            : rockIt.SONG_PLACEHOLDER_IMAGE_URL)
-                    }
-                    alt={media.media.name}
-                    className={`h-12 w-12 rounded object-cover ${isCurrent ? "brightness-50" : ""}`}
-                    width={100}
-                    height={100}
-                />
+                <PlaybackArt chip playing={isCurrent && $playing}>
+                    <Image
+                        draggable={false}
+                        src={
+                            media.media.imageUrl ||
+                            (media.media.type === "station"
+                                ? "/radio-placeholder.png"
+                                : rockIt.SONG_PLACEHOLDER_IMAGE_URL)
+                        }
+                        alt={media.media.name}
+                        className="h-12 w-12 rounded object-cover"
+                        width={100}
+                        height={100}
+                    />
+                </PlaybackArt>
                 {isCurrent && (
                     <div
                         data-queue-play-toggle
@@ -75,13 +78,7 @@ export function QueueMedia({
                                 rockIt.mediaPlayerManager.play();
                             }
                         }}
-                    >
-                        {$playing ? (
-                            <Pause className="text-foreground-strong h-5 w-5 fill-current" />
-                        ) : (
-                            <Play className="text-foreground-strong h-5 w-5 fill-current" />
-                        )}
-                    </div>
+                    ></div>
                 )}
             </div>
 

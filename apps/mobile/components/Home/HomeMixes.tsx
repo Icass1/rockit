@@ -21,6 +21,11 @@ import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 import ChartTracks from "@/components/Home/HomeSpotifyCharts";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import {
+    CollectionPlay,
+    PlaybackArt,
+    toggleCurrent,
+} from "@/components/Media/Playback";
 
 const mixArtwork = {
     daily: require("@rockit/ui/assets/home-mixes/daily.webp"),
@@ -68,6 +73,7 @@ function MixTracks({ tracks }: { tracks: AutoplayRecommendation[] }) {
                             accessibilityRole="button"
                             accessibilityLabel={`${action} · ${track.name} · ${artist}`}
                             onPress={() =>
+                                toggleCurrent(track.publicId) ||
                                 void rockIt.queueManager.playHomeMixAsync(
                                     tracks,
                                     entry
@@ -76,10 +82,14 @@ function MixTracks({ tracks }: { tracks: AutoplayRecommendation[] }) {
                             style={styles.track}
                         >
                             <View>
-                                <Image
-                                    source={track.imageUrl || PLACEHOLDER.song}
-                                    style={styles.trackImage}
-                                />
+                                <PlaybackArt id={track.publicId}>
+                                    <Image
+                                        source={
+                                            track.imageUrl || PLACEHOLDER.song
+                                        }
+                                        style={styles.trackImage}
+                                    />
+                                </PlaybackArt>
                                 {!track.downloaded && (
                                     <View style={styles.badge}>
                                         <Download
@@ -191,6 +201,15 @@ export default function HomeMixes({
                                     accessible={false}
                                 />
                             )}
+                            <CollectionPlay
+                                name={title}
+                                onPlay={() =>
+                                    void rockIt.queueManager.playHomeCollectionAsync(
+                                        key,
+                                        mixes.find((m) => m.key === key)?.tracks
+                                    )
+                                }
+                            />
                             {key === selected && (
                                 <View
                                     pointerEvents="none"
@@ -233,6 +252,10 @@ export default function HomeMixes({
                                 >
                                     <View style={styles.cover}>
                                         <FeaturedArtwork kind={key} size={88} />
+                                        <CollectionPlay
+                                            id={key}
+                                            name={playlist.name}
+                                        />
                                     </View>
                                     <Text
                                         style={styles.label}

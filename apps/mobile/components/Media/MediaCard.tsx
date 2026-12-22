@@ -10,6 +10,11 @@ import { Image } from "expo-image";
 import { StyleSheet, Text, View } from "react-native";
 import { useOfflineArtwork } from "@/hooks/useOfflineArtwork";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import {
+    CollectionPlay,
+    mediaTargets,
+    PlaybackArt,
+} from "@/components/Media/Playback";
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
@@ -27,6 +32,7 @@ const MediaCardInner = memo(function MediaCardInner({
         isSearchResult(media) ? undefined : media.publicId,
         media.imageUrl
     );
+    const { id, collection } = mediaTargets(media);
     return (
         <MediaPressableWrapper
             media={media}
@@ -34,11 +40,21 @@ const MediaCardInner = memo(function MediaCardInner({
             allMedia={!isSearchResult(media) ? [media] : []}
         >
             <View style={styles.container}>
-                <Image
-                    source={imageUrl}
-                    style={[styles.image, aspectRatio !== 1 && { aspectRatio }]}
-                    contentFit="cover"
-                />
+                <View>
+                    <PlaybackArt id={id}>
+                        <Image
+                            source={imageUrl}
+                            style={[
+                                styles.image,
+                                aspectRatio !== 1 && { aspectRatio },
+                            ]}
+                            contentFit="cover"
+                        />
+                    </PlaybackArt>
+                    {collection && (
+                        <CollectionPlay id={collection} name={media.name} />
+                    )}
+                </View>
                 <View style={styles.info}>
                     <Text style={styles.title} numberOfLines={2}>
                         {media.name}

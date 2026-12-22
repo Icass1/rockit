@@ -11,6 +11,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
+import { PlaybackArt, toggleCurrent } from "@/components/Media/Playback";
 
 export default function ChartTracks({
     chart,
@@ -83,12 +84,13 @@ export default function ChartTracks({
                         const action = item.downloaded
                             ? vocabulary.PLAY
                             : vocabulary.DOWNLOAD;
-                        const Icon = item.downloaded ? Play : Download;
+
                         return (
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={`${action} · ${item.name} · ${artist}`}
                                 onPress={() =>
+                                    toggleCurrent(item.publicId) ||
                                     void rockIt.queueManager.playSpotifyChartAsync(
                                         data,
                                         item
@@ -97,22 +99,26 @@ export default function ChartTracks({
                                 style={styles.card}
                             >
                                 <View>
-                                    <MediaArtwork
-                                        uri={item.imageUrl}
-                                        label={item.name}
-                                        size={108}
-                                    />
+                                    <PlaybackArt id={item.publicId}>
+                                        <MediaArtwork
+                                            uri={item.imageUrl}
+                                            label={item.name}
+                                            size={108}
+                                        />
+                                    </PlaybackArt>
                                     {chart.key !== "new-music-spain" && (
                                         <Text style={styles.rank}>
                                             {index + 1}
                                         </Text>
                                     )}
-                                    <View style={styles.trackAction}>
-                                        <Icon
-                                            size={14}
-                                            color={styles.rank.color}
-                                        />
-                                    </View>
+                                    {!item.downloaded && (
+                                        <View style={styles.trackAction}>
+                                            <Download
+                                                size={14}
+                                                color={styles.rank.color}
+                                            />
+                                        </View>
+                                    )}
                                 </View>
                                 <Text
                                     style={styles.songTitle}

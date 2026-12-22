@@ -9,6 +9,7 @@ import { Http } from "@/lib/api/browser";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 export default function ChartTracks({
     chart,
@@ -67,21 +68,25 @@ export default function ChartTracks({
                         const action = track.downloaded
                             ? vocabulary.PLAY
                             : vocabulary.DOWNLOAD;
-                        const Icon = track.downloaded ? Play : Download;
+
                         return (
                             <button
                                 key={track.providerUrl}
                                 type="button"
                                 aria-label={`${action} · ${track.name} · ${artist}`}
                                 onClick={() =>
+                                    toggleCurrent(track.publicId) ||
                                     void rockIt.queueManager.playSpotifyChartAsync(
                                         data,
                                         track
                                     )
                                 }
-                                className="group w-28 shrink-0 rounded-md text-left sm:w-32"
+                                className="play-target group w-28 shrink-0 rounded-md text-left sm:w-32"
                             >
-                                <span className="relative block">
+                                <PlaybackArt
+                                    id={track.publicId}
+                                    download={!track.downloaded}
+                                >
                                     <RecommendationArtwork
                                         src={track.imageUrl}
                                         size={144}
@@ -92,13 +97,7 @@ export default function ChartTracks({
                                             {index + 1}
                                         </span>
                                     )}
-                                    <span className="absolute right-1 bottom-1 grid size-7 place-items-center rounded-full bg-black/75 text-white">
-                                        <Icon
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
-                                    </span>
-                                </span>
+                                </PlaybackArt>
                                 <span className="mt-1.5 block truncate text-sm font-medium group-hover:underline">
                                     {track.name}
                                 </span>

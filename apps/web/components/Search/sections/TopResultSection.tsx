@@ -4,8 +4,10 @@ import { useEffect, useRef, type JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { BaseSearchResultsItem } from "@rockit/shared";
-import { rockIt } from "@/lib/rockit/rockIt";
+import {
+    getSearchPlaybackId,
+    type BaseSearchResultsItem,
+} from "@rockit/shared";
 import {
     artistPageUrl,
     rememberArtistPortrait,
@@ -13,7 +15,7 @@ import {
 } from "@/lib/services/artistService";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import SearchResultCard from "@/components/Search/SearchResultCard";
-import SearchSongPlayButton from "@/components/Search/SearchSongPlayButton";
+import { PlaybackArt } from "@/components/ui/Playback/Playback";
 
 export default function TopResultSection({
     media,
@@ -37,6 +39,7 @@ export default function TopResultSection({
         video: vocabulary.VIDEO,
         radio: vocabulary.RADIO,
     };
+    const id = getSearchPlaybackId(media);
     const artwork = (
         <Image
             src={media.imageUrl?.trim() || "/logo-banner.png"}
@@ -112,30 +115,11 @@ export default function TopResultSection({
                 <SearchResultCard media={media} featured>
                     <div className="flex items-center gap-5 md:gap-6">
                         <div className="relative shrink-0">
-                            {artwork}
-                            <SearchSongPlayButton song={media} />
+                            <PlaybackArt chip id={id} disabled={!id}>
+                                {artwork}
+                            </PlaybackArt>
                         </div>
-                        <div className="min-w-0 flex-1">
-                            {details}
-                            {media.type === "radio" && (
-                                <button
-                                    type="button"
-                                    onClick={(event) => {
-                                        event.stopPropagation();
-                                        const id =
-                                            media.publicId ??
-                                            media.url?.split("/").pop();
-                                        if (id)
-                                            void rockIt.stationManager.playStationByPublicId(
-                                                id
-                                            );
-                                    }}
-                                    className="bg-primary text-primary-foreground focus-visible:outline-foreground-strong mt-4 min-h-11 rounded-full px-5 font-semibold focus-visible:outline-2"
-                                >
-                                    {vocabulary.PLAY}
-                                </button>
-                            )}
-                        </div>
+                        <div className="min-w-0 flex-1">{details}</div>
                     </div>
                 </SearchResultCard>
             )}

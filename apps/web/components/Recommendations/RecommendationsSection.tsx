@@ -18,6 +18,7 @@ import ContextMenuContent from "@/components/ui/ContextMenu/Content";
 import ContextMenu from "@/components/ui/ContextMenu/ContextMenu";
 import ContextMenuOption from "@/components/ui/ContextMenu/Option";
 import ContextMenuTrigger from "@/components/ui/ContextMenu/Trigger";
+import { PlaybackArt, toggleCurrent } from "@/components/ui/Playback/Playback";
 
 /** Queue identifier used when playing straight from a recommendation card
  * (BentoSection uses "bento" the same way). */
@@ -63,6 +64,7 @@ function KnownSongCard({
         >
             <RecommendationCard
                 name={$song.name}
+                id={$song.publicId}
                 imageUrl={$song.imageUrl}
                 artistNames={$song.artists.map((a): string => a.name)}
                 dimmed={!downloaded}
@@ -114,6 +116,7 @@ function DiscoverCard({ item }: { item: BaseSearchResultsItem }): JSX.Element {
     const card = (
         <RecommendationCard
             name={item.name}
+            id={item.publicId}
             imageUrl={item.imageUrl}
             artworkProvider={item.provider}
             artistNames={item.artists.map((a): string => a.name)}
@@ -160,6 +163,7 @@ function DiscoverCard({ item }: { item: BaseSearchResultsItem }): JSX.Element {
 }
 
 function RecommendationCard({
+    id,
     name,
     imageUrl,
     artworkProvider = "",
@@ -168,6 +172,7 @@ function RecommendationCard({
     hint,
     onClick,
 }: {
+    id?: string | null;
     name: string;
     imageUrl: string;
     artworkProvider?: string;
@@ -179,18 +184,22 @@ function RecommendationCard({
     const vocabulary = useVocabulary();
     return (
         <div
-            className={`group relative w-36 flex-none cursor-pointer transition md:w-48 md:hover:scale-105 ${dimmed ? "opacity-50" : ""}`}
-            onClick={onClick}
+            className={`play-target group relative w-36 flex-none cursor-pointer md:w-48 ${dimmed ? "opacity-50" : ""}`}
+            onClick={() => {
+                if (!toggleCurrent(id)) onClick?.();
+            }}
         >
-            <RecommendationArtwork
-                src={imageUrl}
-                provider={artworkProvider}
-                artist={artistNames[0]}
-                track={name}
-                size={350}
-                className="aspect-square w-full rounded-lg object-cover select-none"
-                alt={vocabulary.COVER_OF.replace("{name}", name)}
-            />
+            <PlaybackArt id={id} download={dimmed}>
+                <RecommendationArtwork
+                    src={imageUrl}
+                    provider={artworkProvider}
+                    artist={artistNames[0]}
+                    track={name}
+                    size={350}
+                    className="aspect-square w-full rounded-lg object-cover select-none"
+                    alt={vocabulary.COVER_OF.replace("{name}", name)}
+                />
+            </PlaybackArt>
             {hint && (
                 <p className="border-foreground-strong bg-backdrop text-foreground-strong absolute top-1/2 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 rounded-md border px-2 py-1 text-center text-sm font-semibold group-hover:block">
                     {hint}

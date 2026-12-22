@@ -192,9 +192,7 @@
     object-fit: cover;
     transition: transform 0.2s ease;
 }
-.artist-album:hover img {
-    transform: translateY(-4px);
-}
+
 .artist-album strong {
     font-size: 15px;
     font-weight: 550;
@@ -349,7 +347,7 @@
     padding-block: 6px 16px;
     scroll-snap-type: x proximity;
 }
-.artist-local-albums .artist-album {
+.artist-local-albums .artist-release-target {
     flex: 0 0 clamp(140px, 17vw, 180px);
     scroll-snap-align: start;
 }
@@ -630,9 +628,7 @@
     object-fit: cover;
     transition: transform 0.2s ease;
 }
-.artist-metadata-row:hover .artist-release-art img {
-    transform: scale(1.035);
-}
+
 .artist-release-initial {
     display: grid;
     place-items: center;

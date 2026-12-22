@@ -16,7 +16,7 @@ export default function ReleaseArtwork({
     const source =
         imageUrl && !failed ? imageUrl : rockIt.ALBUM_PLACEHOLDER_IMAGE_URL;
     return (
-        <span className="artist-release-art" aria-hidden>
+        <span className="artist-release-art play-collection" aria-hidden>
             {!unavailable ? (
                 <Image
                     src={source}

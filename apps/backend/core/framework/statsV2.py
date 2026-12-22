@@ -19,6 +19,50 @@ logger = getLogger(__name__)
 
 class StatsV2:
     @staticmethod
+    async def get_summary_async(
+        session: AsyncSession,
+        user_id: int,
+        start_date: datetime,
+        end_date: datetime,
+        timezone_offset_minutes: int = 0,
+    ) -> Result[StatsV2SummaryResponse]:
+        """Load the shared summary without building rankings or charts."""
+        summary = await StatsV2Access.get_summary_async(
+            session=session, user_id=user_id, start_date=start_date, end_date=end_date
+        )
+        if summary.is_not_ok():
+            logger.error(f"Error getting stats summary: {summary.info()}")
+            return Result(code=summary.code(), message=summary.message())
+        streak_result = await StatsV2Access.get_current_streak_async(
+            session=session, user_id=user_id, timezone_offset_minutes=timezone_offset_minutes
+        )
+        if streak_result.is_not_ok():
+            logger.error(f"Error getting stats streak: {streak_result.info()}")
+            return Result(code=streak_result.code(), message=streak_result.message())
+        s: StatsV2SummaryData = summary.result()
+        return Result[StatsV2SummaryResponse].ok(
+            StatsV2SummaryResponse(
+                uniqueMediasListened=s.unique_medias_listened,
+                uniqueSongsListened=s.unique_songs_listened,
+                uniqueVideosListened=s.unique_videos_listened,
+                totalListenSessions=s.total_sessions,
+                totalPlayTimeMs=s.total_play_time_ms,
+                totalPlayTimeMinutes=round(s.total_play_time_minutes, 1),
+                avgPlayTimePerMediaMs=round(s.avg_play_time_per_media_ms, 2),
+                currentStreak=streak_result.result() or 0,
+            )
+        )
+
+    @staticmethod
+    async def get_weekly_summary_async(
+        session: AsyncSession, user_id: int
+    ) -> Result[StatsV2SummaryResponse]:
+        start, end = parse_range(range_value="7d")
+        return await StatsV2.get_summary_async(
+            session=session, user_id=user_id, start_date=start, end_date=end
+        )
+
+    @staticmethod
     async def get_user_stats_async(
         session: AsyncSession,
         user_id: int,
@@ -45,17 +89,15 @@ class StatsV2:
                     start_date = first_date
 
         try:
-            summary_result: Result[StatsV2SummaryData] = await StatsV2Access.get_summary_async(
+            summary_result = await StatsV2.get_summary_async(
                 session=session,
                 user_id=user_id,
                 start_date=start_date,
                 end_date=end_date,
+                timezone_offset_minutes=timezone_offset_minutes,
             )
             if summary_result.is_not_ok():
-                logger.error(f"Error getting v2 stats summary: {summary_result.info()}")
                 return Result(code=summary_result.code(), message=summary_result.message())
-
-            s: StatsV2SummaryData = summary_result.result()
 
             minutes_result: Result[
                 list[StatsMinutesEntryResponse]
@@ -112,11 +154,6 @@ class StatsV2:
                 end_date=end_date,
                 timezone_offset_minutes=timezone_offset_minutes,
             )
-            streak_result: Result[int] = await StatsV2Access.get_current_streak_async(
-                session=session,
-                user_id=user_id,
-                timezone_offset_minutes=timezone_offset_minutes,
-            )
             dependent_results = (
                 ("minutes", minutes_result),
                 ("top songs", top_songs_result),
@@ -124,7 +161,6 @@ class StatsV2:
                 ("top artists", top_artists_result),
                 ("top albums", top_albums_result),
                 ("heatmap", heatmap_result),
-                ("streak", streak_result),
             )
             for result_name, dependent_result in dependent_results:
                 if dependent_result.is_not_ok():
@@ -145,16 +181,7 @@ class StatsV2:
                 return Result(code=insights_result.code(), message=insights_result.message())
 
             response = UserStatsV2Response(
-                summary=StatsV2SummaryResponse(
-                    uniqueMediasListened=s.unique_medias_listened,
-                    uniqueSongsListened=s.unique_songs_listened,
-                    uniqueVideosListened=s.unique_videos_listened,
-                    totalListenSessions=s.total_sessions,
-                    totalPlayTimeMs=s.total_play_time_ms,
-                    totalPlayTimeMinutes=round(s.total_play_time_minutes, 1),
-                    avgPlayTimePerMediaMs=round(s.avg_play_time_per_media_ms, 2),
-                    currentStreak=streak_result.result() or 0,
-                ),
+                summary=summary_result.result(),
                 minutes=minutes_result.result() or [],
                 topSongs=top_songs_result.result() or [],
                 topVideos=top_videos_result.result() or [],

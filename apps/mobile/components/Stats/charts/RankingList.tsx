@@ -5,21 +5,21 @@ import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Image } from "expo-image";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTypedRouter } from "@/lib/useTypedRouter";
+import { useVocabulary } from "@/lib/vocabulary";
 
 interface RankingListProps {
     items: StatsRankedItemResponse[];
     showImages?: boolean;
-    valueLabel?: string;
     maxItems?: number;
 }
 
 export default function RankingList({
     items,
     showImages = false,
-    valueLabel = "",
     maxItems,
 }: RankingListProps) {
     const styles = useThemedStyles(createStyles);
+    const { vocabulary } = useVocabulary();
     const { push } = useTypedRouter();
 
     const displayItems = useMemo(() => {
@@ -64,12 +64,14 @@ export default function RankingList({
                     />
                 </View>
                 <Text style={styles.value}>
-                    {item.value}
-                    {valueLabel}
+                    {vocabulary.TIME_MINUTES.replace(
+                        "{n}",
+                        String(Math.round(item.value / 60000))
+                    )}
                 </Text>
             </Pressable>
         ),
-        [handlePress, maxValue, showImages, valueLabel, styles]
+        [handlePress, maxValue, showImages, vocabulary, styles]
     );
 
     const keyExtractor = useCallback(
@@ -142,7 +144,7 @@ const createStyles = (theme: DesignTheme) =>
             borderRadius: 3,
         },
         value: {
-            width: 32,
+            minWidth: 32,
             fontSize: theme.typography.caption,
             color: theme.legacy.gray600,
             textAlign: "right",

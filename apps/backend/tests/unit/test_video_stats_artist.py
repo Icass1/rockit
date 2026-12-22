@@ -11,7 +11,6 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Executable
 
-from core.access.statsAccess import StatsAccess
 from core.access.statsV2Access import StatsV2Access
 from core.framework.media.image import Image
 
@@ -74,11 +73,8 @@ def catalog(monkeypatch: pytest.MonkeyPatch) -> Iterator[AsyncMock]:
     engine.dispose()
 
 
-@pytest.mark.parametrize("access", [StatsAccess, StatsV2Access])
-async def test_video_rankings_credit_every_core_artist_in_order(
-    catalog: AsyncMock, access: type[StatsAccess] | type[StatsV2Access]
-) -> None:
-    result = await access.get_top_videos_async(
+async def test_video_rankings_credit_every_core_artist_in_order(catalog: AsyncMock) -> None:
+    result = await StatsV2Access.get_top_videos_async(
         session=catalog,
         user_id=42,
         start_date=datetime(2026, 11, 1, tzinfo=UTC),
@@ -91,5 +87,5 @@ async def test_video_rankings_credit_every_core_artist_in_order(
         ("video-one", "Actual Artist, Second Artist"),
         ("video-two", "Second Artist"),
     ]
-    assert [video.value for video in videos] == ([2, 1] if access is StatsAccess else [5000, 1000])
+    assert [video.value for video in videos] == [5000, 1000]
     catalog.execute.assert_awaited_once()

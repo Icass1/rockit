@@ -1,6 +1,5 @@
 """Home summaries use batched full-graph counts, independent of loaded children."""
 
-from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -9,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.collectionAccess import CollectionAccess
 from core.access.recommendationAccess import RecommendationAccess
 from core.access.statsAccess import StatsAccess
+from core.access.statsV2Access import StatsV2Access, StatsV2SummaryData
 from core.access.userLikedMediaAccess import UserLikedMediaAccess
 from core.framework.media.media import Media
 from core.framework.stats import Stats
@@ -34,10 +34,14 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     recent = AsyncMock(return_value=Result[list[str]].ok(recent_list))
     monkeypatch.setattr(StatsAccess, "get_recently_played_songs_async", recent)
     monkeypatch.setattr(
-        StatsAccess, "get_summary_async", AsyncMock(return_value=Result[dict[str, Any]].ok({}))
+        StatsV2Access,
+        "get_summary_async",
+        AsyncMock(
+            return_value=Result[StatsV2SummaryData].ok(StatsV2SummaryData(0, 0, 0, 0, 0, 0, 0))
+        ),
     )
     monkeypatch.setattr(
-        StatsAccess, "get_current_streak_async", AsyncMock(return_value=Result[int].ok(0))
+        StatsV2Access, "get_current_streak_async", AsyncMock(return_value=Result[int].ok(0))
     )
     for name in ["get_community_top_media_ids_async", "get_mood_song_ids_async"]:
         monkeypatch.setattr(

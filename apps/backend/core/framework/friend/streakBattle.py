@@ -36,6 +36,6 @@ class StreakBattle:
 
     @staticmethod
     async def get_streak_for_user_async(session: AsyncSession, user_id: int) -> Result[int]:
-        from core.access.statsAccess import StatsAccess as sa
+        from core.access.statsV2Access import StatsV2Access
 
-        return await sa.get_current_streak_async(session=session, user_id=user_id)
+        return await StatsV2Access.get_current_streak_async(session=session, user_id=user_id)

@@ -11,7 +11,7 @@ export const getInitialLibrary = cache(
         const [session, library, stats] = await Promise.all([
             getUserInServer(),
             ServerHttp.getUserLibraryMedias(),
-            ServerHttp.getUserStats({
+            ServerHttp.getUserStatsV2({
                 range: "30d",
                 start: null,
                 end: null,

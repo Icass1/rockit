@@ -29,7 +29,6 @@ from core.responses.searchResponse import (
     SearchResultsResponse,
 )
 from core.responses.songListResponse import SongListResponse
-from core.responses.userStatsResponse import UserStatsResponse
 from core.responses.userStatsV2Response import UserStatsV2Response
 from logger import getLogger
 from result import Result, ResultCode
@@ -42,7 +41,6 @@ _module_search_call_count: int = 0
 logger: Logger = getLogger(__name__)
 
 TMedia = TypeVar("TMedia")
-TStatsResponse = TypeVar("TStatsResponse", UserStatsResponse, UserStatsV2Response)
 
 
 class _SongAndVideoList(BaseModel):
@@ -188,8 +186,8 @@ class Media:
 
     @staticmethod
     async def attach_stats_playables_async(
-        session: AsyncSession, response: TStatsResponse
-    ) -> Result[TStatsResponse]:
+        session: AsyncSession, response: UserStatsV2Response
+    ) -> Result[UserStatsV2Response]:
         """Batch-load the playable media behind a stats response's top songs and videos
         (two queries) so clients can queue them without one request per item."""
 

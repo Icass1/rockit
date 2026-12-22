@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     YOUTUBE_COOLDOWN_SECONDS: float = 900.0
     # Measure stored songs' loudness in the background for playback normalization.
     LOUDNESS_ANALYSIS_ENABLED: bool = True
+    # A UTC day on which the backend was down for at least this share of the day
+    # never breaks a listening streak.
+    STREAK_FORGIVENESS_DOWNTIME_RATIO: float = Field(default=0.25, gt=0, le=1)
 
     @field_validator("YTDLP_PROXIES", mode="before")
     @classmethod

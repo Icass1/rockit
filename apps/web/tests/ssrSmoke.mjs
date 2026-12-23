@@ -104,10 +104,13 @@ try {
         "/recommendation/for-you?external=false",
         "/recommendation/for-you?external=true&mix=daily",
         "/recommendation/for-you?external=true&mix=weekly",
-        "/spotify_scrapper/charts",
     ])
         assert.equal(state.calls[route], 1, route);
-    assert.equal(state.calls["/spotify_scrapper/charts/spain"], undefined);
+    assert.equal(state.calls["/spotify_scrapper/charts"], undefined);
+    for (const key of ["spain", "global", "new-music-spain"]) {
+        assert.ok(html.includes(`href="/playlist/chart/${key}"`));
+        assert.equal(state.calls[`/spotify_scrapper/charts/${key}`], undefined);
+    }
     const emptyResponse = await fetch(`http://127.0.0.1:${frontend}/`, {
         headers: { cookie: "session_id=fixture-empty" },
         signal: AbortSignal.timeout(15000),

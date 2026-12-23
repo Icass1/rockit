@@ -13,3 +13,7 @@ export function getSpotifyChartTitle(
 ) {
     return vocabulary[titles[key]];
 }
+
+export const spotifyChartKeys = Object.keys(
+    titles
+) as readonly SpotifyChartKey[];

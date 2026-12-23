@@ -1468,3 +1468,25 @@ test("Folder playback includes descendants once and skips unrelated collections"
     manager.toggleFolder("root", state);
     assert.equal(toggled, true);
 });
+
+test("Chart hover and navigation share requests, allow retry and isolate accounts", async () => {
+    const e = setup();
+    let username = "one";
+    e.runtime.userManager.sessionAtom = { get: () => ({ username }) };
+    const request = e.queue.loadSpotifyChart("spain");
+    assert.equal(e.queue.loadSpotifyChart("spain"), request);
+    e.take("getSpotifyChart").resolve(ok({ tracks: [], songs: [] }));
+    await request;
+    assert.equal(e.queue.loadSpotifyChart("spain"), request);
+    const retry = e.queue.loadSpotifyChart("spain", true);
+    assert.notEqual(request, retry);
+    e.take("getSpotifyChart").resolve(
+        ok({ tracks: [song("test")], songs: [] })
+    );
+    await retry;
+    assert.equal(e.queue.loadSpotifyChart("spain"), retry);
+    username = "two";
+    assert.notEqual(e.queue.loadSpotifyChart("spain"), retry);
+    e.take("getSpotifyChart").resolve(ok({ tracks: [], songs: [] }));
+    assert.equal(e.requests.length, 0);
+});

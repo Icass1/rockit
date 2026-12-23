@@ -6,11 +6,11 @@ import {
     getHomeMixTrack,
     getMediaArtistsString,
     getSpotifyChartTitle,
+    spotifyChartKeys,
     type AutoplayRecommendation,
     type BaseSongWithAlbumResponse,
     type FeaturedCollectionKey,
     type SongListResponse,
-    type SpotifyChartSummary,
 } from "@rockit/shared";
 import { FeaturedArtwork, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Download, Play } from "@rockit/ui/icons";
@@ -19,7 +19,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
-import ChartTracks from "@/components/Home/HomeSpotifyCharts";
 import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
 import {
     CollectionPlay,
@@ -114,13 +113,12 @@ export default function HomeMixes({
     familiar,
     daily,
     weekly,
-    charts,
     featuredLists,
 }: {
     familiar: BaseSongWithAlbumResponse[];
     daily?: SongListResponse;
     weekly?: SongListResponse;
-    charts: SpotifyChartSummary[];
+
     featuredLists: FeaturedCollectionKey[];
 }) {
     const { vocabulary } = useVocabulary();
@@ -148,7 +146,7 @@ export default function HomeMixes({
     });
     const mixesAndLinks = [
         ...mixes.map((item) => ({ ...item, mark: true })),
-        ...charts.map(({ key }) => ({
+        ...spotifyChartKeys.map((key) => ({
             key,
             title: getSpotifyChartTitle(key, vocabulary),
             image: undefined,
@@ -156,7 +154,7 @@ export default function HomeMixes({
         })),
     ];
     const mix = mixes.find((item) => item.key === selected);
-    const chart = charts.find((item) => item.key === selected);
+
     if (!mixesAndLinks.length && !featuredLists.length) return null;
     return (
         <View style={styles.shelf}>
@@ -170,9 +168,13 @@ export default function HomeMixes({
                         key={key}
                         accessibilityRole="button"
                         accessibilityLabel={title}
-                        aria-expanded={key === selected}
+                        aria-expanded={mark ? key === selected : undefined}
                         onPress={() =>
-                            setSelected(key === selected ? undefined : key)
+                            mark
+                                ? setSelected(
+                                      key === selected ? undefined : key
+                                  )
+                                : router.push("/playlist/chart/" + key)
                         }
                         style={styles.card}
                     >
@@ -272,7 +274,6 @@ export default function HomeMixes({
                 })}
             </ScrollView>
             {mix && <MixTracks key={mix.key} tracks={mix.tracks} />}
-            {chart && <ChartTracks key={chart.key} chart={chart} />}
         </View>
     );
 }

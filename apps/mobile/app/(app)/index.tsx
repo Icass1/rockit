@@ -108,15 +108,6 @@ export default function HomeScreen() {
     }
 
     const featuredLists = homeFeaturedCollectionKeys(data);
-    const hasCollections = Boolean(
-        data.dailyMix?.songs.length ||
-        data.dailyMix?.discover.length ||
-        data.weeklyMix?.songs.length ||
-        data.weeklyMix?.discover.length ||
-        data.spotifyCharts.length ||
-        featuredLists.length
-    );
-
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScrollView
@@ -147,15 +138,12 @@ export default function HomeScreen() {
                         title={vocabulary.QUICK_SELECTIONS}
                         entries={data.quickSelections}
                         collections={
-                            hasCollections ? (
-                                <HomeMixes
-                                    familiar={data.songsByTimePlayed}
-                                    daily={data.dailyMix}
-                                    weekly={data.weeklyMix}
-                                    charts={data.spotifyCharts}
-                                    featuredLists={featuredLists}
-                                />
-                            ) : null
+                            <HomeMixes
+                                familiar={data.songsByTimePlayed}
+                                daily={data.dailyMix}
+                                weekly={data.weeklyMix}
+                                featuredLists={featuredLists}
+                            />
                         }
                     />
                     <HomeCoverGrid

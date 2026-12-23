@@ -1826,15 +1826,67 @@ export class BaseQueueManager {
         }
     }
 
-    /** Fetch a chart only on explicit play. Ignore late responses after another selection. */
+    // Hover, direct play and navigation share the same request within a session.
+    private readonly chartRequests = new Map<
+        string,
+        {
+            account: string | undefined;
+            expires: number;
+            request: ReturnType<
+                ReturnType<typeof getRockIt>["http"]["getSpotifyChart"]
+            >;
+        }
+    >();
+
+    loadSpotifyChart(key: string, retry = false) {
+        const { http, userManager } = getRockIt();
+        const account = userManager.sessionAtom.get()?.username;
+        const cached = this.chartRequests.get(key);
+        if (
+            cached &&
+            cached.account === account &&
+            (cached.expires === Infinity ||
+                (!retry && cached.expires > Date.now()))
+        )
+            return cached.request;
+        const entry = {
+            account,
+            expires: Infinity,
+            request: http.getSpotifyChart(key),
+        };
+        this.chartRequests.set(key, entry);
+        void entry.request.then(
+            (response) => {
+                entry.expires =
+                    Date.now() +
+                    (response.isOk() && response.result.tracks.length
+                        ? 30000
+                        : 10000);
+            },
+            () => {
+                entry.expires = Date.now() + 10000;
+            }
+        );
+        return entry.request;
+    }
+
     async playHomeCollectionAsync(
         key: string,
         tracks?: AutoplayRecommendation[]
     ): Promise<void> {
         if (tracks) return this.playHomeMixAsync(tracks);
         const current = this._beginPlaybackSelection();
-        const { http, notificationManager } = getRockIt();
-        const response = await http.getSpotifyChart(key);
+        const { notificationManager, vocabularyManager } = getRockIt();
+        const response = await this.loadSpotifyChart(key).catch(
+            () => undefined
+        );
+        if (!response) {
+            if (current())
+                notificationManager.notifyError(
+                    vocabularyManager.vocabulary.HOME_CHART_UNAVAILABLE
+                );
+            return;
+        }
         if (!current()) return;
         if (!response.isOk()) {
             notificationManager.notifyError(response.message);

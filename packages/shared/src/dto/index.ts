@@ -792,6 +792,10 @@ export {
     type SpotifyExternalImageResponse,
 } from "./spotifyExternalImageResponse";
 export {
+    SpotifyPreviewResponseSchema,
+    type SpotifyPreviewResponse,
+} from "./spotifyPreviewResponse";
+export {
     SpotifyScrapperAlbumResponseSchema,
     type SpotifyScrapperAlbumResponse,
 } from "./spotifyScrapperAlbumResponse";

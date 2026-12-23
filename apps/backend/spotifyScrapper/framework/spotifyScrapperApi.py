@@ -1,5 +1,7 @@
+import re
 from collections.abc import Awaitable, Callable, Sequence
 
+from cachetools import TTLCache
 from spotify_scraper import AsyncSpotifyClient
 from spotify_scraper.batch import BatchItem
 from spotify_scraper.errors import RateLimitedError
@@ -39,6 +41,7 @@ from spotifyScrapper.framework.models.spotifyScrapperApi import (
     ScrappedTrack,
 )
 from spotifyScrapper.framework.spotifyScrapperTransport import SpotifyScrapperTransport
+from spotifyScrapper.responses.spotifyPreviewResponse import SpotifyPreviewResponse
 
 logger = getLogger(__name__)
 
@@ -138,6 +141,7 @@ def _search_results_to_scrapped(sr: ScraperSearchResults) -> ScrappedSearchResul
 
 class SpotifyScrapperApi:
     def __init__(self) -> None:
+        self._previews = TTLCache[str, SpotifyPreviewResponse](maxsize=2048, ttl=900)
         self._active_operations = 0
         self._transport: SpotifyScrapperTransport | None = None
         self._client: AsyncSpotifyClient | None = None
@@ -275,9 +279,32 @@ class SpotifyScrapperApi:
 
         return await self._run_async(operation="public chart", fetch=fetch, background=True)
 
+    def _remember_preview(self, spotify_id: str, url: str | None) -> SpotifyPreviewResponse:
+        if not url or not re.fullmatch(
+            r"https://(?:p|audio-preview)\.scdn\.co/mp3-preview/[A-Za-z0-9]+(?:\?[^\s]*)?", url
+        ):
+            url = None
+        preview = SpotifyPreviewResponse(previewUrl=url)
+        self._previews[spotify_id] = preview
+        return preview
+
+    async def preview_async(self, spotify_id: str) -> Result[SpotifyPreviewResponse]:
+        cached = self._previews.get(spotify_id)
+        if cached is not None:
+            return Result(code=ResultCode.OK, message="OK", result=cached)
+
+        async def fetch(client: AsyncSpotifyClient) -> SpotifyPreviewResponse:
+            track = await client.get_track(spotify_id)
+            return self._remember_preview(spotify_id, track.preview_url)
+
+        return await self._run_async(operation="preview", fetch=fetch, background=True)
+
     async def search_async(self, query: str, limit: int = 10) -> Result[ScrappedSearchResults]:
         async def fetch(client: AsyncSpotifyClient) -> ScrappedSearchResults:
             results = await client.search(query, limit=limit)
+            for track in results.tracks:
+                if track.preview_url:
+                    self._remember_preview(track.id, track.preview_url)
             return _search_results_to_scrapped(results)
 
         return await self._run_async(operation="search", fetch=fetch)

@@ -5,10 +5,12 @@ import {
 } from "@rockit/shared";
 import type { SearchMediaType, SearchProviderState } from "@/models/search";
 import { Http } from "@/lib/http";
+import { SearchPreview } from "@/lib/managers/searchPreview";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
 
 export class SearchManager {
+    readonly preview = new SearchPreview();
     private _inputAtom = createAtom<string>("");
     private _queryAtom = createAtom<string>("");
     private _searchingAtom = createAtom<boolean>(false);

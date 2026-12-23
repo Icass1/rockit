@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type JSX, type ReactNode } from "react";
+import { useEffect, useRef, type JSX, type ReactNode } from "react";
 import Link from "next/link";
 import { useStore } from "@nanostores/react";
 import {
@@ -30,6 +30,12 @@ export default function SearchResultCard({
     const sources = rockIt.searchManager.getSources(media);
     const collectionPath = getSearchCollectionPath(media);
     const playing = useRef(false);
+    const cancelPreview = useRef<(() => void) | undefined>(undefined);
+    const previewable = media.type === "song" && !getSearchPlaybackId(media);
+    useEffect(
+        () => () => cancelPreview.current?.(),
+        [media.providerUrl, previewable]
+    );
     const id = getSearchPlaybackId(media);
     const canPlay = Boolean(id);
     const play = async (): Promise<void> => {
@@ -59,6 +65,16 @@ export default function SearchResultCard({
     };
     const card = (
         <div
+            onPointerEnter={(event) => {
+                if (previewable && event.pointerType === "mouse")
+                    cancelPreview.current = rockIt.searchManager.preview.hover(
+                        event.currentTarget,
+                        sources
+                    );
+            }}
+            onPointerLeave={() => cancelPreview.current?.()}
+            onPointerDownCapture={() => cancelPreview.current?.()}
+            onPointerCancel={() => cancelPreview.current?.()}
             role={canPlay ? "button" : undefined}
             tabIndex={canPlay ? 0 : undefined}
             onKeyDown={

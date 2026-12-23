@@ -999,3 +999,13 @@ img {
 .play-collection {
     overflow: hidden;
 }
+
+.play-veil > svg.preview-ring {
+    position: absolute;
+    width: clamp(68px, 52%, 108px);
+    opacity: 0;
+    transition: opacity 180ms ease;
+}
+[data-previewing="true"] .play-veil > svg.preview-ring {
+    opacity: 1;
+}

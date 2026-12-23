@@ -1501,6 +1501,13 @@ export class BaseHttp {
         );
     }
 
+    static async getSpotifyPreview(spotifyId: string) {
+        return this.apiGetAsync(
+            `/spotify_scrapper/preview/${encodeURIComponent(spotifyId)}`,
+            dto.SpotifyPreviewResponseSchema
+        );
+    }
+
     static async getSpotifyScrapperTrackAsync(spotifyId: string) {
         return this.apiGetAsync(
             `/spotify_scrapper/track/${encodeURIComponent(spotifyId)}`,

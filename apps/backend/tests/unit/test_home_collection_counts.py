@@ -80,7 +80,10 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     monkeypatch.setattr(RecommendationAccess, "get_home_video_ids_async", video_ids)
     videos = [
         BaseVideoResponse(
-            **common,
+            provider="Test",
+            providerUrl="",
+            imageUrl="",
+            name="Video",
             publicId=pid,
             downloaded=pid == "ready",
             artists=[],

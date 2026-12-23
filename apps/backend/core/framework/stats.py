@@ -158,10 +158,10 @@ class Stats:
         if videos.is_not_ok():
             logger.warning("Video recommendations unavailable: %s", videos.info())
         video_ids = videos.result() if videos.is_ok() else []
-        resolved = await Media.resolve_songs_and_videos_from_public_ids_async(
+        resolved_media = await Media.resolve_songs_and_videos_from_public_ids_async(
             session=session, public_ids=list(dict.fromkeys(community_ids + video_ids))
         )
-        by_id = {item.publicId: item for item in resolved}
+        by_id = {item.publicId: item for item in resolved_media}
         community_top = [by_id[pid] for pid in community_ids if pid in by_id]
         recommended_videos = [
             video

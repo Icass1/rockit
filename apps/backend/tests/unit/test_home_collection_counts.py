@@ -30,6 +30,7 @@ async def test_home_populates_playable_counts_without_changing_pagination(
         "get_recently_played_songs_since_async",
     ]:
         monkeypatch.setattr(StatsAccess, name, AsyncMock(return_value=Result[list[str]].ok([])))
+    hidden = [f"hidden-{n}" for n in range(35)]
     recent_list = [f"recent-{n}" for n in range(30)]
     recent = AsyncMock(return_value=Result[list[str]].ok(recent_list))
     monkeypatch.setattr(StatsAccess, "get_recently_played_songs_async", recent)
@@ -50,7 +51,7 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     monkeypatch.setattr(
         UserLikedMediaAccess,
         "get_user_liked_media_public_ids_async",
-        AsyncMock(return_value=Result[list[str]].ok([])),
+        AsyncMock(return_value=Result[list[str]].ok(hidden)),
     )
     mood_media = AsyncMock(return_value=Result[list[str]].ok([]))
     resolve_songs = AsyncMock(return_value=[])
@@ -109,7 +110,7 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     recent.assert_awaited_once_with(session=session, user_id=42, limit=30)
     assert mood_media.await_args is not None
     assert mood_media.await_args.kwargs["public_ids"] == recent_list
-    resolve_songs.assert_awaited_once_with(session=session, public_ids=recent_list[:3])
+    resolve_songs.assert_awaited_once_with(session=session, public_ids=recent_list + hidden[:30])
     counts.assert_awaited_once_with(session=session, public_ids=["playlist", "album"], user_id=42)
     if failed:
         assert result.is_not_ok() and result.message() == "Count unavailable"

@@ -24,6 +24,9 @@ from result import Result, ResultCode
 logger = getLogger(__name__)
 
 
+HOME_RAIL_LIMIT = 30
+
+
 class Stats:
     @staticmethod
     async def get_home_stats_async(
@@ -39,7 +42,7 @@ class Stats:
 
         if user_id == 0:
             popular = await RecommendationAccess.get_community_top_media_ids_async(
-                session=session, exclude_media_ids=[], limit=30
+                session=session, exclude_media_ids=[], limit=HOME_RAIL_LIMIT
             )
             if popular.is_not_ok():
                 logger.error(f"Public home lookup failed: {popular.info()}")
@@ -64,14 +67,13 @@ class Stats:
         now: datetime = datetime.now(UTC)
         month_ago: datetime = now - timedelta(days=30)
 
-        # The three most recent listens are a prefix of the mood exclusions.
+        # Reuse the same recent songs for the Home row and mood exclusions.
         recent = await StatsAccess.get_recently_played_songs_async(
-            session=session, user_id=user_id, limit=30
+            session=session, user_id=user_id, limit=HOME_RAIL_LIMIT
         )
         if recent.is_not_ok():
             logger.error(f"Error getting recent listens. {recent.info()}")
         recently_played_ids = recent.result() if recent.is_ok() else []
-        recent_ids = recently_played_ids[:3]
 
         # --- randomSongsLastMonth: random songs from last 30 days ---
         a_random: Result[list[str]] = await StatsAccess.get_random_songs_last_month_async(
@@ -120,7 +122,9 @@ class Stats:
         )
         all_liked_ids: list[str] = a_liked.result() if a_liked.is_ok() else []
         played_set: set[str] = set(played_ids_since_90d)
-        hidden_ids: list[str] = [pid for pid in all_liked_ids if pid not in played_set][:3]
+        hidden_ids: list[str] = [pid for pid in all_liked_ids if pid not in played_set][
+            :HOME_RAIL_LIMIT
+        ]
 
         # --- weekly stats (streak + minutes this week) ---
         week_ago: datetime = now - timedelta(days=7)
@@ -145,7 +149,7 @@ class Stats:
         a_community: Result[
             list[str]
         ] = await RecommendationAccess.get_community_top_media_ids_async(
-            session=session, exclude_media_ids=[], limit=15
+            session=session, exclude_media_ids=[], limit=HOME_RAIL_LIMIT
         )
         community_ids: list[str] = a_community.result() if a_community.is_ok() else []
         community_top = await Media.resolve_songs_and_videos_from_public_ids_async(
@@ -169,14 +173,19 @@ class Stats:
             session=session,
             user_id=user_id,
             exclude_media_ids=mood_exclude_ids,
-            limit=12,
+            limit=HOME_RAIL_LIMIT,
         )
         mood_ids: list[str] = a_mood.result() if a_mood.is_ok() else []
 
         # Resolve all unique song IDs in a single pass
         all_ids: list[str] = list(
             dict.fromkeys(
-                recent_ids + random_ids + monthly_ids + nostalgic_ids + hidden_ids + mood_ids
+                recently_played_ids
+                + random_ids
+                + monthly_ids
+                + nostalgic_ids
+                + hidden_ids
+                + mood_ids
             )
         )
         resolved_songs: list[
@@ -226,7 +235,7 @@ class Stats:
             code=ResultCode.OK,
             message="OK",
             result=HomeStatsResponse(
-                songsByTimePlayed=lookup(recent_ids),
+                songsByTimePlayed=lookup(recently_played_ids),
                 randomSongsLastMonth=lookup(random_ids),
                 nostalgicMix=lookup(nostalgic_ids),
                 hiddenGems=lookup(hidden_ids),

@@ -18,6 +18,7 @@ import {
 
 interface MediaCardProps {
     media: TMedia | BaseSearchResultsItem;
+    allMedia?: TMedia[];
     sources?: readonly BaseSearchResultsItem[];
     aspectRatio?: number;
 }
@@ -25,6 +26,7 @@ interface MediaCardProps {
 const MediaCardInner = memo(function MediaCardInner({
     media,
     sources,
+    allMedia,
     aspectRatio = 1,
 }: MediaCardProps) {
     const styles = useThemedStyles(createStyles);
@@ -37,7 +39,7 @@ const MediaCardInner = memo(function MediaCardInner({
         <MediaPressableWrapper
             media={media}
             sources={sources}
-            allMedia={!isSearchResult(media) ? [media] : []}
+            allMedia={allMedia ?? (!isSearchResult(media) ? [media] : [])}
         >
             <View style={styles.container}>
                 <View>

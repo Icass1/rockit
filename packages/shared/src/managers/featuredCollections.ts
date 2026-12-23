@@ -36,7 +36,7 @@ export function featuredPlaylistReference(
 
 export function chartPlaylistReference(
     key: SpotifyChartKey,
-    vocabulary: Vocabulary
+    vocabulary: Vocabulary | Record<string, string>
 ): BasePlaylistWithMediasResponse {
     return {
         ...playlistReference(

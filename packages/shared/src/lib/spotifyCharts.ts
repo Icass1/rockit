@@ -9,7 +9,7 @@ const titles = {
 
 export function getSpotifyChartTitle(
     key: SpotifyChartKey,
-    vocabulary: Vocabulary
+    vocabulary: Vocabulary | Record<string, string>
 ) {
     return vocabulary[titles[key]];
 }

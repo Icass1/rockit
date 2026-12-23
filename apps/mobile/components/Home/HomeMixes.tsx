@@ -166,7 +166,7 @@ export default function HomeMixes({
                 {mixesAndLinks.map(({ key, title, image, mark }) => (
                     <Pressable
                         key={key}
-                        accessibilityRole="button"
+                        accessibilityRole={mark ? "button" : "link"}
                         accessibilityLabel={title}
                         aria-expanded={mark ? key === selected : undefined}
                         onPress={() =>

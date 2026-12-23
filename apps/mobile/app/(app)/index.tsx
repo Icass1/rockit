@@ -152,16 +152,6 @@ export default function HomeScreen() {
                     />
                 </Animated.View>
 
-                {data.isEmpty &&
-                    !data.mixesLoading &&
-                    !data.forYou.length &&
-                    !data.quickSelections.length &&
-                    !hasCollections && (
-                        <Text style={styles.emptyText}>
-                            {vocabulary.NO_SONGS}
-                        </Text>
-                    )}
-
                 {data.recentlyClickedMedia.length > 0 && (
                     <Animated.View style={section6}>
                         <HorizontalScrollList
@@ -228,12 +218,6 @@ const createStyles = (theme: DesignTheme) =>
         },
         errorText: {
             color: theme.legacy.accent,
-            fontSize: theme.typography.label,
-        },
-        emptyText: {
-            textAlign: "center",
-            marginVertical: 28,
-            color: theme.legacy.gray400,
             fontSize: theme.typography.label,
         },
     });

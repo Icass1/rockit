@@ -114,7 +114,6 @@ export function useHomeData() {
             dailyMix: dailyMix.data,
             weeklyMix: weeklyMix.data,
 
-            mixesLoading: dailyMix.loading || weeklyMix.loading,
             quickSelections: selections.quick,
             forYou: selections.forYou,
         },

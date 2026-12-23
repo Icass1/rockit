@@ -30,6 +30,7 @@ import {
 } from "@/models/types/media";
 import { EWebSocketMessage } from "@/models/types/webSocketMessages";
 import { getHomeMixTrack } from "@/lib/homeMix";
+import { chartKeyForCollection } from "@/lib/spotifyCharts";
 import {
     createArrayAtom,
     createAtom,
@@ -1077,6 +1078,13 @@ export class BaseQueueManager {
         startPublicId?: string,
         preview?: TPlayableMedia
     ): Promise<void> {
+        const chartKey = chartKeyForCollection(publicId);
+        if (chartKey)
+            return this.playHomeCollectionAsync(
+                chartKey,
+                undefined,
+                startPublicId
+            );
         const isCurrent = this._beginPlaybackSelection();
         this._pendingSelectionAtom.set(preview);
         try {
@@ -1872,7 +1880,8 @@ export class BaseQueueManager {
 
     async playHomeCollectionAsync(
         key: string,
-        tracks?: AutoplayRecommendation[]
+        tracks?: AutoplayRecommendation[],
+        startPublicId?: string
     ): Promise<void> {
         if (tracks) return this.playHomeMixAsync(tracks);
         const current = this._beginPlaybackSelection();
@@ -1892,7 +1901,13 @@ export class BaseQueueManager {
             notificationManager.notifyError(response.message);
             return;
         }
-        await this.playSpotifyChartAsync(response.result);
+        const selected = startPublicId
+            ? response.result.tracks.find(
+                  (track) => track.publicId === startPublicId
+              )
+            : undefined;
+        if (startPublicId && !selected) return;
+        await this.playSpotifyChartAsync(response.result, selected);
     }
 
     async playSpotifyChartAsync(

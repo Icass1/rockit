@@ -236,6 +236,38 @@ export class CollectionTree {
                     pager,
                 },
             });
+            if (state.tracks) {
+                const local = new Map(
+                    state.media.map((item) => [item.publicId, item])
+                );
+                state.tracks.forEach((track, index) => {
+                    const media = track.publicId
+                        ? local.get(track.publicId)
+                        : undefined;
+                    const key =
+                        task.key + "/" + index + ":" + track.providerUrl;
+                    if (media)
+                        rows.push({
+                            kind: "media",
+                            media,
+                            key,
+                            index,
+                            depth: task.depth,
+                            parentPublicId: pager.publicId,
+                            expanded: false,
+                            cycle: false,
+                            ...task.options,
+                        });
+                    else
+                        rows.push({
+                            kind: "external",
+                            key,
+                            depth: task.depth,
+                            track,
+                        });
+                });
+                continue;
+            }
             for (let index = state.media.length - 1; index >= 0; index--) {
                 const media = state.media[index]!;
                 const key = `${task.key}/${state.offset + index}:${media.publicId}`;

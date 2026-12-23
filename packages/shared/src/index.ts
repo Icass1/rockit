@@ -103,6 +103,7 @@ export type { FeaturedCollectionKey } from "@/models/interfaces/featuredCollecti
 export {
     loadFeaturedCollection,
     featuredCollectionSeed,
+    chartPlaylistReference,
     featuredPlaylistReference,
     getRockitListName,
     homeFeaturedCollectionKeys,

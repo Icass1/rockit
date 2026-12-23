@@ -31,7 +31,7 @@ export default function CollectionScreen({
     );
     const state = useStore(pager.state);
     useEffect(() => {
-        if (!pager.state.get().collection) void pager.load();
+        if (pager.chartKey || !pager.state.get().collection) void pager.load();
         const events = EventManager.getInstance();
         const refresh = (
             event: IMediaAddedToPlaylistEvent | IMediaRemovedFromPlaylistEvent
@@ -75,7 +75,7 @@ export default function CollectionScreen({
             total={state.total}
             offset={state.offset}
             footer={
-                seedSongPublicId ? (
+                seedSongPublicId && !pager.chartKey ? (
                     <RecommendationsList seedSongPublicId={seedSongPublicId} />
                 ) : undefined
             }

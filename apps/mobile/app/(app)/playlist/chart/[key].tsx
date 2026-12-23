@@ -1,9 +1,32 @@
-import { SpotifyChartKeySchema } from "@rockit/shared";
+import { useMemo } from "react";
+import {
+    chartPlaylistReference,
+    featuredCollectionSeed,
+    SpotifyChartKeySchema,
+} from "@rockit/shared";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import ChartTracks from "@/components/Home/HomeSpotifyCharts";
+import { useVocabulary } from "@/lib/vocabulary";
+import CollectionScreen from "@/components/RenderList/CollectionScreen";
 
 export default function ChartPage() {
     const result = SpotifyChartKeySchema.safeParse(useLocalSearchParams().key);
-    if (!result.success) return <Redirect href="/" />;
-    return <ChartTracks chart={result.data} />;
+    const { vocabulary } = useVocabulary();
+    const key = result.data;
+    const initial = useMemo(
+        () =>
+            key
+                ? featuredCollectionSeed(
+                      chartPlaylistReference(key, vocabulary)
+                  )
+                : undefined,
+        [key, vocabulary]
+    );
+    if (!key) return <Redirect href="/" />;
+    return (
+        <CollectionScreen
+            publicId={"chart/" + key}
+            initial={initial}
+            featuredKind={key}
+        />
+    );
 }

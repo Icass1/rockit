@@ -17,3 +17,7 @@ export function getSpotifyChartTitle(
 export const spotifyChartKeys = Object.keys(
     titles
 ) as readonly SpotifyChartKey[];
+
+export function chartKeyForCollection(publicId: string) {
+    return spotifyChartKeys.find((key) => publicId === "chart/" + key);
+}

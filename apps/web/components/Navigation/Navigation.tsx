@@ -85,7 +85,7 @@ export default function Navigation(): JSX.Element {
         {
             name: "Stats",
             title: $vocabulary.STATS,
-            href: "/stats/v2",
+            href: "/stats",
             icon: ChartLine,
         },
         {

@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DOUBLE_PRECISION, Boolean, CheckConstraint, ForeignKey, Integer, String
+from sqlalchemy import DOUBLE_PRECISION, Boolean, CheckConstraint, ForeignKey, Integer, String, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.access.db.base import CoreBase
@@ -37,6 +38,10 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
 
     theme: Mapped[ThemePreference] = mapped_column(
         String(16), nullable=False, default="dark", server_default="dark"
+    )
+
+    library_organization: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"), deferred=True
     )
 
     username: Mapped[str] = mapped_column(String, nullable=False, unique=True)
@@ -103,6 +108,7 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         public_id: str | None = None,
         auto_add_downloads_to_library: bool = False,
         theme: ThemePreference = "dark",
+        library_organization: dict[str, object] | None = None,
         password_hash: str | None = None,
         provider: str | None = None,
         provider_account_id: str | None = None,
@@ -121,13 +127,17 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         super_admin: bool = False,
         id: int | None = None,
     ) -> None:
-        kwargs: dict[str, None | ThemePreference | bool | float | int | str] = {}
+        kwargs: dict[
+            str, None | ThemePreference | bool | dict[str, object] | float | int | str
+        ] = {}
         kwargs["username"] = username
         kwargs["image_id"] = image_id
         if public_id is not None:
             kwargs["public_id"] = public_id
         kwargs["auto_add_downloads_to_library"] = auto_add_downloads_to_library
         kwargs["theme"] = theme
+        if library_organization is not None:
+            kwargs["library_organization"] = library_organization
         kwargs["password_hash"] = password_hash
         kwargs["provider"] = provider
         kwargs["provider_account_id"] = provider_account_id

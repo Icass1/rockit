@@ -16,6 +16,8 @@ interface LibraryContentProps {
     header?: ReactNode;
     footer?: ReactNode;
     items: TMedia[];
+    mosaic?: boolean;
+    renderMedia?: (item: TMedia) => ReactNode;
 }
 
 export default function LibraryContent({
@@ -23,6 +25,8 @@ export default function LibraryContent({
     extraData,
     footer,
     items,
+    renderMedia,
+    mosaic = false,
 }: LibraryContentProps) {
     const styles = useThemedStyles(createStyles);
     const theme = useDesignTheme();
@@ -45,25 +49,31 @@ export default function LibraryContent({
     }, [items, columns]);
 
     const renderItem = useCallback(
-        ({ item }: { item: TMedia[] }) => {
+        ({ item, index }: { item: TMedia[]; index: number }) => {
             return (
                 <View style={styles.gridRow}>
-                    {item.map((media) => (
+                    {item.map((media, column) => (
                         <View
                             testID="library-grid-item"
                             key={`${media.type}-${isSearchResult(media) ? media.providerUrl : media.publicId}`}
                             style={[
                                 styles.gridItemWrapper,
-                                { width: `${100 / columns}%` },
+                                {
+                                    width: `${mosaic && columns === 2 && item.length === 2 ? ((index + column) % 2 === 0 ? 56 : 44) : 100 / columns}%`,
+                                },
                             ]}
                         >
-                            <MediaCard media={media} />
+                            {renderMedia ? (
+                                renderMedia(media)
+                            ) : (
+                                <MediaCard media={media} />
+                            )}
                         </View>
                     ))}
                 </View>
             );
         },
-        [styles, columns]
+        [styles, columns, renderMedia, mosaic]
     );
 
     const keyExtractor = useCallback(

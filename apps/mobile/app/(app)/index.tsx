@@ -108,15 +108,6 @@ export default function HomeScreen() {
     }
 
     const featuredLists = homeFeaturedCollectionKeys(data);
-    const hasCollections = Boolean(
-        data.dailyMix?.songs.length ||
-        data.dailyMix?.discover.length ||
-        data.weeklyMix?.songs.length ||
-        data.weeklyMix?.discover.length ||
-        data.spotifyCharts.length ||
-        featuredLists.length
-    );
-
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScrollView
@@ -147,15 +138,12 @@ export default function HomeScreen() {
                         title={vocabulary.QUICK_SELECTIONS}
                         entries={data.quickSelections}
                         collections={
-                            hasCollections ? (
-                                <HomeMixes
-                                    familiar={data.songsByTimePlayed}
-                                    daily={data.dailyMix}
-                                    weekly={data.weeklyMix}
-                                    charts={data.spotifyCharts}
-                                    featuredLists={featuredLists}
-                                />
-                            ) : null
+                            <HomeMixes
+                                familiar={data.songsByTimePlayed}
+                                daily={data.dailyMix}
+                                weekly={data.weeklyMix}
+                                featuredLists={featuredLists}
+                            />
                         }
                     />
                     <HomeCoverGrid
@@ -163,16 +151,6 @@ export default function HomeScreen() {
                         recommendations={data.forYou}
                     />
                 </Animated.View>
-
-                {data.isEmpty &&
-                    !data.mixesLoading &&
-                    !data.forYou.length &&
-                    !data.quickSelections.length &&
-                    !hasCollections && (
-                        <Text style={styles.emptyText}>
-                            {vocabulary.NO_SONGS}
-                        </Text>
-                    )}
 
                 {data.recentlyClickedMedia.length > 0 && (
                     <Animated.View style={section6}>
@@ -202,6 +180,10 @@ export default function HomeScreen() {
                     </Animated.View>
                 )}
 
+                <HomeCoverGrid
+                    title={vocabulary.VIDEOS}
+                    songs={data.recommendedVideos}
+                />
                 <Animated.View style={section3}>
                     <HomeCoverGrid
                         title={vocabulary.HIDDEN_GEMS}
@@ -240,12 +222,6 @@ const createStyles = (theme: DesignTheme) =>
         },
         errorText: {
             color: theme.legacy.accent,
-            fontSize: theme.typography.label,
-        },
-        emptyText: {
-            textAlign: "center",
-            marginVertical: 28,
-            color: theme.legacy.gray400,
             fontSize: theme.typography.label,
         },
     });

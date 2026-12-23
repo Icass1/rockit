@@ -31,6 +31,7 @@ import {
     StationCard,
     VideoCard,
 } from "@/components/Library/LibraryCards";
+import { LibraryFolders } from "@/components/Library/LibraryFolders";
 import {
     AlbumRow,
     PlaylistRow,
@@ -450,10 +451,11 @@ export function LibraryLists({
     searchQuery,
     activeType,
     viewMode,
+    organization,
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
     const session = useSession();
-    const { filtered, librarySongIds } = useLibraryData({
+    const { filtered, librarySongIds, ...catalog } = useLibraryData({
         data: initialData.library,
         username: initialData.username,
         filterMode,
@@ -558,6 +560,21 @@ export function LibraryLists({
         rockIt.queueManager.setQueueMediaId(0);
         rockIt.mediaPlayerManager.play();
     };
+
+    if (
+        viewMode === EViewMode.Folders &&
+        organization &&
+        activeType !== EContentType.Offline &&
+        activeType !== EContentType.Shared
+    )
+        return (
+            <LibraryFolders
+                control={organization}
+                library={filtered}
+                catalog={catalog}
+                filter={activeType}
+            />
+        );
 
     return (
         <section>

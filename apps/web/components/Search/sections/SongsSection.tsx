@@ -33,9 +33,7 @@ export default function SongsSection({
                             <div className="relative">
                                 <PlaybackArt
                                     id={song.publicId}
-                                    disabled={
-                                        !song.downloaded || !song.publicId
-                                    }
+                                    preview={!song.downloaded || !song.publicId}
                                 >
                                     <Image
                                         sizes="(min-width: 768px) 192px, 144px"

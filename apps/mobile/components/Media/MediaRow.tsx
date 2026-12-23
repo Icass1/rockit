@@ -19,9 +19,10 @@ import {
 interface MediaRowProps {
     media: TMedia | BaseSearchResultsItem;
     rightElement?: ReactNode;
+    onPress?: () => void;
 }
 
-function MediaRow({ media, rightElement }: MediaRowProps) {
+function MediaRow({ media, rightElement, onPress }: MediaRowProps) {
     const imageUrl = useOfflineArtwork(
         isSearchResult(media) ? undefined : media.publicId,
         media.imageUrl
@@ -32,6 +33,7 @@ function MediaRow({ media, rightElement }: MediaRowProps) {
     return (
         <MediaPressableWrapper
             media={media}
+            onPress={onPress}
             allMedia={!isSearchResult(media) ? [media] : []}
         >
             <View style={styles.container}>

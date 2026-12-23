@@ -24,6 +24,7 @@ export function buildHomeData(
             stats.randomSongsLastMonth,
             stats.nostalgicMix,
             stats.hiddenGems,
+            stats.recommendedVideos,
             stats.communityTop,
             stats.monthlyTop,
             stats.moodSongs,

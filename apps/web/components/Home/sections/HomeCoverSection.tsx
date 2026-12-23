@@ -38,7 +38,9 @@ export default function HomeCoverSection({
               play: () =>
                   rockIt.queueManager.playRecommendedMediaAsync(track, songs),
           }));
-    const visible = entries.slice(0, mosaic && entries.length >= 9 ? 9 : 5);
+    const visible = mosaic
+        ? entries.slice(0, entries.length >= 9 ? 9 : 5)
+        : entries;
     if (!visible.length) return null;
 
     return (
@@ -48,7 +50,7 @@ export default function HomeCoverSection({
                 className={
                     mosaic
                         ? `grid grid-cols-4 gap-3 md:gap-4 ${visible.length > 5 ? "xl:grid-cols-6" : "max-w-4xl"}`
-                        : "grid grid-cols-3 gap-3 md:grid-cols-5 md:gap-4"
+                        : "home-rail scrollbar-hide"
                 }
             >
                 {visible.map(({ track, play }, index) => {
@@ -63,9 +65,7 @@ export default function HomeCoverSection({
                             : index >= 5
                               ? "hidden xl:block"
                               : ""
-                        : index >= 3
-                          ? "hidden md:block"
-                          : "";
+                        : "";
                     return (
                         <MediaContextMenu
                             key={track.publicId ?? `${track.name}:${artist}`}
@@ -92,13 +92,24 @@ export default function HomeCoverSection({
                                 >
                                     <RecommendationArtwork
                                         src={track.imageUrl}
-                                        size={mosaic && index === 0 ? 640 : 320}
+                                        size={
+                                            mosaic
+                                                ? index === 0
+                                                    ? 640
+                                                    : 320
+                                                : 160
+                                        }
                                         className="aspect-square w-full rounded-lg object-cover"
                                     />
                                 </PlaybackArt>
                                 {(!mosaic || index === 0) && (
                                     <span className="mt-2 block truncate text-sm font-medium">
                                         {track.name}
+                                    </span>
+                                )}
+                                {!mosaic && (
+                                    <span className="text-muted-foreground block truncate text-xs">
+                                        {artist}
                                     </span>
                                 )}
                             </button>

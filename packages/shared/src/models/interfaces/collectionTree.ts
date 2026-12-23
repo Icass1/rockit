@@ -1,3 +1,4 @@
+import type { BaseSearchResultsItem } from "@/dto";
 import type { CollectionPager } from "@/managers/collectionPager";
 import type { TMedia } from "@/models/types/media";
 
@@ -25,6 +26,7 @@ export type CollectionTreeRow = {
           collectionKey: string;
           pager: CollectionPager;
       }
+    | { kind: "external"; track: BaseSearchResultsItem }
     | { kind: "footer"; collectionKey: string; pager: CollectionPager }
 );
 

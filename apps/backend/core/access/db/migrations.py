@@ -124,6 +124,14 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "mobile_start_in_library BOOLEAN NOT NULL DEFAULT FALSE",
         ),
     ),
+    Migration(
+        version=25,
+        name="add_user_library_organization",
+        statements=(
+            'ALTER TABLE core."user" ADD COLUMN IF NOT EXISTS '
+            "library_organization JSONB NOT NULL DEFAULT '{}'::jsonb",
+        ),
+    ),
 )
 
 

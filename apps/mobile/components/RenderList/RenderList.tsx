@@ -87,7 +87,11 @@ export default memo(function RenderList({
                                     />
                                     <CollectionArtworkPlay
                                         key={pager.publicId}
-                                        onLongPress={showMenu}
+                                        onLongPress={
+                                            pager.chartKey
+                                                ? undefined
+                                                : showMenu
+                                        }
                                         onPlay={() =>
                                             void services.queueManager.playCollection(
                                                 pager.publicId
@@ -97,6 +101,12 @@ export default memo(function RenderList({
                                         {featuredKind ? (
                                             <FeaturedArtwork
                                                 kind={featuredKind}
+                                                caption={
+                                                    featuredKind === "spain" ||
+                                                    featuredKind === "global"
+                                                        ? vocabulary.HOME_CHART_TOP_50
+                                                        : undefined
+                                                }
                                                 label={title}
                                                 size={
                                                     theme.layout
@@ -115,18 +125,22 @@ export default memo(function RenderList({
                                             />
                                         )}
                                     </CollectionArtworkPlay>
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        accessibilityLabel={
-                                            vocabulary.MORE_OPTIONS
-                                        }
-                                        onPress={showMenu}
-                                        style={{ padding: theme.spacing.md }}
-                                    >
-                                        <MoreHorizontal
-                                            color={theme.colors.foreground}
-                                        />
-                                    </Pressable>
+                                    {!pager.chartKey && (
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel={
+                                                vocabulary.MORE_OPTIONS
+                                            }
+                                            onPress={showMenu}
+                                            style={{
+                                                padding: theme.spacing.md,
+                                            }}
+                                        >
+                                            <MoreHorizontal
+                                                color={theme.colors.foreground}
+                                            />
+                                        </Pressable>
+                                    )}
                                     <View style={styles.titleContainer}>
                                         <Text
                                             style={styles.title}
@@ -152,7 +166,7 @@ export default memo(function RenderList({
                                         )}
                                         <Text style={styles.mediaCount}>
                                             {Math.max(total ?? 0, media.length)}{" "}
-                                            {media.length === 1
+                                            {(total ?? media.length) === 1
                                                 ? vocabulary.SONG
                                                 : vocabulary.SONGS}
                                         </Text>

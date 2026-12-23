@@ -1501,6 +1501,13 @@ export class BaseHttp {
         );
     }
 
+    static async getSpotifyPreview(spotifyId: string) {
+        return this.apiGetAsync(
+            `/spotify_scrapper/preview/${encodeURIComponent(spotifyId)}`,
+            dto.SpotifyPreviewResponseSchema
+        );
+    }
+
     static async getSpotifyScrapperTrackAsync(spotifyId: string) {
         return this.apiGetAsync(
             `/spotify_scrapper/track/${encodeURIComponent(spotifyId)}`,
@@ -1662,6 +1669,24 @@ export class BaseHttp {
         return this.apiGetAsync(
             `/user/library/medias`,
             dto.LibraryMediasResponseSchema
+        );
+    }
+
+    static async getLibraryOrganization() {
+        return this.apiGetAsync(
+            `/user/library/organization`,
+            dto.LibraryOrganizationResponseSchema
+        );
+    }
+
+    static async saveLibraryOrganization(
+        payload: dto.UpdateLibraryOrganizationRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/organization`,
+            dto.UpdateLibraryOrganizationRequestSchema,
+            dto.LibraryOrganizationResponseSchema,
+            payload
         );
     }
 

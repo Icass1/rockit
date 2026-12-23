@@ -448,6 +448,29 @@ img {
     margin-inline-start: clamp(0.5rem, 1vw, 0.875rem);
 }
 
+.home-rail {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 0.5rem;
+}
+
+.home-rail > * {
+    flex: none;
+    width: 10rem;
+    scroll-snap-align: start;
+}
+
+@media (max-width: 767px), (max-height: 499px) {
+    .home-rail {
+        gap: 0.75rem;
+    }
+    .home-rail > * {
+        width: 9rem;
+    }
+}
+
 .home-heading {
     margin: 0;
     font-size: clamp(1.25rem, 2vw, 1.65rem);
@@ -998,4 +1021,14 @@ img {
 }
 .play-collection {
     overflow: hidden;
+}
+
+.play-veil > svg.preview-ring {
+    position: absolute;
+    width: clamp(68px, 52%, 108px);
+    opacity: 0;
+    transition: opacity 180ms ease;
+}
+[data-previewing="true"] .play-veil > svg.preview-ring {
+    opacity: 1;
 }

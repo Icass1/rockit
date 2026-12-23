@@ -2,11 +2,13 @@ import type {
     BasePlaylistWithMediasResponse,
     BasePlaylistWithoutMediasResponse,
     HomeStatsResponse,
+    SpotifyChartKey,
 } from "@/dto";
 import type { BaseHttp } from "@/http/baseHttp";
 import type { CollectionPageState } from "@/models/interfaces/collectionPageState";
 import type { FeaturedCollectionKey } from "@/models/interfaces/featuredCollection";
 import type { Vocabulary } from "@/models/types/vocabulary";
+import { getSpotifyChartTitle } from "@/lib/spotifyCharts";
 
 export function homeFeaturedCollectionKeys({
     songsByTimePlayed,
@@ -29,6 +31,30 @@ export function featuredPlaylistReference(
     key: FeaturedCollectionKey,
     vocabulary: Vocabulary
 ): BasePlaylistWithoutMediasResponse {
+    return playlistReference(key, getRockitListName(key, vocabulary));
+}
+
+export function chartPlaylistReference(
+    key: SpotifyChartKey,
+    vocabulary: Vocabulary | Record<string, string>
+): BasePlaylistWithMediasResponse {
+    return {
+        ...playlistReference(
+            "chart/" + key,
+            getSpotifyChartTitle(key, vocabulary)
+        ),
+        medias: [],
+        total: 0,
+        limit: 100,
+        offset: 0,
+        hasMore: false,
+    };
+}
+
+function playlistReference(
+    key: string,
+    name: string
+): BasePlaylistWithoutMediasResponse {
     const owner = {
         type: "artist" as const,
         genre: null,
@@ -47,7 +73,7 @@ export function featuredPlaylistReference(
         publicId: key,
         url: `/playlist/${key}`,
         providerUrl: "",
-        name: getRockitListName(key, vocabulary),
+        name,
         contributors: [],
         imageUrl: "/rockit-background.png",
         owner,

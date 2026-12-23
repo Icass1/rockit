@@ -36,6 +36,7 @@ export function PlaybackArt({
     playing,
     busy,
     download,
+    preview = false,
     disabled = false,
     className = "",
 }: {
@@ -46,6 +47,7 @@ export function PlaybackArt({
     playing?: boolean;
     busy?: boolean;
     download?: boolean;
+    preview?: boolean;
     disabled?: boolean;
     className?: string;
 }): JSX.Element {
@@ -62,10 +64,38 @@ export function PlaybackArt({
         >
             {children}
             <span className="play-veil" aria-hidden>
+                {preview && (
+                    <svg
+                        className="preview-ring"
+                        viewBox="0 0 64 64"
+                        fill="none"
+                    >
+                        <circle
+                            cx="32"
+                            cy="32"
+                            r="29"
+                            stroke="currentColor"
+                            strokeOpacity=".32"
+                            strokeWidth="3"
+                        />
+                        <circle
+                            cx="32"
+                            cy="32"
+                            r="29"
+                            stroke="currentColor"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                            pathLength="100"
+                            strokeDasharray="100"
+                            strokeDashoffset="var(--preview-offset,100)"
+                            transform="rotate(-90 32 32)"
+                        />
+                    </svg>
+                )}
                 <PlaybackGlyph
                     playing={playing ?? active}
                     busy={busy}
-                    download={download}
+                    download={download || preview}
                 />
             </span>
         </span>

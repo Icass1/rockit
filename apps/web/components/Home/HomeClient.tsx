@@ -192,6 +192,11 @@ export default function HomeClient({
                 />
             )}
 
+            <HomeCoverSection
+                title={$vocabulary.VIDEOS}
+                songs={data.recommendedVideos}
+            />
+
             {data.hiddenGems.length > 0 && (
                 <HomeCoverSection
                     title={$vocabulary.HIDDEN_GEMS}

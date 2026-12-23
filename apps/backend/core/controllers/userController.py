@@ -13,6 +13,7 @@ from core.enums.queueTypeEnum import QueueTypeEnum
 from core.enums.repeatModeEnum import RepeatModeEnum
 from core.framework.media.image import Image
 from core.framework.notification import Notification
+from core.framework.user.libraryOrganization import LibraryOrganization
 from core.framework.user.profileImage import (
     MAX_PROFILE_IMAGE_BYTES,
     upload_profile_image_async,
@@ -27,6 +28,7 @@ from core.requests.notificationRequests import UpdateNotificationSubscriptionsRe
 from core.requests.updateCrossfadeRequest import UpdateCrossfadeRequest
 from core.requests.updateDownloadSettingsRequest import UpdateDownloadSettingsRequest
 from core.requests.updateLangRequest import UpdateLangRequest
+from core.requests.updateLibraryOrganizationRequest import UpdateLibraryOrganizationRequest
 from core.requests.updateListeningHeatmapRequest import UpdateListeningHeatmapRequest
 from core.requests.updateLoudnessNormalizationRequest import (
     UpdateLoudnessNormalizationRequest,
@@ -48,6 +50,7 @@ from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.libraryMediasResponse import (
     LibraryMediasResponse,
 )
+from core.responses.libraryOrganizationResponse import LibraryOrganizationResponse
 from core.responses.likedMediaResponse import LikedMediaResponse
 from core.responses.notificationResponses import (
     NotificationEventResponse,
@@ -385,6 +388,41 @@ async def move_queue_item(
         logger.error(f"Error moving queue item. {result.info()}")
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return OkResponse()
+
+
+@router.get("/library/organization")
+async def get_library_organization(request: Request) -> LibraryOrganizationResponse:
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.warning("Cannot read library organization: %s", user.info())
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await LibraryOrganization.get(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user.result().id,
+    )
+    if result.is_not_ok():
+        logger.warning("Cannot read library organization: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
+
+
+@router.patch("/library/organization")
+async def save_library_organization(
+    request: Request, payload: UpdateLibraryOrganizationRequest
+) -> LibraryOrganizationResponse:
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.warning("Cannot save library organization: %s", user.info())
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await LibraryOrganization.save(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user.result().id,
+        state=payload,
+    )
+    if result.is_not_ok():
+        logger.warning("Cannot save library organization: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
 
 
 @router.get(path="/library/medias")

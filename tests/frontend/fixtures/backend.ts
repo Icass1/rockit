@@ -929,6 +929,11 @@ export async function createFixtureBackend(port = 0) {
                 response.end(archive);
                 return;
             }
+            if (path === "/user/library/organization" && method === "GET")
+                return send(
+                    { locations: {} },
+                    dto.LibraryOrganizationResponseSchema
+                );
             if (path === "/user/library/medias")
                 return send(
                     {

@@ -456,6 +456,7 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
                     this._audio = native;
                     native.volume =
                         this._volumeAtom.get() *
+                        this.previewGain *
                         this.normalizationFactor(
                             getRockIt().queueManager.currentMedia
                         );
@@ -1093,7 +1094,16 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
         return this._el(kind)?.currentTime ?? 0;
     }
 
+    private previewGain = 1;
+
+    /** Temporary output attenuation, independent of the synced volume preference. */
+    setPreviewDucking(active: boolean): void {
+        this.previewGain = active ? 0.18 : 1;
+        super.refreshLoudnessNormalization();
+    }
+
     protected override setNativeVolume(kind: TMediaKind, vol: number): void {
+        vol *= this.previewGain;
         const el = this._el(kind);
         if (!el) return;
         const factor = this.normalizationFactor(

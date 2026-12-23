@@ -52,7 +52,7 @@ export default function RecentlyClickedSection({
             <h2 className="home-heading">
                 {vocabulary.MOBILE_RECENTLY_OPENED}
             </h2>
-            <div className="scrollbar-hide flex snap-x gap-3 overflow-x-auto pb-2 md:gap-4">
+            <div className="home-rail scrollbar-hide">
                 {mediaItems.map((media) => {
                     const content = (
                         <>
@@ -100,7 +100,7 @@ export default function RecentlyClickedSection({
                     if (isList(media)) {
                         return (
                             <div
-                                className="play-target relative w-36 flex-none snap-start md:w-40"
+                                className="play-target relative"
                                 key={media.publicId}
                             >
                                 <Link
@@ -128,7 +128,7 @@ export default function RecentlyClickedSection({
                         <button
                             key={media.publicId}
                             type="button"
-                            className="play-target w-36 flex-none snap-start text-left md:w-40"
+                            className="play-target text-left"
                             onClick={() => {
                                 rockIt.webSocketManager.sendMediaClicked({
                                     mediaPublicId: media.publicId,

@@ -35,3 +35,8 @@ export {
 export { MedalDetail } from "@rockit/ui/primitives/MedalDetail";
 export { MedalControls } from "@rockit/ui/primitives/MedalControls";
 export { EmblemInspector } from "@rockit/ui/primitives/EmblemInspector";
+
+export {
+    LibraryFolderArtwork,
+    libraryFolderColors,
+} from "@rockit/ui/primitives/LibraryFolderArtwork";

@@ -181,7 +181,9 @@ const nextConfig: NextConfig = {
         ],
     },
     async redirects() {
-        return [{ source: "/stats/v2", destination: "/stats", permanent: true }];
+        return [
+            { source: "/stats/v2", destination: "/stats", permanent: true },
+        ];
     },
     allowedDevOrigins: ["ignaciodev"],
 };

@@ -1665,6 +1665,24 @@ export class BaseHttp {
         );
     }
 
+    static async getLibraryOrganization() {
+        return this.apiGetAsync(
+            `/user/library/organization`,
+            dto.LibraryOrganizationResponseSchema
+        );
+    }
+
+    static async saveLibraryOrganization(
+        payload: dto.UpdateLibraryOrganizationRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/organization`,
+            dto.UpdateLibraryOrganizationRequestSchema,
+            dto.LibraryOrganizationResponseSchema,
+            payload
+        );
+    }
+
     static async searchLibrarySongsAsync(
         query: string,
         offset?: number,

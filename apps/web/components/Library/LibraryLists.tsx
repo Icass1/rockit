@@ -49,6 +49,7 @@ import {
     CollectionPlay,
     PlaybackGlyph,
 } from "@/components/ui/Playback/Playback";
+import { LibraryFolders } from "./LibraryFolders";
 
 /* ------------------------------------------------------- */
 /* LAYOUT CONSTANTS                                        */
@@ -450,6 +451,7 @@ export function LibraryLists({
     searchQuery,
     activeType,
     viewMode,
+    organization,
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
     const session = useSession();
@@ -558,6 +560,20 @@ export function LibraryLists({
         rockIt.queueManager.setQueueMediaId(0);
         rockIt.mediaPlayerManager.play();
     };
+
+    if (
+        viewMode === EViewMode.Folders &&
+        organization &&
+        activeType !== EContentType.Offline &&
+        activeType !== EContentType.Shared
+    )
+        return (
+            <LibraryFolders
+                control={organization}
+                library={filtered}
+                filter={activeType}
+            />
+        );
 
     return (
         <section>

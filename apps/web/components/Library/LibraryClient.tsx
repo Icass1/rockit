@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type JSX } from "react";
+import { useLibraryOrganization } from "@rockit/ui/headless/useLibraryOrganization";
 import { AnimatePresence, motion } from "framer-motion";
 import {
     ArrowDownAZ,
@@ -8,9 +9,9 @@ import {
     ArrowUpDown,
     ClockArrowDown,
     Download,
+    FolderTree,
     Kanban,
     LayoutGrid,
-    List,
     LoaderCircle,
     SquareMousePointer,
     Upload,
@@ -19,6 +20,7 @@ import { EContentType } from "@/models/enums/contentType";
 import { EFilterMode } from "@/models/enums/filterMode";
 import { EViewMode } from "@/models/enums/viewMode";
 import type { ILibraryInitialData } from "@/models/interfaces/library";
+import { Http } from "@/lib/api/browser";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { downloadMediaAsZip } from "@/lib/services/downloadZip";
 import { cycleEnum } from "@/lib/utils/cycleEnum";
@@ -31,6 +33,7 @@ import {
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
 import UploadModal from "@/components/Library/UploadModal";
+import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 function LibrarySelectionBar(): JSX.Element {
@@ -167,23 +170,68 @@ export default function LibraryClient({
 }: {
     initialData: ILibraryInitialData;
 }): JSX.Element {
-    const [filterMode, setFilterMode] = useState<EFilterMode>(
-        EFilterMode.DEFAULT
-    );
+    const session = useSession();
+    const organization = useLibraryOrganization(Http, session?.username);
+    const { state, save, saving } = organization;
+    const filters = [
+        "all",
+        "albums",
+        "playlists",
+        "songs",
+        "videos",
+        "stations",
+        "shared",
+        "offline",
+    ] as const;
+    const sorts = ["default", "asc", "desc", "recent"] as const;
+    const [localFilter, setLocalFilter] = useState(EContentType.All);
+    const [localSort, setLocalSort] = useState(EFilterMode.DEFAULT);
+    const [localView, setLocalView] = useState(EViewMode.Masonry);
+    const filterMode = state
+        ? (sorts.indexOf(state.sort) as EFilterMode)
+        : localSort;
+    const activeType = state
+        ? (filters.indexOf(state.filter) as EContentType)
+        : localFilter;
     const [searchQuery, setSearchQuery] = useState("");
-    const [activeType, setActiveType] = useState<EContentType>(
-        EContentType.All
-    );
-    const [viewMode, setViewMode] = useState<EViewMode>(EViewMode.Masonry);
+    const viewMode = state
+        ? state.view === "folders"
+            ? EViewMode.Folders
+            : state.view === "grid"
+              ? EViewMode.Grid
+              : EViewMode.Masonry
+        : localView;
+    const setActiveType = (type: EContentType) => {
+        if (state) void save({ filter: filters[type] });
+        else setLocalFilter(type);
+    };
+    const cycleView = () => {
+        const view =
+            viewMode === EViewMode.Masonry
+                ? "grid"
+                : viewMode === EViewMode.Grid && state
+                  ? "folders"
+                  : "masonry";
+        if (state) void save({ view });
+        else setLocalView(view === "grid" ? EViewMode.Grid : EViewMode.Masonry);
+    };
     const [showUploadModal, setShowUploadModal] = useState(false);
     const $vocabulary = useVocabulary();
 
-    const cycleSortMode = (): void =>
-        setFilterMode((m): EFilterMode => cycleEnum(EFilterMode, m));
+    const cycleSortMode = (): void => {
+        const next = cycleEnum(EFilterMode, filterMode);
+        if (state) void save({ sort: sorts[next] });
+        else setLocalSort(next);
+    };
 
     return (
         <LibrarySelectionProvider>
-            <LibraryDragDropProvider enabled={activeType === EContentType.All}>
+            <LibraryDragDropProvider
+                enabled={
+                    activeType === EContentType.All &&
+                    viewMode !== EViewMode.Folders
+                }
+            >
                 <DropOverlay
                     enabled={!showUploadModal}
                     label={$vocabulary.ADD_TO_LIBRARY}
@@ -229,26 +277,22 @@ export default function LibraryClient({
                                 )}
                             </button>
 
-                            {/* View toggle (Grid → List → Masonry) */}
                             <button
-                                onClick={(): void =>
-                                    setViewMode((v): EViewMode =>
-                                        cycleEnum(EViewMode, v)
-                                    )
-                                }
+                                onClick={cycleView}
+                                disabled={saving}
                                 title={
                                     viewMode === EViewMode.Grid
                                         ? $vocabulary.LIBRARY_VIEW_GRID
-                                        : viewMode === EViewMode.List
-                                          ? $vocabulary.LIBRARY_VIEW_LIST
+                                        : viewMode === EViewMode.Folders
+                                          ? $vocabulary.LIBRARY_VIEW_FOLDERS
                                           : $vocabulary.LIBRARY_VIEW_MASONRY
                                 }
                                 className="text-muted-foreground hover:text-foreground-strong flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition select-none"
                             >
                                 {viewMode === EViewMode.Grid ? (
                                     <LayoutGrid className="h-5 w-5" />
-                                ) : viewMode === EViewMode.List ? (
-                                    <List className="h-5 w-5" />
+                                ) : viewMode === EViewMode.Folders ? (
+                                    <FolderTree className="h-5 w-5" />
                                 ) : (
                                     <Kanban className="h-5 w-5" />
                                 )}
@@ -324,12 +368,21 @@ export default function LibraryClient({
                     </header>
 
                     <LibrarySelectionBar />
+                    {organization.error && (
+                        <p
+                            role="status"
+                            className="text-muted-foreground text-sm"
+                        >
+                            {$vocabulary.ERROR}
+                        </p>
+                    )}
                     <LibraryLists
                         initialData={initialData}
                         filterMode={filterMode}
                         searchQuery={searchQuery}
                         activeType={activeType}
                         viewMode={viewMode}
+                        organization={organization}
                     />
 
                     <UploadModal

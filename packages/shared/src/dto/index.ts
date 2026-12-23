@@ -400,6 +400,10 @@ export {
 } from "./leaderboardResponse";
 export { LevelConfigSchema, type LevelConfig } from "./levelConfig";
 export {
+    LibraryFolderResponseSchema,
+    type LibraryFolderResponse,
+} from "./libraryFolderResponse";
+export {
     LibraryMediaAddedMessageSchema,
     type LibraryMediaAddedMessage,
 } from "./libraryMediaAddedMessage";
@@ -411,6 +415,10 @@ export {
     LibraryMediasResponseSchema,
     type LibraryMediasResponse,
 } from "./libraryMediasResponse";
+export {
+    LibraryOrganizationResponseSchema,
+    type LibraryOrganizationResponse,
+} from "./libraryOrganizationResponse";
 export {
     LibraryResponseItemSchema,
     type LibraryResponseItem,
@@ -960,6 +968,10 @@ export {
     UpdateLangRequestSchema,
     type UpdateLangRequest,
 } from "./updateLangRequest";
+export {
+    UpdateLibraryOrganizationRequestSchema,
+    type UpdateLibraryOrganizationRequest,
+} from "./updateLibraryOrganizationRequest";
 export {
     UpdateListeningHeatmapRequestSchema,
     type UpdateListeningHeatmapRequest,

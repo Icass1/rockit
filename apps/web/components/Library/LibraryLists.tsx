@@ -455,7 +455,7 @@ export function LibraryLists({
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
     const session = useSession();
-    const { filtered, librarySongIds } = useLibraryData({
+    const { filtered, librarySongIds, ...catalog } = useLibraryData({
         data: initialData.library,
         username: initialData.username,
         filterMode,
@@ -571,6 +571,7 @@ export function LibraryLists({
             <LibraryFolders
                 control={organization}
                 library={filtered}
+                catalog={catalog}
                 filter={activeType}
             />
         );

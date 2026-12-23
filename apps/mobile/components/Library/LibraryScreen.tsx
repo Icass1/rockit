@@ -11,10 +11,13 @@ import type {
 import { filterBySearch, sortItems } from "@rockit/shared";
 import {
     IconButton,
+    LibraryFolderArtwork,
+    libraryFolderColors,
     useDesignTheme,
     useThemedStyles,
     type DesignTheme,
 } from "@rockit/ui";
+import { libraryFolderCovers } from "@rockit/ui/headless/libraryFolderCovers";
 import type { LibraryOrganizationControl } from "@rockit/ui/headless/useLibraryOrganization";
 import {
     ArrowUpDown,
@@ -220,6 +223,14 @@ function LibraryScreenContent({
     const { show, hide } = useContextMenu();
     const activeFolder = state?.folders.find((folder) => folder.id === opened);
     const folderId = activeFolder?.id ?? null;
+    const previews = useMemo(
+        () =>
+            libraryFolderCovers(
+                [...albums, ...playlists, ...songs, ...videos, ...stations],
+                state?.locations ?? {}
+            ),
+        [albums, playlists, songs, videos, stations, state?.locations]
+    );
     const foldersMode =
         state?.view === "folders" &&
         activeType !== ELibraryActiveType.Offline &&
@@ -474,6 +485,7 @@ function LibraryScreenContent({
                                                             id: `folder-${Date.now()}-${Math.random().toString(36).slice(2)}`,
                                                             name: name.trim(),
                                                             parentId: folderId,
+                                                            color: null,
                                                         },
                                                     ],
                                                 });
@@ -493,31 +505,128 @@ function LibraryScreenContent({
                                         </Pressable>
                                     </View>
                                 )}
-                                {state.folders
-                                    .filter(
-                                        (folder) => folder.parentId === folderId
-                                    )
-                                    .map((folder) => (
-                                        <Pressable
-                                            key={folder.id}
-                                            accessibilityRole="button"
-                                            style={styles.controlsRow}
-                                            onPress={() => setOpened(folder.id)}
-                                        >
-                                            <Folder
-                                                size={20}
-                                                color={theme.colors.primary}
-                                            />
-                                            <Text
+                                {activeFolder && (
+                                    <View
+                                        accessibilityLabel={
+                                            vocabulary.LIBRARY_FOLDER_COLOR
+                                        }
+                                        style={{
+                                            flexDirection: "row",
+                                            flexWrap: "wrap",
+                                            marginBottom: 8,
+                                        }}
+                                    >
+                                        {libraryFolderColors.map(
+                                            (color, index) => {
+                                                const selected =
+                                                    (activeFolder.color ??
+                                                        libraryFolderColors[0]) ===
+                                                    color;
+                                                return (
+                                                    <Pressable
+                                                        key={color}
+                                                        accessibilityRole="button"
+                                                        accessibilityState={{
+                                                            selected,
+                                                            disabled: saving,
+                                                        }}
+                                                        accessibilityLabel={`${vocabulary.LIBRARY_FOLDER_COLOR} ${index + 1}`}
+                                                        disabled={saving}
+                                                        style={{
+                                                            width: 44,
+                                                            height: 44,
+                                                            justifyContent:
+                                                                "center",
+                                                            alignItems:
+                                                                "center",
+                                                        }}
+                                                        onPress={() =>
+                                                            void save({
+                                                                folders:
+                                                                    state.folders.map(
+                                                                        (
+                                                                            folder
+                                                                        ) =>
+                                                                            folder.id ===
+                                                                            activeFolder.id
+                                                                                ? {
+                                                                                      ...folder,
+                                                                                      color,
+                                                                                  }
+                                                                                : folder
+                                                                    ),
+                                                            })
+                                                        }
+                                                    >
+                                                        <View
+                                                            style={{
+                                                                width: 30,
+                                                                height: 30,
+                                                                borderRadius: 15,
+                                                                backgroundColor:
+                                                                    color,
+                                                                borderWidth:
+                                                                    selected
+                                                                        ? 2
+                                                                        : 0,
+                                                                borderColor:
+                                                                    theme.colors
+                                                                        .foreground,
+                                                            }}
+                                                        />
+                                                    </Pressable>
+                                                );
+                                            }
+                                        )}
+                                    </View>
+                                )}
+                                <View
+                                    style={{
+                                        flexDirection: "row",
+                                        flexWrap: "wrap",
+                                        marginHorizontal: -4,
+                                    }}
+                                >
+                                    {state.folders
+                                        .filter(
+                                            (folder) =>
+                                                folder.parentId === folderId
+                                        )
+                                        .map((folder) => (
+                                            <Pressable
+                                                key={folder.id}
+                                                accessibilityRole="button"
+                                                onPress={() =>
+                                                    setOpened(folder.id)
+                                                }
                                                 style={{
-                                                    color: theme.colors
-                                                        .foreground,
+                                                    width: "50%",
+                                                    paddingHorizontal: 4,
+                                                    paddingBottom: 12,
+                                                    gap: 6,
                                                 }}
                                             >
-                                                {folder.name}
-                                            </Text>
-                                        </Pressable>
-                                    ))}
+                                                <LibraryFolderArtwork
+                                                    covers={
+                                                        previews.get(
+                                                            folder.id
+                                                        ) ?? []
+                                                    }
+                                                    color={folder.color}
+                                                />
+                                                <Text
+                                                    numberOfLines={1}
+                                                    style={{
+                                                        color: theme.colors
+                                                            .foreground,
+                                                        textAlign: "center",
+                                                    }}
+                                                >
+                                                    {folder.name}
+                                                </Text>
+                                            </Pressable>
+                                        ))}
+                                </View>
                             </>
                         )}
                         {organization.error && (

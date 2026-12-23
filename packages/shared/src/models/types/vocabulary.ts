@@ -2552,4 +2552,5 @@ export interface Vocabulary {
     LIBRARY_DELETE_EMPTY_FOLDER: string;
     LIBRARY_MOVE_TO_FOLDER: string;
     LIBRARY_CREATE_FOLDER: string;
+    LIBRARY_FOLDER_COLOR: string;
 }

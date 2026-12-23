@@ -1,37 +1,45 @@
 "use client";
 
-import { useState, type DragEvent, type HTMLAttributes, type JSX } from "react";
+import {
+    useMemo,
+    useState,
+    type DragEvent,
+    type HTMLAttributes,
+    type JSX,
+} from "react";
+import { LibraryFolderArtwork, libraryFolderColors } from "@rockit/ui";
+import { libraryFolderCovers } from "@rockit/ui/headless/libraryFolderCovers";
 import type { LibraryOrganizationControl } from "@rockit/ui/headless/useLibraryOrganization";
-import { Folder, FolderInput, FolderPlus } from "lucide-react";
+import { FolderInput, FolderPlus } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import type { TFilteredLibrary } from "@/models/interfaces/useLibraryData";
 import {
-    AlbumRow,
-    PlaylistRow,
-    SongRow,
-    StationRow,
-    VideoRow,
-} from "@/components/Library/LibraryRows";
+    AlbumCard,
+    PlaylistCard,
+    SongCard,
+    StationCard,
+    VideoCard,
+} from "@/components/Library/LibraryCards";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 const dragType = "application/x-rockit-library-item";
 
-function MediaRow({
+function MediaCard({
     media,
 }: {
     media: TFilteredLibrary[keyof TFilteredLibrary][number];
 }): JSX.Element | null {
     switch (media.type) {
         case "album":
-            return <AlbumRow album={media} />;
+            return <AlbumCard album={media} />;
         case "playlist":
-            return <PlaylistRow playlist={media} />;
+            return <PlaylistCard playlist={media} />;
         case "song":
-            return <SongRow song={media} />;
+            return <SongCard song={media} />;
         case "video":
-            return <VideoRow video={media} />;
+            return <VideoCard video={media} />;
         case "station":
-            return <StationRow station={media} />;
+            return <StationCard station={media} />;
         default:
             return null;
     }
@@ -41,16 +49,32 @@ export function LibraryFolders({
     control,
     library,
     filter,
+    catalog,
 }: {
     control: LibraryOrganizationControl;
     library: TFilteredLibrary;
     filter: EContentType;
+    catalog: TFilteredLibrary;
 }): JSX.Element | null {
     const { state, save, saving } = control;
     const v = useVocabulary();
     const [opened, setOpened] = useState<string | null>(null);
     const [editing, setEditing] = useState<"new" | "rename">();
     const [name, setName] = useState("");
+    const previews = useMemo(
+        () =>
+            libraryFolderCovers(
+                [
+                    ...catalog.albums,
+                    ...catalog.playlists,
+                    ...catalog.songs,
+                    ...catalog.videos,
+                    ...catalog.stations,
+                ],
+                state?.locations ?? {}
+            ),
+        [catalog, state?.locations]
+    );
     if (!state) return null;
     const active = state.folders.find((folder) => folder.id === opened);
     const folderId = active?.id ?? null;
@@ -200,6 +224,7 @@ export function LibraryFolders({
                                           id: crypto.randomUUID(),
                                           name: label,
                                           parentId: folderId,
+                                          color: null,
                                       },
                                   ];
                         void save({ folders });
@@ -229,27 +254,57 @@ export function LibraryFolders({
                     </button>
                 </form>
             )}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
+            {active && (
+                <div
+                    role="group"
+                    aria-label={v.LIBRARY_FOLDER_COLOR}
+                    className="flex flex-wrap gap-2"
+                >
+                    {libraryFolderColors.map((color, index) => (
+                        <button
+                            key={color}
+                            type="button"
+                            disabled={saving}
+                            aria-label={`${v.LIBRARY_FOLDER_COLOR} ${index + 1}`}
+                            aria-pressed={
+                                (active.color ?? libraryFolderColors[0]) ===
+                                color
+                            }
+                            style={{ backgroundColor: color }}
+                            className="ring-offset-background size-8 rounded-full ring-offset-2 aria-pressed:ring-2"
+                            onClick={() =>
+                                void save({
+                                    folders: state.folders.map((folder) =>
+                                        folder.id === active.id
+                                            ? { ...folder, color }
+                                            : folder
+                                    ),
+                                })
+                            }
+                        />
+                    ))}
+                </div>
+            )}
+            <ul className="grid grid-cols-2 items-start gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                 {state.folders
                     .filter((folder) => folder.parentId === folderId)
                     .map((folder) => (
-                        <button
-                            key={folder.id}
-                            {...dropProps(folder.id)}
-                            onClick={() => setOpened(folder.id)}
-                            className="bg-muted hover:bg-accent flex min-w-0 items-center gap-3 rounded-xl px-4 py-4 text-left"
-                        >
-                            <Folder
-                                className="text-primary shrink-0"
-                                size={22}
-                            />
-                            <span className="truncate text-sm font-medium">
-                                {folder.name}
-                            </span>
-                        </button>
+                        <li key={folder.id} className="min-w-0">
+                            <button
+                                {...dropProps(folder.id)}
+                                onClick={() => setOpened(folder.id)}
+                                className="hover:text-primary focus-visible:outline-ring flex w-full flex-col gap-2 rounded-lg text-center focus-visible:outline-2"
+                            >
+                                <LibraryFolderArtwork
+                                    covers={previews.get(folder.id) ?? []}
+                                    color={folder.color}
+                                />
+                                <span className="w-full truncate text-sm font-semibold">
+                                    {folder.name}
+                                </span>
+                            </button>
+                        </li>
                     ))}
-            </div>
-            <ul className="space-y-1">
                 {items.map((item) => (
                     <li
                         key={item.publicId}
@@ -258,12 +313,12 @@ export function LibraryFolders({
                             event.dataTransfer.setData(dragType, item.publicId);
                             event.dataTransfer.effectAllowed = "move";
                         }}
-                        className="flex items-center gap-2"
+                        className="min-w-0 space-y-2"
                     >
-                        <div className="min-w-0 flex-1">
-                            <MediaRow media={item} />
+                        <div className="min-w-0">
+                            <MediaCard media={item} />
                         </div>
-                        <label className="text-muted-foreground flex items-center gap-1">
+                        <label className="text-muted-foreground flex items-center justify-center gap-1">
                             <FolderInput aria-hidden size={16} />
                             <select
                                 className="bg-muted max-w-32 rounded-md px-2 py-1 text-xs"

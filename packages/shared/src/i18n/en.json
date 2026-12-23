@@ -1604,6 +1604,7 @@
     "LIBRARY_DROP_SAVING": "Adding to playlist…",
     "LIBRARY_DROP_SUCCESS": "Added “{media}” to “{playlist}”.",
     "LIBRARY_DROP_TARGET": "Release to add to {playlist}.",
+    "LIBRARY_FOLDER_COLOR": "Folder color",
     "LIBRARY_FOLDER_NAME": "Folder name",
     "LIBRARY_MOVE_TO_FOLDER": "Move to folder",
     "LIBRARY_NEW_FOLDER": "New folder",

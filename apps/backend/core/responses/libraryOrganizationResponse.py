@@ -9,6 +9,7 @@ class LibraryFolderResponse(BaseModel):
     id: str = Field(pattern=KEY_PATTERN)
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     parentId: str | None = Field(default=None, pattern=KEY_PATTERN)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
 
 
 class LibraryOrganizationResponse(BaseModel):

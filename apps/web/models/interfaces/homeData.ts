@@ -13,6 +13,7 @@ export interface HomeData {
     randomSongsLastMonth: BaseSongWithAlbumResponse[];
     nostalgicMix: BaseSongWithAlbumResponse[];
     hiddenGems: BaseSongWithAlbumResponse[];
+    recommendedVideos: BaseVideoResponse[];
     communityTop: (BaseSongWithAlbumResponse | BaseVideoResponse)[];
     monthlyTop: BaseSongWithAlbumResponse[];
     moodSongs: BaseSongWithAlbumResponse[];

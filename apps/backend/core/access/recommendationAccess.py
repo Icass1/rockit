@@ -52,6 +52,66 @@ _DISABLE_JIT_SQL = text("SELECT set_config('jit', 'off', true), :type_probe").bi
 class RecommendationAccess:
     @staticmethod
     @safe_async
+    async def get_home_video_ids_async(
+        session: AsyncSession, user_id: int, limit: int
+    ) -> Result[list[str]]:
+        """Daily shuffle with a bounded personal boost, including repeat bookmark visits."""
+        sql = text("""
+            WITH listens AS (
+                SELECT media_id, date_added, time_ms_start, time_ms_end
+                FROM core.user_media_listen_interval
+                WHERE user_id = :user_id AND date_added >= now() - interval '90 days'
+                  AND time_ms_end > time_ms_start
+            ), history AS (
+                SELECT media_id, max(date_added) AS last_seen,
+                       sum(time_ms_end - time_ms_start) AS ms
+                FROM listens GROUP BY media_id
+            ), artists AS (
+                SELECT artist_id FROM (
+                    SELECT artist_id, song_id AS media_id FROM core.song_artist
+                    UNION ALL
+                    SELECT artist_id, video_id FROM core.video_artist
+                ) credits JOIN history USING (media_id)
+                GROUP BY artist_id ORDER BY sum(ms) DESC, artist_id LIMIT 20
+            ), matches AS (
+                SELECT DISTINCT video_id FROM core.video_artist JOIN artists USING (artist_id)
+            ), chapters AS (
+                SELECT media_id, timestamp * 1000 AS start_ms,
+                       lead(timestamp) OVER
+                           (PARTITION BY media_id ORDER BY timestamp) * 1000 AS end_ms
+                FROM core.bookmark WHERE user_id = :user_id
+            ), visits AS (
+                SELECT c.media_id, c.start_ms, count(DISTINCT l.date_added::date) AS days
+                FROM chapters c LEFT JOIN listens l ON l.media_id = c.media_id
+                    AND l.time_ms_end > c.start_ms
+                    AND (c.end_ms IS NULL OR l.time_ms_start < c.end_ms)
+                GROUP BY c.media_id, c.start_ms
+            ), favorites AS (
+                SELECT media_id, max(days) AS days FROM visits GROUP BY media_id
+            )
+            SELECT m.public_id FROM core.video v
+            JOIN core.media m ON m.id = v.id
+            LEFT JOIN history h ON h.media_id = v.id
+            LEFT JOIN matches a ON a.video_id = v.id
+            LEFT JOIN favorites f ON f.media_id = v.id
+            LEFT JOIN core.user_liked_media u ON u.media_id = v.id AND u.user_id = :user_id
+            WHERE v.storage_object_id IS NOT NULL
+            ORDER BY
+                -- Stable within a UTC day, including for users without history.
+                (('x' || substr(md5(concat(m.public_id, ':', CAST(:user_id AS integer), ':',
+                    (now() AT TIME ZONE 'UTC')::date)), 1, 7))::bit(28)::int / 268435456.0
+                + CASE WHEN a.video_id IS NOT NULL THEN 0.30 ELSE 0 END
+                + CASE WHEN u.media_id IS NOT NULL THEN 0.25 ELSE 0 END
+                + CASE WHEN f.days IS NOT NULL THEN 0.10 + least(f.days, 3) * 0.10 ELSE 0 END
+                - CASE WHEN h.last_seen >= now() - interval '24 hours' THEN 1 ELSE 0 END
+                ) DESC, m.public_id
+            LIMIT :limit
+        """)
+        rows = await session.execute(sql, {"user_id": user_id, "limit": limit})
+        return Result[list[str]].ok([str(row.public_id) for row in rows])
+
+    @staticmethod
+    @safe_async
     async def get_local_candidates_async(
         session: AsyncSession,
         seed_media_ids: list[int],

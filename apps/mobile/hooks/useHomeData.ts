@@ -21,6 +21,7 @@ export interface HomeData {
     randomSongsLastMonth: BaseSongWithAlbumResponse[];
     hiddenGems: BaseSongWithAlbumResponse[];
     nostalgicMix: BaseSongWithAlbumResponse[];
+    recommendedVideos: BaseVideoResponse[];
     communityTop: (BaseSongWithAlbumResponse | BaseVideoResponse)[];
     monthlyTop: BaseSongWithAlbumResponse[];
     recentlyClickedMedia: MediaResponse["media"][];
@@ -47,6 +48,7 @@ function transformStats(
         songsByTimePlayed.length === 0 &&
         randomSongsLastMonth.length === 0 &&
         hiddenGems.length === 0 &&
+        dataResponse.recommendedVideos.length === 0 &&
         communityTop.length === 0 &&
         monthlyTop.length === 0 &&
         dataResponse.nostalgicMix.length === 0 &&
@@ -57,6 +59,7 @@ function transformStats(
         randomSongsLastMonth,
         hiddenGems,
         nostalgicMix: dataResponse.nostalgicMix,
+        recommendedVideos: dataResponse.recommendedVideos,
         communityTop,
         monthlyTop,
         recentlyClickedMedia,
@@ -93,6 +96,7 @@ export function useHomeData() {
               randomSongsLastMonth: [],
               hiddenGems: [],
               nostalgicMix: [],
+              recommendedVideos: [],
               communityTop: [],
               monthlyTop: [],
               recentlyClickedMedia: [],

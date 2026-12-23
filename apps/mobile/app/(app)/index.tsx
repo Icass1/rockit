@@ -180,6 +180,10 @@ export default function HomeScreen() {
                     </Animated.View>
                 )}
 
+                <HomeCoverGrid
+                    title={vocabulary.VIDEOS}
+                    songs={data.recommendedVideos}
+                />
                 <Animated.View style={section3}>
                     <HomeCoverGrid
                         title={vocabulary.HIDDEN_GEMS}

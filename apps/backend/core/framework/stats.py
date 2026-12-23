@@ -152,9 +152,22 @@ class Stats:
             session=session, exclude_media_ids=[], limit=HOME_RAIL_LIMIT
         )
         community_ids: list[str] = a_community.result() if a_community.is_ok() else []
-        community_top = await Media.resolve_songs_and_videos_from_public_ids_async(
-            session=session, public_ids=community_ids
+        videos = await RecommendationAccess.get_home_video_ids_async(
+            session=session, user_id=user_id, limit=HOME_RAIL_LIMIT
         )
+        if videos.is_not_ok():
+            logger.warning("Video recommendations unavailable: %s", videos.info())
+        video_ids = videos.result() if videos.is_ok() else []
+        resolved = await Media.resolve_songs_and_videos_from_public_ids_async(
+            session=session, public_ids=list(dict.fromkeys(community_ids + video_ids))
+        )
+        by_id = {item.publicId: item for item in resolved}
+        community_top = [by_id[pid] for pid in community_ids if pid in by_id]
+        recommended_videos = [
+            video
+            for pid in video_ids
+            if (video := by_id.get(pid)) and video.type == "video" and video.downloaded
+        ]
 
         # --- moodSongs: random songs from the user's top genres, excluding
         # what they've played very recently (where genre data is available) ---
@@ -235,6 +248,7 @@ class Stats:
             code=ResultCode.OK,
             message="OK",
             result=HomeStatsResponse(
+                recommendedVideos=recommended_videos,
                 songsByTimePlayed=lookup(recently_played_ids),
                 randomSongsLastMonth=lookup(random_ids),
                 nostalgicMix=lookup(nostalgic_ids),

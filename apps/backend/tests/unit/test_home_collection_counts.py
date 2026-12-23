@@ -14,6 +14,7 @@ from core.framework.media.media import Media
 from core.framework.stats import Stats
 from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
 from core.responses.basePlaylistWithMediasResponse import BasePlaylistWithMediasResponse
+from core.responses.baseVideoResponse import BaseVideoResponse
 from core.responses.mediaResponse import MediaResponse
 from result import Result, ResultCode
 
@@ -75,6 +76,21 @@ async def test_home_populates_playable_counts_without_changing_pagination(
             total=3,
         )
     )
+    video_ids = AsyncMock(return_value=Result[list[str]].ok(["missing", "ready"]))
+    monkeypatch.setattr(RecommendationAccess, "get_home_video_ids_async", video_ids)
+    videos = [
+        BaseVideoResponse(
+            **common,
+            publicId=pid,
+            downloaded=pid == "ready",
+            artists=[],
+            duration_ms=42000,
+            dominantColor="",
+        )
+        for pid in ["missing", "ready"]
+    ]
+    resolver = AsyncMock(return_value=videos)
+    monkeypatch.setattr(Media, "resolve_songs_and_videos_from_public_ids_async", resolver)
     album = BaseAlbumWithSongsResponse.model_validate(
         dict(
             **common,
@@ -107,6 +123,8 @@ async def test_home_populates_playable_counts_without_changing_pagination(
     monkeypatch.setattr(CollectionAccess, "playable_counts_async", counts)
     session = AsyncMock(spec=AsyncSession)
     result = await Stats.get_home_stats_async(session=session, user_id=42)
+    video_ids.assert_awaited_once_with(session=session, user_id=42, limit=30)
+    resolver.assert_awaited_once_with(session=session, public_ids=["missing", "ready"])
     recent.assert_awaited_once_with(session=session, user_id=42, limit=30)
     assert mood_media.await_args is not None
     assert mood_media.await_args.kwargs["public_ids"] == recent_list
@@ -116,6 +134,8 @@ async def test_home_populates_playable_counts_without_changing_pagination(
         assert result.is_not_ok() and result.message() == "Count unavailable"
     else:
         assert result.is_ok(), result.info()
+        assert result.result().recommendedVideos == videos[1:]
+        assert result.result().communityTop == []
         assert [
             item.media.playableCount
             for item in result.result().recentlyClickedMedia

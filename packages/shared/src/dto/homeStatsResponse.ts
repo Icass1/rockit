@@ -19,6 +19,9 @@ export const HomeStatsResponseSchema = z.object({
             z.lazy(() => BaseVideoResponseSchema),
         ])
     ),
+    recommendedVideos: z
+        .array(z.lazy(() => BaseVideoResponseSchema))
+        .default([]),
     monthlyTop: z.array(z.lazy(() => BaseSongWithAlbumResponseSchema)),
     moodSongs: z.array(z.lazy(() => BaseSongWithAlbumResponseSchema)),
     currentStreak: z.number().default(0),

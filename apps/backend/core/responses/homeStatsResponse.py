@@ -11,6 +11,7 @@ class HomeStatsResponse(BaseModel):
     nostalgicMix: list[BaseSongWithAlbumResponse]
     hiddenGems: list[BaseSongWithAlbumResponse]
     communityTop: list[BaseSongWithAlbumResponse | BaseVideoResponse]
+    recommendedVideos: list[BaseVideoResponse] = []
     monthlyTop: list[BaseSongWithAlbumResponse]
     moodSongs: list[BaseSongWithAlbumResponse]
     currentStreak: int = 0

@@ -1,18 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type DragEvent, type HTMLAttributes, type JSX } from "react";
 import type { LibraryOrganizationControl } from "@rockit/ui/headless/useLibraryOrganization";
 import { Folder, FolderInput, FolderPlus } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import type { TFilteredLibrary } from "@/models/interfaces/useLibraryData";
-import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import {
     AlbumRow,
     PlaylistRow,
     SongRow,
     StationRow,
     VideoRow,
-} from "./LibraryRows";
+} from "@/components/Library/LibraryRows";
+import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 const dragType = "application/x-rockit-library-item";
 
@@ -20,7 +20,7 @@ function MediaRow({
     media,
 }: {
     media: TFilteredLibrary[keyof TFilteredLibrary][number];
-}) {
+}): JSX.Element | null {
     switch (media.type) {
         case "album":
             return <AlbumRow album={media} />;
@@ -45,7 +45,7 @@ export function LibraryFolders({
     control: LibraryOrganizationControl;
     library: TFilteredLibrary;
     filter: EContentType;
-}) {
+}): JSX.Element | null {
     const { state, save, saving } = control;
     const v = useVocabulary();
     const [opened, setOpened] = useState<string | null>(null);
@@ -85,19 +85,21 @@ export function LibraryFolders({
     const items = visible.filter(
         (item) => (state.locations[item.publicId] ?? null) === folderId
     );
-    const move = (id: string, destination: string | null) => {
+    const move = (id: string, destination: string | null): void => {
         if (!all.some((item) => item.publicId === id)) return;
         const locations = { ...state.locations };
         if (destination) locations[id] = destination;
         else delete locations[id];
         void save({ locations });
     };
-    const dropProps = (id: string | null) => ({
-        onDragOver: (event: React.DragEvent) => {
+    const dropProps = (
+        id: string | null
+    ): Pick<HTMLAttributes<HTMLButtonElement>, "onDragOver" | "onDrop"> => ({
+        onDragOver: (event: DragEvent<HTMLButtonElement>): void => {
             if (event.dataTransfer.types.includes(dragType))
                 event.preventDefault();
         },
-        onDrop: (event: React.DragEvent) => {
+        onDrop: (event: DragEvent<HTMLButtonElement>): void => {
             const item = event.dataTransfer.getData(dragType);
             if (!item) return;
             event.preventDefault();

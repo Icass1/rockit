@@ -31,6 +31,7 @@ import {
     StationCard,
     VideoCard,
 } from "@/components/Library/LibraryCards";
+import { LibraryFolders } from "@/components/Library/LibraryFolders";
 import {
     AlbumRow,
     PlaylistRow,
@@ -49,7 +50,6 @@ import {
     CollectionPlay,
     PlaybackGlyph,
 } from "@/components/ui/Playback/Playback";
-import { LibraryFolders } from "./LibraryFolders";
 
 /* ------------------------------------------------------- */
 /* LAYOUT CONSTANTS                                        */

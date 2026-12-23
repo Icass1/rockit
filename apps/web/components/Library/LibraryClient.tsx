@@ -201,11 +201,11 @@ export default function LibraryClient({
               ? EViewMode.Grid
               : EViewMode.Masonry
         : localView;
-    const setActiveType = (type: EContentType) => {
+    const setActiveType = (type: EContentType): void => {
         if (state) void save({ filter: filters[type] });
         else setLocalFilter(type);
     };
-    const cycleView = () => {
+    const cycleView = (): void => {
         const view =
             viewMode === EViewMode.Masonry
                 ? "grid"

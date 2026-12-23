@@ -1,7 +1,7 @@
-import type { LibraryOrganizationResponse } from "@/dto/libraryOrganizationResponse";
 import { getRockIt } from "@/rockit/rockitRef";
 import { isStation, type TPlayableMedia } from "@/models/types/media";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
+import type { LibraryOrganizationResponse } from "../dto/libraryOrganizationResponse";
 
 export class LibraryPlaybackManager {
     private readonly loading = createAtom(false);

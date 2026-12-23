@@ -39,6 +39,7 @@ import { ELibraryActiveType } from "@/models/enums/libraryActiveType";
 import { useLibrarySongSearch } from "@/hooks/useLibrarySongSearch";
 import { useOfflineLibrarySongs } from "@/hooks/useOfflineLibrarySongs";
 import { useContextMenu } from "@/lib/ContextMenuContext";
+import { rockIt } from "@/lib/rockit/rockIt";
 import { syncManager } from "@/lib/syncManager";
 import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -50,6 +51,7 @@ import {
 } from "@/components/Library/LibrarySelectionContext";
 import PlayLibraryButton from "@/components/Library/PlayLibraryButton";
 import MediaCard from "@/components/Media/MediaCard";
+import { CollectionPlay } from "@/components/Media/Playback";
 import FeaturedCollections from "@/components/Navigation/FeaturedCollections";
 import SearchBar from "@/components/Search/SearchBar";
 
@@ -606,14 +608,29 @@ function LibraryScreenContent({
                                                     gap: 6,
                                                 }}
                                             >
-                                                <LibraryFolderArtwork
-                                                    covers={
-                                                        previews.get(
+                                                <View style={{ width: "100%" }}>
+                                                    <LibraryFolderArtwork
+                                                        covers={
+                                                            previews.get(
+                                                                folder.id
+                                                            ) ?? []
+                                                        }
+                                                        color={folder.color}
+                                                    />
+                                                    <CollectionPlay
+                                                        id={
+                                                            "folder:" +
                                                             folder.id
-                                                        ) ?? []
-                                                    }
-                                                    color={folder.color}
-                                                />
+                                                        }
+                                                        name={folder.name}
+                                                        onPlay={() =>
+                                                            rockIt.libraryPlaybackManager.toggleFolder(
+                                                                folder.id,
+                                                                state
+                                                            )
+                                                        }
+                                                    />
+                                                </View>
                                                 <Text
                                                     numberOfLines={1}
                                                     style={{

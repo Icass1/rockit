@@ -13,6 +13,7 @@ import type { LibraryOrganizationControl } from "@rockit/ui/headless/useLibraryO
 import { FolderInput, FolderPlus } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import type { TFilteredLibrary } from "@/models/interfaces/useLibraryData";
+import { rockIt } from "@/lib/rockit/rockIt";
 import {
     AlbumCard,
     PlaylistCard,
@@ -21,6 +22,7 @@ import {
     VideoCard,
 } from "@/components/Library/LibraryCards";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+import { CollectionPlay } from "@/components/ui/Playback/Playback";
 
 const dragType = "application/x-rockit-library-item";
 
@@ -118,12 +120,12 @@ export function LibraryFolders({
     };
     const dropProps = (
         id: string | null
-    ): Pick<HTMLAttributes<HTMLButtonElement>, "onDragOver" | "onDrop"> => ({
-        onDragOver: (event: DragEvent<HTMLButtonElement>): void => {
+    ): Pick<HTMLAttributes<HTMLElement>, "onDragOver" | "onDrop"> => ({
+        onDragOver: (event: DragEvent<HTMLElement>): void => {
             if (event.dataTransfer.types.includes(dragType))
                 event.preventDefault();
         },
-        onDrop: (event: DragEvent<HTMLButtonElement>): void => {
+        onDrop: (event: DragEvent<HTMLElement>): void => {
             const item = event.dataTransfer.getData(dragType);
             if (!item) return;
             event.preventDefault();
@@ -289,9 +291,12 @@ export function LibraryFolders({
                 {state.folders
                     .filter((folder) => folder.parentId === folderId)
                     .map((folder) => (
-                        <li key={folder.id} className="min-w-0">
+                        <li
+                            key={folder.id}
+                            className="play-target relative mx-auto w-full max-w-62.5 min-w-0"
+                            {...dropProps(folder.id)}
+                        >
                             <button
-                                {...dropProps(folder.id)}
                                 onClick={() => setOpened(folder.id)}
                                 className="hover:text-primary focus-visible:outline-ring flex w-full flex-col gap-2 rounded-lg text-center focus-visible:outline-2"
                             >
@@ -303,6 +308,16 @@ export function LibraryFolders({
                                     {folder.name}
                                 </span>
                             </button>
+                            <CollectionPlay
+                                id={"folder:" + folder.id}
+                                name={folder.name}
+                                onPlay={() =>
+                                    rockIt.libraryPlaybackManager.toggleFolder(
+                                        folder.id,
+                                        state
+                                    )
+                                }
+                            />
                         </li>
                     ))}
                 {items.map((item) => (

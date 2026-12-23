@@ -1,3 +1,4 @@
+import type { LibraryOrganizationResponse } from "@/dto/libraryOrganizationResponse";
 import { getRockIt } from "@/rockit/rockitRef";
 import { isStation, type TPlayableMedia } from "@/models/types/media";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
@@ -9,7 +10,31 @@ export class LibraryPlaybackManager {
         return this.loading.getReadonlyAtom();
     }
 
-    async playAsync(): Promise<void> {
+    toggleFolder(id: string, state: LibraryOrganizationResponse): void {
+        const { queueManager, mediaPlayerManager } = getRockIt();
+        const key = "folder:" + id;
+        if (queueManager.currentListAtom.get() === key) {
+            mediaPlayerManager.togglePlayPauseOrSetMedia();
+            return;
+        }
+        const ids = new Set([id]);
+        for (const parent of ids) {
+            for (const folder of state.folders) {
+                if (folder.parentId === parent) ids.add(folder.id);
+            }
+        }
+        const members = new Set(
+            Object.keys(state.locations).filter((item) =>
+                ids.has(state.locations[item])
+            )
+        );
+        void this.playAsync(key, members);
+    }
+
+    async playAsync(
+        key = "library",
+        members?: ReadonlySet<string>
+    ): Promise<void> {
         if (this.loading.get()) return;
         this.loading.set(true);
         const { http, notificationManager, queueManager, vocabularyManager } =
@@ -17,7 +42,7 @@ export class LibraryPlaybackManager {
         const vocabulary = vocabularyManager.vocabulary;
         try {
             await queueManager.playShuffledSelectionAsync(
-                "library",
+                key,
                 async (isCurrent) => {
                     try {
                         const response = await http.getUserLibraryMedias();
@@ -27,13 +52,18 @@ export class LibraryPlaybackManager {
                             return [];
                         }
 
-                        const { songs, videos, albums, playlists } =
+                        const { songs, videos, albums, playlists, stations } =
                             response.result;
+                        const included = ({
+                            item,
+                        }: {
+                            item: { publicId: string };
+                        }) => !members || members.has(item.publicId);
                         const collections = [
                             ...new Set(
-                                [...albums, ...playlists].map(
-                                    ({ item }) => item.publicId
-                                )
+                                [...albums, ...playlists]
+                                    .filter(included)
+                                    .map(({ item }) => item.publicId)
                             ),
                         ];
                         const tracks = new Map<string, TPlayableMedia>();
@@ -45,8 +75,12 @@ export class LibraryPlaybackManager {
                                 tracks.set(item.publicId, item);
                             }
                         };
-                        for (const { item } of [...songs, ...videos])
-                            addPlayable(item);
+                        const direct = [
+                            ...songs,
+                            ...videos,
+                            ...(members ? stations : []),
+                        ].filter(included);
+                        for (const { item } of direct) addPlayable(item);
 
                         let failed = false;
                         for (
@@ -82,9 +116,7 @@ export class LibraryPlaybackManager {
                             );
                         else if (!tracks.size) {
                             const hasItems =
-                                songs.length ||
-                                videos.length ||
-                                collections.length;
+                                direct.length || collections.length;
                             notificationManager.notifyWarn(
                                 hasItems
                                     ? vocabulary.MEDIA_NOT_DOWNLOADED

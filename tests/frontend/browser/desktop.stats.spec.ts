@@ -16,7 +16,7 @@ test("stats v2 renders listening bars and labels for short ranges", async ({
             httpOnly: true,
         },
     ]);
-    await page.goto("http://127.0.0.1:13000/stats/v2");
+    await page.goto("http://127.0.0.1:13000/stats");
     const today = page.getByRole("button", { name: "Today", exact: true });
     const week = page.getByRole("button", { name: "Last 7 days", exact: true });
     expect(
@@ -73,7 +73,7 @@ test("monthly timelines keep every month label and identify multi-year tooltip d
             httpOnly: true,
         },
     ]);
-    await page.goto("http://127.0.0.1:13000/stats/v2");
+    await page.goto("http://127.0.0.1:13000/stats");
     for (const viewport of [
         { width: 1440, height: 900 },
         { width: 390, height: 844 },
@@ -129,7 +129,7 @@ test("weekly heatmap distinguishes quiet, moderate and busy listening hours", as
             httpOnly: true,
         },
     ]);
-    await page.goto("http://127.0.0.1:13000/stats/v2");
+    await page.goto("http://127.0.0.1:13000/stats");
     const colors = [];
     for (const minutes of [34, 1122, 2245]) {
         const cell = page
@@ -193,7 +193,7 @@ test("playback keeps heatmap requests local and refreshes stats without a skelet
         .filter({ visible: true });
     await expect(pause).toBeVisible();
     await expect.poll(() => heatmapRequests).toBe(1);
-    await page.locator('a[href="/stats/v2"]').filter({ visible: true }).click();
+    await page.locator('a[href="/stats"]').filter({ visible: true }).click();
     await expect(page.getByText("12m", { exact: true })).toBeVisible();
     await expect.poll(() => releaseRefresh, { timeout: 20000 }).toBeTruthy();
     await expect(page.getByText("12m", { exact: true })).toBeVisible();

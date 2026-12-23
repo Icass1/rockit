@@ -174,7 +174,7 @@ try {
         "/settings",
         "/friends",
         "/downloader",
-        "/stats/v2",
+        "/stats",
         "/playlist/liked",
     ]) {
         const guest = await fetch(`http://127.0.0.1:${frontend}${route}`, {

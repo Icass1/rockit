@@ -18,7 +18,7 @@ class LibraryOrganizationAccess:
         )
         if state is None:
             return Result(code=ResultCode.NOT_FOUND, message="User not found")
-        return Result.ok(result=state)
+        return Result[dict[str, object]].ok(result=state)
 
     @staticmethod
     @safe_async
@@ -32,7 +32,7 @@ class LibraryOrganizationAccess:
         )
         if user is None:
             return Result(code=ResultCode.NOT_FOUND, message="User not found")
-        return Result.ok(result=user)
+        return Result[UserRow].ok(result=user)
 
     @staticmethod
     @safe_async
@@ -44,4 +44,4 @@ class LibraryOrganizationAccess:
             .join(UserLibraryMediaRow, UserLibraryMediaRow.media_id == CoreMediaRow.id)
             .where(UserLibraryMediaRow.user_id == user_id, CoreMediaRow.public_id.in_(candidates))
         )
-        return Result.ok(result=set(ids))
+        return Result[set[str]].ok(result=set(ids))

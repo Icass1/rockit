@@ -18,7 +18,7 @@ class LibraryOrganizationResponse(BaseModel):
     filter: Literal[
         "all", "albums", "playlists", "songs", "videos", "stations", "shared", "offline"
     ] = "all"
-    folders: list[LibraryFolderResponse] = Field(default_factory=list, max_length=500)
+    folders: list[LibraryFolderResponse] = Field(default=[], max_length=500)
     locations: dict[str, str] = Field(default={}, max_length=20000)
 
     @model_validator(mode="after")

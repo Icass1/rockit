@@ -68,12 +68,66 @@ test("folders sit with the other media in both views, at the same size", async (
     }
     // The view cycles between two choices: there is no folders view any more.
     await expect(page.getByTitle("Masonry view")).toBeVisible();
-    for (const tab of ["Albums", "Songs", "Offline"]) {
-        await page.getByRole("button", { name: tab, exact: true }).click();
-        await expect(
-            page.getByRole("button", { name: "New folder" })
-        ).toBeVisible();
-    }
+});
+
+test("folders are listed only in All and in their own tab", async ({
+    page,
+}) => {
+    const tab = (name: string): Locator =>
+        page.getByRole("button", { name, exact: true });
+    await page.goto(desktop + "/library");
+    await expect(tab("Albums")).toBeVisible();
+    // Tabs without anything in them are left out.
+    for (const name of [
+        "Folders",
+        "Songs",
+        "Videos",
+        "Radio Stations",
+        "Shared with you",
+        "Offline",
+    ])
+        await expect(tab(name)).toHaveCount(0);
+
+    await createFolder(page, "Live");
+    await card(page, "Fixture Album").click({ button: "right" });
+    await page.getByRole("button", { name: "Move to folder" }).hover();
+    await page.getByRole("button", { name: "Live", exact: true }).click();
+    await expect(card(page, "Fixture Album")).toHaveCount(0);
+
+    // One button, next to the title of the section, plays what each tab lists.
+    const play = page
+        .locator("header")
+        .getByRole("button", { name: /^Play( |$)/ });
+    await expect(play).toHaveCount(1);
+    // The album is still among the albums, without the folder it is in.
+    await tab("Albums").click();
+    await expect(card(page, "Fixture Album")).toBeVisible();
+    await expect(card(page, "Live")).toHaveCount(0);
+
+    await expect(page.getByText("Your Albums")).toHaveCount(0);
+    await expect(play).toHaveCount(1);
+    const idle = page.getByText("No media playing").filter({ visible: true });
+    await expect(idle).toHaveCount(1);
+    await play.click();
+    await expect(idle).toHaveCount(0);
+
+    await tab("Folders").click();
+    await expect(
+        page
+            .locator("header")
+            .getByRole("button", { name: /^(Play|Pause)( |$)/ })
+    ).toHaveCount(1);
+    await expect(card(page, "Live")).toBeVisible();
+    await expect(card(page, "Fixture Album")).toHaveCount(0);
+
+    // A folder opens with its contents, and going back returns to the tab.
+    await card(page, "Live").getByRole("link", { name: "Live" }).click();
+    await expect(page).toHaveURL(/\/folder\/folder-1$/);
+    await expect(card(page, "Fixture Album")).toBeVisible();
+    await expect(tab("Playlists")).toHaveCount(0);
+    await page.goBack();
+    await expect(card(page, "Live")).toBeVisible();
+    await expect(card(page, "Fixture Album")).toHaveCount(0);
 });
 
 test("media and folders are dragged into folders and back out", async ({

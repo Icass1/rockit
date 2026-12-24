@@ -2553,4 +2553,6 @@ export interface Vocabulary {
     LIBRARY_MOVE_TO_FOLDER: string;
     LIBRARY_CREATE_FOLDER: string;
     LIBRARY_FOLDER_COLOR: string;
+    LIBRARY_YOUR_MUSIC: string;
+    LIBRARY_COLLECTION_RESULTS: string;
 }

@@ -3,11 +3,11 @@
 
 import { z } from "zod";
 
-export const LibrarySongSortSchema = z.union([
+export const LibrarySearchSortSchema = z.union([
     z.literal("relevance"),
     z.literal("name_asc"),
     z.literal("name_desc"),
     z.literal("recent"),
 ]);
 
-export type LibrarySongSort = z.infer<typeof LibrarySongSortSchema>;
+export type LibrarySearchSort = z.infer<typeof LibrarySearchSortSchema>;

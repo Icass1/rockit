@@ -38,7 +38,6 @@ from core.models.libraryPreferences import LibraryFilter, LibrarySort, LibraryVi
 from core.models.queueTimeBounds import QueueTimeBounds
 from core.models.themePreference import ThemePreference
 from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
-from core.responses.basePlaylistWithMediasResponse import BasePlaylistWithMediasResponse
 from core.responses.basePlaylistWithoutMediasResponse import BasePlaylistWithoutMediasResponse
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
@@ -239,24 +238,7 @@ class User:
                 for summary in await Collection.summaries_async(
                     session=session, records=records.result()
                 ):
-                    if isinstance(summary, BasePlaylistWithMediasResponse):
-                        add(
-                            BasePlaylistWithoutMediasResponse(
-                                **{
-                                    field: getattr(summary, field)
-                                    for field in BasePlaylistWithoutMediasResponse.model_fields
-                                }
-                            )
-                        )
-                    else:
-                        add(
-                            BaseAlbumWithoutSongsResponse(
-                                **{
-                                    field: getattr(summary, field)
-                                    for field in BaseAlbumWithoutSongsResponse.model_fields
-                                }
-                            )
-                        )
+                    add(Collection.without_contents(summary=summary))
 
         songs = await CoreMedia.get_songs_async(
             session=session, public_ids=by_type[MediaTypeEnum.SONG.value]

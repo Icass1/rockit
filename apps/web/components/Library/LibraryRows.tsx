@@ -149,14 +149,13 @@ function VideoCover({
 
 export function AlbumRow({
     album,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     album: BaseAlbumWithoutSongsResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     return (
-        <MediaContextMenu
-            media={album}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={album} location={location}>
             <SelectableRow media={album}>
                 <div className="hover:bg-muted flex items-center gap-3 rounded-md px-2 py-2 transition-colors select-none">
                     <Link
@@ -199,14 +198,13 @@ export function AlbumRow({
 }
 export function PlaylistRow({
     playlist,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     playlist: BasePlaylistWithoutMediasResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     return (
-        <MediaContextMenu
-            media={playlist}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={playlist} location={location}>
             <SelectableRow media={playlist}>
                 <div className="hover:bg-muted flex items-center gap-2 rounded-md pr-2">
                     <Link
@@ -258,8 +256,10 @@ const rowButton = {
 
 export function VideoRow({
     video: _video,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     video: BaseVideoResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     const $video = useMedia(_video);
 
@@ -271,10 +271,7 @@ export function VideoRow({
     };
 
     return (
-        <MediaContextMenu
-            media={$video}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={$video} location={location}>
             <SelectableRow media={$video}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 transition-colors"
@@ -377,8 +374,10 @@ export function SongRow({
 
 export function StationRow({
     station: _station,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     station: BaseStationResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     const vocabulary = useVocabulary();
 
@@ -392,10 +391,7 @@ export function StationRow({
     };
 
     return (
-        <MediaContextMenu
-            media={$station}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={$station} location={location}>
             <SelectableRow media={$station}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2"

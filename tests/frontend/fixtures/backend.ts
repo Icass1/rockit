@@ -118,6 +118,24 @@ export async function createFixtureBackend(port = 0) {
         explicitSource: null,
         name: "Playlist exclusive",
     };
+    // Like the song above, a video that is only inside a playlist.
+    const playlistVideo: dto.BaseVideoResponse = {
+        type: "video",
+        genre: null,
+        provider: "Fixture",
+        publicId: "video-1",
+        providerUrl: "",
+        name: "Playlist concert",
+        artists: [artist],
+        downloaded: true,
+        duration_ms: 30000,
+        imageUrl: "",
+        dominantColor: "",
+        audioUrl: null,
+        videoUrl: null,
+        loudness: null,
+        aspectRatio: 16 / 9,
+    };
     let queue: dto.QueueResponseItem[] = [];
     let currentQueueMediaId: number | null = null;
     const session = () => ({
@@ -525,6 +543,11 @@ export async function createFixtureBackend(port = 0) {
                 );
             if (path === "/friends/search")
                 return send({ results: [] }, dto.FriendSearchResponseSchema);
+            if (path === "/friends/share/inbox/medias")
+                return send(
+                    { medias: [playlistVideo, artist, album, playlistSong] },
+                    dto.SharedMediasResponseSchema
+                );
             if (path === "/friends/share/inbox")
                 return send({ items: [] }, dto.SharedMediaInboxResponseSchema);
             if (path === "/friends/share/sent")
@@ -1018,29 +1041,39 @@ export async function createFixtureBackend(port = 0) {
                     },
                     dto.LibraryMediasResponseSchema
                 );
-            if (path === "/user/library/songs/search") {
-                const query = (url.searchParams.get("query") ?? "")
-                    .normalize("NFD")
-                    .replace(/\p{M}/gu, "")
-                    .toLowerCase();
-                const found = catalog.filter((item) =>
-                    `${item.name} ${artist.name}`
-                        .normalize("NFD")
-                        .replace(/\p{M}/gu, "")
-                        .toLowerCase()
-                        .includes(query)
+            if (
+                path === "/user/library/songs/search" ||
+                path === "/user/library/medias/search"
+            ) {
+                const songsOnly = path.includes("/songs/");
+                const fold = (value: string): string =>
+                    value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+                const query = fold(url.searchParams.get("query") ?? "");
+                const type = url.searchParams.get("media_type");
+                const found = [
+                    ...(songsOnly ? [] : [album, playlist, playlistVideo]),
+                    ...catalog,
+                ].filter(
+                    (item) =>
+                        (!type || item.type === type) &&
+                        fold(`${item.name} ${artist.name}`).includes(query)
                 );
                 const offset = Number(url.searchParams.get("offset") ?? 0),
                     limit = Number(url.searchParams.get("limit") ?? 50);
                 return send(
                     {
-                        songs: found.slice(offset, offset + limit),
+                        [songsOnly ? "songs" : "medias"]: found.slice(
+                            offset,
+                            offset + limit
+                        ),
                         total: found.length,
                         offset,
                         limit,
                         hasMore: offset + limit < found.length,
                     },
-                    dto.LibrarySongSearchResponseSchema
+                    songsOnly
+                        ? dto.LibrarySongSearchResponseSchema
+                        : dto.LibraryMediaSearchResponseSchema
                 );
             }
             if (path === "/user/queue")

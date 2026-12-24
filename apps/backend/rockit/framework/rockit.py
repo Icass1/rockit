@@ -2,8 +2,10 @@ from logging import Logger
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from constants import DEFAULT_VIDEO_ASPECT_RATIO
 from core.access.db.ormModels.image import ImageRow
 from core.framework.media.image import Image
+from core.framework.media.info import read_local_aspect_ratio
 from core.framework.objectFiles import ObjectFiles
 from core.responses.searchResponse import (
     ArtistSearchResultsItem,
@@ -265,6 +267,10 @@ class Rockit:
                 return Result(code=uploaded.code(), message=uploaded.message())
 
             duration_ms: int = await Rockit._extract_duration_ms_async(file_path=file_path)
+            aspect_ratio: float | None = await read_local_aspect_ratio(path=file_path)
+            if aspect_ratio is None:
+                logger.warning("Uploaded video has no readable size; using 16:9")
+                aspect_ratio = DEFAULT_VIDEO_ASPECT_RATIO
 
             image_file_name: str = f"{create_id(32)}.jpg"
             image_key: str = f"images/rockit/{image_file_name}"
@@ -289,6 +295,7 @@ class Rockit:
                 provider_id=Rockit.provider_id,
                 image_id=a_result_image.result().id,
                 duration_ms=duration_ms,
+                aspect_ratio=aspect_ratio,
                 storage_object_id=uploaded.result().id,
             )
             if a_result_video.is_not_ok():

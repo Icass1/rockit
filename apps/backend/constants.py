@@ -36,3 +36,6 @@ DB_PASSWORD = settings.DB_PASSWORD
 DB_PORT = settings.DB_PORT
 DB_NAME = settings.DB_NAME
 SESSION_COOKIE = settings.SESSION_COOKIE
+
+# Width / height assumed for a video whose real aspect ratio cannot be read.
+DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9

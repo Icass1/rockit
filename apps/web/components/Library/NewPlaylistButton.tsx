@@ -89,7 +89,7 @@ export default function NewPlaylistButton({
                     </div>
                 </div>
             ) : (
-                <div className="mx-auto w-full max-w-62.5">
+                <div className="w-full min-w-0">
                     <div
                         {...triggerProps}
                         className="library-item flex h-full w-full max-w-full min-w-0 cursor-pointer flex-col transition-transform md:hover:scale-110"

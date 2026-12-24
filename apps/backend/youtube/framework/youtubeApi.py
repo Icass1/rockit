@@ -75,7 +75,13 @@ class YoutubeApi:
         try:
             url: str = f"{self.base_url}/videos"
             params: dict[str, Any] = self._get_params(
-                {"part": "snippet,contentDetails,statistics", "id": video_id}
+                {
+                    "part": "snippet,contentDetails,statistics,player",
+                    "id": video_id,
+                    # Without a maximum size YouTube leaves out the player's shape.
+                    "maxWidth": 8192,
+                    "maxHeight": 8192,
+                }
             )
             response: requests.Response = requests.get(url, params=params, timeout=10)
 

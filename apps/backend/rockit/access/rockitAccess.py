@@ -443,6 +443,7 @@ class RockitAccess:
         provider_id: int,
         image_id: int,
         duration_ms: int,
+        aspect_ratio: float,
         storage_object_id: int,
     ) -> Result[RockitVideoRow]:
         """Create an uploaded video in core first, then keep the original upload record in
@@ -466,6 +467,7 @@ class RockitAccess:
                 provider_url="",
                 name=name,
                 duration_ms=duration_ms,
+                aspect_ratio=aspect_ratio,
                 image_id=image_id,
                 artist_ids=RockitAccess._core_artist_ids(artists=artists),
                 storage_object_id=storage_object_id,

@@ -17,6 +17,7 @@ import type { TMediaWithSearch } from "@/models/types/media";
 import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { artistPageUrl } from "@/lib/services/artistService";
+import { videoAspectRatio } from "@/lib/utils/videoAspectRatio";
 import Artists from "@/components/Artists/Artists";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
 import {
@@ -116,15 +117,26 @@ function SquareCover({
     return <MediaArtwork uri={src} fallbackUri={fallback} label={alt} />;
 }
 
-/** Wider 16:9 thumbnail for video rows. */
-function VideoCover({ src, alt }: { src: string; alt: string }): JSX.Element {
+/** Thumbnail for video rows: as tall as the others, as wide as the video needs. */
+function VideoCover({
+    src,
+    alt,
+    ratio,
+}: {
+    src: string;
+    alt: string;
+    ratio: number;
+}): JSX.Element {
     return (
-        <div className="relative h-12 w-21.25 shrink-0 overflow-hidden rounded-md">
+        <div
+            className="relative h-12 max-w-28 shrink-0 overflow-hidden rounded-md"
+            style={{ aspectRatio: ratio }}
+        >
             <Image
                 src={src}
                 alt={alt}
                 fill
-                sizes="85px"
+                sizes="112px"
                 className="object-cover select-none"
             />
         </div>
@@ -276,6 +288,7 @@ export function VideoRow({
                                 rockIt.SONG_PLACEHOLDER_IMAGE_URL
                             }
                             alt={$video.name}
+                            ratio={videoAspectRatio($video)}
                         />
                     </PlaybackArt>
                     <div className="min-w-0 flex-1">

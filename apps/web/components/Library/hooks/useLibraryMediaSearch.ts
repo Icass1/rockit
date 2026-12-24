@@ -1,22 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { BaseSongWithAlbumResponse } from "@/dto";
+import { useCallback, useEffect, useState } from "react";
+import type { LibraryMediaSearchResponse, MediaTypeName } from "@/dto";
 import { useStore } from "@nanostores/react";
 import { EEvent } from "@rockit/shared";
 import { usePagedSearch } from "@rockit/ui/headless/usePagedSearch";
 import { EFilterMode } from "@/models/enums/filterMode";
-import type { LibrarySongSearchState } from "@/models/interfaces/librarySongSearch";
-import type { PagedSearchResult } from "@/models/interfaces/pagedSearch";
+import type {
+    PagedSearchResult,
+    PagedSearchState,
+} from "@/models/interfaces/pagedSearch";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 
+type LibraryMedia = LibraryMediaSearchResponse["medias"][number];
+
 /** One debounced, bounded request; stale queries/accounts never publish their results. */
-export function useLibrarySongSearch(
+export function useLibraryMediaSearch(
     query: string,
     sortMode: EFilterMode,
-    enabled: boolean
-): LibrarySongSearchState {
+    mediaType?: MediaTypeName
+): PagedSearchState<LibraryMedia> {
     const username = useStore(rockIt.userManager.usernameAtom);
     const loggedIn = useStore(rockIt.userManager.loggedInAtom);
     const [revision, setRevision] = useState(0);
@@ -39,10 +43,17 @@ export function useLibrarySongSearch(
         };
     }, []);
 
-    const result = usePagedSearch(
+    const fetchPage = useCallback(
+        (query: string, offset: number, sort: string) =>
+            fetchMedias(query, mediaType, offset, sort),
+        [mediaType]
+    );
+
+    return usePagedSearch(
         {
             query: normalized,
-            scope: username ?? "",
+            // Results of another account or type never belong to this search.
+            scope: username ? `${username}:${mediaType ?? "all"}` : "",
             sort:
                 sortMode === EFilterMode.ASC
                     ? "name_asc"
@@ -52,20 +63,21 @@ export function useLibrarySongSearch(
                         ? "recent"
                         : "relevance",
             revision,
-            enabled: enabled && loggedIn,
+            enabled: loggedIn,
         },
-        fetchSongs
+        fetchPage
     );
-    return { ...result, songs: result.items };
 }
 
-async function fetchSongs(
+async function fetchMedias(
     query: string,
+    mediaType: MediaTypeName | undefined,
     offset: number,
     sort: string
-): Promise<PagedSearchResult<BaseSongWithAlbumResponse>> {
-    const response = await Http.searchLibrarySongsAsync(
+): Promise<PagedSearchResult<LibraryMedia>> {
+    const response = await Http.searchLibraryMediasAsync(
         query,
+        mediaType,
         offset,
         50,
         sort
@@ -73,7 +85,7 @@ async function fetchSongs(
     if (!response.isOk()) throw new Error(response.message);
     const page = response.result;
     return {
-        items: page.songs,
+        items: page.medias,
         total: page.total,
         hasMore: page.hasMore,
         nextOffset: page.offset + page.limit,

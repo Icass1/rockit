@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
     BaseAlbumWithoutSongsResponse,
+    BaseArtistResponse,
     BasePlaylistWithoutMediasResponse,
     BaseSongWithoutAlbumResponse,
     BaseStationResponse,
@@ -292,9 +293,14 @@ function LibraryCard({
                                 {subtitleBlock}
                             </div>
                         </Link>
-                        {!selectable && media.publicId && (
-                            <CollectionPlay id={media.publicId} name={name} />
-                        )}
+                        {!selectable &&
+                            media.publicId &&
+                            media.type !== "artist" && (
+                                <CollectionPlay
+                                    id={media.publicId}
+                                    name={name}
+                                />
+                            )}
                         {selectionOverlay}
                         {children}
                     </div>
@@ -337,12 +343,15 @@ function LibraryCard({
 
 export function PlaylistCard({
     playlist,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     playlist: BasePlaylistWithoutMediasResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     return (
         <LibraryCard
             media={playlist}
+            location={location}
             imageUrl={playlist.imageUrl}
             badge="PLAYLIST"
             name={playlist.name}
@@ -354,12 +363,15 @@ export function PlaylistCard({
 
 export function AlbumCard({
     album,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     album: BaseAlbumWithoutSongsResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     return (
         <LibraryCard
             media={album}
+            location={location}
             imageUrl={album.imageUrl}
             badge="ALBUM"
             name={album.name}
@@ -377,10 +389,31 @@ export function AlbumCard({
     );
 }
 
+export function ArtistCard({
+    artist,
+    location,
+}: {
+    artist: BaseArtistResponse;
+    location?: EMediaContextLocation;
+}): JSX.Element {
+    return (
+        <LibraryCard
+            media={artist}
+            location={location}
+            imageUrl={artist.imageUrl}
+            badge="ARTIST"
+            name={artist.name}
+            href={artist.url}
+        />
+    );
+}
+
 export function VideoCard({
     video: _video,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     video: BaseVideoResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     const $video = useMedia(_video);
     const openMenuRef = useRef<(x: number, y: number) => void>(undefined);
@@ -399,6 +432,7 @@ export function VideoCard({
     return (
         <LibraryCard
             media={$video}
+            location={location}
             imageUrl={$video.imageUrl}
             videoRatio={videoAspectRatio($video)}
             badge="VIDEO"
@@ -487,8 +521,10 @@ export function SongCard({
 /** Square station card — used only inside the masonry "All" view. */
 export function StationCard({
     station: _station,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     station: BaseStationResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     const $vocabulary = useVocabulary();
     const $station = useMedia(_station);
@@ -502,6 +538,7 @@ export function StationCard({
     return (
         <LibraryCard
             media={$station}
+            location={location}
             imageUrl={$station.imageUrl}
             badge="RADIO_STATION"
             name={$station.name}

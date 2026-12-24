@@ -30,7 +30,8 @@ from sqlalchemy.sql.selectable import CompoundSelect, Subquery
 import core.access.collectionAccess as collection_access
 import core.access.librarySearchAccess as library_access
 from core.access.librarySearchAccess import LibrarySearchAccess
-from core.framework.user.librarySearch import LibrarySearch
+from core.enums.mediaTypeEnum import MediaTypeEnum
+from core.framework.user.librarySearch import LIBRARY_MEDIA_TYPES, LibrarySearch
 from result import Result, ResultCode
 
 pytestmark = pytest.mark.unit
@@ -282,8 +283,13 @@ async def test_album_playlist_and_direct_song_are_deduplicated_before_pagination
     graph: Graph,
 ) -> None:
     session, _, _ = graph
-    response = await LibrarySearchAccess.songs_async(
-        session=session, user_id=1, query="the contract", offset=0, limit=1
+    response = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=1,
+        media_types=[MediaTypeEnum.SONG],
+        query="the contract",
+        offset=0,
+        limit=1,
     )
     assert response.is_ok(), response.info()
     records, total = response.result()
@@ -294,11 +300,21 @@ async def test_album_playlist_and_direct_song_are_deduplicated_before_pagination
 
 async def test_nested_collections_cycles_private_roots_and_disabled_edges(graph: Graph) -> None:
     session, _, _ = graph
-    first = await LibrarySearchAccess.songs_async(
-        session=session, user_id=1, query="song", offset=0, limit=1
+    first = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=1,
+        media_types=[MediaTypeEnum.SONG],
+        query="song",
+        offset=0,
+        limit=1,
     )
-    second = await LibrarySearchAccess.songs_async(
-        session=session, user_id=1, query="song", offset=1, limit=1
+    second = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=1,
+        media_types=[MediaTypeEnum.SONG],
+        query="song",
+        offset=1,
+        limit=1,
     )
     assert first.is_ok(), first.info()
     assert second.is_ok(), second.info()
@@ -314,14 +330,24 @@ async def test_granted_and_revoked_private_playlist_access_is_applied_at_each_se
 ) -> None:
     session, connection, contributors = graph
     connection.execute(contributors.insert(), dict(playlist_id=6, user_id=1))
-    found = await LibrarySearchAccess.songs_async(
-        session=session, user_id=1, query="song 5", offset=0, limit=50
+    found = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=1,
+        media_types=[MediaTypeEnum.SONG],
+        query="song 5",
+        offset=0,
+        limit=50,
     )
     assert found.is_ok(), found.info()
     assert [record.public_id for record in found.result()[0]] == ["song-5"]
     connection.execute(contributors.delete())
-    revoked = await LibrarySearchAccess.songs_async(
-        session=session, user_id=1, query="song 5", offset=0, limit=50
+    revoked = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=1,
+        media_types=[MediaTypeEnum.SONG],
+        query="song 5",
+        offset=0,
+        limit=50,
     )
     assert revoked.is_ok() and revoked.result()[1] == 0
 
@@ -331,8 +357,13 @@ async def test_granted_and_revoked_private_playlist_access_is_applied_at_each_se
 )
 async def test_unicode_artist_tokens_and_literal_wildcards(graph: Graph, query: str) -> None:
     session, _, _ = graph
-    found = await LibrarySearchAccess.songs_async(
-        session=session, user_id=1, query=query, offset=0, limit=50
+    found = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=1,
+        media_types=[MediaTypeEnum.SONG],
+        query=query,
+        offset=0,
+        limit=50,
     )
     assert found.is_ok(), found.info()
     expected = 0 if query in ("   ", "%", "_") else 1
@@ -341,11 +372,166 @@ async def test_unicode_artist_tokens_and_literal_wildcards(graph: Graph, query: 
 
 async def test_other_users_library_is_not_searched(graph: Graph) -> None:
     session, _, _ = graph
-    found = await LibrarySearchAccess.songs_async(
-        session=session, user_id=2, query="song", offset=0, limit=50
+    found = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=2,
+        media_types=[MediaTypeEnum.SONG],
+        query="song",
+        offset=0,
+        limit=50,
     )
     assert found.is_ok(), found.info()
     assert [record.public_id for record in found.result()[0]] == ["song-12"]
+
+
+async def test_every_media_type_is_found_and_types_narrow_the_search(graph: Graph) -> None:
+    session, _, _ = graph
+    found = await LibrarySearchAccess.medias_async(
+        session=session, user_id=1, media_types=LIBRARY_MEDIA_TYPES, query="l", offset=0, limit=50
+    )
+    assert found.is_ok(), found.info()
+    records, total = found.result()
+    assert total == len(records)
+    # Albums inside a playlist and playlists inside it, but not another user's private one.
+    assert {record.public_id for record in records} >= {
+        "collection-1",
+        "collection-2",
+        "collection-7",
+        "collection-9",
+    }
+    assert "collection-6" not in {record.public_id for record in records}
+    albums = await LibrarySearchAccess.medias_async(
+        session=session,
+        user_id=1,
+        media_types=[MediaTypeEnum.ALBUM],
+        query="album",
+        offset=0,
+        limit=50,
+    )
+    assert {record.public_id for record in albums.result()[0]} == {"collection-1", "collection-9"}
+
+
+async def test_mixed_page_is_hydrated_by_type_in_page_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.access.collectionAccess import CollectionAccess
+    from core.access.contentRatingAccess import ContentRatingAccess
+    from core.framework.media.collection import Collection
+    from core.framework.media.coreMedia import CoreMedia
+    from core.framework.models.collection import CollectionRecord
+    from core.responses.baseStationResponse import BaseStationResponse
+    from core.responses.baseVideoResponse import BaseVideoResponse
+
+    def record(id: int, public_id: str, kind: MediaTypeEnum) -> CollectionRecord:
+        return CollectionRecord(
+            id=id, public_id=public_id, provider_id=1, media_type_key=kind.value, name=public_id
+        )
+
+    def ok(value: object) -> AsyncMock:
+        return AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=value))
+
+    video = BaseVideoResponse(
+        provider="fixture",
+        publicId="video",
+        providerUrl="",
+        name="video",
+        imageUrl="",
+        dominantColor="",
+        duration_ms=None,
+        artists=[],
+        downloaded=False,
+    )
+    station = BaseStationResponse(
+        provider="fixture", publicId="station", providerUrl="", name="station", imageUrl=""
+    )
+    playlist = record(2, "playlist", MediaTypeEnum.PLAYLIST)
+    album = record(4, "album", MediaTypeEnum.ALBUM)
+    page = [
+        record(1, "video", MediaTypeEnum.VIDEO),
+        playlist,
+        record(3, "station", MediaTypeEnum.RADIO),
+        album,
+    ]
+    access = ok((page, 4))
+    songs = ok([])
+    monkeypatch.setattr(LibrarySearchAccess, "medias_async", access)
+    monkeypatch.setattr(CollectionAccess, "records_async", ok([album, playlist]))
+    monkeypatch.setattr(
+        Collection,
+        "summaries_async",
+        AsyncMock(
+            side_effect=lambda session, records: [  # pyright: ignore
+                Collection._summary(record=item, image_urls={})  # pyright: ignore
+                for item in records  # pyright: ignore
+            ]
+        ),
+    )
+    monkeypatch.setattr(CoreMedia, "get_songs_async", songs)
+    monkeypatch.setattr(CoreMedia, "get_videos_async", ok([video]))
+    monkeypatch.setattr(CoreMedia, "get_stations_async", ok([station]))
+    monkeypatch.setattr(ContentRatingAccess, "get_batch_async", ok({}))
+
+    found = await LibrarySearch.medias_async(
+        session=AsyncMock(spec=AsyncSession), user_id=1, query="a"
+    )
+    assert found.is_ok(), found.info()
+    assert [(media.type, media.publicId) for media in found.result().medias] == [
+        ("video", "video"),
+        ("playlist", "playlist"),
+        ("station", "station"),
+        ("album", "album"),
+    ]
+    songs.assert_not_awaited()
+    assert access.await_args is not None
+    assert access.await_args.kwargs["media_types"] == LIBRARY_MEDIA_TYPES
+
+
+async def test_shared_media_of_any_type_is_listed_once_newest_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.access.contentRatingAccess import ContentRatingAccess
+    from core.framework.friend.sharing import Sharing
+    from core.framework.media.coreMedia import CoreMedia
+    from core.responses.baseArtistResponse import BaseArtistResponse
+    from core.responses.baseStationResponse import BaseStationResponse
+
+    def ok(value: object) -> AsyncMock:
+        return AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=value))
+
+    def share(public_id: str, kind: MediaTypeEnum) -> SimpleNamespace:
+        return SimpleNamespace(
+            media=SimpleNamespace(public_id=public_id, media_type_key=kind.value)
+        )
+
+    station = BaseStationResponse(
+        provider="fixture", publicId="station", providerUrl="", name="station", imageUrl=""
+    )
+    artist = BaseArtistResponse(
+        provider="fixture",
+        publicId="artist",
+        url="",
+        providerUrl="",
+        name="artist",
+        imageUrl="",
+        dominantColor="",
+    )
+    shares = [
+        share("station", MediaTypeEnum.RADIO),
+        share("artist", MediaTypeEnum.ARTIST),
+        share("station", MediaTypeEnum.RADIO),
+        share("deleted", MediaTypeEnum.SONG),
+    ]
+    stations = ok([station])
+    monkeypatch.setattr(Sharing, "get_inbox_async", ok(shares))
+    monkeypatch.setattr(CoreMedia, "get_stations_async", stations)
+    monkeypatch.setattr(CoreMedia, "get_artists_async", ok([artist]))
+    monkeypatch.setattr(CoreMedia, "get_songs_async", ok([]))
+    monkeypatch.setattr(ContentRatingAccess, "get_batch_async", ok({}))
+    session = AsyncMock(spec=AsyncSession)
+    found = await Sharing.get_inbox_medias_async(session=session, user_id=1)
+    assert found.is_ok(), found.info()
+    assert [media.publicId for media in found.result().medias] == ["station", "artist"]
+    stations.assert_awaited_once_with(session=session, public_ids=["station"])
 
 
 async def test_access_failure_never_hydrates(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -353,7 +539,7 @@ async def test_access_failure_never_hydrates(monkeypatch: pytest.MonkeyPatch) ->
 
     monkeypatch.setattr(
         LibrarySearchAccess,
-        "songs_async",
+        "medias_async",
         AsyncMock(return_value=Result(code=ResultCode.GENERAL_ERROR, message="offline")),
     )
     hydrate = AsyncMock()
@@ -413,7 +599,7 @@ async def test_hydration_is_one_core_batch_and_preserves_page_order(
     ]
     monkeypatch.setattr(
         LibrarySearchAccess,
-        "songs_async",
+        "medias_async",
         AsyncMock(return_value=Result(code=ResultCode.OK, message="OK", result=(records, 10))),
     )
     from core.framework.media.coreMedia import CoreMedia

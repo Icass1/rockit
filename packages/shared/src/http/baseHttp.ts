@@ -862,6 +862,13 @@ export class BaseHttp {
         );
     }
 
+    static async getSharedMediasAsync() {
+        return this.apiGetAsync(
+            `/friends/share/inbox/medias`,
+            dto.SharedMediasResponseSchema
+        );
+    }
+
     static async getShareSent() {
         return this.apiGetAsync(
             `/friends/share/sent`,
@@ -1720,6 +1727,27 @@ export class BaseHttp {
         return this.apiGetAsync(
             `/user/library/medias`,
             dto.LibraryMediasResponseSchema
+        );
+    }
+
+    static async searchLibraryMediasAsync(
+        query: string,
+        mediaType?: string,
+        offset?: number,
+        limit?: number,
+        sort?: string
+    ) {
+        const queryParams = new URLSearchParams();
+        queryParams.append("query", `${query}`);
+        if (mediaType !== undefined)
+            queryParams.append("media_type", `${mediaType}`);
+        if (offset !== undefined) queryParams.append("offset", `${offset}`);
+        if (limit !== undefined) queryParams.append("limit", `${limit}`);
+        if (sort !== undefined) queryParams.append("sort", `${sort}`);
+        const queryString = queryParams.toString();
+        return this.apiGetAsync(
+            `/user/library/medias/search${queryString ? `?${queryString}` : ""}`,
+            dto.LibraryMediaSearchResponseSchema
         );
     }
 

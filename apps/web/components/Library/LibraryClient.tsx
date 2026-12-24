@@ -6,20 +6,7 @@ import { EEvent, type IMediaRemovedFromLibraryEvent } from "@rockit/shared";
 import { useLibraryFolders } from "@rockit/ui/headless/useLibraryFolders";
 import { useLibraryPreferences } from "@rockit/ui/headless/useLibraryPreferences";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-    ArrowDownAZ,
-    ArrowUpAZ,
-    ArrowUpDown,
-    ClockArrowDown,
-    Download,
-    FolderPlus,
-    Kanban,
-    LayoutGrid,
-    LoaderCircle,
-    Pencil,
-    SquareMousePointer,
-    Upload,
-} from "lucide-react";
+import { Download, LoaderCircle } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import { EFilterMode } from "@/models/enums/filterMode";
 import { EViewMode } from "@/models/enums/viewMode";
@@ -33,18 +20,15 @@ import { libraryFolderIdFromPath } from "@/lib/utils/libraryFolderUrl";
 import DropOverlay from "@/components/DropOverlay/DropOverlay";
 import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
 import { LibraryDragDropProvider } from "@/components/Library/LibraryDragDrop";
-import { LibraryFilters } from "@/components/Library/LibraryFilters";
-import {
-    LibraryFoldersProvider,
-    useLibraryFoldersContext,
-} from "@/components/Library/LibraryFoldersContext";
+import { LibraryFeatured } from "@/components/Library/LibraryFeatured";
+import { LibraryFoldersProvider } from "@/components/Library/LibraryFoldersContext";
 import { LibraryHeading } from "@/components/Library/LibraryHeading";
 import { LibraryLists } from "@/components/Library/LibraryLists";
 import {
     LibrarySelectionProvider,
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
-import PlayLibraryButton from "@/components/Library/PlayLibraryButton";
+import { LibraryToolbar } from "@/components/Library/LibraryToolbar";
 import UploadModal from "@/components/Library/UploadModal";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -136,59 +120,6 @@ function LibrarySelectionBar(): JSX.Element {
     );
 }
 
-function LibrarySelectionButton(): JSX.Element {
-    const { selectionMode, enterSelectionMode } = useLibrarySelection();
-    const $vocabulary = useVocabulary();
-
-    if (selectionMode) return <></>;
-
-    return (
-        <button
-            type="button"
-            onClick={enterSelectionMode}
-            title={$vocabulary.LIBRARY_SELECT_ITEMS}
-            className="text-muted-foreground hover:bg-muted hover:text-foreground-strong flex h-8 w-8 items-center justify-center rounded-full"
-        >
-            <SquareMousePointer className="h-5 w-5" />
-        </button>
-    );
-}
-
-function LibraryFolderButtons({
-    className,
-}: {
-    className: string;
-}): JSX.Element {
-    const $vocabulary = useVocabulary();
-    const library = useLibraryFoldersContext();
-    const open = library?.folders.find(
-        (folder) => folder.publicId === library.folderId
-    );
-
-    return (
-        <>
-            {open && (
-                <button
-                    type="button"
-                    onClick={(): void => library?.editFolder(open)}
-                    title={$vocabulary.LIBRARY_RENAME_FOLDER}
-                    className={className}
-                >
-                    <Pencil className="h-5 w-5" />
-                </button>
-            )}
-            <button
-                type="button"
-                onClick={(): void => library?.createFolder()}
-                title={$vocabulary.LIBRARY_NEW_FOLDER}
-                className={className}
-            >
-                <FolderPlus className="h-5 w-5" />
-            </button>
-        </>
-    );
-}
-
 /**
  * While multi-selecting on desktop, the floating action bar docks above the
  * footer and overhangs the bottom of the scroll area. Bump the scroll
@@ -265,9 +196,6 @@ export default function LibraryClient({
     };
     const filterMode = sorts.indexOf(preferences.sort) as EFilterMode;
     const folderId = libraryFolderIdFromPath(usePathname());
-    const openFolder = folders.state?.folders.find(
-        (folder) => folder.publicId === folderId
-    );
     // Shared and offline media are not kept in folders.
     const activeType =
         folderId &&
@@ -330,157 +258,25 @@ export default function LibraryClient({
                     />
                     <SelectionScrollSpacer />
                     <div className="mx-4 flex flex-col">
-                        {/* DESKTOP HEADER */}
-                        <header className="mb-2 hidden flex-col gap-4 py-4 md:flex">
-                            <div className="flex items-center gap-3">
-                                {/* Left: title, with the path of the open folder */}
-                                <LibraryHeading className="ml-2 text-4xl" />
-                                {openFolder && (
-                                    <PlayLibraryButton
-                                        folderId={openFolder.publicId}
-                                    />
-                                )}
-
-                                {/* Right: sort + view toggle + upload + search */}
-                                <div className="ml-auto flex shrink-0 items-center gap-1">
-                                    <LibrarySelectionButton />
-                                    {/* Sort */}
-                                    <button
-                                        onClick={cycleSortMode}
-                                        title={$vocabulary.LIBRARY_SORT}
-                                        className="text-muted-foreground hover:text-foreground-strong flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition select-none"
-                                    >
-                                        {filterMode === EFilterMode.DEFAULT && (
-                                            <ArrowUpDown className="h-5 w-5" />
-                                        )}
-                                        {filterMode === EFilterMode.ASC && (
-                                            <ArrowDownAZ className="h-5 w-5" />
-                                        )}
-                                        {filterMode === EFilterMode.DESC && (
-                                            <ArrowUpAZ className="h-5 w-5" />
-                                        )}
-                                        {filterMode ===
-                                            EFilterMode.RECENTLY_ADDED && (
-                                            <ClockArrowDown className="h-5 w-5" />
-                                        )}
-                                    </button>
-
-                                    <button
-                                        onClick={cycleView}
-                                        title={
-                                            viewMode === EViewMode.Grid
-                                                ? $vocabulary.LIBRARY_VIEW_GRID
-                                                : $vocabulary.LIBRARY_VIEW_MASONRY
-                                        }
-                                        className="text-muted-foreground hover:text-foreground-strong flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition select-none"
-                                    >
-                                        {viewMode === EViewMode.Grid ? (
-                                            <LayoutGrid className="h-5 w-5" />
-                                        ) : (
-                                            <Kanban className="h-5 w-5" />
-                                        )}
-                                    </button>
-
-                                    <LibraryFolderButtons className="text-muted-foreground hover:text-foreground-strong flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition select-none" />
-
-                                    {/* Upload */}
-                                    <button
-                                        onClick={(): void =>
-                                            setShowUploadModal(true)
-                                        }
-                                        title={$vocabulary.UPLOAD}
-                                        className="text-muted-foreground hover:text-foreground-strong flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition select-none"
-                                    >
-                                        <Upload className="h-5 w-5" />
-                                    </button>
-
-                                    {/* Search - fixed width that expands on focus */}
-                                    <div className="relative">
-                                        <input
-                                            className="bg-secondary h-8 w-56 rounded-full pr-3 pl-8 text-sm font-medium shadow transition-[width] duration-200 focus:outline-none"
-                                            style={{
-                                                backgroundImage:
-                                                    "url(/search-icon.png)",
-                                                backgroundPosition:
-                                                    "10px center",
-                                                backgroundSize: "13px",
-                                                backgroundRepeat: "no-repeat",
-                                            }}
-                                            type="search"
-                                            maxLength={200}
-                                            placeholder={
-                                                $vocabulary.SEARCH_LIBRARY
-                                            }
-                                            value={searchQuery}
-                                            onChange={(e): void =>
-                                                setSearchQuery(e.target.value)
-                                            }
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                            <LibraryFilters
-                                activeType={activeType}
-                                setActiveType={setActiveType}
-                                inFolder={!!folderId}
-                            />
-                        </header>
-
-                        {/* MOBILE HEADER */}
-                        <header className="mb-4 flex flex-col gap-2 px-4 md:hidden">
-                            {folderId && (
-                                <div className="flex items-center gap-3">
-                                    <LibraryHeading className="text-2xl" />
-                                    {openFolder && (
-                                        <PlayLibraryButton
-                                            folderId={openFolder.publicId}
-                                        />
-                                    )}
-                                </div>
-                            )}
-                            {/* Row 1: search + new folder + upload */}
-                            <div className="flex items-center gap-2">
-                                <input
-                                    className="bg-secondary h-9 flex-1 rounded-full pr-3 pl-9 text-sm font-medium shadow focus:outline-none"
-                                    style={{
-                                        backgroundImage:
-                                            "url(/search-icon.png)",
-                                        backgroundPosition: "12px center",
-                                        backgroundSize: "14px",
-                                        backgroundRepeat: "no-repeat",
-                                    }}
-                                    type="search"
-                                    maxLength={200}
-                                    placeholder={$vocabulary.SEARCH_LIBRARY}
-                                    value={searchQuery}
-                                    onChange={(e): void =>
-                                        setSearchQuery(e.target.value)
-                                    }
-                                />
-                                <LibraryFolderButtons className="bg-muted text-foreground hover:bg-accent hover:text-foreground-strong flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition select-none [&>svg]:size-4" />
-                                <button
-                                    onClick={(): void =>
-                                        setShowUploadModal(true)
-                                    }
-                                    title={$vocabulary.UPLOAD}
-                                    className="bg-muted text-foreground hover:bg-accent hover:text-foreground-strong flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition select-none"
-                                >
-                                    <Upload className="h-4 w-4" />
-                                </button>
-                                <LibrarySelectionButton />
-                            </div>
-
-                            {/* Row 2: pills */}
-                            <LibraryFilters
-                                activeType={activeType}
-                                setActiveType={setActiveType}
-                                inFolder={!!folderId}
-                            />
-                        </header>
-
+                        {!folderId && (
+                            <>
+                                <LibraryHeading className="mt-4 ml-4 hidden text-4xl md:flex" />
+                                <LibraryFeatured initialData={initialData} />
+                            </>
+                        )}
+                        <LibraryToolbar
+                            activeType={activeType}
+                            setActiveType={setActiveType}
+                            filterMode={filterMode}
+                            cycleSortMode={cycleSortMode}
+                            viewMode={viewMode}
+                            cycleView={cycleView}
+                            searchQuery={searchQuery}
+                            setSearchQuery={setSearchQuery}
+                            onUpload={(): void => setShowUploadModal(true)}
+                        />
                         <LibrarySelectionBar />
                         <LibraryLists
-                            initialData={initialData}
                             filterMode={filterMode}
                             searchQuery={searchQuery}
                             activeType={activeType}

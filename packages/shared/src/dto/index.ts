@@ -416,6 +416,10 @@ export {
     type LibraryMediaRemovedMessage,
 } from "./libraryMediaRemovedMessage";
 export {
+    LibraryMediaSearchResponseSchema,
+    type LibraryMediaSearchResponse,
+} from "./libraryMediaSearchResponse";
+export {
     LibraryMediasResponseSchema,
     type LibraryMediasResponse,
 } from "./libraryMediasResponse";
@@ -759,6 +763,10 @@ export {
     SharedMediaSentResponseSchema,
     type SharedMediaSentResponse,
 } from "./sharedMediaSentResponse";
+export {
+    SharedMediasResponseSchema,
+    type SharedMediasResponse,
+} from "./sharedMediasResponse";
 export {
     SkipClickedMessageRequestSchema,
     type SkipClickedMessageRequest,
@@ -1117,7 +1125,10 @@ export {
 } from "./youtubeVideoResponse";
 export { HomeMixPeriodSchema, type HomeMixPeriod } from "./homeMixPeriod";
 export { LibraryFilterSchema, type LibraryFilter } from "./libraryFilter";
-export { LibrarySongSortSchema, type LibrarySongSort } from "./librarySongSort";
+export {
+    LibrarySearchSortSchema,
+    type LibrarySearchSort,
+} from "./librarySearchSort";
 export { LibrarySortSchema, type LibrarySort } from "./librarySort";
 export { LibraryViewSchema, type LibraryView } from "./libraryView";
 export {

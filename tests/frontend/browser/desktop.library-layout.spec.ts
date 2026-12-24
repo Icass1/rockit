@@ -81,17 +81,8 @@ async function openLibrary(
     page: Page,
     view: "masonry" | "grid"
 ): Promise<Locator> {
-    await page.request.post(backend + "/__fixture/fault", {
-        data: {
-            path: "/user/library/organization",
-            body: {
-                view,
-                sort: "default",
-                filter: "all",
-                folders: [],
-                locations: {},
-            },
-        },
+    await page.request.post(backend + "/user/library-preferences", {
+        data: { view, sort: "default", filter: "all" },
     });
     await page.goto(desktop + "/library");
     const items = page.locator(`.${view === "grid" ? "library" : view}-grid`);

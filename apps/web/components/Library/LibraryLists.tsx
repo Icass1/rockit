@@ -1,8 +1,6 @@
 "use client";
 
 import { ReactNode, useMemo, useState, type JSX } from "react";
-import Image from "next/image";
-import Link from "next/link";
 import {
     BaseAlbumWithoutSongsResponse,
     BasePlaylistWithoutMediasResponse,
@@ -10,6 +8,7 @@ import {
     BaseSongWithoutAlbumResponse,
     BaseStationResponse,
     BaseVideoResponse,
+    type MediaTypeName,
 } from "@/dto";
 import { EContentType } from "@/models/enums/contentType";
 import { EFilterMode } from "@/models/enums/filterMode";
@@ -22,7 +21,6 @@ import {
     expandAlbumsToPlayable,
     expandPlaylistsToPlayable,
 } from "@/lib/services/mediaService";
-import DownloadLibraryButton from "@/components/Library/DownloadLibraryButton";
 import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
 import {
     AlbumCard,
@@ -33,6 +31,7 @@ import {
 } from "@/components/Library/LibraryCards";
 import { LibraryFolderCard } from "@/components/Library/LibraryFolderCard";
 import { useLibraryFoldersContext } from "@/components/Library/LibraryFoldersContext";
+import { LibraryMediaSearchResults } from "@/components/Library/LibraryMediaSearchResults";
 import {
     AlbumRow,
     PlaylistRow,
@@ -40,17 +39,10 @@ import {
     StationRow,
     VideoRow,
 } from "@/components/Library/LibraryRows";
-import { LibrarySongSearchResults } from "@/components/Library/LibrarySongSearchResults";
 import NewPlaylistButton from "@/components/Library/NewPlaylistButton";
-import PlayLibraryButton from "@/components/Library/PlayLibraryButton";
-import RockitFeaturedLists from "@/components/Library/RockitFeaturedLists";
-import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
-import { useSession } from "@/components/providers/SessionProvider";
+import { SharedMedias } from "@/components/Library/SharedMedias";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
-import {
-    CollectionPlay,
-    PlaybackGlyph,
-} from "@/components/ui/Playback/Playback";
+import { PlaybackGlyph } from "@/components/ui/Playback/Playback";
 
 /* ------------------------------------------------------- */
 /* LAYOUT CONSTANTS                                        */
@@ -59,6 +51,15 @@ import {
 const GRID_CLASS = "library-grid px-4 py-4";
 
 const CHIP_GRID_CLASS = "library-list px-2 py-1";
+
+/** What the server calls the media of each tab. */
+const MEDIA_TYPES: Partial<Record<EContentType, MediaTypeName>> = {
+    [EContentType.Albums]: "album",
+    [EContentType.Playlists]: "playlist",
+    [EContentType.Songs]: "song",
+    [EContentType.Videos]: "video",
+    [EContentType.Stations]: "radio",
+};
 
 /* ------------------------------------------------------- */
 /* INTERLEAVE UTILITY                                      */
@@ -128,9 +129,9 @@ function SectionHeader({
 }): JSX.Element {
     return (
         <div className="flex items-center px-4 pt-4 pb-3">
-            <h2 className="text-2xl font-bold text-balance md:text-3xl">
+            <h3 className="text-xl font-bold text-balance md:text-2xl">
                 {title}
-            </h2>
+            </h3>
             {rightElement && <div className="ml-4">{rightElement}</div>}
         </div>
     );
@@ -451,7 +452,6 @@ function OfflineMix({
 /* ------------------------------------------------------- */
 
 export function LibraryLists({
-    initialData,
     filterMode,
     searchQuery,
     activeType,
@@ -459,8 +459,7 @@ export function LibraryLists({
     library,
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
-    const session = useSession();
-    const { filtered: matching, librarySongIds } = library;
+    const { filtered: matching, all: saved } = library;
     const folderState = useLibraryFoldersContext();
     const folderId = folderState?.folderId ?? null;
 
@@ -516,7 +515,7 @@ export function LibraryLists({
         filtered.albums,
         filtered.playlists,
         filtered.videos,
-        searching ? [] : filtered.songs,
+        filtered.songs,
         filtered.stations,
     ].some((items) => items.length > allLimit);
 
@@ -542,18 +541,45 @@ export function LibraryLists({
         videosSentinelInView
     );
 
-    const TOP_LIMIT = 5;
-    const topAlbums =
-        session?.username === initialData.username ? initialData.topAlbums : [];
-
     const showAll = activeType === EContentType.All;
-    const hasGeneralMatches = [
+    const hasMatches = [
         filtered.albums,
         filtered.playlists,
+        filtered.songs,
         filtered.videos,
         filtered.stations,
         folders,
     ].some((items) => items.length > 0);
+
+    // Shared and offline media have no collections to look into.
+    const searchesCollections = showAll || activeType in MEDIA_TYPES;
+    const mediaType = MEDIA_TYPES[activeType];
+    const instantIds = useMemo(() => {
+        const byType: Partial<Record<EContentType, { publicId: string }[]>> = {
+            [EContentType.Albums]: matching.albums,
+            [EContentType.Playlists]: matching.playlists,
+            [EContentType.Songs]: matching.songs,
+            [EContentType.Videos]: matching.videos,
+            [EContentType.Stations]: matching.stations,
+        };
+        const shown = showAll
+            ? Object.values(byType).flat()
+            : (byType[activeType] ?? []);
+        return new Set(shown.map((media) => media.publicId));
+    }, [matching, showAll, activeType]);
+    const libraryIds = useMemo(
+        () =>
+            new Set(
+                [
+                    ...saved.albums,
+                    ...saved.playlists,
+                    ...saved.songs,
+                    ...saved.videos,
+                    ...saved.stations,
+                ].map((media) => media.publicId)
+            ),
+        [saved]
+    );
 
     const handlePlaySongs = async (): Promise<void> => {
         const songs = playable.songs;
@@ -608,89 +634,11 @@ export function LibraryLists({
 
     return (
         <section>
-            {!searching && !folderId && (
+            {showAll && (!searching || hasMatches) && (
                 <>
-                    {/* Recommended by Rockit Section */}
-                    <SectionHeader title={$vocabulary.FEATURED_LISTS} />
-                    <div className="scrollbar-thin scrollbar-thumb-neutral-600 scrollbar-track-transparent mb-4 flex gap-4 overflow-x-auto px-4 py-2 pb-2">
-                        <RockitFeaturedLists />
-
-                        {topAlbums.slice(0, TOP_LIMIT).map((album) => (
-                            <NavigationPinMenu
-                                key={album.publicId}
-                                publicId={album.publicId}
-                                title={album.name}
-                                cover={album.imageUrl}
-                                className="w-40 shrink-0"
-                            >
-                                <div className="play-target relative">
-                                    <Link
-                                        href={album.href}
-                                        className="block w-40 select-none [-webkit-touch-callout:none]"
-                                    >
-                                        <div className="play-collection rounded-md">
-                                            <Image
-                                                alt={album.name}
-                                                src={
-                                                    album.imageUrl ??
-                                                    "/song-placeholder.png"
-                                                }
-                                                width={160}
-                                                height={160}
-                                                className="aspect-square w-full rounded-md object-cover select-none"
-                                            />
-                                        </div>
-                                        <p className="mt-1 truncate text-center font-semibold">
-                                            {album.name}
-                                        </p>
-                                        <p
-                                            className="text-muted-foreground truncate text-center text-sm"
-                                            title={album.subtitle ?? undefined}
-                                        >
-                                            {album.subtitle}
-                                        </p>
-                                    </Link>
-                                    <CollectionPlay
-                                        id={album.publicId}
-                                        name={album.name}
-                                    />
-                                </div>
-                            </NavigationPinMenu>
-                        ))}
-                    </div>
-                </>
-            )}
-
-            {searching && (showAll || activeType === EContentType.Songs) && (
-                <LibrarySongSearchResults
-                    query={searchQuery}
-                    filterMode={filterMode}
-                    viewMode={viewMode}
-                    directSongs={filtered.songs}
-                    librarySongIds={librarySongIds}
-                />
-            )}
-
-            {showAll && (!searching || hasGeneralMatches) && (
-                <>
-                    {!folderId && (
-                        <SectionHeader
-                            title={$vocabulary.YOUR_ALBUMS_PLAYLISTS}
-                            rightElement={
-                                !searching ? (
-                                    <div className="flex items-center gap-2">
-                                        <PlayLibraryButton />
-                                        <DownloadLibraryButton />
-                                    </div>
-                                ) : undefined
-                            }
-                        />
+                    {folderId && !hasMatches && (
+                        <EmptyState message={$vocabulary.NO_MEDIA_FOUND} />
                     )}
-                    {folderId &&
-                        !hasGeneralMatches &&
-                        !filtered.songs.length && (
-                            <EmptyState message={$vocabulary.NO_MEDIA_FOUND} />
-                        )}
 
                     {viewMode === EViewMode.List ? (
                         <SectionedAllList
@@ -698,11 +646,7 @@ export function LibraryLists({
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
-                            songs={
-                                searching
-                                    ? []
-                                    : filtered.songs.slice(0, allLimit)
-                            }
+                            songs={filtered.songs.slice(0, allLimit)}
                             stations={filtered.stations.slice(0, allLimit)}
                         />
                     ) : viewMode === EViewMode.Masonry ? (
@@ -711,11 +655,7 @@ export function LibraryLists({
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
-                            songs={
-                                searching
-                                    ? []
-                                    : filtered.songs.slice(0, allLimit)
-                            }
+                            songs={filtered.songs.slice(0, allLimit)}
                             stations={filtered.stations.slice(0, allLimit)}
                         />
                     ) : (
@@ -724,11 +664,7 @@ export function LibraryLists({
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
-                            songs={
-                                searching
-                                    ? []
-                                    : filtered.songs.slice(0, allLimit)
-                            }
+                            songs={filtered.songs.slice(0, allLimit)}
                             stations={filtered.stations.slice(0, allLimit)}
                         />
                     )}
@@ -747,6 +683,16 @@ export function LibraryLists({
                         </button>
                     )}
                 </>
+            )}
+
+            {/* ── SHARED tab ────────────────────────────────────────────── */}
+            {activeType === EContentType.Shared && (
+                <SharedMedias
+                    searchQuery={searchQuery}
+                    filterMode={filterMode}
+                    viewMode={viewMode}
+                    libraryIds={libraryIds}
+                />
             )}
 
             {/* ── OFFLINE tab ───────────────────────────────────────────── */}
@@ -769,7 +715,7 @@ export function LibraryLists({
             {/* ── ALBUMS tab ────────────────────────────────────────────── */}
             {activeType === EContentType.Albums &&
                 (filtered.albums.length + folders.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_ALBUMS} />
+                    !searching && <EmptyState message={$vocabulary.NO_ALBUMS} />
                 ) : (
                     <>
                         <SectionHeader
@@ -809,7 +755,9 @@ export function LibraryLists({
             {/* ── PLAYLISTS tab ─────────────────────────────────────────── */}
             {activeType === EContentType.Playlists &&
                 (filtered.playlists.length + folders.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_PLAYLISTS} />
+                    !searching && (
+                        <EmptyState message={$vocabulary.NO_PLAYLISTS} />
+                    )
                 ) : (
                     <>
                         <SectionHeader
@@ -859,9 +807,8 @@ export function LibraryLists({
 
             {/* ── SONGS tab ─────────────────────────────────────────────── */}
             {activeType === EContentType.Songs &&
-                !searching &&
                 (filtered.songs.length + folders.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_SONGS} />
+                    !searching && <EmptyState message={$vocabulary.NO_SONGS} />
                 ) : (
                     <>
                         <SectionHeader
@@ -902,7 +849,7 @@ export function LibraryLists({
             {/* ── VIDEOS tab ────────────────────────────────────────────── */}
             {activeType === EContentType.Videos &&
                 (filtered.videos.length + folders.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_VIDEOS} />
+                    !searching && <EmptyState message={$vocabulary.NO_VIDEOS} />
                 ) : (
                     <>
                         <SectionHeader
@@ -943,7 +890,9 @@ export function LibraryLists({
             {/* ── STATIONS tab ──────────────────────────────────────────── */}
             {activeType === EContentType.Stations &&
                 (filtered.stations.length + folders.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_STATIONS} />
+                    !searching && (
+                        <EmptyState message={$vocabulary.NO_STATIONS} />
+                    )
                 ) : (
                     <>
                         <SectionHeader
@@ -982,6 +931,21 @@ export function LibraryLists({
                         )}
                     </>
                 ))}
+
+            {/* The matches above are instant; this one asks the server. */}
+            {searching && searchesCollections && (
+                <LibraryMediaSearchResults
+                    query={searchQuery}
+                    mediaType={mediaType}
+                    filterMode={filterMode}
+                    viewMode={viewMode}
+                    shownIds={instantIds}
+                    libraryIds={libraryIds}
+                    hasInstantMatches={
+                        instantIds.size > 0 || folders.length > 0
+                    }
+                />
+            )}
         </section>
     );
 }

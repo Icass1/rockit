@@ -15,6 +15,7 @@ from core.framework.media.coreMedia import CoreMedia
 from core.framework.media.image import Image
 from core.framework.models.collection import CollectionEntry, CollectionRecord
 from core.framework.models.queue import QueueItem
+from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
 from core.responses.baseAlbumWithSongsResponse import BaseAlbumWithSongsResponse
 from core.responses.baseArtistResponse import BaseArtistResponse
 from core.responses.basePlaylistForPlaylistResponse import (
@@ -22,6 +23,9 @@ from core.responses.basePlaylistForPlaylistResponse import (
 )
 from core.responses.basePlaylistWithMediasResponse import (
     BasePlaylistWithMediasResponse,
+)
+from core.responses.basePlaylistWithoutMediasResponse import (
+    BasePlaylistWithoutMediasResponse,
 )
 from core.responses.collectionPageResponse import CollectionPageResponse
 from core.responses.queueResponse import QueueResponse, QueueResponseItem
@@ -68,6 +72,18 @@ class Collection:
             session=session, public_ids=image_ids
         )
         return [Collection._summary(record=record, image_urls=image_urls) for record in records]
+
+    @staticmethod
+    def without_contents(
+        summary: BaseAlbumWithSongsResponse | BasePlaylistWithMediasResponse,
+    ) -> BaseAlbumWithoutSongsResponse | BasePlaylistWithoutMediasResponse:
+        """Drop the unloaded children of a summary, for lists of mixed media."""
+        model = (
+            BasePlaylistWithoutMediasResponse
+            if isinstance(summary, BasePlaylistWithMediasResponse)
+            else BaseAlbumWithoutSongsResponse
+        )
+        return model(**{field: getattr(summary, field) for field in model.model_fields})
 
     @staticmethod
     def _summary(

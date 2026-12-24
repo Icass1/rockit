@@ -81,7 +81,7 @@ Both application wrappers call the same
 [`usePagedSearch`](../../packages/ui/src/headless/usePagedSearch.ts). That hook owns
 query debouncing, pagination and stale-request/account protection; each wrapper
 supplies its typed HTTP request and account scope. It is consumed by the
-[desktop search hook](../../apps/web/components/Library/hooks/useLibrarySongSearch.ts)
+[desktop search hook](../../apps/web/components/Library/hooks/useLibraryMediaSearch.ts)
 and the [mobile search hook](../../apps/mobile/hooks/useLibrarySongSearch.ts).
 
 ```mermaid

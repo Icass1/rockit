@@ -5,6 +5,7 @@ from core.access.db.ormModels.friend.sharedMedia import SharedMediaRow
 from core.access.friend.mediaSummaryAccess import MediaSummaryAccess
 from core.access.friend.shareAccess import ShareAccess
 from core.enums.mediaTypeEnum import MEDIA_TYPE_NAMES
+from core.framework.contentRating import ContentRatings
 from core.framework.friend.friend import Friend
 from core.framework.friend.notifications import (
     notify_after_commit,
@@ -12,8 +13,10 @@ from core.framework.friend.notifications import (
 )
 from core.framework.media.image import Image
 from core.framework.media.media import Media
+from core.framework.media.mediaBatch import MediaBatch
 from core.framework.notification import Notification
 from core.responses.friend.sharedMediaResponse import SharedMediaItem
+from core.responses.friend.sharedMediasResponse import SharedMediasResponse
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -81,6 +84,29 @@ class Sharing:
             logger.error(f"Error getting inbox. {a_result.info()}", exc_info=True)
             return Result(code=a_result.code(), message=a_result.message())
         return Result(code=ResultCode.OK, message="OK", result=a_result.result())
+
+    @staticmethod
+    async def get_inbox_medias_async(
+        session: AsyncSession, user_id: int
+    ) -> Result[SharedMediasResponse]:
+        """The media behind the inbox, of any type, each one once."""
+        shares = await Sharing.get_inbox_async(session=session, user_id=user_id)
+        if shares.is_not_ok():
+            logger.error(f"Error getting shared media. {shares.info()}")
+            return Result(code=shares.code(), message=shares.message())
+        medias = await MediaBatch.hydrate_async(
+            session=session,
+            user_id=user_id,
+            types_by_id={
+                share.media.public_id: share.media.media_type_key for share in shares.result()
+            },
+        )
+        if medias.is_not_ok():
+            logger.error(f"Error loading shared media. {medias.info()}")
+            return Result(code=medias.code(), message=medias.message())
+        return await ContentRatings.enrich_async(
+            session=session, response=SharedMediasResponse(medias=medias.result())
+        )
 
     @staticmethod
     async def get_sent_async(session: AsyncSession, user_id: int) -> Result[list[SharedMediaRow]]:

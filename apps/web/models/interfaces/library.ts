@@ -11,7 +11,6 @@ export interface ILibraryInitialData {
 }
 
 export interface ILibraryListsProps {
-    initialData: ILibraryInitialData;
     filterMode: EFilterMode;
     searchQuery: string;
     activeType: EContentType;

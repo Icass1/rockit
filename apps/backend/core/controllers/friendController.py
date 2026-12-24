@@ -57,6 +57,7 @@ from core.responses.friend.sharedMediaResponse import (
     SharedMediaInboxResponse,
     SharedMediaSentResponse,
 )
+from core.responses.friend.sharedMediasResponse import SharedMediasResponse
 from core.responses.friend.userLevelResponse import (
     LeaderboardResponse,
     UserLevelResponse,
@@ -431,6 +432,22 @@ async def get_share_inbox(request: Request) -> SharedMediaInboxResponse:
         logger.error(f"Error presenting shares. {items.info()}")
         raise HTTPException(status_code=items.get_http_code(), detail=items.message())
     return SharedMediaInboxResponse(items=items.result())
+
+
+@router.get("/share/inbox/medias")
+async def get_shared_medias_async(request: Request) -> SharedMediasResponse:
+    """Get the media friends sent to the user, ready to list and play."""
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.error(f"Error getting current user. {user.info()}")
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    medias = await Sharing.get_inbox_medias_async(
+        session=DBSessionMiddleware.get_session(request=request), user_id=user.result().id
+    )
+    if medias.is_not_ok():
+        logger.error(f"Error getting shared media. {medias.info()}")
+        raise HTTPException(status_code=medias.get_http_code(), detail=medias.message())
+    return medias.result()
 
 
 @router.get("/share/sent", response_model=SharedMediaSentResponse)

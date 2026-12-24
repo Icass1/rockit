@@ -42,6 +42,13 @@ export async function createFixtureBackend(port = 0) {
     let sentShares: dto.SharedMediaItem[] = [];
     let theme = "dark";
     let mobileStartInLibrary = false;
+    let libraryPreferences: dto.UpdateLibraryPreferencesRequest = {
+        view: "masonry",
+        sort: "default",
+        filter: "all",
+    };
+    let folders: dto.LibraryFolderResponse[] = [];
+    let mediaFolders: Record<string, string | null> = {};
     let likedMedia = new Set<string>();
     let lang = "en";
     let volume = 1;
@@ -111,6 +118,24 @@ export async function createFixtureBackend(port = 0) {
         explicitSource: null,
         name: "Playlist exclusive",
     };
+    // Like the song above, a video that is only inside a playlist.
+    const playlistVideo: dto.BaseVideoResponse = {
+        type: "video",
+        genre: null,
+        provider: "Fixture",
+        publicId: "video-1",
+        providerUrl: "",
+        name: "Playlist concert",
+        artists: [artist],
+        downloaded: true,
+        duration_ms: 30000,
+        imageUrl: "",
+        dominantColor: "",
+        audioUrl: null,
+        videoUrl: null,
+        loudness: null,
+        aspectRatio: 16 / 9,
+    };
     let queue: dto.QueueResponseItem[] = [];
     let currentQueueMediaId: number | null = null;
     const session = () => ({
@@ -123,6 +148,9 @@ export async function createFixtureBackend(port = 0) {
         volume,
         theme,
         mobileStartInLibrary,
+        libraryView: libraryPreferences.view,
+        librarySort: libraryPreferences.sort,
+        libraryFilter: libraryPreferences.filter,
         showListeningHeatmap: true,
         autoAddToLibrary: false,
     });
@@ -221,6 +249,13 @@ export async function createFixtureBackend(port = 0) {
             currentQueueMediaId = null;
             theme = "dark";
             mobileStartInLibrary = false;
+            libraryPreferences = {
+                view: "masonry",
+                sort: "default",
+                filter: "all",
+            };
+            folders = [];
+            mediaFolders = {};
             likedMedia = new Set();
             lang = "en";
             volume = 1;
@@ -508,6 +543,11 @@ export async function createFixtureBackend(port = 0) {
                 );
             if (path === "/friends/search")
                 return send({ results: [] }, dto.FriendSearchResponseSchema);
+            if (path === "/friends/share/inbox/medias")
+                return send(
+                    { medias: [playlistVideo, artist, album, playlistSong] },
+                    dto.SharedMediasResponseSchema
+                );
             if (path === "/friends/share/inbox")
                 return send({ items: [] }, dto.SharedMediaInboxResponseSchema);
             if (path === "/friends/share/sent")
@@ -860,6 +900,16 @@ export async function createFixtureBackend(port = 0) {
                 dto.UpdateCrossfadeRequestSchema.parse(body);
                 return send({}, dto.OkResponseSchema);
             }
+            const moved = /^\/user\/library\/media\/([^/]+)\/folder$/.exec(
+                path
+            );
+            if (moved) {
+                mediaFolders[moved[1]] =
+                    dto.MoveLibraryMediaRequestSchema.parse(
+                        body
+                    ).folderPublicId;
+                return send({}, dto.OkResponseSchema);
+            }
             if (path.startsWith("/user/library/media/"))
                 return send({}, dto.OkResponseSchema);
             if (path === "/radio/search")
@@ -868,6 +918,11 @@ export async function createFixtureBackend(port = 0) {
                 return send(session(), dto.SessionResponseSchema);
             if (path === "/user/theme") {
                 theme = dto.UpdateThemeRequestSchema.parse(body).theme;
+                return send({}, dto.OkResponseSchema);
+            }
+            if (path === "/user/library-preferences") {
+                libraryPreferences =
+                    dto.UpdateLibraryPreferencesRequestSchema.parse(body);
                 return send({}, dto.OkResponseSchema);
             }
             if (path === "/user/mobile-start-page") {
@@ -929,45 +984,96 @@ export async function createFixtureBackend(port = 0) {
                 response.end(archive);
                 return;
             }
+            if (/^\/media\/collection\/[^/]+\/song-ids$/.test(path))
+                return send(
+                    { songIds: [] },
+                    dto.CollectionSongIdsResponseSchema
+                );
+            if (path === "/user/library/folders") {
+                const folder = {
+                    ...dto.LibraryFolderRequestSchema.parse(body),
+                    publicId: `folder-${folders.length + 1}`,
+                };
+                folders = [...folders, folder];
+                return send(folder, dto.LibraryFolderResponseSchema);
+            }
+            if (path.startsWith("/user/library/folders/")) {
+                const publicId = path.slice("/user/library/folders/".length);
+                if (method === "DELETE") {
+                    folders = folders.filter(
+                        (folder) => folder.publicId !== publicId
+                    );
+                    return send({}, dto.OkResponseSchema);
+                }
+                const folder = {
+                    ...dto.LibraryFolderRequestSchema.parse(body),
+                    publicId,
+                };
+                folders = folders.map((item) =>
+                    item.publicId === publicId ? folder : item
+                );
+                return send(folder, dto.LibraryFolderResponseSchema);
+            }
             if (path === "/user/library/medias")
                 return send(
                     {
                         albums: [
-                            { item: album, addedAt: "2026-01-01T00:00:00Z" },
+                            {
+                                item: album,
+                                addedAt: "2026-01-01T00:00:00Z",
+                                folderPublicId:
+                                    mediaFolders[album.publicId] ?? null,
+                            },
                         ],
                         playlists: [
-                            { item: playlist, addedAt: "2026-01-01T00:00:00Z" },
+                            {
+                                item: playlist,
+                                addedAt: "2026-01-01T00:00:00Z",
+                                folderPublicId:
+                                    mediaFolders[playlist.publicId] ?? null,
+                            },
                         ],
                         songs: [],
                         videos: [],
                         stations: [],
                         shared: [],
+                        folders,
                     },
                     dto.LibraryMediasResponseSchema
                 );
-            if (path === "/user/library/songs/search") {
-                const query = (url.searchParams.get("query") ?? "")
-                    .normalize("NFD")
-                    .replace(/\p{M}/gu, "")
-                    .toLowerCase();
-                const found = catalog.filter((item) =>
-                    `${item.name} ${artist.name}`
-                        .normalize("NFD")
-                        .replace(/\p{M}/gu, "")
-                        .toLowerCase()
-                        .includes(query)
+            if (
+                path === "/user/library/songs/search" ||
+                path === "/user/library/medias/search"
+            ) {
+                const songsOnly = path.includes("/songs/");
+                const fold = (value: string): string =>
+                    value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+                const query = fold(url.searchParams.get("query") ?? "");
+                const type = url.searchParams.get("media_type");
+                const found = [
+                    ...(songsOnly ? [] : [album, playlist, playlistVideo]),
+                    ...catalog,
+                ].filter(
+                    (item) =>
+                        (!type || item.type === type) &&
+                        fold(`${item.name} ${artist.name}`).includes(query)
                 );
                 const offset = Number(url.searchParams.get("offset") ?? 0),
                     limit = Number(url.searchParams.get("limit") ?? 50);
                 return send(
                     {
-                        songs: found.slice(offset, offset + limit),
+                        [songsOnly ? "songs" : "medias"]: found.slice(
+                            offset,
+                            offset + limit
+                        ),
                         total: found.length,
                         offset,
                         limit,
                         hasMore: offset + limit < found.length,
                     },
-                    dto.LibrarySongSearchResponseSchema
+                    songsOnly
+                        ? dto.LibrarySongSearchResponseSchema
+                        : dto.LibraryMediaSearchResponseSchema
                 );
             }
             if (path === "/user/queue")

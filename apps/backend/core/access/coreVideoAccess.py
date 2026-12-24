@@ -1,6 +1,7 @@
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.db.ormModels.storageObject import StorageObjectRow
 from core.access.db.ormModels.video import CoreVideoRow
 from core.access.db.ormModels.video_artist import CoreVideoArtistRow
 from core.access.mediaAccess import MediaAccess
@@ -21,6 +22,7 @@ class CoreVideoAccess:
         provider_url: str,
         name: str,
         duration_ms: int | None,
+        aspect_ratio: float,
         image_id: int | None,
         artist_ids: list[int],
         storage_object_id: int | None = None,
@@ -42,6 +44,7 @@ class CoreVideoAccess:
             id=media_result.result().id,
             name=name,
             duration_ms=duration_ms,
+            aspect_ratio=aspect_ratio,
             image_id=image_id,
             storage_object_id=storage_object_id,
         )
@@ -67,6 +70,49 @@ class CoreVideoAccess:
             .where(CoreVideoRow.id == video_id)
             .values(storage_object_id=storage_object_id)
         )
+        return ResultCode(code=ResultCode.OK, message="OK")
+
+    @staticmethod
+    @safe_async
+    async def get_aspect_ratio_async(session: AsyncSession, video_id: int) -> Result[float]:
+        """Return the displayed width / height of a video."""
+        aspect_ratio = await session.scalar(
+            select(CoreVideoRow.aspect_ratio).where(CoreVideoRow.id == video_id)
+        )
+        if aspect_ratio is None:
+            logger.error(f"Video {video_id} does not exist in core")
+            return Result(code=ResultCode.NOT_FOUND, message="Video not found")
+        return Result(code=ResultCode.OK, message="OK", result=aspect_ratio)
+
+    @staticmethod
+    @safe_async
+    async def get_video_files_async(
+        session: AsyncSession,
+    ) -> Result[list[tuple[int, StorageObjectRow | None]]]:
+        """Return every video id with its stored file, or None when it has none."""
+        rows = await session.execute(
+            select(CoreVideoRow.id, StorageObjectRow)
+            .outerjoin(StorageObjectRow, StorageObjectRow.id == CoreVideoRow.storage_object_id)
+            .order_by(CoreVideoRow.id)
+        )
+        return Result(
+            code=ResultCode.OK, message="OK", result=[(row[0], row[1]) for row in rows.all()]
+        )
+
+    @staticmethod
+    @safe_async
+    async def set_aspect_ratios_async(
+        session: AsyncSession, aspect_ratios: dict[int, float]
+    ) -> ResultCode:
+        """Record the displayed width / height of videos, by video id."""
+        if aspect_ratios:
+            await session.execute(
+                update(CoreVideoRow),
+                [
+                    {"id": video_id, "aspect_ratio": aspect_ratio}
+                    for video_id, aspect_ratio in aspect_ratios.items()
+                ],
+            )
         return ResultCode(code=ResultCode.OK, message="OK")
 
     @staticmethod

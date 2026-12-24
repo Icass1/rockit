@@ -12,7 +12,8 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
-import MediaPressableWrapper from "@/components/Media/MediaPressableWrapper";
+import HorizontalScrollList from "@/components/Media/HorizontalScrollList";
+import MediaCard from "@/components/Media/MediaCard";
 import { PlaybackArt, toggleCurrent } from "@/components/Media/Playback";
 
 type Song = BaseSongWithAlbumResponse | BaseVideoResponse;
@@ -28,8 +29,18 @@ export default function HomeCoverGrid({
 }) {
     const { vocabulary } = useVocabulary();
     const styles = useThemedStyles(createStyles);
-    const entries = recommendations ? recommendations.slice(0, 3) : [];
-    if (!entries.length && !songs.length) return null;
+    if (!recommendations)
+        return songs.length ? (
+            <HorizontalScrollList title={title}>
+                {songs.map((track) => (
+                    <View key={track.publicId} style={{ width: 140 }}>
+                        <MediaCard media={track} allMedia={songs} />
+                    </View>
+                ))}
+            </HorizontalScrollList>
+        ) : null;
+    const entries = recommendations.slice(0, 3);
+    if (!entries.length) return null;
 
     return (
         <View style={styles.section}>
@@ -37,77 +48,51 @@ export default function HomeCoverGrid({
                 {title}
             </Text>
             <View style={styles.row}>
-                {recommendations
-                    ? entries.map((entry) => {
-                          const track = getHomeMixTrack(entry);
-                          const artist = getMediaArtistsString(track);
-                          const action = track.downloaded
-                              ? vocabulary.PLAY
-                              : vocabulary.DOWNLOAD;
-                          return (
-                              <Pressable
-                                  key={
-                                      track.publicId ??
-                                      `${track.name}:${artist}`
-                                  }
-                                  style={styles.tile}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`${action} · ${track.name} · ${artist}`}
-                                  onPress={() =>
-                                      toggleCurrent(track.publicId) ||
-                                      void rockIt.queueManager.playHomeMixAsync(
-                                          recommendations,
-                                          entry
-                                      )
-                                  }
-                              >
-                                  <View>
-                                      <PlaybackArt id={track.publicId}>
-                                          <Image
-                                              source={
-                                                  track.imageUrl ||
-                                                  PLACEHOLDER.song
-                                              }
-                                              style={styles.cover}
-                                              accessible={false}
-                                          />
-                                      </PlaybackArt>
-                                      {!track.downloaded && (
-                                          <View style={styles.badge}>
-                                              <Download
-                                                  size={13}
-                                                  color={styles.name.color}
-                                              />
-                                          </View>
-                                      )}
-                                  </View>
-                                  <Text style={styles.name} numberOfLines={1}>
-                                      {track.name}
-                                  </Text>
-                              </Pressable>
-                          );
-                      })
-                    : songs.slice(0, 3).map((track) => (
-                          <View key={track.publicId} style={styles.tile}>
-                              <MediaPressableWrapper
-                                  media={track}
-                                  allMedia={songs}
-                              >
-                                  <PlaybackArt id={track.publicId}>
-                                      <Image
-                                          source={
-                                              track.imageUrl || PLACEHOLDER.song
-                                          }
-                                          style={styles.cover}
-                                          accessible={false}
-                                      />
-                                  </PlaybackArt>
-                                  <Text style={styles.name} numberOfLines={1}>
-                                      {track.name}
-                                  </Text>
-                              </MediaPressableWrapper>
-                          </View>
-                      ))}
+                {entries.map((entry) => {
+                    const track = getHomeMixTrack(entry);
+                    const artist = getMediaArtistsString(track);
+                    const action = track.downloaded
+                        ? vocabulary.PLAY
+                        : vocabulary.DOWNLOAD;
+                    return (
+                        <Pressable
+                            key={track.publicId ?? `${track.name}:${artist}`}
+                            style={styles.tile}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${action} · ${track.name} · ${artist}`}
+                            onPress={() =>
+                                toggleCurrent(track.publicId) ||
+                                void rockIt.queueManager.playHomeMixAsync(
+                                    recommendations,
+                                    entry
+                                )
+                            }
+                        >
+                            <View>
+                                <PlaybackArt id={track.publicId}>
+                                    <Image
+                                        source={
+                                            track.imageUrl || PLACEHOLDER.song
+                                        }
+                                        style={styles.cover}
+                                        accessible={false}
+                                    />
+                                </PlaybackArt>
+                                {!track.downloaded && (
+                                    <View style={styles.badge}>
+                                        <Download
+                                            size={13}
+                                            color={styles.name.color}
+                                        />
+                                    </View>
+                                )}
+                            </View>
+                            <Text style={styles.name} numberOfLines={1}>
+                                {track.name}
+                            </Text>
+                        </Pressable>
+                    );
+                })}
             </View>
         </View>
     );

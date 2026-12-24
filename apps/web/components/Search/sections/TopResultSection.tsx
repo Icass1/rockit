@@ -115,7 +115,12 @@ export default function TopResultSection({
                 <SearchResultCard media={media} featured>
                     <div className="flex items-center gap-5 md:gap-6">
                         <div className="relative shrink-0">
-                            <PlaybackArt chip id={id} disabled={!id}>
+                            <PlaybackArt
+                                chip={media.type !== "song"}
+                                id={id}
+                                preview={media.type === "song" && !id}
+                                disabled={!id && media.type !== "song"}
+                            >
                                 {artwork}
                             </PlaybackArt>
                         </div>

@@ -17,6 +17,7 @@ import type { TMediaWithSearch } from "@/models/types/media";
 import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { artistPageUrl } from "@/lib/services/artistService";
+import { videoAspectRatio } from "@/lib/utils/videoAspectRatio";
 import Artists from "@/components/Artists/Artists";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
 import {
@@ -116,15 +117,26 @@ function SquareCover({
     return <MediaArtwork uri={src} fallbackUri={fallback} label={alt} />;
 }
 
-/** Wider 16:9 thumbnail for video rows. */
-function VideoCover({ src, alt }: { src: string; alt: string }): JSX.Element {
+/** Thumbnail for video rows: as tall as the others, as wide as the video needs. */
+function VideoCover({
+    src,
+    alt,
+    ratio,
+}: {
+    src: string;
+    alt: string;
+    ratio: number;
+}): JSX.Element {
     return (
-        <div className="relative h-12 w-21.25 shrink-0 overflow-hidden rounded-md">
+        <div
+            className="relative h-12 max-w-28 shrink-0 overflow-hidden rounded-md"
+            style={{ aspectRatio: ratio }}
+        >
             <Image
                 src={src}
                 alt={alt}
                 fill
-                sizes="85px"
+                sizes="112px"
                 className="object-cover select-none"
             />
         </div>
@@ -137,14 +149,13 @@ function VideoCover({ src, alt }: { src: string; alt: string }): JSX.Element {
 
 export function AlbumRow({
     album,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     album: BaseAlbumWithoutSongsResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     return (
-        <MediaContextMenu
-            media={album}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={album} location={location}>
             <SelectableRow media={album}>
                 <div className="hover:bg-muted flex items-center gap-3 rounded-md px-2 py-2 transition-colors select-none">
                     <Link
@@ -187,14 +198,13 @@ export function AlbumRow({
 }
 export function PlaylistRow({
     playlist,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     playlist: BasePlaylistWithoutMediasResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     return (
-        <MediaContextMenu
-            media={playlist}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={playlist} location={location}>
             <SelectableRow media={playlist}>
                 <div className="hover:bg-muted flex items-center gap-2 rounded-md pr-2">
                     <Link
@@ -246,8 +256,10 @@ const rowButton = {
 
 export function VideoRow({
     video: _video,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     video: BaseVideoResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     const $video = useMedia(_video);
 
@@ -259,10 +271,7 @@ export function VideoRow({
     };
 
     return (
-        <MediaContextMenu
-            media={$video}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={$video} location={location}>
             <SelectableRow media={$video}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 transition-colors"
@@ -276,6 +285,7 @@ export function VideoRow({
                                 rockIt.SONG_PLACEHOLDER_IMAGE_URL
                             }
                             alt={$video.name}
+                            ratio={videoAspectRatio($video)}
                         />
                     </PlaybackArt>
                     <div className="min-w-0 flex-1">
@@ -364,8 +374,10 @@ export function SongRow({
 
 export function StationRow({
     station: _station,
+    location = EMediaContextLocation.LIBRARY,
 }: {
     station: BaseStationResponse;
+    location?: EMediaContextLocation;
 }): JSX.Element {
     const vocabulary = useVocabulary();
 
@@ -379,10 +391,7 @@ export function StationRow({
     };
 
     return (
-        <MediaContextMenu
-            media={$station}
-            location={EMediaContextLocation.LIBRARY}
-        >
+        <MediaContextMenu media={$station} location={location}>
             <SelectableRow media={$station}>
                 <div
                     className="hover:bg-muted flex cursor-pointer items-center gap-3 rounded-md px-2 py-2"

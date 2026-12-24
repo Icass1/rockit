@@ -185,6 +185,7 @@ class YoutubeProvider(BaseMediaProvider):
                 downloaded=youtube_video.downloaded,
                 videoUrl=youtube_video.videoUrl,
                 audioUrl=youtube_video.audioUrl,
+                aspectRatio=youtube_video.aspectRatio,
             ),
         )
 

@@ -7,14 +7,18 @@ import { useVocabulary } from "@/components/providers/VocabularyProvider";
 export function LibraryFilters({
     activeType,
     setActiveType,
+    visibleTypes,
 }: {
     activeType: EContentType;
     setActiveType: (type: EContentType) => void;
+    /** The tabs that have something to show. */
+    visibleTypes: ReadonlySet<EContentType>;
 }): JSX.Element {
     const $vocabulary = useVocabulary();
 
     const pills: { key: EContentType; label: string }[] = [
         { key: EContentType.All, label: $vocabulary.ALL },
+        { key: EContentType.Folders, label: $vocabulary.LIBRARY_VIEW_FOLDERS },
         { key: EContentType.Albums, label: $vocabulary.ALBUMS },
         { key: EContentType.Playlists, label: $vocabulary.PLAYLISTS },
         { key: EContentType.Songs, label: $vocabulary.SONGS },
@@ -23,13 +27,14 @@ export function LibraryFilters({
         { key: EContentType.Shared, label: $vocabulary.SHARED_2_YOU },
         { key: EContentType.Offline, label: $vocabulary.OFFLINE },
     ];
+    const visible = pills.filter(({ key }) => visibleTypes.has(key));
 
     return (
         <div
             className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5"
             style={{ scrollbarWidth: "none" }}
         >
-            {pills.map(({ key, label }): JSX.Element => (
+            {visible.map(({ key, label }): JSX.Element => (
                 <button
                     key={key}
                     onClick={(): void => setActiveType(key)}

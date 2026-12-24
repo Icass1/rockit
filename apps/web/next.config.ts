@@ -180,6 +180,11 @@ const nextConfig: NextConfig = {
             ...(s3PublicPattern ? [s3PublicPattern] : []),
         ],
     },
+    async redirects() {
+        return [
+            { source: "/stats/v2", destination: "/stats", permanent: true },
+        ];
+    },
     allowedDevOrigins: ["ignaciodev"],
 };
 

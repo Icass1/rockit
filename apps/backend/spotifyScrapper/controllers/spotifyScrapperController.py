@@ -1,6 +1,6 @@
 from logging import Logger
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.middlewares.authMiddleware import AuthMiddleware
@@ -13,6 +13,7 @@ from logger import getLogger
 from result import Result
 from spotifyScrapper.framework.spotifyCharts import SpotifyCharts
 from spotifyScrapper.framework.spotifyScrapper import SpotifyScrapper
+from spotifyScrapper.framework.spotifyScrapperApi import spotify_scrapper_api
 from spotifyScrapper.responses.albumResponse import (
     SpotifyScrapperAlbumResponse,
 )
@@ -25,6 +26,7 @@ from spotifyScrapper.responses.spotifyChartsResponse import (
     SpotifyChartResponse,
     SpotifyChartsResponse,
 )
+from spotifyScrapper.responses.spotifyPreviewResponse import SpotifyPreviewResponse
 
 logger: Logger = getLogger(name=__name__)
 router = APIRouter(
@@ -115,3 +117,16 @@ async def get_spotify_scrapper_playlist_async(
         raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
 
     return a_result.result()
+
+
+@router.get(
+    "/preview/{spotify_id}", dependencies=[Depends(dependency=AuthMiddleware.auth_dependency)]
+)
+async def get_spotify_preview(
+    spotify_id: str = Path(pattern=r"^[A-Za-z0-9]{22}$"),
+) -> SpotifyPreviewResponse:
+    result = await spotify_scrapper_api.preview_async(spotify_id=spotify_id)
+    if result.is_not_ok():
+        logger.warning("Skipping Spotify preview. %s", result.info())
+        return SpotifyPreviewResponse(previewUrl=None)
+    return result.result()

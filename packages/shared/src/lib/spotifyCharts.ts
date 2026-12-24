@@ -9,7 +9,15 @@ const titles = {
 
 export function getSpotifyChartTitle(
     key: SpotifyChartKey,
-    vocabulary: Vocabulary
+    vocabulary: Vocabulary | Record<string, string>
 ) {
     return vocabulary[titles[key]];
+}
+
+export const spotifyChartKeys = Object.keys(
+    titles
+) as readonly SpotifyChartKey[];
+
+export function chartKeyForCollection(publicId: string) {
+    return spotifyChartKeys.find((key) => publicId === "chart/" + key);
 }

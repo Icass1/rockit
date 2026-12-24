@@ -59,6 +59,7 @@ export default function RenderListClient({
     const state = useStore(pager.state);
 
     useEffect(() => {
+        if (pager.chartKey) void pager.load();
         const refresh = (
             data: IMediaAddedToPlaylistEvent | IMediaRemovedFromPlaylistEvent
         ): void => {
@@ -93,7 +94,9 @@ export default function RenderListClient({
     return (
         <>
             <DropOverlay
-                enabled={!!session && type === EMediaType.Playlist}
+                enabled={
+                    !pager.chartKey && !!session && type === EMediaType.Playlist
+                }
                 onDropLink={handleLinkDrop}
             />
             <RenderList

@@ -25,8 +25,9 @@ export type TFilteredLibrary = {
 };
 
 export interface IUseLibraryDataReturn extends TFilteredLibrary {
-    librarySongIds: string[];
     filtered: TFilteredLibrary;
+    /** Everything in the library, whatever the search. */
+    all: TFilteredLibrary;
 }
 
 export interface ILibraryDataSnapshot extends TFilteredLibrary {

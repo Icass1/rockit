@@ -23,6 +23,7 @@ from core.access.db.ormModels.user_seeks import UserSeeksRow
 from core.access.db.ormModels.user_skipped_media import UserSkippedMediaRow
 from core.access.navigationPinAccess import NavigationPinAccess
 from core.framework.media.image import Image
+from core.models.libraryPreferences import LibraryFilter, LibrarySort, LibraryView
 from core.models.themePreference import ThemePreference
 from core.utils.createId import create_id
 from core.utils.safeAsyncCall import safe_async
@@ -527,5 +528,25 @@ class UserAccess:
             logger.error("Cannot update mobile start page: user not found")
             return Result(code=ResultCode.NOT_FOUND, message="User not found")
         user.mobile_start_in_library = start_in_library
+        await session.commit()
+        return Result(code=ResultCode.OK, message="OK", result=True)
+
+    @staticmethod
+    @safe_async
+    async def update_user_library_preferences_async(
+        session: AsyncSession,
+        user_id: int,
+        view: LibraryView,
+        sort: LibrarySort,
+        filter: LibraryFilter,
+    ) -> Result[bool]:
+        """Save how the user's library screen is shown."""
+        user = await session.get(entity=UserRow, ident=user_id)
+        if user is None:
+            logger.error("Cannot update library preferences: user not found")
+            return Result(code=ResultCode.NOT_FOUND, message="User not found")
+        user.library_view = view
+        user.library_sort = sort
+        user.library_filter = filter
         await session.commit()
         return Result(code=ResultCode.OK, message="OK", result=True)

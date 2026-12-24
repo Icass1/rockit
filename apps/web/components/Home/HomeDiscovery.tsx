@@ -23,16 +23,8 @@ const loadMixes = cache(async () => {
     ] as const;
 });
 
-const loadCharts = cache(async () => {
-    const response = await ServerHttp.listSpotifyCharts();
-    return response.isOk() ? response.result.charts : [];
-});
-
 async function Collections({ data }: { data: HomeData }): Promise<JSX.Element> {
-    const [[daily, weekly], charts] = await Promise.all([
-        loadMixes(),
-        loadCharts(),
-    ]);
+    const [daily, weekly] = await loadMixes();
     const mixes = [];
     if (daily)
         mixes.push({
@@ -47,7 +39,6 @@ async function Collections({ data }: { data: HomeData }): Promise<JSX.Element> {
     return (
         <HomeCollections
             mixes={mixes.filter((mix) => mix.tracks.length > 0)}
-            charts={charts}
             featuredLists={homeFeaturedCollectionKeys(data)}
         />
     );
@@ -79,9 +70,9 @@ async function Section({
             />
         );
     const featuredLists = homeFeaturedCollectionKeys(data);
-    const collectionFallback = featuredLists.length ? (
-        <HomeCollections mixes={[]} charts={[]} featuredLists={featuredLists} />
-    ) : null;
+    const collectionFallback = (
+        <HomeCollections mixes={[]} featuredLists={featuredLists} />
+    );
     return (
         <QuickSelectionsSection
             title={vocabulary.QUICK_SELECTIONS}

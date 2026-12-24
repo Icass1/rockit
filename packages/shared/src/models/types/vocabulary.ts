@@ -2544,4 +2544,15 @@ export interface Vocabulary {
     STATS_SHIELDS_HINT: string;
     STATS_SHIELDS_NEXT: string;
     NOTIFICATION_STREAK_SHIELD_USED: string;
+    LIBRARY_VIEW_FOLDERS: string;
+    LIBRARY_NEW_FOLDER: string;
+    LIBRARY_FOLDER_NAME: string;
+    LIBRARY_PARENT_FOLDER: string;
+    LIBRARY_RENAME_FOLDER: string;
+    LIBRARY_DELETE_EMPTY_FOLDER: string;
+    LIBRARY_MOVE_TO_FOLDER: string;
+    LIBRARY_CREATE_FOLDER: string;
+    LIBRARY_FOLDER_COLOR: string;
+    LIBRARY_YOUR_MUSIC: string;
+    LIBRARY_COLLECTION_RESULTS: string;
 }

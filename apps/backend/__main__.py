@@ -346,6 +346,64 @@ async def merge_youtube_music_artists_async(dry_run: bool) -> None:
     )
 
 
+async def update_video_aspect_ratios_async() -> None:
+    """Set the real aspect ratio of every video: from its stored file, or from YouTube
+    when it is not downloaded."""
+    from core.access.coreVideoAccess import CoreVideoAccess
+    from core.access.db import db_context
+    from core.access.db.ormModels.storageObject import StorageObjectRow
+    from core.framework.media.info import read_aspect_ratio
+    from core.framework.storage import Storage
+    from youtube.access.videoAccess import VideoAccess
+    from youtube.framework.youtubeApi import youtube_api
+
+    async with db_context.session_scope_async() as session:
+        a_result_files = await CoreVideoAccess.get_video_files_async(session=session)
+        a_result_youtube = await VideoAccess.get_all_videos_async(session=session)
+    if a_result_files.is_not_ok():
+        logger.error(f"Error getting videos. {a_result_files.info()}")
+        return
+    if a_result_youtube.is_not_ok():
+        logger.error(f"Error getting YouTube videos. {a_result_youtube.info()}")
+        return
+    youtube_ids: dict[int, str] = {row.id: row.youtube_id for row in a_result_youtube.result()}
+
+    aspect_ratios: dict[int, float] = {}
+    failed: list[int] = []
+    slots = asyncio.Semaphore(4)
+
+    async def measure_async(video_id: int, file: StorageObjectRow | None) -> None:
+        aspect_ratio: float | None = None
+        async with slots:
+            try:
+                if file is not None:
+                    url = await Storage.get_inspection_url_async(storage_object=file)
+                    aspect_ratio = await read_aspect_ratio(url=url)
+                if aspect_ratio is None and video_id in youtube_ids:
+                    a_result = await youtube_api.get_video_async(youtube_ids[video_id])
+                    if a_result.is_ok():
+                        aspect_ratio = a_result.result().aspect_ratio
+            except Exception as error:
+                logger.error(f"Could not measure video {video_id}: {type(error).__name__}")
+        if aspect_ratio is None:
+            logger.warning(f"Video {video_id} keeps its aspect ratio: its size is unknown")
+            failed.append(video_id)
+        else:
+            aspect_ratios[video_id] = aspect_ratio
+
+    await asyncio.gather(
+        *(measure_async(video_id=video_id, file=file) for video_id, file in a_result_files.result())
+    )
+    async with db_context.session_scope_async() as session:
+        a_result_update = await CoreVideoAccess.set_aspect_ratios_async(
+            session=session, aspect_ratios=aspect_ratios
+        )
+    if a_result_update.is_not_ok():
+        logger.error(f"Error saving aspect ratios. {a_result_update.info()}")
+        return
+    logger.info(f"Set the aspect ratio of {len(aspect_ratios)} videos, {len(failed)} unknown")
+
+
 async def main() -> None:
     if command_to_run == "generate-vocabulary":
         await import_vocabulary(persist=False)
@@ -515,6 +573,9 @@ async def main() -> None:
                             error_count += 1
 
                     logger.info(f"Updated {updated_count} videos, {error_count} errors")
+
+            elif command == "update-video-aspect-ratios":
+                await update_video_aspect_ratios_async()
 
             elif command.startswith("migrate-playlist"):
                 from migratePlaylist import migrate_playlist_async

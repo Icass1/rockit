@@ -18,6 +18,7 @@ import { ImagePlus, Info, Pencil } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
+import MoveToFolderAction from "@/components/Library/MoveToFolderAction";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
 import AddToPlaylistAction, {
     AddToPlaylistAndDownloadAction,
@@ -35,6 +36,7 @@ import {
 } from "@/components/MediaContextMenu/actions/DownloadActions";
 import DownloadListAction from "@/components/MediaContextMenu/actions/DownloadListAction";
 import EditMetadataAction from "@/components/MediaContextMenu/actions/EditMetadataAction";
+import GoToAlbumAction from "@/components/MediaContextMenu/actions/GoToAlbumAction";
 import {
     AddToLibraryAction,
     RemoveFromLibraryAction,
@@ -83,6 +85,7 @@ const actionComponents: Partial<
     [EMediaContextAction.PinNavigation]: PinNavigationAction,
     [EMediaContextAction.Play]: PlayAction,
     [EMediaContextAction.Navigate]: NavigateAction,
+    [EMediaContextAction.GoToAlbum]: GoToAlbumAction,
     [EMediaContextAction.AddToLibrary]: AddToLibraryAction,
     [EMediaContextAction.RemoveFromLibrary]: RemoveFromLibraryAction,
     [EMediaContextAction.PlayList]: PlayListAction,
@@ -300,6 +303,16 @@ export default function MediaContextMenu({
                             {$vocabulary.MEDIA_INFO_TITLE}
                         </ContextMenuOption>
                     )}
+                    {location === EMediaContextLocation.LIBRARY &&
+                        activeMedia.publicId && (
+                            <MoveToFolderAction
+                                item={{
+                                    kind: "media",
+                                    publicId: activeMedia.publicId,
+                                    name: activeMedia.name,
+                                }}
+                            />
+                        )}
                     {ownedPlaylist && (
                         <ContextMenuOption
                             onClick={(): void => setShowRenamePlaylist(true)}

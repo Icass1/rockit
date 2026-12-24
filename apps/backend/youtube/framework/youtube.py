@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 import requests as req
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.access.coreVideoAccess import CoreVideoAccess
 from core.access.db.ormModels.image import ImageRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.mediaAccess import MediaAccess
@@ -167,6 +168,13 @@ class YouTube:
 
             video_src = Storage.get_public_url(video_row.storage_object)
 
+            a_result_aspect_ratio: Result[float] = await CoreVideoAccess.get_aspect_ratio_async(
+                session=session, video_id=video_row.id
+            )
+            if a_result_aspect_ratio.is_not_ok():
+                logger.error(f"Error getting aspect ratio. {a_result_aspect_ratio.info()}")
+                return Result[YoutubeVideoResponse].from_result(a_result_aspect_ratio)
+
             return Result(
                 code=ResultCode.OK,
                 message="OK",
@@ -195,6 +203,7 @@ class YouTube:
                     video_path=video_row.storage_object.key if video_row.storage_object else None,
                     downloaded=is_downloaded,
                     videoUrl=video_src,
+                    aspectRatio=a_result_aspect_ratio.result(),
                     audioUrl=None,
                 ),
             )
@@ -395,6 +404,13 @@ class YouTube:
 
         video_src = Storage.get_public_url(video_row.storage_object)
 
+        a_result_aspect_ratio: Result[float] = await CoreVideoAccess.get_aspect_ratio_async(
+            session=session, video_id=video_row.id
+        )
+        if a_result_aspect_ratio.is_not_ok():
+            logger.error(f"Error getting aspect ratio. {a_result_aspect_ratio.info()}")
+            return Result[YoutubeVideoResponse].from_result(a_result_aspect_ratio)
+
         return Result(
             code=ResultCode.OK,
             message="OK",
@@ -423,6 +439,7 @@ class YouTube:
                 video_path=video_row.storage_object.key if video_row.storage_object else None,
                 downloaded=is_downloaded,
                 videoUrl=video_src,
+                aspectRatio=a_result_aspect_ratio.result(),
                 audioUrl=None,
             ),
         )

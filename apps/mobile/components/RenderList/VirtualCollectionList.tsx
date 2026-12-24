@@ -20,7 +20,9 @@ import {
     type IMediaRemovedFromPlaylistEvent,
 } from "@rockit/shared";
 import { useDesignTheme } from "@rockit/ui";
+import { Download } from "@rockit/ui/icons";
 import { FlatList, View, type ViewToken } from "react-native";
+import MediaRow from "@/components/Media/MediaRow";
 import CollectionControls from "@/components/RenderList/CollectionControls";
 import CollectionFooter from "@/components/RenderList/CollectionFooter";
 import { ListMedia } from "@/components/RenderList/ListMedia";
@@ -53,6 +55,14 @@ const TreeRow = memo(function TreeRow({
         );
     if (row.kind === "footer")
         return <CollectionFooter pager={row.pager} visible={visible} />;
+    if (row.kind === "external")
+        return (
+            <MediaRow
+                media={row.track}
+                onPress={() => void tree.root.playExternal(row.track)}
+                rightElement={<Download size={18} />}
+            />
+        );
     if (isList(row.media))
         return (
             <ListMedia

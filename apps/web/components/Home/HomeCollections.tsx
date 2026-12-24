@@ -3,18 +3,19 @@
 import { useState, type JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { HomeMixPeriod, SpotifyChartSummary } from "@/dto";
+import type { HomeMixPeriod } from "@/dto";
 import {
     EMediaContextLocation,
     featuredPlaylistReference,
     getSpotifyChartTitle,
+    spotifyChartKeys,
     type AutoplayRecommendation,
     type FeaturedCollectionKey,
 } from "@rockit/shared";
 import { FeaturedArtwork } from "@rockit/ui";
 import { rockIt } from "@/lib/rockit/rockIt";
+import ChartLink from "@/components/Home/ChartLink";
 import HomeMix from "@/components/Home/HomeMix";
-import ChartTracks from "@/components/Home/HomeSpotifyCharts";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 import RecommendationArtwork from "@/components/Recommendations/RecommendationArtwork";
@@ -22,18 +23,14 @@ import { CollectionPlay } from "@/components/ui/Playback/Playback";
 
 export default function HomeCollections({
     mixes,
-    charts,
     featuredLists,
 }: {
     mixes: { period: HomeMixPeriod; tracks: AutoplayRecommendation[] }[];
-    charts: SpotifyChartSummary[];
     featuredLists: FeaturedCollectionKey[];
 }): JSX.Element | null {
     const vocabulary = useVocabulary();
     const [selected, setSelected] = useState<string>();
     const mix = mixes.find((item) => item.period === selected);
-    const chart = charts.find((item) => item.key === selected);
-
     const entries = [
         ...mixes.map(({ period }) => ({
             key: period,
@@ -44,7 +41,7 @@ export default function HomeCollections({
             image: `/home-mixes/${period}.webp`,
             playlist: undefined,
         })),
-        ...charts.map(({ key }) => ({
+        ...spotifyChartKeys.map((key) => ({
             key,
             title: getSpotifyChartTitle(key, vocabulary),
             image: undefined,
@@ -99,6 +96,21 @@ export default function HomeCollections({
                     );
                     const classes =
                         "play-target relative group w-[clamp(5.5rem,10%,7rem)] shrink-0 rounded-lg text-left hover:text-primary";
+                    if (
+                        key === "spain" ||
+                        key === "global" ||
+                        key === "new-music-spain"
+                    )
+                        return (
+                            <ChartLink
+                                key={key}
+                                chart={key}
+                                title={title}
+                                className={classes}
+                            >
+                                {content}
+                            </ChartLink>
+                        );
                     return playlist ? (
                         <MediaContextMenu
                             key={key}
@@ -146,7 +158,6 @@ export default function HomeCollections({
                 })}
             </div>
             {mix && <HomeMix key={mix.period} tracks={mix.tracks} />}
-            {chart && <ChartTracks key={chart.key} chart={chart} />}
         </div>
     );
 }

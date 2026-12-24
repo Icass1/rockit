@@ -98,6 +98,7 @@ function setup(count = 1, demand = false) {
     vm.runInContext(outputFiles[0].text, context);
     return {
         manager: new context.module.SearchManager(),
+        context,
         ProviderTag: context.module.ProviderTag,
         getActionsForMedia: context.module.getActionsForMedia,
         getSearchAlbumPath: context.module.getSearchAlbumPath,
@@ -576,4 +577,110 @@ test("search targets distinguish navigation, local playback, stations and unavai
         getSearchPlaybackId({ ...playlist, downloaded: true }),
         undefined
     );
+});
+
+test("Spotify hover only ducks audible previews and cancels stale work", async () => {
+    const { manager, context, http, fire, timers } = setup();
+    const events = [];
+    let resolvePreview, audio, frame, volumeListener;
+    const player = context.rockIt.mediaPlayerManager;
+    player.volumeAtom = {
+        get: () => 0.6,
+        listen(fn) {
+            volumeListener = fn;
+            return () => {
+                volumeListener = null;
+            };
+        },
+    };
+    player.setPreviewDucking = (enabled) => events.push(enabled);
+    http.getSpotifyPreview = () =>
+        new Promise((resolve) => {
+            resolvePreview = resolve;
+        });
+    context.window = new EventTarget();
+    context.document = new EventTarget();
+    context.requestAnimationFrame = (fn) => {
+        frame = fn;
+        return 1;
+    };
+    context.cancelAnimationFrame = () => {};
+    context.Audio = class {
+        constructor() {
+            audio = this;
+        }
+        play() {
+            return Promise.resolve();
+        }
+        pause() {
+            this.paused = true;
+        }
+        removeAttribute() {}
+        load() {}
+    };
+    const style = new Map();
+    const element = {
+        isConnected: true,
+        style: {
+            setProperty: (key, value) => style.set(key, value),
+            removeProperty: (key) => style.delete(key),
+        },
+        setAttribute() {},
+        removeAttribute() {},
+    };
+    const sources = [
+        item("other"),
+        item("test", {
+            providerUrl:
+                "https://open.spotify.com/track/0123456789abcdefghijAB",
+        }),
+    ];
+    const hover = () => manager.preview.hover(element, sources);
+    const response = ok({ previewUrl: "https://p.scdn.co/mp3-preview/abc" });
+    hover()();
+    assert.equal(timers.size, 0);
+    const cancel = hover();
+    fire();
+    cancel();
+    resolvePreview(response);
+    await flush();
+    assert.equal(audio, undefined);
+    const leave = hover();
+    fire();
+    resolvePreview(response);
+    await flush();
+    assert.deepEqual(events, []);
+    audio.currentTime = 15;
+    audio.duration = 31;
+    audio.onplaying();
+    assert.deepEqual(events, [true]);
+    assert.equal(style.get("--preview-offset"), "50");
+    volumeListener(0.35);
+    assert.equal(audio.volume, 0.35);
+    audio.onwaiting();
+    audio.onplaying();
+    audio.currentTime = 30;
+    frame();
+    leave();
+    assert.deepEqual(events, [true, false, true, false]);
+    assert.equal(volumeListener, null);
+    assert.equal(audio.paused, true);
+    assert.equal(style.size, 0);
+});
+
+test("only stored songs with an album offer going to it", () => {
+    const { getActionsForMedia } = setup();
+    const offered = (media, authenticated = true) =>
+        Array.from(
+            getActionsForMedia(media, "queue", authenticated),
+            (action) => action.id
+        ).includes("goToAlbum");
+    const album = { type: "album", publicId: "album-1", url: "/album/album-1" };
+    const song = { type: "song", publicId: "song-1", name: "Song" };
+
+    assert.equal(offered({ ...song, album }), true);
+    assert.equal(offered({ ...song, album }, false), true);
+    assert.equal(offered(song), false);
+    assert.equal(offered({ ...song, type: "video" }), false);
+    assert.equal(offered({ ...song, searchResult: true }), false);
 });

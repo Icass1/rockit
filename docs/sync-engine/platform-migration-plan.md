@@ -657,11 +657,11 @@ verification items are listed so that none is skipped.
 
 - [ ] Extend `syncSearch.ts` with sorting and paging that match the current screens
 - [ ] Test search over the large-library fixture within budget
-- [ ] Web `useLibrarySongSearch` reads local search
+- [ ] Web `useLibraryMediaSearch` reads local search
 - [ ] Mobile `useLibrarySongSearch` reads local search
 - [ ] Delete `usePagedSearch` if no other caller uses it
-- [ ] Delete `/user/library/songs/search` and its backend search path
-- [ ] Update `docs/frontend/library-song-search.md`
+- [ ] Delete `/user/library/medias/search`, `/user/library/songs/search` and their backend search path
+- [ ] Update `docs/frontend/library-search.md`
 - [ ] Verify: results on every keystroke within one frame, offline included
 
 ### 12.10 S6 — queue

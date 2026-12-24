@@ -400,6 +400,14 @@ export {
 } from "./leaderboardResponse";
 export { LevelConfigSchema, type LevelConfig } from "./levelConfig";
 export {
+    LibraryFolderRequestSchema,
+    type LibraryFolderRequest,
+} from "./libraryFolderRequest";
+export {
+    LibraryFolderResponseSchema,
+    type LibraryFolderResponse,
+} from "./libraryFolderResponse";
+export {
     LibraryMediaAddedMessageSchema,
     type LibraryMediaAddedMessage,
 } from "./libraryMediaAddedMessage";
@@ -407,6 +415,10 @@ export {
     LibraryMediaRemovedMessageSchema,
     type LibraryMediaRemovedMessage,
 } from "./libraryMediaRemovedMessage";
+export {
+    LibraryMediaSearchResponseSchema,
+    type LibraryMediaSearchResponse,
+} from "./libraryMediaSearchResponse";
 export {
     LibraryMediasResponseSchema,
     type LibraryMediasResponse,
@@ -526,6 +538,10 @@ export {
     MetadataResponseSchema,
     type MetadataResponse,
 } from "./metadataResponse";
+export {
+    MoveLibraryMediaRequestSchema,
+    type MoveLibraryMediaRequest,
+} from "./moveLibraryMediaRequest";
 export {
     MoveQueueItemRequestSchema,
     type MoveQueueItemRequest,
@@ -748,6 +764,10 @@ export {
     type SharedMediaSentResponse,
 } from "./sharedMediaSentResponse";
 export {
+    SharedMediasResponseSchema,
+    type SharedMediasResponse,
+} from "./sharedMediasResponse";
+export {
     SkipClickedMessageRequestSchema,
     type SkipClickedMessageRequest,
 } from "./skipClickedMessageRequest";
@@ -783,6 +803,10 @@ export {
     SpotifyExternalImageResponseSchema,
     type SpotifyExternalImageResponse,
 } from "./spotifyExternalImageResponse";
+export {
+    SpotifyPreviewResponseSchema,
+    type SpotifyPreviewResponse,
+} from "./spotifyPreviewResponse";
 export {
     SpotifyScrapperAlbumResponseSchema,
     type SpotifyScrapperAlbumResponse,
@@ -961,6 +985,10 @@ export {
     type UpdateLangRequest,
 } from "./updateLangRequest";
 export {
+    UpdateLibraryPreferencesRequestSchema,
+    type UpdateLibraryPreferencesRequest,
+} from "./updateLibraryPreferencesRequest";
+export {
     UpdateListeningHeatmapRequestSchema,
     type UpdateListeningHeatmapRequest,
 } from "./updateListeningHeatmapRequest";
@@ -1096,7 +1124,13 @@ export {
     type YoutubeVideoResponse,
 } from "./youtubeVideoResponse";
 export { HomeMixPeriodSchema, type HomeMixPeriod } from "./homeMixPeriod";
-export { LibrarySongSortSchema, type LibrarySongSort } from "./librarySongSort";
+export { LibraryFilterSchema, type LibraryFilter } from "./libraryFilter";
+export {
+    LibrarySearchSortSchema,
+    type LibrarySearchSort,
+} from "./librarySearchSort";
+export { LibrarySortSchema, type LibrarySort } from "./librarySort";
+export { LibraryViewSchema, type LibraryView } from "./libraryView";
 export {
     ListeningBadgeLeagueSchema,
     type ListeningBadgeLeague,

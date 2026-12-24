@@ -55,7 +55,7 @@ function ProfileSidebar(): JSX.Element {
             <div className="flex flex-wrap justify-center gap-2">
                 <LogOutButton />
                 <Link
-                    href="/stats/v2"
+                    href="/stats"
                     className="bg-muted text-foreground-strong hover:bg-info-hover hover:text-primary-foreground flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors md:hidden"
                 >
                     <ChartLine className="h-4 w-4" />

@@ -69,3 +69,31 @@ async def test_spotify_rejects_excess_operations_without_queueing() -> None:
             await asyncio.gather(*requests, return_exceptions=True)
             await api.aclose()
     assert started == SPOTIFY_MAX_OPERATIONS
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://p.scdn.co/mp3-preview/abc123?cid=test", True),
+        ("https://p.scdn.co.example.org/mp3-preview/abc123", False),
+        (None, False),
+    ],
+)
+async def test_hover_preview_caches_available_and_missing_audio(
+    url: str | None, expected: bool
+) -> None:
+    from types import SimpleNamespace
+
+    api = SpotifyScrapperApi()
+    with patch(
+        "spotify_scraper.AsyncSpotifyClient.get_track",
+        return_value=SimpleNamespace(preview_url=url),
+    ) as fetch:
+        try:
+            for _ in range(2):
+                response = await api.preview_async(spotify_id=PLAYLIST_ID)
+                assert response.is_ok()
+                assert response.result().previewUrl == (url if expected else None)
+            fetch.assert_awaited_once_with(PLAYLIST_ID)
+        finally:
+            await api.aclose()

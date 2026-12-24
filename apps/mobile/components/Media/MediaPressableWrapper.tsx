@@ -8,6 +8,7 @@ import {
     EEvent,
     EventManager,
     getAllPlayableMedia,
+    getMediaAlbum,
     getMediaAudioUrl,
     getMediaSubtitle,
     getMediaVideoUrl,
@@ -31,6 +32,7 @@ import {
     Download,
     ExternalLink,
     FileArchive,
+    FolderInput,
     Globe,
     HardDriveDownload,
     Heart,
@@ -66,6 +68,7 @@ import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 import { webSocketManager } from "@/lib/webSocketManager";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
+import { useLibraryFoldersContext } from "@/components/Library/LibraryFoldersContext";
 import {
     canSelectForZip,
     useLibrarySelection,
@@ -99,6 +102,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     onPress,
 }: MediaCardProps) {
     const selection = useLibrarySelection();
+    const libraryFolders = useLibraryFoldersContext();
     const exportDownload = useExportDownload();
     const theme = useDesignTheme();
     const { show, hide } = useContextMenu();
@@ -296,6 +300,23 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                     },
                 });
             }
+            if (!isSearchResult(media)) {
+                const item = {
+                    kind: "media" as const,
+                    publicId: media.publicId,
+                    name: media.name,
+                };
+                if (libraryFolders?.canMove(item))
+                    options.push({
+                        label: vocabulary.LIBRARY_MOVE_TO_FOLDER,
+                        icon: FolderInput,
+                        showArrow: true,
+                        onPress: () =>
+                            libraryFolders.showDestinations(item, () =>
+                                show(buildMainMenu(media))
+                            ),
+                    });
+            }
             if (selection && !isSearchResult(media) && canSelectForZip(media))
                 options.push({
                     label: vocabulary.LIBRARY_SELECT_ITEMS,
@@ -385,6 +406,23 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                             );
                         else handlePlay(media, getAllPlayableMedia(allMedia));
                         hide();
+                    },
+                });
+            }
+
+            const album =
+                !isSearchResult(media) && isPlayable(media)
+                    ? getMediaAlbum(media)
+                    : undefined;
+            if (album?.url) {
+                options.push({
+                    label: vocabulary.GO_TO_ALBUM,
+                    icon: ExternalLink,
+                    onPress: () => {
+                        hide();
+                        // The full player covers the page being opened.
+                        rockIt.playerUIManager.hide();
+                        router.push(album.url);
                     },
                 });
             }
@@ -736,6 +774,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             listPublicId,
             vocabulary,
             selection,
+            libraryFolders,
             exportDownload,
             router,
             sources,

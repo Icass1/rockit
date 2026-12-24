@@ -1,8 +1,6 @@
 "use client";
 
 import { ReactNode, useMemo, useState, type JSX } from "react";
-import Image from "next/image";
-import Link from "next/link";
 import {
     BaseAlbumWithoutSongsResponse,
     BasePlaylistWithoutMediasResponse,
@@ -16,14 +14,6 @@ import { EViewMode } from "@/models/enums/viewMode";
 import { ILibraryListsProps } from "@/models/interfaces/library";
 import { useIncrementalList } from "@/hooks/useIncrementalList";
 import { useInView } from "@/hooks/useInView";
-import { rockIt } from "@/lib/rockit/rockIt";
-import {
-    expandAlbumsToPlayable,
-    expandPlaylistsToPlayable,
-} from "@/lib/services/mediaService";
-import DownloadLibraryButton from "@/components/Library/DownloadLibraryButton";
-import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
-import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
 import {
     AlbumCard,
     PlaylistCard,
@@ -31,6 +21,9 @@ import {
     StationCard,
     VideoCard,
 } from "@/components/Library/LibraryCards";
+import { LibraryFolderCard } from "@/components/Library/LibraryFolderCard";
+import { useLibraryFoldersContext } from "@/components/Library/LibraryFoldersContext";
+import { LibraryMediaSearchResults } from "@/components/Library/LibraryMediaSearchResults";
 import {
     AlbumRow,
     PlaylistRow,
@@ -38,27 +31,17 @@ import {
     StationRow,
     VideoRow,
 } from "@/components/Library/LibraryRows";
-import { LibrarySongSearchResults } from "@/components/Library/LibrarySongSearchResults";
 import NewPlaylistButton from "@/components/Library/NewPlaylistButton";
-import PlayLibraryButton from "@/components/Library/PlayLibraryButton";
-import RockitFeaturedLists from "@/components/Library/RockitFeaturedLists";
-import NavigationPinMenu from "@/components/Navigation/NavigationPinMenu";
-import { useSession } from "@/components/providers/SessionProvider";
+import { SharedMedias } from "@/components/Library/SharedMedias";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
-import {
-    CollectionPlay,
-    PlaybackGlyph,
-} from "@/components/ui/Playback/Playback";
 
 /* ------------------------------------------------------- */
 /* LAYOUT CONSTANTS                                        */
 /* ------------------------------------------------------- */
 
-const GRID_CLASS =
-    "grid grid-cols-2 gap-x-3 gap-y-4 px-4 py-4 md:grid-cols-[repeat(auto-fill,_250px)] md:gap-x-4 md:gap-y-5";
+const GRID_CLASS = "library-grid px-4 py-4";
 
-const CHIP_GRID_CLASS =
-    "grid grid-cols-[repeat(auto-fit,_minmax(200px,250px))] justify-start gap-0.5 px-2 py-1";
+const CHIP_GRID_CLASS = "library-list px-2 py-1";
 
 /* ------------------------------------------------------- */
 /* INTERLEAVE UTILITY                                      */
@@ -99,43 +82,6 @@ function interleaveGridItems(
 /* SHARED UI PRIMITIVES                                    */
 /* ------------------------------------------------------- */
 
-function SectionPlayButton({
-    onClick,
-    label,
-}: {
-    onClick: () => void;
-    label: string;
-}): JSX.Element {
-    return (
-        <button
-            onClick={onClick}
-            title={label}
-            className="from-primary to-brand-light flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-linear-to-r transition-transform md:hover:scale-105"
-        >
-            <span className="text-on-media [&>svg]:size-4">
-                <PlaybackGlyph />
-            </span>
-        </button>
-    );
-}
-
-function SectionHeader({
-    title,
-    rightElement,
-}: {
-    title: string;
-    rightElement?: ReactNode;
-}): JSX.Element {
-    return (
-        <div className="flex items-center px-4 pt-4 pb-3">
-            <h2 className="text-2xl font-bold text-balance md:text-3xl">
-                {title}
-            </h2>
-            {rightElement && <div className="ml-4">{rightElement}</div>}
-        </div>
-    );
-}
-
 function EmptyState({ message }: { message: string }): JSX.Element {
     return (
         <div className="text-subtle-foreground flex items-center justify-center py-16">
@@ -149,12 +95,14 @@ function EmptyState({ message }: { message: string }): JSX.Element {
 /* ------------------------------------------------------- */
 
 function SectionedAllGrid({
+    leading,
     albums,
     playlists,
     videos,
     songs,
     stations,
 }: {
+    leading: ReactNode;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
     videos: BaseVideoResponse[];
@@ -168,7 +116,7 @@ function SectionedAllGrid({
 
     return (
         <div className={GRID_CLASS}>
-            <NewPlaylistButton variant="card" />
+            {leading}
             {mixed.map((m): JSX.Element => {
                 switch (m.kind) {
                     case "playlist":
@@ -205,12 +153,14 @@ function SectionedAllGrid({
  * "All" tab in masonry mode: all items interleaved in a masonry grid.
  */
 function SectionedAllMasonry({
+    leading,
     albums,
     playlists,
     videos,
     songs,
     stations,
 }: {
+    leading: ReactNode;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
     videos: BaseVideoResponse[];
@@ -224,7 +174,7 @@ function SectionedAllMasonry({
 
     return (
         <div className="masonry-grid px-4 pt-4 pb-4">
-            <NewPlaylistButton variant="card" />
+            {leading}
             {mixed.map((m): JSX.Element => {
                 switch (m.kind) {
                     case "playlist":
@@ -261,12 +211,14 @@ function SectionedAllMasonry({
  * "All" tab in list mode: all items interleaved in a single grid of rows.
  */
 function SectionedAllList({
+    leading,
     albums,
     playlists,
     videos,
     songs,
     stations,
 }: {
+    leading: ReactNode;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
     videos: BaseVideoResponse[];
@@ -280,7 +232,7 @@ function SectionedAllList({
 
     return (
         <div className={CHIP_GRID_CLASS}>
-            <NewPlaylistButton variant="row" />
+            {leading}
             {mixed.map((m): JSX.Element => {
                 switch (m.kind) {
                     case "playlist":
@@ -445,22 +397,27 @@ function OfflineMix({
 /* ------------------------------------------------------- */
 
 export function LibraryLists({
-    initialData,
     filterMode,
     searchQuery,
     activeType,
     viewMode,
+    library,
+    view,
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
-    const session = useSession();
-    const { filtered, librarySongIds } = useLibraryData({
-        data: initialData.library,
-        username: initialData.username,
-        filterMode,
-        searchQuery,
-    });
-
+    const { all: saved } = library;
+    const { here: filtered, inside, folders, offline, search } = view;
+    const folderId = useLibraryFoldersContext()?.folderId ?? null;
     const searching = !!searchQuery.trim();
+    const folderCards = folders.map((folder) => (
+        <LibraryFolderCard key={folder.publicId} folder={folder} />
+    ));
+    const leading = (variant: "card" | "row"): JSX.Element => (
+        <>
+            {!folderId && <NewPlaylistButton variant={variant} />}
+            {folderCards}
+        </>
+    );
 
     // Keep the All view bounded too; the playback/search source remains complete.
     const listKey = `${filterMode}:${searchQuery}`;
@@ -470,208 +427,81 @@ export function LibraryLists({
         filtered.albums,
         filtered.playlists,
         filtered.videos,
-        searching ? [] : filtered.songs,
+        filtered.songs,
         filtered.stations,
     ].some((items) => items.length > allLimit);
 
     const isOffline = activeType === EContentType.Offline;
-    const offline = useOfflineLibrary({
-        enabled: isOffline,
-        songs: filtered.songs,
-        albums: filtered.albums,
-        playlists: filtered.playlists,
-        videos: filtered.videos,
-    });
-
     // Incremental rendering for the lists that can grow very large (songs,
     // videos). Small libraries render everything immediately — zero overhead.
     const [songsSentinel, songsSentinelInView] = useInView<HTMLDivElement>();
     const [videosSentinel, videosSentinelInView] = useInView<HTMLDivElement>();
     const songs = useIncrementalList<BaseSongWithAlbumResponse>(
-        filtered.songs,
+        inside.songs,
         songsSentinelInView
     );
     const videos = useIncrementalList<BaseVideoResponse>(
-        filtered.videos,
+        inside.videos,
         videosSentinelInView
     );
 
-    const TOP_LIMIT = 5;
-    const topAlbums =
-        session?.username === initialData.username ? initialData.topAlbums : [];
-
     const showAll = activeType === EContentType.All;
-    const hasGeneralMatches = [
+    const hasMatches = [
         filtered.albums,
         filtered.playlists,
+        filtered.songs,
         filtered.videos,
         filtered.stations,
+        folders,
     ].some((items) => items.length > 0);
 
-    const handlePlaySongs = async (): Promise<void> => {
-        const songs = filtered.songs;
-        if (songs.length === 0) return;
-        rockIt.queueManager.setMedia(songs, "library-songs");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
-    };
-
-    const handlePlayVideos = async (): Promise<void> => {
-        const videos = filtered.videos;
-        if (videos.length === 0) return;
-        rockIt.queueManager.setMedia(videos, "library-videos");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
-    };
-
-    const handlePlayAlbums = async (): Promise<void> => {
-        if (filtered.albums.length === 0) return;
-        let hadFailures = false;
-        const albumSongs = await expandAlbumsToPlayable(filtered.albums, () => {
-            hadFailures = true;
-        });
-        if (hadFailures)
-            rockIt.notificationManager.notifyWarn(
-                $vocabulary.ERROR_GETTING_QUEUE
-            );
-        if (albumSongs.length === 0) return;
-        rockIt.queueManager.setMedia(albumSongs, "library-albums");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
-    };
-
-    const handlePlayPlaylists = async (): Promise<void> => {
-        if (filtered.playlists.length === 0) return;
-        let hadFailures = false;
-        const playlistSongs = await expandPlaylistsToPlayable(
-            filtered.playlists,
-            () => {
-                hadFailures = true;
-            }
-        );
-        if (hadFailures)
-            rockIt.notificationManager.notifyWarn(
-                $vocabulary.ERROR_GETTING_QUEUE
-            );
-        if (playlistSongs.length === 0) return;
-        rockIt.queueManager.setMedia(playlistSongs, "library-playlists");
-        rockIt.queueManager.setQueueMediaId(0);
-        rockIt.mediaPlayerManager.play();
-    };
+    const libraryIds = useMemo(
+        () =>
+            new Set(
+                [
+                    ...saved.albums,
+                    ...saved.playlists,
+                    ...saved.songs,
+                    ...saved.videos,
+                    ...saved.stations,
+                ].map((media) => media.publicId)
+            ),
+        [saved]
+    );
 
     return (
         <section>
-            {!searching && (
+            {showAll && (!searching || hasMatches) && (
                 <>
-                    {/* Recommended by Rockit Section */}
-                    <SectionHeader title={$vocabulary.FEATURED_LISTS} />
-                    <div className="scrollbar-thin scrollbar-thumb-neutral-600 scrollbar-track-transparent mb-4 flex gap-4 overflow-x-auto px-4 py-2 pb-2">
-                        <RockitFeaturedLists />
-
-                        {topAlbums.slice(0, TOP_LIMIT).map((album) => (
-                            <NavigationPinMenu
-                                key={album.publicId}
-                                publicId={album.publicId}
-                                title={album.name}
-                                cover={album.imageUrl}
-                                className="w-40 shrink-0"
-                            >
-                                <div className="play-target relative">
-                                    <Link
-                                        href={album.href}
-                                        className="block w-40 select-none [-webkit-touch-callout:none]"
-                                    >
-                                        <div className="play-collection rounded-md">
-                                            <Image
-                                                alt={album.name}
-                                                src={
-                                                    album.imageUrl ??
-                                                    "/song-placeholder.png"
-                                                }
-                                                width={160}
-                                                height={160}
-                                                className="aspect-square w-full rounded-md object-cover select-none"
-                                            />
-                                        </div>
-                                        <p className="mt-1 truncate text-center font-semibold">
-                                            {album.name}
-                                        </p>
-                                        <p
-                                            className="text-muted-foreground truncate text-center text-sm"
-                                            title={album.subtitle ?? undefined}
-                                        >
-                                            {album.subtitle}
-                                        </p>
-                                    </Link>
-                                    <CollectionPlay
-                                        id={album.publicId}
-                                        name={album.name}
-                                    />
-                                </div>
-                            </NavigationPinMenu>
-                        ))}
-                    </div>
-                </>
-            )}
-
-            {searching && (showAll || activeType === EContentType.Songs) && (
-                <LibrarySongSearchResults
-                    query={searchQuery}
-                    filterMode={filterMode}
-                    viewMode={viewMode}
-                    directSongs={filtered.songs}
-                    librarySongIds={librarySongIds}
-                />
-            )}
-
-            {showAll && (!searching || hasGeneralMatches) && (
-                <>
-                    <SectionHeader
-                        title={$vocabulary.YOUR_ALBUMS_PLAYLISTS}
-                        rightElement={
-                            !searching ? (
-                                <div className="flex items-center gap-2">
-                                    <PlayLibraryButton />
-                                    <DownloadLibraryButton />
-                                </div>
-                            ) : undefined
-                        }
-                    />
+                    {folderId && !hasMatches && (
+                        <EmptyState message={$vocabulary.NO_MEDIA_FOUND} />
+                    )}
 
                     {viewMode === EViewMode.List ? (
                         <SectionedAllList
+                            leading={leading("row")}
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
-                            songs={
-                                searching
-                                    ? []
-                                    : filtered.songs.slice(0, allLimit)
-                            }
+                            songs={filtered.songs.slice(0, allLimit)}
                             stations={filtered.stations.slice(0, allLimit)}
                         />
                     ) : viewMode === EViewMode.Masonry ? (
                         <SectionedAllMasonry
+                            leading={leading("card")}
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
-                            songs={
-                                searching
-                                    ? []
-                                    : filtered.songs.slice(0, allLimit)
-                            }
+                            songs={filtered.songs.slice(0, allLimit)}
                             stations={filtered.stations.slice(0, allLimit)}
                         />
                     ) : (
                         <SectionedAllGrid
+                            leading={leading("card")}
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
-                            songs={
-                                searching
-                                    ? []
-                                    : filtered.songs.slice(0, allLimit)
-                            }
+                            songs={filtered.songs.slice(0, allLimit)}
                             stations={filtered.stations.slice(0, allLimit)}
                         />
                     )}
@@ -692,13 +522,46 @@ export function LibraryLists({
                 </>
             )}
 
+            {/* ── FOLDERS tab ───────────────────────────────────────────── */}
+            {activeType === EContentType.Folders &&
+                (folders.length === 0 ? (
+                    <EmptyState message={$vocabulary.SEARCH_NO_RESULTS} />
+                ) : (
+                    <div
+                        className={
+                            viewMode === EViewMode.List
+                                ? CHIP_GRID_CLASS
+                                : viewMode === EViewMode.Masonry
+                                  ? "masonry-grid px-4 pt-4 pb-4"
+                                  : GRID_CLASS
+                        }
+                    >
+                        {folderCards}
+                    </div>
+                ))}
+
+            {/* ── SHARED tab ────────────────────────────────────────────── */}
+            {activeType === EContentType.Shared && (
+                <SharedMedias
+                    shared={view.shared}
+                    medias={view.sharedMatches}
+                    viewMode={viewMode}
+                    libraryIds={libraryIds}
+                />
+            )}
+
             {/* ── OFFLINE tab ───────────────────────────────────────────── */}
             {isOffline &&
-                (offline.totalCount === 0 ? (
-                    <EmptyState message={$vocabulary.NO_OFFLINE_MEDIA} />
+                (Object.values(offline).every((items) => items.length === 0) ? (
+                    <EmptyState
+                        message={
+                            searching
+                                ? $vocabulary.SEARCH_NO_RESULTS
+                                : $vocabulary.NO_OFFLINE_MEDIA
+                        }
+                    />
                 ) : (
                     <>
-                        <SectionHeader title={$vocabulary.OFFLINE} />
                         <OfflineMix
                             albums={offline.albums}
                             playlists={offline.playlists}
@@ -711,34 +574,25 @@ export function LibraryLists({
 
             {/* ── ALBUMS tab ────────────────────────────────────────────── */}
             {activeType === EContentType.Albums &&
-                (filtered.albums.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_ALBUMS} />
+                (inside.albums.length === 0 ? (
+                    !searching && <EmptyState message={$vocabulary.NO_ALBUMS} />
                 ) : (
                     <>
-                        <SectionHeader
-                            title={`${$vocabulary.YOUR} ${$vocabulary.ALBUMS}`}
-                            rightElement={
-                                <SectionPlayButton
-                                    onClick={handlePlayAlbums}
-                                    label={$vocabulary.LIBRARY_PLAY_ALL_ALBUMS}
-                                />
-                            }
-                        />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
-                                {filtered.albums.map((al): JSX.Element => (
+                                {inside.albums.map((al): JSX.Element => (
                                     <AlbumRow key={al.publicId} album={al} />
                                 ))}
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
-                                {filtered.albums.map((al): JSX.Element => (
+                                {inside.albums.map((al): JSX.Element => (
                                     <AlbumCard key={al.publicId} album={al} />
                                 ))}
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
-                                {filtered.albums.map((al): JSX.Element => (
+                                {inside.albums.map((al): JSX.Element => (
                                     <AlbumCard key={al.publicId} album={al} />
                                 ))}
                             </div>
@@ -748,25 +602,18 @@ export function LibraryLists({
 
             {/* ── PLAYLISTS tab ─────────────────────────────────────────── */}
             {activeType === EContentType.Playlists &&
-                (filtered.playlists.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_PLAYLISTS} />
+                (inside.playlists.length === 0 ? (
+                    !searching && (
+                        <EmptyState message={$vocabulary.NO_PLAYLISTS} />
+                    )
                 ) : (
                     <>
-                        <SectionHeader
-                            title={`${$vocabulary.YOUR} ${$vocabulary.PLAYLISTS}`}
-                            rightElement={
-                                <SectionPlayButton
-                                    onClick={handlePlayPlaylists}
-                                    label={
-                                        $vocabulary.LIBRARY_PLAY_ALL_PLAYLISTS
-                                    }
-                                />
-                            }
-                        />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
-                                <NewPlaylistButton variant="row" />
-                                {filtered.playlists.map((pl): JSX.Element => (
+                                {!folderId && (
+                                    <NewPlaylistButton variant="row" />
+                                )}
+                                {inside.playlists.map((pl): JSX.Element => (
                                     <PlaylistRow
                                         key={pl.publicId}
                                         playlist={pl}
@@ -775,8 +622,10 @@ export function LibraryLists({
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
-                                <NewPlaylistButton variant="card" />
-                                {filtered.playlists.map((pl): JSX.Element => (
+                                {!folderId && (
+                                    <NewPlaylistButton variant="card" />
+                                )}
+                                {inside.playlists.map((pl): JSX.Element => (
                                     <PlaylistCard
                                         key={pl.publicId}
                                         playlist={pl}
@@ -785,8 +634,10 @@ export function LibraryLists({
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
-                                <NewPlaylistButton variant="card" />
-                                {filtered.playlists.map((pl): JSX.Element => (
+                                {!folderId && (
+                                    <NewPlaylistButton variant="card" />
+                                )}
+                                {inside.playlists.map((pl): JSX.Element => (
                                     <PlaylistCard
                                         key={pl.publicId}
                                         playlist={pl}
@@ -799,20 +650,10 @@ export function LibraryLists({
 
             {/* ── SONGS tab ─────────────────────────────────────────────── */}
             {activeType === EContentType.Songs &&
-                !searching &&
-                (filtered.songs.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_SONGS} />
+                (inside.songs.length === 0 ? (
+                    !searching && <EmptyState message={$vocabulary.NO_SONGS} />
                 ) : (
                     <>
-                        <SectionHeader
-                            title={`${$vocabulary.YOUR} ${$vocabulary.SONGS}`}
-                            rightElement={
-                                <SectionPlayButton
-                                    onClick={handlePlaySongs}
-                                    label={$vocabulary.LIBRARY_PLAY_ALL_SONGS}
-                                />
-                            }
-                        />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
                                 {songs.map((s): JSX.Element => (
@@ -838,19 +679,10 @@ export function LibraryLists({
 
             {/* ── VIDEOS tab ────────────────────────────────────────────── */}
             {activeType === EContentType.Videos &&
-                (filtered.videos.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_VIDEOS} />
+                (inside.videos.length === 0 ? (
+                    !searching && <EmptyState message={$vocabulary.NO_VIDEOS} />
                 ) : (
                     <>
-                        <SectionHeader
-                            title={`${$vocabulary.YOUR} ${$vocabulary.VIDEOS}`}
-                            rightElement={
-                                <SectionPlayButton
-                                    onClick={handlePlayVideos}
-                                    label={$vocabulary.LIBRARY_PLAY_ALL_VIDEOS}
-                                />
-                            }
-                        />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
                                 {videos.map((v): JSX.Element => (
@@ -876,16 +708,15 @@ export function LibraryLists({
 
             {/* ── STATIONS tab ──────────────────────────────────────────── */}
             {activeType === EContentType.Stations &&
-                (filtered.stations.length === 0 ? (
-                    <EmptyState message={$vocabulary.NO_STATIONS} />
+                (inside.stations.length === 0 ? (
+                    !searching && (
+                        <EmptyState message={$vocabulary.NO_STATIONS} />
+                    )
                 ) : (
                     <>
-                        <SectionHeader
-                            title={`${$vocabulary.YOUR} ${$vocabulary.RADIO_STATIONS}`}
-                        />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
-                                {filtered.stations.map((st): JSX.Element => (
+                                {inside.stations.map((st): JSX.Element => (
                                     <StationRow
                                         key={st.publicId}
                                         station={st}
@@ -894,7 +725,7 @@ export function LibraryLists({
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
-                                {filtered.stations.map((st): JSX.Element => (
+                                {inside.stations.map((st): JSX.Element => (
                                     <StationCard
                                         key={st.publicId}
                                         station={st}
@@ -903,7 +734,7 @@ export function LibraryLists({
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
-                                {filtered.stations.map((st): JSX.Element => (
+                                {inside.stations.map((st): JSX.Element => (
                                     <StationCard
                                         key={st.publicId}
                                         station={st}
@@ -913,6 +744,20 @@ export function LibraryLists({
                         )}
                     </>
                 ))}
+
+            {/* The matches above are instant; this one asks the server. */}
+            {view.searchesCollections && (
+                <LibraryMediaSearchResults
+                    search={search}
+                    medias={view.found}
+                    viewMode={viewMode}
+                    libraryIds={libraryIds}
+                    hasInstantMatches={
+                        view.listed.length > view.found.length ||
+                        (showAll && folders.length > 0)
+                    }
+                />
+            )}
         </section>
     );
 }

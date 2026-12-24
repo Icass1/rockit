@@ -9,6 +9,8 @@ const { outputFiles } = await build({
         contents: `export {BaseQueueManager} from '../../packages/shared/src/managers/baseQueueManager';
 export {BaseUserManager} from '../../packages/shared/src/managers/baseUserManager';
 export {LibraryPlaybackManager} from '../../packages/shared/src/managers/libraryPlaybackManager';
+export {CollectionPager} from '../../packages/shared/src/managers/collectionPager';
+export {CollectionTree} from '../../packages/shared/src/managers/collectionTree';
 export {QueueManager as WebQueueManager} from './lib/managers/queueManager';
 export {setRockIt} from '../../packages/shared/src/rockit/rockitRef';
 export {createAtom} from '../../packages/shared/src/lib/store';`,
@@ -1426,4 +1428,145 @@ test("shuffle switches a server queue only after the new order is saved", async 
     }
     assert.equal(e.calls.snapshots, 0);
     assert.equal(e.calls.loads, 0);
+});
+
+test("Folder playback includes descendants once and skips unrelated collections", async () => {
+    const e = setup();
+    const manager = new e.context.fixture.LibraryPlaybackManager();
+    manager.toggleFolder("root");
+    e.take("getUserLibraryMedias").resolve(
+        ok({
+            folders: [
+                { publicId: "nested", parentPublicId: "child" },
+                { publicId: "child", parentPublicId: "root" },
+                { publicId: "outside", parentPublicId: null },
+            ],
+            songs: [
+                { item: song("one"), folderPublicId: "root" },
+                { item: song("loose"), folderPublicId: null },
+            ],
+            videos: [],
+            stations: [],
+            albums: [{ item: { publicId: "album" }, folderPublicId: "nested" }],
+            playlists: [
+                { item: { publicId: "other" }, folderPublicId: "outside" },
+            ],
+        })
+    );
+    await flush();
+    const request = e.take("resolveCollectionQueue");
+    assert.deepEqual(request.args, ["album"]);
+    request.resolve(
+        ok({ queue: [{ media: song("one") }, { media: song("two") }] })
+    );
+    await flush();
+    await flush();
+    assert.deepEqual(
+        Array.from(e.queue.queue, ({ media }) => media.publicId).sort(),
+        ["one", "two"]
+    );
+    assert.equal(e.queue.currentListAtom.get(), "folder:root");
+    let toggled = false;
+    e.runtime.mediaPlayerManager.togglePlayPauseOrSetMedia = () => {
+        toggled = true;
+    };
+    manager.toggleFolder("root");
+    assert.equal(toggled, true);
+});
+
+test("Listed media plays with its collections, and stations only on their own", async () => {
+    const station = (id) => ({ ...song(id), type: "station" });
+    const e = setup();
+    const manager = new e.context.fixture.LibraryPlaybackManager();
+    const played = () =>
+        Array.from(e.queue.queue, ({ media }) => media.publicId).sort();
+    void manager.playMediasAsync("library:mixed", [
+        song("one"),
+        { publicId: "artist", type: "artist" },
+        { publicId: "album", type: "album" },
+        station("station"),
+        { ...song("missing"), downloaded: false },
+    ]);
+    await flush();
+    const request = e.take("resolveCollectionQueue");
+    assert.deepEqual(request.args, ["album"]);
+    request.resolve(
+        ok({ queue: [{ media: song("one") }, { media: song("two") }] })
+    );
+    await flush();
+    await flush();
+    assert.deepEqual(played(), ["one", "two"]);
+    assert.equal(e.queue.currentListAtom.get(), "library:mixed");
+
+    await manager.playMediasAsync("library:radio", [station("station")]);
+    assert.deepEqual(played(), ["station"]);
+});
+
+test("Chart hover and navigation share requests, allow retry and isolate accounts", async () => {
+    const e = setup();
+    let username = "one";
+    e.runtime.userManager.sessionAtom = { get: () => ({ username }) };
+    const request = e.queue.loadSpotifyChart("spain");
+    assert.equal(e.queue.loadSpotifyChart("spain"), request);
+    e.take("getSpotifyChart").resolve(ok({ tracks: [], songs: [] }));
+    await request;
+    assert.equal(e.queue.loadSpotifyChart("spain"), request);
+    const retry = e.queue.loadSpotifyChart("spain", true);
+    assert.notEqual(request, retry);
+    e.take("getSpotifyChart").resolve(
+        ok({ tracks: [song("test")], songs: [] })
+    );
+    await retry;
+    assert.equal(e.queue.loadSpotifyChart("spain"), retry);
+    username = "two";
+    assert.notEqual(e.queue.loadSpotifyChart("spain"), retry);
+    e.take("getSpotifyChart").resolve(ok({ tracks: [], songs: [] }));
+    assert.equal(e.requests.length, 0);
+});
+
+test("Playlist pager preserves chart order, searches locally and retries missing charts", async () => {
+    const e = setup();
+    const { CollectionPager, CollectionTree } = e.context.fixture;
+    e.runtime.userManager.sessionAtom = {
+        get: () => ({ username: "listener" }),
+    };
+    e.runtime.vocabularyManager.vocabulary.HOME_CHART_UNAVAILABLE =
+        "unavailable";
+    const pager = new CollectionPager("chart/spain");
+    const tree = new CollectionTree(pager, {
+        showMediaImage: true,
+        showMediaIndex: false,
+    });
+    tree.start();
+    const load = pager.load();
+    e.take("getSpotifyChart").resolve(ok({ tracks: [], songs: [] }));
+    await load;
+    assert.equal(pager.state.get().error, "unavailable");
+    const retry = pager.retry();
+    const external = {
+        name: "External",
+        providerUrl: "first",
+        artists: [{ name: "Artist" }],
+    };
+    const local = {
+        ...song("downloaded"),
+        name: "Local",
+        artists: [],
+        providerUrl: "second",
+    };
+    e.take("getSpotifyChart").resolve(
+        ok({ tracks: [external, local], songs: [local] })
+    );
+    await retry;
+    assert.equal(pager.state.get().total, 2);
+    assert.deepEqual(
+        Array.from(tree.rows.get(), (r) => r.kind),
+        ["controls", "external", "media", "footer"]
+    );
+    await pager.load(0, "ARTIST");
+    assert.equal(pager.state.get().total, 1);
+    assert.equal(tree.rows.get()[1].track, external);
+    assert.equal(e.requests.length, 0);
+    tree.stop();
+    pager.dispose();
 });

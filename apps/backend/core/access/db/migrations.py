@@ -124,6 +124,94 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "mobile_start_in_library BOOLEAN NOT NULL DEFAULT FALSE",
         ),
     ),
+    Migration(
+        version=25,
+        name="add_user_library_organization",
+        statements=(
+            'ALTER TABLE core."user" ADD COLUMN IF NOT EXISTS '
+            "library_organization JSONB NOT NULL DEFAULT '{}'::jsonb",
+        ),
+    ),
+    # The folder tables are created by create_all; this fills them from the JSON document.
+    Migration(
+        version=26,
+        name="move_library_organization_to_tables",
+        statements=(
+            'ALTER TABLE core."user" '
+            "ADD COLUMN IF NOT EXISTS library_view VARCHAR(16) NOT NULL DEFAULT 'masonry', "
+            "ADD COLUMN IF NOT EXISTS library_sort VARCHAR(16) NOT NULL DEFAULT 'default', "
+            "ADD COLUMN IF NOT EXISTS library_filter VARCHAR(16) NOT NULL DEFAULT 'all'",
+            'UPDATE core."user" SET '
+            "library_view = COALESCE(library_organization->>'view', 'masonry'), "
+            "library_sort = COALESCE(library_organization->>'sort', 'default'), "
+            "library_filter = COALESCE(library_organization->>'filter', 'all') "
+            "WHERE library_organization <> '{}'::jsonb",
+            'ALTER TABLE core."user" '
+            "DROP CONSTRAINT IF EXISTS user_library_view_check, "
+            "DROP CONSTRAINT IF EXISTS user_library_sort_check, "
+            "DROP CONSTRAINT IF EXISTS user_library_filter_check",
+            'ALTER TABLE core."user" '
+            "ADD CONSTRAINT user_library_view_check "
+            "CHECK (library_view IN ('masonry', 'grid', 'folders')), "
+            "ADD CONSTRAINT user_library_sort_check "
+            "CHECK (library_sort IN ('default', 'asc', 'desc', 'recent')), "
+            "ADD CONSTRAINT user_library_filter_check "
+            "CHECK (library_filter IN ('all', 'albums', 'playlists', 'songs', 'videos', "
+            "'stations', 'shared', 'offline'))",
+            # Folder ids were chosen by clients and only unique per user, so folders get new ones.
+            "CREATE TEMPORARY TABLE library_folder_import ON COMMIT DROP AS "
+            "SELECT u.id AS user_id, folder.position, folder.value->>'id' AS client_id, "
+            "folder.value->>'parentId' AS client_parent_id, folder.value->>'name' AS name, "
+            "folder.value->>'color' AS color, "
+            "REPLACE(gen_random_uuid()::text, '-', '') AS public_id "
+            'FROM core."user" u CROSS JOIN LATERAL '
+            "jsonb_array_elements(COALESCE(u.library_organization->'folders', '[]'::jsonb)) "
+            "WITH ORDINALITY AS folder(value, position)",
+            "INSERT INTO core.user_library_folder (public_id, user_id, name, color) "
+            "SELECT public_id, user_id, name, color FROM library_folder_import "
+            "ORDER BY user_id, position",
+            "UPDATE core.user_library_folder AS folder SET parent_id = parent.id "
+            "FROM library_folder_import item "
+            "JOIN library_folder_import parent_item ON parent_item.user_id = item.user_id "
+            "AND parent_item.client_id = item.client_parent_id "
+            "JOIN core.user_library_folder parent ON parent.public_id = parent_item.public_id "
+            "WHERE folder.public_id = item.public_id",
+            "INSERT INTO core.user_library_folder_media (user_id, media_id, folder_id) "
+            "SELECT u.id, library.media_id, folder.id "
+            'FROM core."user" u CROSS JOIN LATERAL '
+            "jsonb_each_text(COALESCE(u.library_organization->'locations', '{}'::jsonb)) "
+            "AS location(media_public_id, client_id) "
+            "JOIN core.media media ON media.public_id = location.media_public_id "
+            "JOIN core.user_library_media library "
+            "ON library.user_id = u.id AND library.media_id = media.id "
+            "JOIN library_folder_import item "
+            "ON item.user_id = u.id AND item.client_id = location.client_id "
+            "JOIN core.user_library_folder folder ON folder.public_id = item.public_id",
+            'ALTER TABLE core."user" DROP COLUMN library_organization',
+        ),
+    ),
+    # Folders are part of every view, so they are no longer a view of their own.
+    Migration(
+        version=27,
+        name="remove_library_folders_view",
+        statements=(
+            "UPDATE core.\"user\" SET library_view = 'masonry' WHERE library_view = 'folders'",
+            'ALTER TABLE core."user" DROP CONSTRAINT IF EXISTS user_library_view_check',
+            'ALTER TABLE core."user" ADD CONSTRAINT user_library_view_check '
+            "CHECK (library_view IN ('masonry', 'grid'))",
+        ),
+    ),
+    # Existing videos start as 16:9; the update-video-aspect-ratios command then sets the
+    # real values.
+    Migration(
+        version=28,
+        name="add_core_video_aspect_ratio",
+        statements=(
+            "ALTER TABLE core.video ADD COLUMN IF NOT EXISTS aspect_ratio DOUBLE PRECISION",
+            "UPDATE core.video SET aspect_ratio = 16.0 / 9 WHERE aspect_ratio IS NULL",
+            "ALTER TABLE core.video ALTER COLUMN aspect_ratio SET NOT NULL",
+        ),
+    ),
 )
 
 

@@ -24,6 +24,7 @@ export const YoutubeVideoResponseSchema = z.object({
         .lazy(() => AudioLoudnessResponseSchema)
         .nullable()
         .default(null),
+    aspectRatio: z.number().default(1.7777777777777777),
     youtubeId: z.string(),
     viewCount: z.number(),
     likeCount: z.number(),

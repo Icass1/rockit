@@ -9,7 +9,7 @@ from core.access.db.shared_metadata import shared_metadata
 from core.access.searchIndex import search_index_query
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework.models.collection import CollectionRecord
-from core.models.librarySongSearch import LibrarySongSort
+from core.models.librarySearch import LibrarySearchSort
 from core.utils.safeAsyncCall import safe_async
 from result import Result, ResultCode
 
@@ -25,15 +25,16 @@ def _search_text(value: ColumnElement[str]) -> ColumnElement[str]:
 class LibrarySearchAccess:
     @staticmethod
     @safe_async
-    async def songs_async(
+    async def medias_async(
         session: AsyncSession,
         user_id: int,
         query: str,
+        media_types: list[MediaTypeEnum],
         offset: int,
         limit: int,
-        sort: LibrarySongSort = "relevance",
+        sort: LibrarySearchSort = "relevance",
     ) -> Result[tuple[list[CollectionRecord], int]]:
-        """Search only reachable songs, deduplicate before pagination, and tolerate cycles."""
+        """Search reachable media of the given types, without repeats, and tolerate cycles."""
         normalized = " ".join(
             unicodedata.normalize("NFC", query)
             .lower()
@@ -46,7 +47,7 @@ class LibrarySearchAccess:
         library = shared_metadata.tables["core.user_library_media"]
         names, edges, visible = CollectionAccess.search_sources(user_id=user_id)
         # UNION (not UNION ALL) is the visited set: duplicate paths and cycles cannot
-        # multiply songs or make traversal unbounded. Check visibility at every hop.
+        # multiply results or make traversal unbounded. Check visibility at every hop.
         reachable = (
             select(media.c.id)
             .join(library, library.c.media_id == media.c.id)
@@ -61,6 +62,7 @@ class LibrarySearchAccess:
         )
         title = _search_text(names.c.name)
         tokens = normalized.split()
+        type_keys = [media_type.value for media_type in media_types]
         matches = and_(*(title.contains(token, autoescape=True) for token in tokens))
         index = (
             text(search_index_query())
@@ -73,7 +75,7 @@ class LibrarySearchAccess:
                 provider_name=String,
                 image_id=Integer,
             )
-            .subquery("library_song_index")
+            .subquery("library_search_index")
         )
         context = _search_text(func.concat_ws(" ", index.c.name, index.c.subtitle))
         matches = or_(
@@ -81,7 +83,7 @@ class LibrarySearchAccess:
             exists(
                 select(index.c.internal_id).where(
                     index.c.internal_id == media.c.id,
-                    index.c.media_type_key == MediaTypeEnum.SONG.value,
+                    index.c.media_type_key == media.c.media_type_key,
                     *(context.contains(token, autoescape=True) for token in tokens),
                 )
             ).correlate(media),
@@ -90,7 +92,7 @@ class LibrarySearchAccess:
             select(media, names.c.name)
             .join(reachable, reachable.c.id == media.c.id)
             .join(names, names.c.id == media.c.id)
-            .where(media.c.media_type_key == MediaTypeEnum.SONG.value, matches)
+            .where(media.c.media_type_key.in_(type_keys), matches)
         )
         total = (
             await session.execute(select(func.count()).select_from(candidates.subquery()))

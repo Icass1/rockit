@@ -14,6 +14,7 @@ import {
     CollectionPager,
     CollectionTree,
     EEvent,
+    EMediaContextLocation,
     isList,
     isPlayable,
     VirtualRowLayout,
@@ -23,6 +24,8 @@ import {
     type IMediaRemovedFromPlaylistEvent,
 } from "@rockit/shared";
 import { rockIt } from "@/lib/rockit/rockIt";
+import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
+import RecommendationChip from "@/components/Recommendations/RecommendationChip";
 import CollectionControls from "@/components/RenderList/CollectionControls";
 import CollectionFooter from "@/components/RenderList/CollectionFooter";
 import { ListMedia } from "@/components/RenderList/ListMedia";
@@ -62,6 +65,18 @@ const TreeRow = memo(function TreeRow({
             />
         );
     if (row.kind === "footer") return <CollectionFooter pager={row.pager} />;
+    if (row.kind === "external")
+        return (
+            <MediaContextMenu
+                media={row.track}
+                location={EMediaContextLocation.SEARCH}
+            >
+                <RecommendationChip
+                    track={row.track}
+                    onClick={() => void tree.root.playExternal(row.track)}
+                />
+            </MediaContextMenu>
+        );
     if (isList(row.media))
         return (
             <ListMedia

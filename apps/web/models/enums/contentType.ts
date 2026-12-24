@@ -7,4 +7,5 @@ export enum EContentType {
     Stations,
     Shared,
     Offline,
+    Folders,
 }

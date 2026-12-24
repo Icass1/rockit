@@ -84,21 +84,23 @@ export default function RenderList({
                         <h1 className="pt-2 pr-2 text-center text-2xl font-bold text-balance">
                             {title}
                         </h1>
-                        <div className="absolute top-1/2 right-0 -translate-y-1/2">
-                            <MediaContextMenu
-                                media={listMedia}
-                                location={EMediaContextLocation.PLAYLIST}
-                                openOnLeftClick
-                            >
-                                <button
-                                    type="button"
-                                    aria-label={$vocabulary.MORE_OPTIONS}
-                                    className="text-muted-foreground hover:bg-muted hover:text-foreground-strong flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors"
+                        {!pager.chartKey && (
+                            <div className="absolute top-1/2 right-0 -translate-y-1/2">
+                                <MediaContextMenu
+                                    media={listMedia}
+                                    location={EMediaContextLocation.PLAYLIST}
+                                    openOnLeftClick
                                 >
-                                    <MoreHorizontal className="h-5 w-5" />
-                                </button>
-                            </MediaContextMenu>
-                        </div>
+                                    <button
+                                        type="button"
+                                        aria-label={$vocabulary.MORE_OPTIONS}
+                                        className="text-muted-foreground hover:bg-muted hover:text-foreground-strong flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors"
+                                    >
+                                        <MoreHorizontal className="h-5 w-5" />
+                                    </button>
+                                </MediaContextMenu>
+                            </div>
+                        )}
                     </div>
                     <Artists
                         artists={artists}
@@ -116,7 +118,11 @@ export default function RenderList({
                                 String(total ?? playableMedia.length)
                             )}
                         </span>
-                        <DurationToggle durationMs={getTotalDuration(media)} />
+                        {!pager.chartKey && (
+                            <DurationToggle
+                                durationMs={getTotalDuration(media)}
+                            />
+                        )}
                     </p>
                 </div>
             </div>
@@ -128,7 +134,7 @@ export default function RenderList({
                         showMediaImage={showMediaImage}
                         substractArtists={artists.map((artist) => artist.name)}
                     />
-                    {media.length === 0 && (
+                    {!pager.chartKey && media.length === 0 && (
                         <p className="text-muted-foreground text-center text-lg font-semibold text-balance">
                             {$vocabulary.NO_MEDIA_FOUND}
                         </p>

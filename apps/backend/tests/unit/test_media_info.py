@@ -20,6 +20,7 @@ from core.access.mediaAccess import MediaAccess
 from core.framework.media import info
 from core.framework.storage import Storage
 from result import Result, ResultCode
+from youtube.youtubeApiTypes.rawYoutubeApiVideo import RawYoutubeVideo
 
 pytestmark = pytest.mark.unit
 
@@ -317,3 +318,53 @@ async def test_song_loudness_is_added_without_changing_the_cache(
         other = (await info.MediaInfo.get_async(session=AsyncMock(), public_id="video")).result()
         assert other.status == "ready" and other.loudness is None
     assert probe.await_count == 1
+
+
+@pytest.mark.parametrize(
+    ("stream", "expected"),
+    [
+        ({"width": 1440, "height": 1080}, 4 / 3),
+        ({"width": 1920, "height": 1080, "display_aspect_ratio": "N/A"}, 16 / 9),
+        ({"width": 1920, "height": 1080, "display_aspect_ratio": "0:1"}, 16 / 9),
+        # Non-square pixels: stored 4:3, shown 16:9.
+        ({"width": 720, "height": 540, "display_aspect_ratio": "16:9"}, 16 / 9),
+        # A phone video stored lying down.
+        ({"width": 1920, "height": 1080, "side_data_list": [{"rotation": -90}]}, 9 / 16),
+        ({"width": 1920, "height": 1080, "side_data_list": [{}, {"rotation": 180}]}, 16 / 9),
+        ({"width": 0, "height": 0}, None),
+        ({"width": 500, "height": 500, "disposition": {"attached_pic": 1}}, None),
+    ],
+)
+def test_display_aspect_ratio(stream: dict[str, object], expected: float | None) -> None:
+    data = {"streams": [{"codec_type": "audio"}, {"codec_type": "video", **stream}]}
+    assert info.display_aspect_ratio(data=data) == (
+        None if expected is None else pytest.approx(expected)
+    )
+
+
+async def test_local_aspect_ratio_of_an_upload(tmp_path: Path) -> None:
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        pytest.skip("FFmpeg is not installed")
+    path = tmp_path / "upload.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=48x64:duration=1", str(path)],
+        check=True,
+    )
+    assert await info.read_local_aspect_ratio(path=str(path)) == pytest.approx(3 / 4)
+    path.write_bytes(b"not a video")
+    assert await info.read_local_aspect_ratio(path=str(path)) is None
+
+
+@pytest.mark.parametrize(
+    ("player", "expected"),
+    [
+        ({"embedWidth": "8192", "embedHeight": "6144"}, 4 / 3),
+        ({"embedWidth": 4608, "embedHeight": 8192}, 9 / 16),
+        ({"embedHtml": "<iframe>"}, None),
+        ({"embedWidth": "8192", "embedHeight": "0"}, None),
+        (None, None),
+    ],
+)
+def test_youtube_aspect_ratio(player: dict[str, object] | None, expected: float | None) -> None:
+    ratio = RawYoutubeVideo.from_dict({"id": "v", "player": player}).aspect_ratio
+    assert ratio == (None if expected is None else pytest.approx(expected))

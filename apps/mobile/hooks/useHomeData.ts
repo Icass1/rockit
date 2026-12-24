@@ -21,6 +21,7 @@ export interface HomeData {
     randomSongsLastMonth: BaseSongWithAlbumResponse[];
     hiddenGems: BaseSongWithAlbumResponse[];
     nostalgicMix: BaseSongWithAlbumResponse[];
+    recommendedVideos: BaseVideoResponse[];
     communityTop: (BaseSongWithAlbumResponse | BaseVideoResponse)[];
     monthlyTop: BaseSongWithAlbumResponse[];
     recentlyClickedMedia: MediaResponse["media"][];
@@ -47,6 +48,7 @@ function transformStats(
         songsByTimePlayed.length === 0 &&
         randomSongsLastMonth.length === 0 &&
         hiddenGems.length === 0 &&
+        dataResponse.recommendedVideos.length === 0 &&
         communityTop.length === 0 &&
         monthlyTop.length === 0 &&
         dataResponse.nostalgicMix.length === 0 &&
@@ -57,6 +59,7 @@ function transformStats(
         randomSongsLastMonth,
         hiddenGems,
         nostalgicMix: dataResponse.nostalgicMix,
+        recommendedVideos: dataResponse.recommendedVideos,
         communityTop,
         monthlyTop,
         recentlyClickedMedia,
@@ -69,25 +72,19 @@ export function useHomeData() {
     const { data: recommendations } = useFetch(fetchRecommendations);
     const dailyMix = useFetch(fetchDailyMix);
     const weeklyMix = useFetch(fetchWeeklyMix);
-    const charts = useFetch(Http.listSpotifyCharts);
 
     const hasRecommendations = Boolean(
         recommendations?.songs.length ||
         dailyMix.data?.songs.length ||
         dailyMix.data?.discover.length ||
         weeklyMix.data?.songs.length ||
-        weeklyMix.data?.discover.length ||
-        charts.data?.charts.length
+        weeklyMix.data?.discover.length
     );
 
     if (!data && !hasRecommendations) {
         return {
             data: null,
-            loading:
-                loading ||
-                dailyMix.loading ||
-                weeklyMix.loading ||
-                charts.loading,
+            loading: loading || dailyMix.loading || weeklyMix.loading,
             error,
         };
     }
@@ -99,6 +96,7 @@ export function useHomeData() {
               randomSongsLastMonth: [],
               hiddenGems: [],
               nostalgicMix: [],
+              recommendedVideos: [],
               communityTop: [],
               monthlyTop: [],
               recentlyClickedMedia: [],
@@ -119,8 +117,7 @@ export function useHomeData() {
             recommendations,
             dailyMix: dailyMix.data,
             weeklyMix: weeklyMix.data,
-            spotifyCharts: charts.data?.charts ?? [],
-            mixesLoading: dailyMix.loading || weeklyMix.loading,
+
             quickSelections: selections.quick,
             forYou: selections.forYou,
         },

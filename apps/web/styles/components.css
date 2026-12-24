@@ -268,10 +268,49 @@ img {
     ) !important;
 }
 
+/* ── Library grid and list ──────────────────
+   Columns are never narrower than the minimum and share the leftover
+   space, so they fill the row. A new column is added as soon as one
+   fits, which bounds how wide they grow (about 1.5x the minimum).
+   `auto-fill` keeps empty columns, so a few items don't stretch.
+   ─────────────────────────────────────── */
+.library-grid {
+    display: grid;
+    /* At least two columns, even on the narrowest phones. */
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(160px, calc(50% - 6px)), 1fr)
+    );
+    gap: 16px 12px;
+}
+
+.library-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+    gap: 2px;
+}
+
+@media (min-width: 768px) {
+    .library-grid {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 20px 16px;
+    }
+}
+
+/* Videos keep their own shape, so center them among the square covers. A
+   portrait video gets narrower instead of taller than its neighbours. */
+.library-grid > :has(.library-video) {
+    align-self: center;
+}
+
+.library-grid .library-video {
+    width: min(100%, calc(var(--video-ratio) * 100%));
+    margin-inline: auto;
+}
+
 /* ── Masonry grid (CSS columns) ────────────
-   Mobile-first: `column-width: 160px` guarantees two columns
-   on phone-sized screens (~360px usable width) so albums fit
-   two per row. Desktop overrides to `250px` auto-fill.
+   Two columns on phones, then as many as fit at 160px or more.
+   Desktop overrides to `200px`, like the grid.
    Items flow top→bottom, then left→right.
    Break-inside avoids content splitting across columns.
    Gaps: 12px horizontal, 16px vertical (mobile)
@@ -291,9 +330,16 @@ img {
     margin-bottom: 16px;
 }
 
+/* Two columns on every phone, however little space the page leaves. */
+@media (max-width: 479px) {
+    .masonry-grid {
+        columns: 2 auto;
+    }
+}
+
 @media (min-width: 768px) {
     .masonry-grid {
-        column-width: 250px;
+        column-width: 200px;
         column-gap: 16px;
     }
 
@@ -446,6 +492,29 @@ img {
 
 .home-section > :not(.home-heading) {
     margin-inline-start: clamp(0.5rem, 1vw, 0.875rem);
+}
+
+.home-rail {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 0.5rem;
+}
+
+.home-rail > * {
+    flex: none;
+    width: 10rem;
+    scroll-snap-align: start;
+}
+
+@media (max-width: 767px), (max-height: 499px) {
+    .home-rail {
+        gap: 0.75rem;
+    }
+    .home-rail > * {
+        width: 9rem;
+    }
 }
 
 .home-heading {
@@ -998,4 +1067,14 @@ img {
 }
 .play-collection {
     overflow: hidden;
+}
+
+.play-veil > svg.preview-ring {
+    position: absolute;
+    width: clamp(68px, 52%, 108px);
+    opacity: 0;
+    transition: opacity 180ms ease;
+}
+[data-previewing="true"] .play-veil > svg.preview-ring {
+    opacity: 1;
 }

@@ -23,7 +23,7 @@ import {
 } from "@/lib/sync/syncTypes";
 
 /** Must match ``SCHEMA_VERSION`` in the backend's sync registry. */
-export const ROCKIT_SYNC_SCHEMA_VERSION = 1;
+export const ROCKIT_SYNC_SCHEMA_VERSION = 2;
 
 export const SYNC_TABLES = {
     library: "library",

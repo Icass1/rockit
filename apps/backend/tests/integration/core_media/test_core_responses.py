@@ -69,6 +69,7 @@ async def test_responses_follow_core_edits_and_keep_request_order(
             provider_url="https://video",
             name="LIVE concert GOOD QUALITY FULL HD 4K",
             duration_ms=1000,
+            aspect_ratio=16 / 9,
             image_id=1,
             artist_ids=[uploader.id],
         )

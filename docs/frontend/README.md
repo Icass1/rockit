@@ -17,7 +17,7 @@ IPA; browser storage and background playback have platform-specific limits.
 | Inspect collectible medals and their rendering lifecycle  | [Prism medals](prism-medals.md)                                                                                            |
 | Diagnose iOS audio and system controls                    | [iOS playback](ios-playback.md)                                                                                            |
 | Work on transitions                                       | [Browser song transitions](browser-song-transitions.md)                                                                    |
-| Work on Library interactions                              | [Track search](library-song-search.md), [drag and drop](library-drag-drop.md), [navigation anchors](navigation-anchors.md) |
+| Work on Library interactions                              | [Search](library-search.md), [drag and drop](library-drag-drop.md), [navigation anchors](navigation-anchors.md) |
 
 ## Development
 

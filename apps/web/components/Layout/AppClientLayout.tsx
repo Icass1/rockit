@@ -8,6 +8,7 @@ import ShareMediaDialog from "@/components/Friends/ShareMediaDialog";
 import Header from "@/components/Header/Header";
 import KeyboardHandler from "@/components/KeyboardHandler/KeyboardHandler";
 import Navigation from "@/components/Navigation/Navigation";
+import PlaybackTitle from "@/components/PlaybackTitle/PlaybackTitle";
 import PlayerUI from "@/components/PlayerUI/PlayerUI";
 import { PlaybackProvider } from "@/components/providers/PlaybackProvider";
 import { QueueProvider } from "@/components/providers/QueueProvider";
@@ -34,6 +35,7 @@ export default function AppClientLayout({
                 <SessionProvider initial={session}>
                     <QueueProvider initial={{ session, queue }}>
                         <KeyboardHandler />
+                        <PlaybackTitle />
                         <Suspense fallback={null}>
                             <SharedMediaLink />
                         </Suspense>

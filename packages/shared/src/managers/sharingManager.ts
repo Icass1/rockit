@@ -49,6 +49,7 @@ export class SharingManager {
     }
 
     private _inboxAtom = createArrayAtom<SharedMediaItem>([]);
+    private _inboxLoadedAtom = createAtom<boolean>(false);
     private _sentAtom = createArrayAtom<SharedMediaItem>([]);
     private _loadingAtom = createAtom<boolean>(false);
 
@@ -89,6 +90,7 @@ export class SharingManager {
         this._generation++;
         this.closeComposer();
         this._inboxAtom.set([]);
+        this._inboxLoadedAtom.set(false);
         this._sentAtom.set([]);
         this._loadingAtom.set(false);
         this._errorAtom.set(null);
@@ -146,6 +148,7 @@ export class SharingManager {
                 return;
             if (!result.isOk()) throw new Error(String(result.detail));
             this._inboxAtom.set(result.result.items);
+            this._inboxLoadedAtom.set(true);
         } catch {
             if (this.isCurrent(generation) && revision === this._inboxRevision)
                 this._errorAtom.set(
@@ -250,6 +253,11 @@ export class SharingManager {
 
     get inboxAtom(): ReadonlyAtom<SharedMediaItem[]> {
         return this._inboxAtom.getReadonlyAtom();
+    }
+
+    /** Whether the inbox has been read, so an empty one really is empty. */
+    get inboxLoadedAtom(): ReadonlyAtom<boolean> {
+        return this._inboxLoadedAtom.getReadonlyAtom();
     }
 
     get sentAtom(): ReadonlyAtom<SharedMediaItem[]> {

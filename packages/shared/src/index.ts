@@ -103,6 +103,7 @@ export type { FeaturedCollectionKey } from "@/models/interfaces/featuredCollecti
 export {
     loadFeaturedCollection,
     featuredCollectionSeed,
+    chartPlaylistReference,
     featuredPlaylistReference,
     getRockitListName,
     homeFeaturedCollectionKeys,
@@ -179,4 +180,4 @@ export { exportFilename, resolveExportIds } from "@/utils/downloadExport";
 
 export * from "@/lib/friendListeningComparison";
 export * from "@/lib/homeMix";
-export { getSpotifyChartTitle } from "@/lib/spotifyCharts";
+export { getSpotifyChartTitle, spotifyChartKeys } from "@/lib/spotifyCharts";

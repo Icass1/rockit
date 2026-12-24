@@ -6,6 +6,7 @@ from sqlalchemy import Select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from constants import DEFAULT_VIDEO_ASPECT_RATIO
 from core.access.coreArtistAccess import CoreArtistAccess
 from core.access.coreVideoAccess import CoreVideoAccess
 from core.access.db.ormModels.image import ImageRow
@@ -339,12 +340,17 @@ class YouTubeAccess:
             # measured one.
             source_duration: int | None = duration_ms or None
             youtube_url = f"https://www.youtube.com/watch?v={raw.id}"
+            aspect_ratio: float | None = raw.aspect_ratio
+            if aspect_ratio is None:
+                logger.warning(f"YouTube gave no size for video {raw.id}; using 16:9")
+                aspect_ratio = DEFAULT_VIDEO_ASPECT_RATIO
             a_result_core = await CoreVideoAccess.create_video_async(
                 session=session,
                 provider_id=provider_id,
                 provider_url=youtube_url,
                 name=snippet.get("title", ""),
                 duration_ms=source_duration,
+                aspect_ratio=aspect_ratio,
                 image_id=image_id,
                 artist_ids=[channel_id],
             )

@@ -862,6 +862,13 @@ export class BaseHttp {
         );
     }
 
+    static async getSharedMediasAsync() {
+        return this.apiGetAsync(
+            `/friends/share/inbox/medias`,
+            dto.SharedMediasResponseSchema
+        );
+    }
+
     static async getShareSent() {
         return this.apiGetAsync(
             `/friends/share/sent`,
@@ -1501,6 +1508,13 @@ export class BaseHttp {
         );
     }
 
+    static async getSpotifyPreview(spotifyId: string) {
+        return this.apiGetAsync(
+            `/spotify_scrapper/preview/${encodeURIComponent(spotifyId)}`,
+            dto.SpotifyPreviewResponseSchema
+        );
+    }
+
     static async getSpotifyScrapperTrackAsync(spotifyId: string) {
         return this.apiGetAsync(
             `/spotify_scrapper/track/${encodeURIComponent(spotifyId)}`,
@@ -1644,6 +1658,45 @@ export class BaseHttp {
         );
     }
 
+    static async updateLibraryPreferences(
+        payload: dto.UpdateLibraryPreferencesRequest
+    ) {
+        return this.apiPostAsync(
+            `/user/library-preferences`,
+            dto.UpdateLibraryPreferencesRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
+    static async createLibraryFolder(payload: dto.LibraryFolderRequest) {
+        return this.apiPostAsync(
+            `/user/library/folders`,
+            dto.LibraryFolderRequestSchema,
+            dto.LibraryFolderResponseSchema,
+            payload
+        );
+    }
+
+    static async deleteLibraryFolder(folderPublicId: string) {
+        return this.apiDeleteAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}`,
+            dto.OkResponseSchema
+        );
+    }
+
+    static async updateLibraryFolder(
+        folderPublicId: string,
+        payload: dto.LibraryFolderRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}`,
+            dto.LibraryFolderRequestSchema,
+            dto.LibraryFolderResponseSchema,
+            payload
+        );
+    }
+
     static async addMediaToLibrary(mediaPublicId: string) {
         return this.apiGetAsync(
             `/user/library/media/${encodeURIComponent(mediaPublicId)}`,
@@ -1658,10 +1711,43 @@ export class BaseHttp {
         );
     }
 
+    static async moveLibraryMedia(
+        mediaPublicId: string,
+        payload: dto.MoveLibraryMediaRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/media/${encodeURIComponent(mediaPublicId)}/folder`,
+            dto.MoveLibraryMediaRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
     static async getUserLibraryMedias() {
         return this.apiGetAsync(
             `/user/library/medias`,
             dto.LibraryMediasResponseSchema
+        );
+    }
+
+    static async searchLibraryMediasAsync(
+        query: string,
+        mediaType?: string,
+        offset?: number,
+        limit?: number,
+        sort?: string
+    ) {
+        const queryParams = new URLSearchParams();
+        queryParams.append("query", `${query}`);
+        if (mediaType !== undefined)
+            queryParams.append("media_type", `${mediaType}`);
+        if (offset !== undefined) queryParams.append("offset", `${offset}`);
+        if (limit !== undefined) queryParams.append("limit", `${limit}`);
+        if (sort !== undefined) queryParams.append("sort", `${sort}`);
+        const queryString = queryParams.toString();
+        return this.apiGetAsync(
+            `/user/library/medias/search${queryString ? `?${queryString}` : ""}`,
+            dto.LibraryMediaSearchResponseSchema
         );
     }
 

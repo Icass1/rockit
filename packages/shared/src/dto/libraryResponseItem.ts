@@ -6,6 +6,7 @@ import { z } from "zod";
 export const LibraryResponseItemSchema = z.object({
     item: z.any(),
     addedAt: z.iso.datetime(),
+    folderPublicId: z.string().nullable().default(null),
 });
 
 export type LibraryResponseItem = z.infer<typeof LibraryResponseItemSchema>;

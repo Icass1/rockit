@@ -90,11 +90,15 @@ MIGRATIONS = (
             FROM rockit.song_artists sa JOIN rockit.artist a ON a.id = sa.artist_id
             ON CONFLICT DO NOTHING
             """,
+            # Required since version 28, and already there when create_all made the table.
+            "ALTER TABLE core.video ADD COLUMN IF NOT EXISTS aspect_ratio DOUBLE PRECISION",
             """
             INSERT INTO core.video (
-                id, name, duration_ms, real_duration_ms, image_id, storage_object_id
+                id, name, duration_ms, real_duration_ms, image_id, storage_object_id,
+                aspect_ratio
             )
-            SELECT v.id, v.name, v.duration_ms, NULL, v.image_id, v.storage_object_id
+            SELECT v.id, v.name, v.duration_ms, NULL, v.image_id, v.storage_object_id,
+                   16.0 / 9
             FROM rockit.video v
             ON CONFLICT (id) DO NOTHING
             """,

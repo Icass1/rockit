@@ -23,6 +23,7 @@ export const BaseVideoResponseSchema = z.object({
         .lazy(() => AudioLoudnessResponseSchema)
         .nullable()
         .default(null),
+    aspectRatio: z.number().default(1.7777777777777777),
 });
 
 export type BaseVideoResponse = z.infer<typeof BaseVideoResponseSchema>;

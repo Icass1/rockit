@@ -132,6 +132,17 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "library_organization JSONB NOT NULL DEFAULT '{}'::jsonb",
         ),
     ),
+    # Versions 26 and 27 belong to the library folder tables. Existing videos start as
+    # 16:9; the update-video-aspect-ratios command then sets the real values.
+    Migration(
+        version=28,
+        name="add_core_video_aspect_ratio",
+        statements=(
+            "ALTER TABLE core.video ADD COLUMN IF NOT EXISTS aspect_ratio DOUBLE PRECISION",
+            "UPDATE core.video SET aspect_ratio = 16.0 / 9 WHERE aspect_ratio IS NULL",
+            "ALTER TABLE core.video ALTER COLUMN aspect_ratio SET NOT NULL",
+        ),
+    ),
 )
 
 

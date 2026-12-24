@@ -18,6 +18,8 @@ from logger import getLogger
 from result import Result, ResultCode
 
 logger = getLogger(__name__)
+
+NETWORK_PROTOCOLS = "http,https,tcp,tls,crypto"
 _cache = TTLCache[str, MediaInfoResponse](maxsize=128, ttl=300)
 _slots = asyncio.Semaphore(2)
 
@@ -101,14 +103,40 @@ def parse_probe(data: dict[str, Any], size_bytes: int) -> MediaInfoResponse:
     return result
 
 
-async def probe(url: str) -> dict[str, Any]:
+def display_aspect_ratio(data: dict[str, Any]) -> float | None:
+    """Width / height of the first video stream as a player shows it, with non-square
+    pixels and rotation applied. None when the file has no usable video stream."""
+    for stream in data.get("streams", []):
+        if stream.get("codec_type") != "video" or stream.get("disposition", {}).get("attached_pic"):
+            continue
+        width, height = _integer(value=stream.get("width")), _integer(value=stream.get("height"))
+        if not width or not height:
+            continue
+        ratio = width / height
+        # FFprobe prints "N/A" or "0:1" when the file does not say.
+        across, _, down = str(stream.get("display_aspect_ratio") or "").partition(":")
+        if across.isdigit() and down.isdigit() and int(across) and int(down):
+            ratio = int(across) / int(down)
+        rotation = next(
+            (
+                abs(int(side_data["rotation"]))
+                for side_data in stream.get("side_data_list", [])
+                if "rotation" in side_data
+            ),
+            0,
+        )
+        return 1 / ratio if rotation % 180 == 90 else ratio
+    return None
+
+
+async def probe(url: str, protocols: str = NETWORK_PROTOCOLS) -> dict[str, Any]:
     """Bound runtime, output, network reads and protocols; never log signed URLs."""
     process = await asyncio.create_subprocess_exec(
         "ffprobe",
         "-v",
         "error",
         "-protocol_whitelist",
-        "http,https,tcp,tls,crypto",
+        protocols,
         "-rw_timeout",
         "10000000",
         "-probesize",
@@ -120,7 +148,7 @@ async def probe(url: str) -> dict[str, Any]:
         "stream=codec_type,codec_name,profile,sample_rate,bit_rate,bits_per_raw_sample,"
         "bits_per_sample,channels,channel_layout,width,height,avg_frame_rate,pix_fmt,"
         "display_aspect_ratio,color_space,color_transfer,color_primaries:"
-        "stream_disposition=attached_pic:stream_tags=language",
+        "stream_disposition=attached_pic:stream_tags=language:stream_side_data=rotation",
         "-of",
         "json",
         url,
@@ -142,6 +170,22 @@ async def probe(url: str) -> dict[str, Any]:
         if process.returncode is None:
             process.kill()
             await process.wait()
+
+
+async def read_aspect_ratio(url: str, protocols: str = NETWORK_PROTOCOLS) -> float | None:
+    """Displayed width / height of a video file, or None when it cannot be read."""
+    try:
+        data = await probe(url=url, protocols=protocols)
+    except Exception as error:
+        # Only the type: the message could hold a signed URL.
+        logger.warning(f"Could not inspect a video file: {type(error).__name__}")
+        return None
+    return display_aspect_ratio(data=data)
+
+
+async def read_local_aspect_ratio(path: str) -> float | None:
+    """Displayed width / height of a video file on this machine."""
+    return await read_aspect_ratio(url=f"file:{path}", protocols="file")
 
 
 class MediaInfo:

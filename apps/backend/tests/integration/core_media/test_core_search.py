@@ -25,6 +25,7 @@ async def test_search_finds_the_edited_core_name(
         provider_url="",
         name="LIVE concert GOOD QUALITY FULL HD 4K",
         duration_ms=1000,
+        aspect_ratio=16 / 9,
         image_id=1,
         artist_ids=[channel.result().id],
     )

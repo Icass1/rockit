@@ -1,6 +1,6 @@
 "use client";
 
-import { JSX, ReactNode, useRef, useState } from "react";
+import { CSSProperties, JSX, ReactNode, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -19,6 +19,7 @@ import { SquareCheck, SquareDashed } from "lucide-react";
 import { isDownloadable } from "@/models/types/media";
 import useMedia from "@/hooks/useMedia";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { videoAspectRatio } from "@/lib/utils/videoAspectRatio";
 import Artists from "@/components/Artists/Artists";
 import { DownloadStatusIcon } from "@/components/DownloadStatusIcon/DownloadStatusIcon";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
@@ -36,16 +37,13 @@ import {
 } from "@/components/ui/Playback/Playback";
 
 /**
- * Maximum rendered cover size in pixels.
- * The `sizes` attribute tells the browser not to download anything larger.
- * Bug fix: each card also sets `max-w-62.5 w-full mx-auto` so grid cells
- * wider than 250 px (on very wide screens) don't stretch the cover past this
- * limit.
+ * Largest cover size in pixels, used to pick the image to download. Cards fill
+ * their column; `.library-grid` and `.masonry-grid` bound the column width.
  */
-const COVER_PX = 250;
-const COVER_SIZES = "(max-width: 640px) 50vw, 250px";
+const COVER_PX = 300;
+const COVER_SIZES = "(max-width: 640px) 50vw, 300px";
 
-/** Shared wrapper for every grid card — enforces the 250 px cap. */
+/** Shared wrapper for every grid card. */
 function CardShell({
     media,
     children,
@@ -54,10 +52,7 @@ function CardShell({
     children: ReactNode;
 }): JSX.Element {
     return (
-        <LibraryDragDropSurface
-            media={media}
-            className="mx-auto w-full max-w-62.5 min-w-0"
-        >
+        <LibraryDragDropSurface media={media} className="w-full min-w-0">
             {children}
         </LibraryDragDropSurface>
     );
@@ -71,7 +66,8 @@ interface LibraryCardProps {
     media: TMediaWithSearch;
     location?: EMediaContextLocation;
     imageUrl: string;
-    aspectRatio?: "square" | "video";
+    /** Width / height of a video cover; covers without it are square. */
+    videoRatio?: number;
     badge: keyof Vocabulary;
     name: string;
     /** Optional node rendered inline to the right of the title. */
@@ -92,7 +88,7 @@ function LibraryCard({
     media,
     location = EMediaContextLocation.LIBRARY,
     imageUrl,
-    aspectRatio = "square",
+    videoRatio,
     badge,
     name,
     titleSuffix,
@@ -106,7 +102,7 @@ function LibraryCard({
 }: LibraryCardProps): JSX.Element {
     const $vocabulary = useVocabulary();
     const linkClass = `library-item play-target relative flex flex-col select-none transition-transform [-webkit-touch-callout:none] ${className}`;
-    const isVideo = aspectRatio === "video";
+    const isVideo = videoRatio !== undefined;
     const fallbackImage =
         media.type === "station"
             ? "/radio-placeholder.png"
@@ -149,7 +145,7 @@ function LibraryCard({
         toggleSelectionHere();
     };
 
-    const imageBlock = (
+    const art = (
         <PlaybackArt
             id={media.publicId}
             video={isVideo}
@@ -161,11 +157,8 @@ function LibraryCard({
             }
         >
             <div
-                className={
-                    isVideo
-                        ? "play-collection relative aspect-video w-full overflow-hidden rounded-md"
-                        : "play-collection relative overflow-hidden rounded-md"
-                }
+                className="play-collection relative overflow-hidden rounded-md"
+                style={isVideo ? { aspectRatio: videoRatio } : undefined}
             >
                 {isVideo ? (
                     <Image
@@ -200,6 +193,16 @@ function LibraryCard({
                 </div>
             </div>
         </PlaybackArt>
+    );
+    const imageBlock = isVideo ? (
+        <div
+            className="library-video"
+            style={{ "--video-ratio": videoRatio } as CSSProperties}
+        >
+            {art}
+        </div>
+    ) : (
+        art
     );
 
     const titleBlock = (
@@ -397,7 +400,7 @@ export function VideoCard({
         <LibraryCard
             media={$video}
             imageUrl={$video.imageUrl}
-            aspectRatio="video"
+            videoRatio={videoAspectRatio($video)}
             badge="VIDEO"
             name={$video.name}
             subtitle={

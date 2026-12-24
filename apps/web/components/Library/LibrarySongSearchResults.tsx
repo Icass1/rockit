@@ -51,10 +51,10 @@ export function LibrarySongSearchResults({
             <div
                 className={
                     list
-                        ? "grid grid-cols-1 gap-1 px-4 md:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]"
+                        ? "library-list px-2 py-1"
                         : viewMode === EViewMode.Masonry
                           ? "masonry-grid px-4 pt-4 pb-4"
-                          : "grid grid-cols-2 gap-x-3 gap-y-4 px-4 py-4 md:grid-cols-[repeat(auto-fill,250px)] md:gap-4"
+                          : "library-grid px-4 py-4"
                 }
             >
                 {songs.map((song) =>

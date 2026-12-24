@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -183,6 +184,8 @@ async def test_youtube_copy_credits_the_uploader_channel(database: AsyncSession)
     )
     await run(session=database, migrations=YOUTUBE_MIGRATIONS)
     assert await scalar(database, "SELECT name FROM core.video WHERE id=21") == "Live 4K FULL HD"
+    ratio = await scalar(database, "SELECT aspect_ratio FROM core.video WHERE id=21")
+    assert ratio == pytest.approx(16 / 9)
     assert await scalar(database, "SELECT artist_id FROM core.video_artist") == 20
     assert await scalar(database, "SELECT name FROM core.artist WHERE id=20") == "Random uploader"
     assert (

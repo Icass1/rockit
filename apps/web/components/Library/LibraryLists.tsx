@@ -55,11 +55,9 @@ import {
 /* LAYOUT CONSTANTS                                        */
 /* ------------------------------------------------------- */
 
-const GRID_CLASS =
-    "grid grid-cols-2 gap-x-3 gap-y-4 px-4 py-4 md:grid-cols-[repeat(auto-fill,_250px)] md:gap-x-4 md:gap-y-5";
+const GRID_CLASS = "library-grid px-4 py-4";
 
-const CHIP_GRID_CLASS =
-    "grid grid-cols-[repeat(auto-fit,_minmax(200px,250px))] justify-start gap-0.5 px-2 py-1";
+const CHIP_GRID_CLASS = "library-list px-2 py-1";
 
 /* ------------------------------------------------------- */
 /* INTERLEAVE UTILITY                                      */

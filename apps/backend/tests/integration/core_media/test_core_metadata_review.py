@@ -33,6 +33,7 @@ async def test_review_renames_recredits_and_reuses_existing_artists(
             provider_url="",
             name="LIVE GOOD QUALITY 4K",
             duration_ms=1000,
+            aspect_ratio=16 / 9,
             image_id=None,
             artist_ids=[uploader.id],
         )

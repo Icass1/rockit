@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from constants import DEFAULT_VIDEO_ASPECT_RATIO
 from core.responses.audioLoudnessResponse import AudioLoudnessResponse
 from core.responses.baseArtistResponse import BaseArtistResponse
 
@@ -24,3 +25,5 @@ class BaseVideoResponse(BaseModel):
     downloaded: bool
     # Measured loudness of the stored file; None until measured or when not stored.
     loudness: AudioLoudnessResponse | None = None
+    # Displayed width / height.
+    aspectRatio: float = DEFAULT_VIDEO_ASPECT_RATIO

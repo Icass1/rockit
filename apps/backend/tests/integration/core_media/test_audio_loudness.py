@@ -324,6 +324,7 @@ async def _video_with_file(session: AsyncSession, number: int) -> tuple[str, int
             provider_url="",
             name=f"Video {number}",
             duration_ms=1000,
+            aspect_ratio=16 / 9,
             image_id=None,
             artist_ids=[],
             storage_object_id=storage_id,
@@ -348,6 +349,7 @@ async def test_videos_are_measured_first_and_carry_their_loudness(
         provider_url="",
         name="Not downloaded",
         duration_ms=1000,
+        aspect_ratio=16 / 9,
         image_id=None,
         artist_ids=[],
     )

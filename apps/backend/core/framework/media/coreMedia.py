@@ -161,6 +161,7 @@ class CoreMedia:
             artists=[CoreMedia._artist(artist, images) for artist in record.artists],
             downloaded=record.storage_object is not None,
             loudness=CoreMedia._loudness(record),
+            aspectRatio=record.video.aspect_ratio,
         )
 
     @staticmethod

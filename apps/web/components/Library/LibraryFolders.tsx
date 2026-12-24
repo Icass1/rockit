@@ -9,7 +9,7 @@ import {
 } from "react";
 import { LibraryFolderArtwork, libraryFolderColors } from "@rockit/ui";
 import { libraryFolderCovers } from "@rockit/ui/headless/libraryFolderCovers";
-import type { LibraryOrganizationControl } from "@rockit/ui/headless/useLibraryOrganization";
+import type { LibraryFoldersControl } from "@rockit/ui/headless/useLibraryFolders";
 import { FolderInput, FolderPlus } from "lucide-react";
 import { EContentType } from "@/models/enums/contentType";
 import type { TFilteredLibrary } from "@/models/interfaces/useLibraryData";
@@ -53,12 +53,12 @@ export function LibraryFolders({
     filter,
     catalog,
 }: {
-    control: LibraryOrganizationControl;
+    control: LibraryFoldersControl;
     library: TFilteredLibrary;
     filter: EContentType;
     catalog: TFilteredLibrary;
 }): JSX.Element | null {
-    const { state, save, saving } = control;
+    const { state, saving } = control;
     const v = useVocabulary();
     const [opened, setOpened] = useState<string | null>(null);
     const [editing, setEditing] = useState<"new" | "rename">();
@@ -78,15 +78,15 @@ export function LibraryFolders({
         [catalog, state?.locations]
     );
     if (!state) return null;
-    const active = state.folders.find((folder) => folder.id === opened);
-    const folderId = active?.id ?? null;
+    const active = state.folders.find((folder) => folder.publicId === opened);
+    const folderId = active?.publicId ?? null;
     const folderPath = (id: string): string => {
         const labels: string[] = [];
-        let folder = state.folders.find((item) => item.id === id);
+        let folder = state.folders.find((item) => item.publicId === id);
         while (folder) {
             labels.unshift(folder.name);
-            const parent = folder.parentId;
-            folder = state.folders.find((item) => item.id === parent);
+            const parent = folder.parentPublicId;
+            folder = state.folders.find((item) => item.publicId === parent);
         }
         return labels.join(" / ");
     };
@@ -113,10 +113,7 @@ export function LibraryFolders({
     );
     const move = (id: string, destination: string | null): void => {
         if (!all.some((item) => item.publicId === id)) return;
-        const locations = { ...state.locations };
-        if (destination) locations[id] = destination;
-        else delete locations[id];
-        void save({ locations });
+        void control.moveMedia(id, destination);
     };
     const dropProps = (
         id: string | null
@@ -148,15 +145,15 @@ export function LibraryFolders({
                         <>
                             <span aria-hidden>/</span>
                             <button
-                                onClick={() => setOpened(active.parentId)}
-                                {...dropProps(active.parentId)}
+                                onClick={() => setOpened(active.parentPublicId)}
+                                {...dropProps(active.parentPublicId)}
                                 className="text-muted-foreground hover:text-primary"
                                 aria-label={v.LIBRARY_PARENT_FOLDER}
                             >
                                 ↑
                             </button>
                             <h2 className="font-semibold">
-                                {folderPath(active.id)}
+                                {folderPath(active.publicId)}
                             </h2>
                         </>
                     )}
@@ -176,19 +173,24 @@ export function LibraryFolders({
                     )}
                     {active &&
                         !state.folders.some(
-                            (folder) => folder.parentId === active.id
+                            (folder) =>
+                                folder.parentPublicId === active.publicId
                         ) &&
-                        !Object.values(state.locations).includes(active.id) && (
+                        !Object.values(state.locations).includes(
+                            active.publicId
+                        ) && (
                             <button
                                 className="text-muted-foreground text-sm"
                                 disabled={saving}
                                 onClick={() => {
-                                    void save({
-                                        folders: state.folders.filter(
-                                            (folder) => folder.id !== active.id
-                                        ),
-                                    });
-                                    setOpened(active.parentId);
+                                    void control
+                                        .deleteFolder(active.publicId)
+                                        .then((deleted) => {
+                                            if (deleted)
+                                                setOpened(
+                                                    active.parentPublicId
+                                                );
+                                        });
                                 }}
                             >
                                 {v.LIBRARY_DELETE_EMPTY_FOLDER}
@@ -213,23 +215,14 @@ export function LibraryFolders({
                         event.preventDefault();
                         const label = name.trim();
                         if (!label) return;
-                        const folders =
-                            editing === "rename" && active
-                                ? state.folders.map((folder) =>
-                                      folder.id === active.id
-                                          ? { ...folder, name: label }
-                                          : folder
-                                  )
-                                : [
-                                      ...state.folders,
-                                      {
-                                          id: crypto.randomUUID(),
-                                          name: label,
-                                          parentId: folderId,
-                                          color: null,
-                                      },
-                                  ];
-                        void save({ folders });
+                        if (editing === "rename" && active)
+                            void control.updateFolder(active, { name: label });
+                        else
+                            void control.createFolder({
+                                name: label,
+                                parentPublicId: folderId,
+                                color: null,
+                            });
                         setName("");
                         setEditing(undefined);
                     }}
@@ -275,13 +268,7 @@ export function LibraryFolders({
                             style={{ backgroundColor: color }}
                             className="ring-offset-background size-8 rounded-full ring-offset-2 aria-pressed:ring-2"
                             onClick={() =>
-                                void save({
-                                    folders: state.folders.map((folder) =>
-                                        folder.id === active.id
-                                            ? { ...folder, color }
-                                            : folder
-                                    ),
-                                })
+                                void control.updateFolder(active, { color })
                             }
                         />
                     ))}
@@ -289,19 +276,19 @@ export function LibraryFolders({
             )}
             <ul className="grid grid-cols-2 items-start gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                 {state.folders
-                    .filter((folder) => folder.parentId === folderId)
+                    .filter((folder) => folder.parentPublicId === folderId)
                     .map((folder) => (
                         <li
-                            key={folder.id}
+                            key={folder.publicId}
                             className="play-target relative mx-auto w-full max-w-62.5 min-w-0"
-                            {...dropProps(folder.id)}
+                            {...dropProps(folder.publicId)}
                         >
                             <button
-                                onClick={() => setOpened(folder.id)}
+                                onClick={() => setOpened(folder.publicId)}
                                 className="hover:text-primary focus-visible:outline-ring flex w-full flex-col gap-2 rounded-lg text-center focus-visible:outline-2"
                             >
                                 <LibraryFolderArtwork
-                                    covers={previews.get(folder.id) ?? []}
+                                    covers={previews.get(folder.publicId) ?? []}
                                     color={folder.color}
                                 />
                                 <span className="w-full truncate text-sm font-semibold">
@@ -309,12 +296,11 @@ export function LibraryFolders({
                                 </span>
                             </button>
                             <CollectionPlay
-                                id={"folder:" + folder.id}
+                                id={"folder:" + folder.publicId}
                                 name={folder.name}
                                 onPlay={() =>
                                     rockIt.libraryPlaybackManager.toggleFolder(
-                                        folder.id,
-                                        state
+                                        folder.publicId
                                     )
                                 }
                             />
@@ -349,8 +335,11 @@ export function LibraryFolders({
                             >
                                 <option value="">{v.LIBRARY}</option>
                                 {state.folders.map((folder) => (
-                                    <option key={folder.id} value={folder.id}>
-                                        {folderPath(folder.id)}
+                                    <option
+                                        key={folder.publicId}
+                                        value={folder.publicId}
+                                    >
+                                        {folderPath(folder.publicId)}
                                     </option>
                                 ))}
                             </select>

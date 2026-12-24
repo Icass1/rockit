@@ -449,7 +449,7 @@ export function LibraryLists({
     searchQuery,
     activeType,
     viewMode,
-    organization,
+    folders,
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
     const session = useSession();
@@ -561,13 +561,12 @@ export function LibraryLists({
 
     if (
         viewMode === EViewMode.Folders &&
-        organization &&
         activeType !== EContentType.Offline &&
         activeType !== EContentType.Shared
     )
         return (
             <LibraryFolders
-                control={organization}
+                control={folders}
                 library={filtered}
                 catalog={catalog}
                 filter={activeType}

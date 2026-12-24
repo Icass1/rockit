@@ -18,6 +18,8 @@ T = TypeVar("T")
 class LibraryResponseItem[T](BaseModel):
     item: T
     addedAt: datetime
+    # The library folder holding the item, or null at the top level.
+    folderPublicId: str | None = None
 
 
 LibraryMediaItem = (

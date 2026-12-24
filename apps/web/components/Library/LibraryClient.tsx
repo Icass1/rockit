@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState, type JSX } from "react";
-import { useLibraryOrganization } from "@rockit/ui/headless/useLibraryOrganization";
+import { useEffect, useRef, useState, type JSX } from "react";
+import { EEvent, type IMediaRemovedFromLibraryEvent } from "@rockit/shared";
+import { useLibraryFolders } from "@rockit/ui/headless/useLibraryFolders";
+import { useLibraryPreferences } from "@rockit/ui/headless/useLibraryPreferences";
 import { AnimatePresence, motion } from "framer-motion";
 import {
     ArrowDownAZ,
@@ -23,6 +25,7 @@ import type { ILibraryInitialData } from "@/models/interfaces/library";
 import { Http } from "@/lib/api/browser";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { downloadMediaAsZip } from "@/lib/services/downloadZip";
+import { networkStatus } from "@/lib/stores/networkStatus";
 import { cycleEnum } from "@/lib/utils/cycleEnum";
 import DropOverlay from "@/components/DropOverlay/DropOverlay";
 import { LibraryDragDropProvider } from "@/components/Library/LibraryDragDrop";
@@ -171,8 +174,35 @@ export default function LibraryClient({
     initialData: ILibraryInitialData;
 }): JSX.Element {
     const session = useSession();
-    const organization = useLibraryOrganization(Http, session?.username);
-    const { state, save, saving } = organization;
+    const folders = useLibraryFolders(
+        Http,
+        session?.username === initialData.username
+            ? initialData.library
+            : undefined
+    );
+    const { preferences, update } = useLibraryPreferences(
+        session,
+        async (value) =>
+            networkStatus.get() === "online" &&
+            rockIt.userManager.setLibraryPreferencesAsync(value)
+    );
+    const forgetMedia = useRef(folders.forgetMedia);
+    useEffect(() => {
+        forgetMedia.current = folders.forgetMedia;
+    });
+    useEffect(() => {
+        const handler = (event: IMediaRemovedFromLibraryEvent): void =>
+            forgetMedia.current(event.publicId);
+        rockIt.eventManager.addEventListener(
+            EEvent.MediaRemovedFromLibrary,
+            handler
+        );
+        return (): void =>
+            rockIt.eventManager.removeEventListener(
+                EEvent.MediaRemovedFromLibrary,
+                handler
+            );
+    }, []);
     const filters = [
         "all",
         "albums",
@@ -184,45 +214,31 @@ export default function LibraryClient({
         "offline",
     ] as const;
     const sorts = ["default", "asc", "desc", "recent"] as const;
-    const [localFilter, setLocalFilter] = useState(EContentType.All);
-    const [localSort, setLocalSort] = useState(EFilterMode.DEFAULT);
-    const [localView, setLocalView] = useState(EViewMode.Masonry);
-    const filterMode = state
-        ? (sorts.indexOf(state.sort) as EFilterMode)
-        : localSort;
-    const activeType = state
-        ? (filters.indexOf(state.filter) as EContentType)
-        : localFilter;
+    const views = {
+        masonry: EViewMode.Masonry,
+        grid: EViewMode.Grid,
+        folders: EViewMode.Folders,
+    };
+    const filterMode = sorts.indexOf(preferences.sort) as EFilterMode;
+    const activeType = filters.indexOf(preferences.filter) as EContentType;
     const [searchQuery, setSearchQuery] = useState("");
-    const viewMode = state
-        ? state.view === "folders"
-            ? EViewMode.Folders
-            : state.view === "grid"
-              ? EViewMode.Grid
-              : EViewMode.Masonry
-        : localView;
-    const setActiveType = (type: EContentType): void => {
-        if (state) void save({ filter: filters[type] });
-        else setLocalFilter(type);
-    };
-    const cycleView = (): void => {
-        const view =
-            viewMode === EViewMode.Masonry
-                ? "grid"
-                : viewMode === EViewMode.Grid && state
-                  ? "folders"
-                  : "masonry";
-        if (state) void save({ view });
-        else setLocalView(view === "grid" ? EViewMode.Grid : EViewMode.Masonry);
-    };
+    const viewMode = views[preferences.view];
+    const setActiveType = (type: EContentType): void =>
+        update({ filter: filters[type] });
+    const cycleView = (): void =>
+        update({
+            view:
+                viewMode === EViewMode.Masonry
+                    ? "grid"
+                    : viewMode === EViewMode.Grid
+                      ? "folders"
+                      : "masonry",
+        });
     const [showUploadModal, setShowUploadModal] = useState(false);
     const $vocabulary = useVocabulary();
 
-    const cycleSortMode = (): void => {
-        const next = cycleEnum(EFilterMode, filterMode);
-        if (state) void save({ sort: sorts[next] });
-        else setLocalSort(next);
-    };
+    const cycleSortMode = (): void =>
+        update({ sort: sorts[cycleEnum(EFilterMode, filterMode)] });
 
     return (
         <LibrarySelectionProvider>
@@ -279,7 +295,6 @@ export default function LibraryClient({
 
                             <button
                                 onClick={cycleView}
-                                disabled={saving}
                                 title={
                                     viewMode === EViewMode.Grid
                                         ? $vocabulary.LIBRARY_VIEW_GRID
@@ -368,7 +383,7 @@ export default function LibraryClient({
                     </header>
 
                     <LibrarySelectionBar />
-                    {organization.error && (
+                    {folders.error && (
                         <p
                             role="status"
                             className="text-muted-foreground text-sm"
@@ -382,7 +397,7 @@ export default function LibraryClient({
                         searchQuery={searchQuery}
                         activeType={activeType}
                         viewMode={viewMode}
-                        organization={organization}
+                        folders={folders}
                     />
 
                     <UploadModal

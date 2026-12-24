@@ -60,6 +60,7 @@ export default function OfflineLibraryClient(): JSX.Element {
                                             videos: [],
                                             stations: [],
                                             shared: [],
+                                            folders: [],
                                         },
                                   topAlbums: [],
                               }

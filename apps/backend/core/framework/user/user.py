@@ -22,6 +22,7 @@ from core.access.db.ormModels.user_queue import UserQueueRow
 from core.access.db.ormModels.user_seeks import UserSeeksRow
 from core.access.db.ormModels.user_skipped_media import UserSkippedMediaRow
 from core.access.languageAccess import LanguageAccess
+from core.access.libraryFolderAccess import LibraryFolderAccess
 from core.access.mediaAccess import MediaAccess
 from core.access.userAccess import UserAccess
 from core.access.userLikedMediaAccess import UserLikedMediaAccess
@@ -33,6 +34,7 @@ from core.framework.contentRating import ContentRatings
 from core.framework.media.coreMedia import CoreMedia
 from core.framework.models.queue import QueueItem
 from core.framework.websocket.sendToUser import SendToUser
+from core.models.libraryPreferences import LibraryFilter, LibrarySort, LibraryView
 from core.models.queueTimeBounds import QueueTimeBounds
 from core.models.themePreference import ThemePreference
 from core.responses.baseAlbumWithoutSongsResponse import BaseAlbumWithoutSongsResponse
@@ -196,6 +198,15 @@ class User:
 
         items = a_result_medias.result()
         date_map: dict[str, datetime] = {media.public_id: um.date_added for um, media, _ in items}
+        media_folders = await LibraryFolderAccess.get_media_folders_async(
+            session=session, user_id=user_id
+        )
+        if media_folders.is_not_ok():
+            logger.error(f"Error getting library media folders. {media_folders.info()}")
+            return Result(code=media_folders.code(), message=media_folders.message())
+        folder_map = {
+            media.public_id: media_folders.result().get(media.id) for _, media, _ in items
+        }
         by_type: dict[int, list[str]] = defaultdict(list)
         for _, media, _ in items:
             by_type[media.media_type_key].append(media.public_id)
@@ -209,7 +220,13 @@ class User:
             | BaseVideoResponse
             | BaseStationResponse,
         ) -> None:
-            library_medias.append(LibraryResponseItem(item=item, addedAt=date_map[item.publicId]))
+            library_medias.append(
+                LibraryResponseItem(
+                    item=item,
+                    addedAt=date_map[item.publicId],
+                    folderPublicId=folder_map[item.publicId],
+                )
+            )
 
         collection_ids = by_type[MediaTypeEnum.ALBUM.value] + by_type[MediaTypeEnum.PLAYLIST.value]
         if collection_ids:
@@ -994,4 +1011,20 @@ class User:
         )
         if result.is_not_ok():
             logger.error("Cannot update mobile start page: %s", result.info())
+        return result
+
+    @staticmethod
+    async def update_library_preferences_async(
+        session: AsyncSession,
+        user_id: int,
+        view: LibraryView,
+        sort: LibrarySort,
+        filter: LibraryFilter,
+    ) -> Result[bool]:
+        """Choose how a user's library screen is shown on every device."""
+        result = await UserAccess.update_user_library_preferences_async(
+            session=session, user_id=user_id, view=view, sort=sort, filter=filter
+        )
+        if result.is_not_ok():
+            logger.error("Cannot update library preferences: %s", result.info())
         return result

@@ -1,4 +1,8 @@
-import type { SessionResponse, ThemePreference } from "@/dto";
+import type {
+    SessionResponse,
+    ThemePreference,
+    UpdateLibraryPreferencesRequest,
+} from "@/dto";
 import {
     BaseUserManager,
     EQueueType,
@@ -35,6 +39,7 @@ export class UserManager extends BaseUserManager {
         heatmap: 0,
         loudness: 0,
         theme: 0,
+        library: 0,
         language: 0,
     };
     private _sessionRequest = 0;
@@ -325,8 +330,22 @@ export class UserManager extends BaseUserManager {
         );
     }
 
+    override async setLibraryPreferencesAsync(
+        preferences: UpdateLibraryPreferencesRequest
+    ): Promise<boolean> {
+        return this.savePreference(
+            "library",
+            () => this.services.http.updateLibraryPreferences(preferences),
+            {
+                libraryView: preferences.view,
+                librarySort: preferences.sort,
+                libraryFilter: preferences.filter,
+            }
+        );
+    }
+
     private async savePreference(
-        kind: "download" | "heatmap" | "loudness" | "theme",
+        kind: "download" | "heatmap" | "loudness" | "theme" | "library",
         request: () => Promise<{ isOk(): boolean }>,
         patch: UserSessionPatch
     ): Promise<boolean> {

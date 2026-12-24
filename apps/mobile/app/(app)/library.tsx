@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useStore } from "@nanostores/react";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
-import { useLibraryOrganization } from "@rockit/ui/headless/useLibraryOrganization";
+import { useLibraryFolders } from "@rockit/ui/headless/useLibraryFolders";
+import { useLibraryPreferences } from "@rockit/ui/headless/useLibraryPreferences";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { ELibraryActiveType } from "@/models/enums/libraryActiveType";
 import { useLibraryData } from "@/hooks/useLibraryData";
@@ -13,7 +14,9 @@ export default function LibraryPage() {
     const theme = useDesignTheme();
     const styles = useThemedStyles(createStyles);
     const session = useStore(userManager.sessionAtom);
-    const organization = useLibraryOrganization(Http, session?.username);
+    const { preferences, update } = useLibraryPreferences(session, (value) =>
+        userManager.setLibraryPreferencesAsync(value)
+    );
     const filters = [
         "playlists",
         "songs",
@@ -24,15 +27,14 @@ export default function LibraryPage() {
         "shared",
         "offline",
     ] as const;
-    const savedSort = organization.state?.sort;
     const sortMode =
-        savedSort === "asc" || savedSort === "desc" ? savedSort : "default";
+        preferences.sort === "asc" || preferences.sort === "desc"
+            ? preferences.sort
+            : "default";
     const [searchQuery, setSearchQuery] = useState("");
-    const [activeType, setActiveType] = useState<ELibraryActiveType>(
-        ELibraryActiveType.All
-    );
 
     const {
+        library,
         albums,
         playlists,
         songs,
@@ -43,6 +45,7 @@ export default function LibraryPage() {
         loading,
         error,
     } = useLibraryData();
+    const folders = useLibraryFolders(Http, library);
 
     if (loading) {
         return (
@@ -72,18 +75,14 @@ export default function LibraryPage() {
                     searchQuery={searchQuery}
                     onSearchChange={setSearchQuery}
                     activeType={
-                        organization.state
-                            ? (filters.indexOf(
-                                  organization.state.filter
-                              ) as ELibraryActiveType)
-                            : activeType
+                        filters.indexOf(
+                            preferences.filter
+                        ) as ELibraryActiveType
                     }
-                    onTypeChange={(type) => {
-                        if (organization.state)
-                            void organization.save({ filter: filters[type] });
-                        else setActiveType(type);
-                    }}
-                    organization={organization}
+                    onTypeChange={(type) => update({ filter: filters[type] })}
+                    view={preferences.view}
+                    onPreferencesChange={update}
+                    folders={folders}
                     sortMode={sortMode}
                 />
             </View>

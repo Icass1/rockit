@@ -1,0 +1,17 @@
+// This file is generated using: python3 -m apps.backend models
+// Do not modify this file manually.
+
+import { z } from "zod";
+
+export const LibraryFilterSchema = z.union([
+    z.literal("all"),
+    z.literal("albums"),
+    z.literal("playlists"),
+    z.literal("songs"),
+    z.literal("videos"),
+    z.literal("stations"),
+    z.literal("shared"),
+    z.literal("offline"),
+]);
+
+export type LibraryFilter = z.infer<typeof LibraryFilterSchema>;

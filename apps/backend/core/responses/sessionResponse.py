@@ -2,6 +2,7 @@ from pydantic import BaseModel, field_serializer
 
 from core.enums.queueTypeEnum import QueueTypeEnum
 from core.enums.repeatModeEnum import RepeatModeEnum
+from core.models.libraryPreferences import LibraryFilter, LibrarySort, LibraryView
 from core.models.themePreference import ThemePreference
 
 
@@ -10,6 +11,9 @@ class SessionResponse(BaseModel):
     normalizeLoudness: bool = True
     mobileStartInLibrary: bool = False
     theme: ThemePreference = "dark"
+    libraryView: LibraryView = "masonry"
+    librarySort: LibrarySort = "default"
+    libraryFilter: LibraryFilter = "all"
     username: str
     image: str
     admin: bool

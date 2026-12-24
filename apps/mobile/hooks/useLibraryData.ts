@@ -5,11 +5,13 @@ import {
     BaseSongWithAlbumResponse,
     BaseStationResponse,
     BaseVideoResponse,
+    LibraryMediasResponse,
 } from "@rockit/shared";
 import { getLibraryMedias } from "@/lib/http/http";
 import useFetch from "@/lib/useFetch";
 
 interface UseLibraryDataResult {
+    library: LibraryMediasResponse | undefined;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
     songs: BaseSongWithAlbumResponse[];
@@ -43,6 +45,7 @@ export function useLibraryData(): UseLibraryDataResult {
     }, [data]);
 
     return {
+        library: data,
         albums: data?.albums.map((a) => a.item) ?? [],
         playlists: data?.playlists.map((p) => p.item) ?? [],
         songs: data?.songs.map((s) => s.item) ?? [],

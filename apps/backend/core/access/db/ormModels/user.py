@@ -1,7 +1,6 @@
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DOUBLE_PRECISION, Boolean, CheckConstraint, ForeignKey, Integer, String, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import DOUBLE_PRECISION, Boolean, CheckConstraint, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.access.db.base import CoreBase
@@ -11,6 +10,7 @@ from core.access.db.ormModels.declarativeMixin import (
     TableDateUpdated,
     TablePublicId,
 )
+from core.models.libraryPreferences import LibraryFilter, LibrarySort, LibraryView
 from core.models.themePreference import ThemePreference
 
 if TYPE_CHECKING:
@@ -29,6 +29,17 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
     __tablename__ = "user"
     __table_args__ = (
         CheckConstraint("theme IN ('dark', 'light', 'system')", name="user_theme_check"),
+        CheckConstraint(
+            "library_view IN ('masonry', 'grid', 'folders')", name="user_library_view_check"
+        ),
+        CheckConstraint(
+            "library_sort IN ('default', 'asc', 'desc', 'recent')", name="user_library_sort_check"
+        ),
+        CheckConstraint(
+            "library_filter IN ('all', 'albums', 'playlists', 'songs', 'videos', 'stations', "
+            "'shared', 'offline')",
+            name="user_library_filter_check",
+        ),
         {"schema": "core", "extend_existing": True},
     )
 
@@ -40,8 +51,15 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         String(16), nullable=False, default="dark", server_default="dark"
     )
 
-    library_organization: Mapped[dict[str, object]] = mapped_column(
-        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"), deferred=True
+    # How the library screen is shown, on every device.
+    library_view: Mapped[LibraryView] = mapped_column(
+        String(16), nullable=False, default="masonry", server_default="masonry"
+    )
+    library_sort: Mapped[LibrarySort] = mapped_column(
+        String(16), nullable=False, default="default", server_default="default"
+    )
+    library_filter: Mapped[LibraryFilter] = mapped_column(
+        String(16), nullable=False, default="all", server_default="all"
     )
 
     username: Mapped[str] = mapped_column(String, nullable=False, unique=True)
@@ -108,7 +126,9 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         public_id: str | None = None,
         auto_add_downloads_to_library: bool = False,
         theme: ThemePreference = "dark",
-        library_organization: dict[str, object] | None = None,
+        library_view: LibraryView = "masonry",
+        library_sort: LibrarySort = "default",
+        library_filter: LibraryFilter = "all",
         password_hash: str | None = None,
         provider: str | None = None,
         provider_account_id: str | None = None,
@@ -128,7 +148,16 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
         id: int | None = None,
     ) -> None:
         kwargs: dict[
-            str, None | ThemePreference | bool | dict[str, object] | float | int | str
+            str,
+            LibraryFilter
+            | LibrarySort
+            | LibraryView
+            | None
+            | ThemePreference
+            | bool
+            | float
+            | int
+            | str,
         ] = {}
         kwargs["username"] = username
         kwargs["image_id"] = image_id
@@ -136,8 +165,9 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
             kwargs["public_id"] = public_id
         kwargs["auto_add_downloads_to_library"] = auto_add_downloads_to_library
         kwargs["theme"] = theme
-        if library_organization is not None:
-            kwargs["library_organization"] = library_organization
+        kwargs["library_view"] = library_view
+        kwargs["library_sort"] = library_sort
+        kwargs["library_filter"] = library_filter
         kwargs["password_hash"] = password_hash
         kwargs["provider"] = provider
         kwargs["provider_account_id"] = provider_account_id

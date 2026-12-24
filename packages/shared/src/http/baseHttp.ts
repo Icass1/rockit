@@ -1651,6 +1651,45 @@ export class BaseHttp {
         );
     }
 
+    static async updateLibraryPreferences(
+        payload: dto.UpdateLibraryPreferencesRequest
+    ) {
+        return this.apiPostAsync(
+            `/user/library-preferences`,
+            dto.UpdateLibraryPreferencesRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
+    static async createLibraryFolder(payload: dto.LibraryFolderRequest) {
+        return this.apiPostAsync(
+            `/user/library/folders`,
+            dto.LibraryFolderRequestSchema,
+            dto.LibraryFolderResponseSchema,
+            payload
+        );
+    }
+
+    static async deleteLibraryFolder(folderPublicId: string) {
+        return this.apiDeleteAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}`,
+            dto.OkResponseSchema
+        );
+    }
+
+    static async updateLibraryFolder(
+        folderPublicId: string,
+        payload: dto.LibraryFolderRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}`,
+            dto.LibraryFolderRequestSchema,
+            dto.LibraryFolderResponseSchema,
+            payload
+        );
+    }
+
     static async addMediaToLibrary(mediaPublicId: string) {
         return this.apiGetAsync(
             `/user/library/media/${encodeURIComponent(mediaPublicId)}`,
@@ -1665,28 +1704,22 @@ export class BaseHttp {
         );
     }
 
+    static async moveLibraryMedia(
+        mediaPublicId: string,
+        payload: dto.MoveLibraryMediaRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/media/${encodeURIComponent(mediaPublicId)}/folder`,
+            dto.MoveLibraryMediaRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
     static async getUserLibraryMedias() {
         return this.apiGetAsync(
             `/user/library/medias`,
             dto.LibraryMediasResponseSchema
-        );
-    }
-
-    static async getLibraryOrganization() {
-        return this.apiGetAsync(
-            `/user/library/organization`,
-            dto.LibraryOrganizationResponseSchema
-        );
-    }
-
-    static async saveLibraryOrganization(
-        payload: dto.UpdateLibraryOrganizationRequest
-    ) {
-        return this.apiPatchBodyAsync(
-            `/user/library/organization`,
-            dto.UpdateLibraryOrganizationRequestSchema,
-            dto.LibraryOrganizationResponseSchema,
-            payload
         );
     }
 

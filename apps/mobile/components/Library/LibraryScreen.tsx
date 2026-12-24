@@ -7,6 +7,7 @@ import type {
     BaseStationResponse,
     BaseVideoResponse,
     FilterMode,
+    UpdateLibraryPreferencesRequest,
 } from "@rockit/shared";
 import { filterBySearch, sortItems } from "@rockit/shared";
 import {
@@ -18,7 +19,7 @@ import {
     type DesignTheme,
 } from "@rockit/ui";
 import { libraryFolderCovers } from "@rockit/ui/headless/libraryFolderCovers";
-import type { LibraryOrganizationControl } from "@rockit/ui/headless/useLibraryOrganization";
+import type { LibraryFoldersControl } from "@rockit/ui/headless/useLibraryFolders";
 import {
     ArrowUpDown,
     Download,
@@ -69,7 +70,11 @@ interface LibraryScreenProps {
     activeType: ELibraryActiveType;
     onTypeChange: (type: ELibraryActiveType) => void;
     sortMode: FilterMode;
-    organization: LibraryOrganizationControl;
+    view: UpdateLibraryPreferencesRequest["view"];
+    onPreferencesChange: (
+        change: Partial<UpdateLibraryPreferencesRequest>
+    ) => void;
+    folders: LibraryFoldersControl;
 }
 
 export default function LibraryScreen(props: LibraryScreenProps) {
@@ -93,7 +98,9 @@ function LibraryScreenContent({
     activeType,
     onTypeChange,
     sortMode,
-    organization,
+    view,
+    onPreferencesChange,
+    folders,
 }: LibraryScreenProps) {
     const selection = useLibrarySelection()!;
     const online = useStore(syncManager.isOnlineAtom);
@@ -218,13 +225,15 @@ function LibraryScreenContent({
         addedAtById,
         sortMode,
     ]);
-    const { state, save, saving } = organization;
+    const { state, saving } = folders;
     const [opened, setOpened] = useState<string | null>(null);
     const [name, setName] = useState("");
     const [creating, setCreating] = useState(false);
     const { show, hide } = useContextMenu();
-    const activeFolder = state?.folders.find((folder) => folder.id === opened);
-    const folderId = activeFolder?.id ?? null;
+    const activeFolder = state?.folders.find(
+        (folder) => folder.publicId === opened
+    );
+    const folderId = activeFolder?.publicId ?? null;
     const previews = useMemo(
         () =>
             libraryFolderCovers(
@@ -234,23 +243,25 @@ function LibraryScreenContent({
         [albums, playlists, songs, videos, stations, state?.locations]
     );
     const foldersMode =
-        state?.view === "folders" &&
+        view === "folders" &&
         activeType !== ELibraryActiveType.Offline &&
         activeType !== ELibraryActiveType.Shared;
     const path = (id: string | null): string => {
         const labels: string[] = [];
-        let current = state?.folders.find((folder) => folder.id === id);
+        let current = state?.folders.find((folder) => folder.publicId === id);
         while (current) {
             labels.unshift(current.name);
-            const parent = current.parentId;
-            current = state?.folders.find((folder) => folder.id === parent);
+            const parent = current.parentPublicId;
+            current = state?.folders.find(
+                (folder) => folder.publicId === parent
+            );
         }
         return labels.join(" / ") || vocabulary.LIBRARY;
     };
     return (
         <View style={{ flex: 1 }}>
             <LibraryContent
-                mosaic={state?.view === "masonry"}
+                mosaic={view === "masonry"}
                 items={
                     foldersMode
                         ? items.filter(
@@ -274,25 +285,18 @@ function LibraryScreenContent({
                                               options: [
                                                   null,
                                                   ...state.folders.map(
-                                                      (folder) => folder.id
+                                                      (folder) =>
+                                                          folder.publicId
                                                   ),
                                               ].map((destination) => ({
                                                   label: path(destination),
                                                   icon: Folder,
                                                   onPress: () => {
                                                       hide();
-                                                      const locations = {
-                                                          ...state.locations,
-                                                      };
-                                                      if (destination)
-                                                          locations[
-                                                              item.publicId
-                                                          ] = destination;
-                                                      else
-                                                          delete locations[
-                                                              item.publicId
-                                                          ];
-                                                      void save({ locations });
+                                                      void folders.moveMedia(
+                                                          item.publicId,
+                                                          destination
+                                                      );
                                                   },
                                               })),
                                           });
@@ -305,7 +309,7 @@ function LibraryScreenContent({
                                   </IconButton>
                               </View>
                           )
-                        : state?.view === "grid"
+                        : view === "grid"
                           ? (item) => <MediaCard media={item} />
                           : undefined
                 }
@@ -348,14 +352,13 @@ function LibraryScreenContent({
                                     onTypeChange={onTypeChange}
                                 />
                             </View>
-                            {state && (
-                                <IconButton
-                                    label={vocabulary.LIBRARY_SORT}
-                                    disabled={saving}
-                                    onPress={() => {
-                                        show({
-                                            title: vocabulary.LIBRARY_SORT,
-                                            options: [
+                            <IconButton
+                                label={vocabulary.LIBRARY_SORT}
+                                onPress={() => {
+                                    show({
+                                        title: vocabulary.LIBRARY_SORT,
+                                        options: (
+                                            [
                                                 {
                                                     sort: "default",
                                                     label: vocabulary.LIBRARY_SORT,
@@ -366,25 +369,23 @@ function LibraryScreenContent({
                                                     sort: "recent",
                                                     label: vocabulary.DATE_ADDED,
                                                 },
-                                            ].map(({ sort, label }) => ({
-                                                label,
-                                                icon: ArrowUpDown,
-                                                onPress: () => {
-                                                    hide();
-                                                    void save({
-                                                        sort: sort as typeof state.sort,
-                                                    });
-                                                },
-                                            })),
-                                        });
-                                    }}
-                                >
-                                    <ArrowUpDown
-                                        size={18}
-                                        color={theme.colors.foreground}
-                                    />
-                                </IconButton>
-                            )}
+                                            ] as const
+                                        ).map(({ sort, label }) => ({
+                                            label,
+                                            icon: ArrowUpDown,
+                                            onPress: () => {
+                                                hide();
+                                                onPreferencesChange({ sort });
+                                            },
+                                        })),
+                                    });
+                                }}
+                            >
+                                <ArrowUpDown
+                                    size={18}
+                                    color={theme.colors.foreground}
+                                />
+                            </IconButton>
                             <IconButton
                                 label={vocabulary.DOWNLOADS}
                                 onPress={() => router.push("/downloader")}
@@ -395,49 +396,50 @@ function LibraryScreenContent({
                                 />
                             </IconButton>
                         </View>
-                        {state && (
-                            <View style={styles.controlsRow}>
-                                {(["masonry", "grid", "folders"] as const).map(
-                                    (view, index) => (
-                                        <Pressable
-                                            key={view}
-                                            accessibilityRole="button"
-                                            accessibilityState={{
-                                                selected: state.view === view,
+                        <View style={styles.controlsRow}>
+                            {(["masonry", "grid", "folders"] as const).map(
+                                (option, index) => (
+                                    <Pressable
+                                        key={option}
+                                        accessibilityRole="button"
+                                        accessibilityState={{
+                                            selected: view === option,
+                                        }}
+                                        onPress={() =>
+                                            onPreferencesChange({
+                                                view: option,
+                                            })
+                                        }
+                                    >
+                                        <Text
+                                            style={{
+                                                color:
+                                                    view === option
+                                                        ? theme.colors.primary
+                                                        : theme.colors
+                                                              .foreground,
                                             }}
-                                            disabled={saving}
-                                            onPress={() => void save({ view })}
                                         >
-                                            <Text
-                                                style={{
-                                                    color:
-                                                        state.view === view
-                                                            ? theme.colors
-                                                                  .primary
-                                                            : theme.colors
-                                                                  .foreground,
-                                                }}
-                                            >
-                                                {
-                                                    [
-                                                        vocabulary.LIBRARY_VIEW_MASONRY,
-                                                        vocabulary.LIBRARY_VIEW_GRID,
-                                                        vocabulary.LIBRARY_VIEW_FOLDERS,
-                                                    ][index]
-                                                }
-                                            </Text>
-                                        </Pressable>
-                                    )
-                                )}
-                            </View>
-                        )}
+                                            {
+                                                [
+                                                    vocabulary.LIBRARY_VIEW_MASONRY,
+                                                    vocabulary.LIBRARY_VIEW_GRID,
+                                                    vocabulary.LIBRARY_VIEW_FOLDERS,
+                                                ][index]
+                                            }
+                                        </Text>
+                                    </Pressable>
+                                )
+                            )}
+                        </View>
                         {foldersMode && state && (
                             <>
                                 <View style={styles.controlsRow}>
                                     <Pressable
                                         onPress={() =>
                                             setOpened(
-                                                activeFolder?.parentId ?? null
+                                                activeFolder?.parentPublicId ??
+                                                    null
                                             )
                                         }
                                     >
@@ -480,16 +482,10 @@ function LibraryScreenContent({
                                         <Pressable
                                             disabled={saving || !name.trim()}
                                             onPress={() => {
-                                                void save({
-                                                    folders: [
-                                                        ...state.folders,
-                                                        {
-                                                            id: `folder-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-                                                            name: name.trim(),
-                                                            parentId: folderId,
-                                                            color: null,
-                                                        },
-                                                    ],
+                                                void folders.createFolder({
+                                                    name: name.trim(),
+                                                    parentPublicId: folderId,
+                                                    color: null,
                                                 });
                                                 setName("");
                                                 setCreating(false);
@@ -543,21 +539,10 @@ function LibraryScreenContent({
                                                                 "center",
                                                         }}
                                                         onPress={() =>
-                                                            void save({
-                                                                folders:
-                                                                    state.folders.map(
-                                                                        (
-                                                                            folder
-                                                                        ) =>
-                                                                            folder.id ===
-                                                                            activeFolder.id
-                                                                                ? {
-                                                                                      ...folder,
-                                                                                      color,
-                                                                                  }
-                                                                                : folder
-                                                                    ),
-                                                            })
+                                                            void folders.updateFolder(
+                                                                activeFolder,
+                                                                { color }
+                                                            )
                                                         }
                                                     >
                                                         <View
@@ -592,14 +577,15 @@ function LibraryScreenContent({
                                     {state.folders
                                         .filter(
                                             (folder) =>
-                                                folder.parentId === folderId
+                                                folder.parentPublicId ===
+                                                folderId
                                         )
                                         .map((folder) => (
                                             <Pressable
-                                                key={folder.id}
+                                                key={folder.publicId}
                                                 accessibilityRole="button"
                                                 onPress={() =>
-                                                    setOpened(folder.id)
+                                                    setOpened(folder.publicId)
                                                 }
                                                 style={{
                                                     width: "50%",
@@ -612,7 +598,7 @@ function LibraryScreenContent({
                                                     <LibraryFolderArtwork
                                                         covers={
                                                             previews.get(
-                                                                folder.id
+                                                                folder.publicId
                                                             ) ?? []
                                                         }
                                                         color={folder.color}
@@ -620,13 +606,12 @@ function LibraryScreenContent({
                                                     <CollectionPlay
                                                         id={
                                                             "folder:" +
-                                                            folder.id
+                                                            folder.publicId
                                                         }
                                                         name={folder.name}
                                                         onPlay={() =>
                                                             rockIt.libraryPlaybackManager.toggleFolder(
-                                                                folder.id,
-                                                                state
+                                                                folder.publicId
                                                             )
                                                         }
                                                     />
@@ -646,7 +631,7 @@ function LibraryScreenContent({
                                 </View>
                             </>
                         )}
-                        {organization.error && (
+                        {folders.error && (
                             <Text style={{ color: theme.colors.destructive }}>
                                 {vocabulary.ERROR}
                             </Text>

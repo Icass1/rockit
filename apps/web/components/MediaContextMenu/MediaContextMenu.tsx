@@ -35,6 +35,7 @@ import {
 } from "@/components/MediaContextMenu/actions/DownloadActions";
 import DownloadListAction from "@/components/MediaContextMenu/actions/DownloadListAction";
 import EditMetadataAction from "@/components/MediaContextMenu/actions/EditMetadataAction";
+import GoToAlbumAction from "@/components/MediaContextMenu/actions/GoToAlbumAction";
 import {
     AddToLibraryAction,
     RemoveFromLibraryAction,
@@ -83,6 +84,7 @@ const actionComponents: Partial<
     [EMediaContextAction.PinNavigation]: PinNavigationAction,
     [EMediaContextAction.Play]: PlayAction,
     [EMediaContextAction.Navigate]: NavigateAction,
+    [EMediaContextAction.GoToAlbum]: GoToAlbumAction,
     [EMediaContextAction.AddToLibrary]: AddToLibraryAction,
     [EMediaContextAction.RemoveFromLibrary]: RemoveFromLibraryAction,
     [EMediaContextAction.PlayList]: PlayListAction,

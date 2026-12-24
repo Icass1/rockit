@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import {
+    getMediaAlbum,
     getMediaArtistsString,
     getMediaSubtitle,
     getQueueItemDuration,
@@ -15,13 +16,21 @@ import {
     useThemedStyles,
     type DesignTheme,
 } from "@rockit/ui";
-import { Bookmark, Menu, MoreHorizontal, Trash2 } from "@rockit/ui/icons";
+import {
+    Bookmark,
+    ExternalLink,
+    Menu,
+    MoreHorizontal,
+    Trash2,
+} from "@rockit/ui/icons";
 import { Image } from "expo-image";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
 import { useMediaOffline } from "@/hooks/useMediaOffline";
 import type { ContextMenuConfig } from "@/lib/ContextMenuContext";
+import { rockIt } from "@/lib/rockit/rockIt";
 import { syncManager } from "@/lib/syncManager";
+import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 import QueueDragHandle from "@/components/Player/QueueDragHandle";
 
@@ -57,6 +66,8 @@ export default function QueueItem({
     onPlay,
 }: QueueItemProps) {
     const media = item.media;
+    const album = getMediaAlbum(media);
+    const router = useTypedRouter();
     const duration = getQueueItemDuration(item);
     const [translation] = useState(() => new Animated.Value(0));
     const { vocabulary } = useVocabulary();
@@ -77,6 +88,20 @@ export default function QueueItem({
             subtitle: getMediaSubtitle(media),
             imageUrl: media.imageUrl,
             options: [
+                ...(album?.url
+                    ? [
+                          {
+                              label: vocabulary.GO_TO_ALBUM,
+                              icon: ExternalLink,
+                              onPress: () => {
+                                  hideMenu();
+                                  // The full player covers the page being opened.
+                                  rockIt.playerUIManager.hide();
+                                  router.push(album.url);
+                              },
+                          },
+                      ]
+                    : []),
                 {
                     label: vocabulary.REMOVE_FROM_QUEUE,
                     icon: Trash2,

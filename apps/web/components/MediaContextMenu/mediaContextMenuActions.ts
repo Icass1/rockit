@@ -5,6 +5,7 @@ import {
     getSearchAlbumPath,
     isDownloadable,
     isFeaturedCollectionId,
+    isSongWithAlbum,
 } from "@rockit/shared";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -93,6 +94,15 @@ const ACTION_REGISTRY: ActionDef[] = [
         labelKey: "GO_TO_ALBUM",
         mediaTypes: [EMediaType.Album, EMediaType.Playlist, EMediaType.Artist],
         condition: (m) => !isSearchResult(m) || !!getSearchAlbumPath(m),
+    },
+    {
+        id: EMediaContextAction.GoToAlbum,
+        type: "action",
+        icon: ExternalLink,
+        labelKey: "GO_TO_ALBUM",
+        mediaTypes: [EMediaType.Song],
+        condition: (m) =>
+            !isSearchResult(m) && isSongWithAlbum(m) && !!m.album?.url,
     },
     {
         id: EMediaContextAction.AddToLibrary,
@@ -366,6 +376,7 @@ const MEDIA_BLUEPRINTS: Partial<Record<EMediaType, BlueprintEntry[]>> = {
         EMediaContextAction.AddMediaQueueRandom,
         EMediaContextAction.AddMediaToQueueBottom,
         "---",
+        EMediaContextAction.GoToAlbum,
         EMediaContextAction.EditMetadata,
         "---",
         EMediaContextAction.AddToLibrary,
@@ -499,6 +510,7 @@ export function getActionsForMedia(
                 ![
                     EMediaContextAction.Play,
                     EMediaContextAction.Navigate,
+                    EMediaContextAction.GoToAlbum,
                     EMediaContextAction.PlayList,
                     EMediaContextAction.AddToQueueTop,
                     EMediaContextAction.AddQueueRandom,

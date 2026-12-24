@@ -3,6 +3,7 @@ export enum EMediaContextAction {
     Play = "play",
     AddToPlaylist = "addToPlaylist",
     Navigate = "navigate",
+    GoToAlbum = "goToAlbum",
     AddToLibrary = "addToLibrary",
     RemoveFromLibrary = "removeFromLibrary",
     PlayList = "playList",

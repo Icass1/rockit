@@ -667,3 +667,20 @@ test("Spotify hover only ducks audible previews and cancels stale work", async (
     assert.equal(audio.paused, true);
     assert.equal(style.size, 0);
 });
+
+test("only stored songs with an album offer going to it", () => {
+    const { getActionsForMedia } = setup();
+    const offered = (media, authenticated = true) =>
+        Array.from(
+            getActionsForMedia(media, "queue", authenticated),
+            (action) => action.id
+        ).includes("goToAlbum");
+    const album = { type: "album", publicId: "album-1", url: "/album/album-1" };
+    const song = { type: "song", publicId: "song-1", name: "Song" };
+
+    assert.equal(offered({ ...song, album }), true);
+    assert.equal(offered({ ...song, album }, false), true);
+    assert.equal(offered(song), false);
+    assert.equal(offered({ ...song, type: "video" }), false);
+    assert.equal(offered({ ...song, searchResult: true }), false);
+});

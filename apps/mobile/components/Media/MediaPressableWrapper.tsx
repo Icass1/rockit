@@ -8,6 +8,7 @@ import {
     EEvent,
     EventManager,
     getAllPlayableMedia,
+    getMediaAlbum,
     getMediaAudioUrl,
     getMediaSubtitle,
     getMediaVideoUrl,
@@ -385,6 +386,23 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                             );
                         else handlePlay(media, getAllPlayableMedia(allMedia));
                         hide();
+                    },
+                });
+            }
+
+            const album =
+                !isSearchResult(media) && isPlayable(media)
+                    ? getMediaAlbum(media)
+                    : undefined;
+            if (album?.url) {
+                options.push({
+                    label: vocabulary.GO_TO_ALBUM,
+                    icon: ExternalLink,
+                    onPress: () => {
+                        hide();
+                        // The full player covers the page being opened.
+                        rockIt.playerUIManager.hide();
+                        router.push(album.url);
                     },
                 });
             }

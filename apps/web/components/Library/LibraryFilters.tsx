@@ -7,9 +7,12 @@ import { useVocabulary } from "@/components/providers/VocabularyProvider";
 export function LibraryFilters({
     activeType,
     setActiveType,
+    inFolder = false,
 }: {
     activeType: EContentType;
     setActiveType: (type: EContentType) => void;
+    /** Shared and offline media are not kept in folders. */
+    inFolder?: boolean;
 }): JSX.Element {
     const $vocabulary = useVocabulary();
 
@@ -23,13 +26,19 @@ export function LibraryFilters({
         { key: EContentType.Shared, label: $vocabulary.SHARED_2_YOU },
         { key: EContentType.Offline, label: $vocabulary.OFFLINE },
     ];
+    const visible = inFolder
+        ? pills.filter(
+              ({ key }) =>
+                  key !== EContentType.Shared && key !== EContentType.Offline
+          )
+        : pills;
 
     return (
         <div
             className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5"
             style={{ scrollbarWidth: "none" }}
         >
-            {pills.map(({ key, label }): JSX.Element => (
+            {visible.map(({ key, label }): JSX.Element => (
                 <button
                     key={key}
                     onClick={(): void => setActiveType(key)}

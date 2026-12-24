@@ -18,6 +18,7 @@ import { ImagePlus, Info, Pencil } from "lucide-react";
 import { Http } from "@/lib/http";
 import { rockIt } from "@/lib/rockit/rockIt";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
+import MoveToFolderAction from "@/components/Library/MoveToFolderAction";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
 import AddToPlaylistAction, {
     AddToPlaylistAndDownloadAction,
@@ -302,6 +303,16 @@ export default function MediaContextMenu({
                             {$vocabulary.MEDIA_INFO_TITLE}
                         </ContextMenuOption>
                     )}
+                    {location === EMediaContextLocation.LIBRARY &&
+                        activeMedia.publicId && (
+                            <MoveToFolderAction
+                                item={{
+                                    kind: "media",
+                                    publicId: activeMedia.publicId,
+                                    name: activeMedia.name,
+                                }}
+                            />
+                        )}
                     {ownedPlaylist && (
                         <ContextMenuOption
                             onClick={(): void => setShowRenamePlaylist(true)}

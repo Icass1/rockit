@@ -1,9 +1,8 @@
 "use client";
 
-import { useId } from "react";
 import { withAlpha } from "@rockit/theme";
+import { Folder } from "@rockit/ui/icons";
 import { Image, View } from "@rockit/ui/runtime";
-import { Defs, LinearGradient, Path, Stop, Svg } from "@rockit/ui/streakSvg";
 import { useDesignTheme } from "@rockit/ui/theme";
 
 export const libraryFolderColors = [
@@ -17,12 +16,58 @@ export const libraryFolderColors = [
     "#757888",
 ] as const;
 
-const coverPositions = [
-    { left: "9%", top: "16%", rotation: "-12deg" },
-    { left: "29%", top: "10%", rotation: "2deg" },
-    { left: "50%", top: "16%", rotation: "12deg" },
-] as const;
+const COVER_SIZE = 53;
 
+/** Left edge of each cover, by how many covers there are, as percentages. */
+const coverOffsets: Readonly<Record<number, readonly number[]>> = {
+    1: [23],
+    2: [12, 35],
+    3: [9, 23, 37],
+    4: [7, 18, 29, 40],
+};
+
+/** An opaque part of the folder, tinted over the page background. */
+function FolderPart({
+    tint,
+    strength,
+    left,
+    top,
+    width,
+    height,
+}: {
+    tint: string;
+    strength: number;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}) {
+    const theme = useDesignTheme();
+    return (
+        <View
+            style={{
+                position: "absolute",
+                left: `${left}%`,
+                top: `${top}%`,
+                width: `${width}%`,
+                height: `${height}%`,
+                overflow: "hidden",
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.colors.background,
+            }}
+        >
+            <View
+                style={{
+                    width: "100%",
+                    height: "100%",
+                    backgroundColor: withAlpha(tint, strength),
+                }}
+            />
+        </View>
+    );
+}
+
+/** A square the size of any other cover: a folder with covers sticking out of it. */
 export function LibraryFolderArtwork({
     covers,
     color,
@@ -30,18 +75,10 @@ export function LibraryFolderArtwork({
     covers: readonly string[];
     color: string | null;
 }) {
-    const id = useId().replace(/[^a-zA-Z0-9]/g, "");
     const theme = useDesignTheme();
     const tint = color ?? libraryFolderColors[0];
-    const tiles =
-        covers.length === 1
-            ? [{ left: "29%", top: "10%", rotation: "-8deg" } as const]
-            : covers.length === 2
-              ? ([
-                    { left: "16%", top: "18%", rotation: "-10deg" },
-                    { left: "43%", top: "17%", rotation: "10deg" },
-                ] as const)
-              : coverPositions;
+    const shown = covers.slice(0, 4);
+    const offsets = coverOffsets[shown.length] ?? [];
     return (
         <View
             aria-hidden
@@ -49,91 +86,77 @@ export function LibraryFolderArtwork({
                 position: "relative",
                 width: "100%",
                 aspectRatio: 1,
+                overflow: "hidden",
                 borderRadius: theme.radius.md,
             }}
         >
-            <View
-                style={{ position: "absolute", width: "100%", height: "100%" }}
-            >
-                <Svg width="100%" height="100%" viewBox="0 0 240 240">
-                    <Path
-                        d="M10 60 Q10 42 28 42 H75 C94 42 93 61 113 61 H212 Q230 61 230 79 V185 Q230 202 212 202 H28 Q10 202 10 184Z"
-                        fill={tint}
+            {shown.length === 0 ? (
+                <View
+                    style={{
+                        flex: 1,
+                        alignItems: "center",
+                        justifyContent: "center",
+                    }}
+                >
+                    <Folder size="45%" color={tint} fill={tint} />
+                </View>
+            ) : (
+                <>
+                    <FolderPart
+                        tint={tint}
+                        strength={0.6}
+                        left={7}
+                        top={9}
+                        width={36}
+                        height={14}
                     />
-                    <Path
-                        d="M10 60 Q10 42 28 42 H75 C94 42 93 61 113 61 H212 Q230 61 230 79 V185 Q230 202 212 202 H28 Q10 202 10 184Z"
-                        fill={theme.colors.backdrop}
-                        fillOpacity={0.34}
+                    <FolderPart
+                        tint={tint}
+                        strength={0.6}
+                        left={7}
+                        top={15}
+                        width={86}
+                        height={74}
                     />
-                </Svg>
-            </View>
-            {covers.slice(0, 3).map((uri, index) => {
-                const tile = tiles[index];
-                return (
-                    <Image
-                        key={uri}
-                        source={{ uri }}
-                        resizeMode="cover"
-                        style={{
-                            position: "absolute",
-                            left: tile.left,
-                            top: tile.top,
-                            width: "41%",
-                            aspectRatio: 1,
-                            backgroundColor: theme.colors.background,
-                            borderRadius: theme.radius.sm,
-                            borderWidth: 1,
-                            borderColor: withAlpha(
-                                theme.colors["on-media"],
-                                0.25
-                            ),
-                            transform: [{ rotate: tile.rotation }],
-                        }}
+                    {shown
+                        .map((uri, index) => (
+                            <View
+                                key={uri}
+                                style={{
+                                    position: "absolute",
+                                    left: `${offsets[index]}%`,
+                                    top: `${20 + (index % 2) * 3}%`,
+                                    width: `${COVER_SIZE}%`,
+                                    height: `${COVER_SIZE}%`,
+                                    overflow: "hidden",
+                                    borderRadius: theme.radius.sm,
+                                    backgroundColor: theme.colors.background,
+                                    transform: [
+                                        {
+                                            rotate: `${(index - (shown.length - 1) / 2) * 4}deg`,
+                                        },
+                                    ],
+                                }}
+                            >
+                                <Image
+                                    source={{ uri }}
+                                    resizeMode="cover"
+                                    style={{ width: "100%", height: "100%" }}
+                                />
+                            </View>
+                        ))
+                        // The first cover is drawn last, in front of the others.
+                        .reverse()}
+                    <FolderPart
+                        tint={tint}
+                        strength={0.92}
+                        left={4}
+                        top={52}
+                        width={92}
+                        height={39}
                     />
-                );
-            })}
-            <View
-                style={{ position: "absolute", width: "100%", height: "100%" }}
-            >
-                <Svg width="100%" height="100%" viewBox="0 0 240 240">
-                    <Defs>
-                        <LinearGradient
-                            id={id}
-                            x1="0%"
-                            y1="0%"
-                            x2="95%"
-                            y2="100%"
-                        >
-                            <Stop
-                                offset="0%"
-                                stopColor={theme.colors["on-media"]}
-                                stopOpacity={0.36}
-                            />
-                            <Stop
-                                offset="52%"
-                                stopColor={theme.colors["on-media"]}
-                                stopOpacity={0.02}
-                            />
-                            <Stop
-                                offset="100%"
-                                stopColor={theme.colors.backdrop}
-                                stopOpacity={0.22}
-                            />
-                        </LinearGradient>
-                    </Defs>
-                    <Path d={pocket} fill={tint} />
-                    <Path
-                        d={pocket}
-                        fill={`url(#${id})`}
-                        stroke={theme.colors["on-media"]}
-                        strokeOpacity={0.27}
-                        strokeWidth={1.2}
-                    />
-                </Svg>
-            </View>
+                </>
+            )}
         </View>
     );
 }
-
-const pocket =
-    "M5 132 Q3 115 21 115 H80 C101 115 104 99 126 99 H218 Q237 99 235 118 L229 187 Q227 205 208 205 H32 Q13 205 11 187Z";

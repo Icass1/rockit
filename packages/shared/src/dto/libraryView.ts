@@ -6,7 +6,6 @@ import { z } from "zod";
 export const LibraryViewSchema = z.union([
     z.literal("masonry"),
     z.literal("grid"),
-    z.literal("folders"),
 ]);
 
 export type LibraryView = z.infer<typeof LibraryViewSchema>;

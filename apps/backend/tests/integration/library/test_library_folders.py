@@ -192,7 +192,7 @@ async def test_migration_moves_the_json_document_to_tables(
     await database.commit()
 
     monkeypatch.setattr(
-        migrations, "MIGRATIONS", [m for m in migrations.MIGRATIONS if m.version == 26]
+        migrations, "MIGRATIONS", [m for m in migrations.MIGRATIONS if m.version in (26, 27)]
     )
     engine = database.bind
     assert isinstance(engine, AsyncEngine)
@@ -202,7 +202,7 @@ async def test_migration_moves_the_json_document_to_tables(
         text('SELECT library_view, library_sort, library_filter FROM core."user" ORDER BY id')
     )
     assert [tuple(row) for row in preferences] == [
-        ("folders", "recent", "songs"),
+        ("masonry", "recent", "songs"),
         ("masonry", "default", "all"),
     ]
     owned = await LibraryFolders.get_folders_async(session=database, user_id=OWNER_ID)

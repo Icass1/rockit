@@ -190,7 +190,19 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             'ALTER TABLE core."user" DROP COLUMN library_organization',
         ),
     ),
-    # Existing videos start as 16:9; the update-video-aspect-ratios command then sets the real values.
+    # Folders are part of every view, so they are no longer a view of their own.
+    Migration(
+        version=27,
+        name="remove_library_folders_view",
+        statements=(
+            "UPDATE core.\"user\" SET library_view = 'masonry' WHERE library_view = 'folders'",
+            'ALTER TABLE core."user" DROP CONSTRAINT IF EXISTS user_library_view_check',
+            'ALTER TABLE core."user" ADD CONSTRAINT user_library_view_check '
+            "CHECK (library_view IN ('masonry', 'grid'))",
+        ),
+    ),
+    # Existing videos start as 16:9; the update-video-aspect-ratios command then sets the
+    # real values.
     Migration(
         version=28,
         name="add_core_video_aspect_ratio",

@@ -1,7 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const desktop = "http://127.0.0.1:13000";
 const backend = "http://127.0.0.1:18899";
+
+// Tall enough for the cards to be dragged without scrolling.
+test.use({ viewport: { width: 1400, height: 1200 } });
 
 test.beforeEach(async ({ request, context }) => {
     await request.post(backend + "/__fixture/reset");
@@ -10,40 +13,148 @@ test.beforeEach(async ({ request, context }) => {
     ]);
 });
 
-test("folders, their media and the chosen view come back with the library", async ({
-    page,
-    request,
-}) => {
-    await page.goto(desktop + "/library");
-    await page.getByTitle("Masonry view").click();
-    await page.getByTitle("Grid view").click();
-    await page.getByRole("button", { name: "New folder" }).click();
-    await page.getByRole("textbox", { name: "Folder name" }).fill("Live");
-    await page.getByRole("button", { name: "Create folder" }).click();
-    const folder = page.getByRole("button", { name: "Live", exact: true });
-    await expect(folder).toBeVisible();
-    const mover = page.getByRole("combobox", { name: /Fixture Album/ });
-    await mover.selectOption({ label: "Live" });
-    await expect(mover).toHaveCount(0);
-
-    await page.reload();
-    await expect(page.getByTitle("Folders")).toBeVisible();
-    await expect(mover).toHaveCount(0);
-    await folder.click();
-    await expect(mover).toBeVisible();
-    await expect(
-        page.getByRole("button", { name: "Delete empty folder" })
-    ).toHaveCount(0);
-
-    await mover.selectOption({ label: "Library" });
-    await expect(mover).toHaveCount(0);
-    await page.getByRole("button", { name: "Delete empty folder" }).click();
-    await expect(folder).toHaveCount(0);
-    await expect(mover).toBeVisible();
-
+test.afterEach(async ({ request }) => {
     const calls = await (
         await request.get(backend + "/__fixture/calls")
     ).json();
     expect(calls.unhandled).toEqual([]);
     expect(calls.protocolErrors).toEqual([]);
+});
+
+const card = (page: Page, name: string): Locator =>
+    page.locator(".library-dnd-surface").filter({
+        has: page.getByRole("link", { name, exact: name !== "Fixture Album" }),
+    });
+
+async function createFolder(page: Page, name: string): Promise<void> {
+    await page.getByRole("button", { name: "New folder" }).click();
+    const dialog = page.getByRole("dialog", { name: "New folder" });
+    await dialog.getByRole("textbox", { name: "Folder name" }).fill(name);
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(card(page, name)).toBeVisible();
+}
+
+async function drag(page: Page, from: Locator, to: Locator): Promise<void> {
+    await from.scrollIntoViewIfNeeded();
+    const start = (await from.boundingBox())!;
+    await page.mouse.move(start.x + start.width / 2, start.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(start.x + start.width / 2 + 20, start.y + 80);
+    const end = (await to.boundingBox())!;
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {
+        steps: 8,
+    });
+    await expect(to).toHaveAttribute("data-library-drop-state", "active");
+    await page.mouse.up();
+}
+
+test("folders sit with the other media in both views, at the same size", async ({
+    page,
+}) => {
+    await page.goto(desktop + "/library");
+    await createFolder(page, "Live");
+    for (const view of ["Masonry view", "Grid view"]) {
+        await expect(page.getByTitle(view)).toBeVisible();
+        const folder = (await card(page, "Live")
+            .locator(".play-collection")
+            .boundingBox())!;
+        const album = (await card(page, "Fixture Album")
+            .locator(".play-collection")
+            .boundingBox())!;
+        expect(folder.width).toBeCloseTo(album.width, 0);
+        expect(folder.height).toBeCloseTo(album.height, 0);
+        await page.getByTitle(view).click();
+    }
+    // The view cycles between two choices: there is no folders view any more.
+    await expect(page.getByTitle("Masonry view")).toBeVisible();
+    for (const tab of ["Albums", "Songs", "Offline"]) {
+        await page.getByRole("button", { name: tab, exact: true }).click();
+        await expect(
+            page.getByRole("button", { name: "New folder" })
+        ).toBeVisible();
+    }
+});
+
+test("media and folders are dragged into folders and back out", async ({
+    page,
+}) => {
+    await page.goto(desktop + "/library");
+    await createFolder(page, "Live");
+    await createFolder(page, "Acoustic");
+
+    await drag(page, card(page, "Fixture Album"), card(page, "Acoustic"));
+    await expect(card(page, "Fixture Album")).toHaveCount(0);
+    await drag(page, card(page, "Acoustic"), card(page, "Live"));
+    await expect(card(page, "Acoustic")).toHaveCount(0);
+
+    await card(page, "Live").getByRole("link", { name: "Live" }).click();
+    await expect(page).toHaveURL(/\/folder\/folder-1$/);
+    await card(page, "Acoustic")
+        .getByRole("link", { name: "Acoustic" })
+        .click();
+    await expect(page).toHaveURL(/\/folder\/folder-2$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        "Library/Live/Acoustic"
+    );
+    await expect(card(page, "Fixture Album")).toBeVisible();
+
+    await page.reload();
+    await expect(card(page, "Fixture Album")).toBeVisible();
+    await drag(
+        page,
+        card(page, "Fixture Album"),
+        page.locator('h1:visible [data-library-drop-folder="library"]')
+    );
+    await expect(card(page, "Fixture Album")).toHaveCount(0);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/folder\/folder-1$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/library$/);
+    await expect(card(page, "Fixture Album")).toBeVisible();
+    await expect(card(page, "Acoustic")).toHaveCount(0);
+});
+
+test("the context menu moves, renames and deletes", async ({ page }) => {
+    await page.goto(desktop + "/library");
+    await createFolder(page, "Live");
+    await expect(page.getByRole("combobox")).toHaveCount(0);
+
+    await card(page, "Fixture Album").click({ button: "right" });
+    await page.getByRole("button", { name: "Move to folder" }).hover();
+    await page.getByRole("button", { name: "Live", exact: true }).click();
+    await expect(card(page, "Fixture Album")).toHaveCount(0);
+
+    const folder = card(page, "Live");
+    await folder.click({ button: "right" });
+    await expect(
+        page.getByRole("button", { name: "Delete empty folder" })
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Rename folder" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename folder" });
+    await dialog.getByRole("textbox").fill("Concerts");
+    await dialog.getByRole("button", { name: "Folder color 3" }).click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(card(page, "Concerts")).toBeVisible();
+
+    await page.goto(desktop + "/folder/folder-1");
+    await card(page, "Fixture Album").click({ button: "right" });
+    await page.getByRole("button", { name: "Move to folder" }).hover();
+    await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Library", exact: true })
+        .click();
+    await expect(card(page, "Fixture Album")).toHaveCount(0);
+    await page
+        .getByRole("link", { name: "Library" })
+        .locator("visible=true")
+        .first()
+        .click();
+    await expect(page).toHaveURL(/\/library$/);
+
+    await card(page, "Concerts").click({ button: "right" });
+    await page.getByRole("button", { name: "Delete empty folder" }).click();
+    await expect(card(page, "Concerts")).toHaveCount(0);
+    await expect(card(page, "Fixture Album")).toBeVisible();
 });

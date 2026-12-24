@@ -11,7 +11,7 @@ export const SessionResponseSchema = z.object({
         .union([z.literal("dark"), z.literal("light"), z.literal("system")])
         .default("dark"),
     libraryView: z
-        .union([z.literal("masonry"), z.literal("grid"), z.literal("folders")])
+        .union([z.literal("masonry"), z.literal("grid")])
         .default("masonry"),
     librarySort: z
         .union([

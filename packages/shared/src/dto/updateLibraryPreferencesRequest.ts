@@ -4,11 +4,7 @@
 import { z } from "zod";
 
 export const UpdateLibraryPreferencesRequestSchema = z.object({
-    view: z.union([
-        z.literal("masonry"),
-        z.literal("grid"),
-        z.literal("folders"),
-    ]),
+    view: z.union([z.literal("masonry"), z.literal("grid")]),
     sort: z.union([
         z.literal("default"),
         z.literal("asc"),

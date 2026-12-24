@@ -961,6 +961,11 @@ export async function createFixtureBackend(port = 0) {
                 response.end(archive);
                 return;
             }
+            if (/^\/media\/collection\/[^/]+\/song-ids$/.test(path))
+                return send(
+                    { songIds: [] },
+                    dto.CollectionSongIdsResponseSchema
+                );
             if (path === "/user/library/folders") {
                 const folder = {
                     ...dto.LibraryFolderRequestSchema.parse(body),

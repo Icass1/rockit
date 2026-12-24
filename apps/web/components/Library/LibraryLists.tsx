@@ -12,6 +12,7 @@ import {
     BaseVideoResponse,
 } from "@/dto";
 import { EContentType } from "@/models/enums/contentType";
+import { EFilterMode } from "@/models/enums/filterMode";
 import { EViewMode } from "@/models/enums/viewMode";
 import { ILibraryListsProps } from "@/models/interfaces/library";
 import { useIncrementalList } from "@/hooks/useIncrementalList";
@@ -22,7 +23,6 @@ import {
     expandPlaylistsToPlayable,
 } from "@/lib/services/mediaService";
 import DownloadLibraryButton from "@/components/Library/DownloadLibraryButton";
-import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
 import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
 import {
     AlbumCard,
@@ -31,7 +31,8 @@ import {
     StationCard,
     VideoCard,
 } from "@/components/Library/LibraryCards";
-import { LibraryFolders } from "@/components/Library/LibraryFolders";
+import { LibraryFolderCard } from "@/components/Library/LibraryFolderCard";
+import { useLibraryFoldersContext } from "@/components/Library/LibraryFoldersContext";
 import {
     AlbumRow,
     PlaylistRow,
@@ -148,12 +149,14 @@ function EmptyState({ message }: { message: string }): JSX.Element {
 /* ------------------------------------------------------- */
 
 function SectionedAllGrid({
+    leading,
     albums,
     playlists,
     videos,
     songs,
     stations,
 }: {
+    leading: ReactNode;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
     videos: BaseVideoResponse[];
@@ -167,7 +170,7 @@ function SectionedAllGrid({
 
     return (
         <div className={GRID_CLASS}>
-            <NewPlaylistButton variant="card" />
+            {leading}
             {mixed.map((m): JSX.Element => {
                 switch (m.kind) {
                     case "playlist":
@@ -204,12 +207,14 @@ function SectionedAllGrid({
  * "All" tab in masonry mode: all items interleaved in a masonry grid.
  */
 function SectionedAllMasonry({
+    leading,
     albums,
     playlists,
     videos,
     songs,
     stations,
 }: {
+    leading: ReactNode;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
     videos: BaseVideoResponse[];
@@ -223,7 +228,7 @@ function SectionedAllMasonry({
 
     return (
         <div className="masonry-grid px-4 pt-4 pb-4">
-            <NewPlaylistButton variant="card" />
+            {leading}
             {mixed.map((m): JSX.Element => {
                 switch (m.kind) {
                     case "playlist":
@@ -260,12 +265,14 @@ function SectionedAllMasonry({
  * "All" tab in list mode: all items interleaved in a single grid of rows.
  */
 function SectionedAllList({
+    leading,
     albums,
     playlists,
     videos,
     songs,
     stations,
 }: {
+    leading: ReactNode;
     albums: BaseAlbumWithoutSongsResponse[];
     playlists: BasePlaylistWithoutMediasResponse[];
     videos: BaseVideoResponse[];
@@ -279,7 +286,7 @@ function SectionedAllList({
 
     return (
         <div className={CHIP_GRID_CLASS}>
-            <NewPlaylistButton variant="row" />
+            {leading}
             {mixed.map((m): JSX.Element => {
                 switch (m.kind) {
                     case "playlist":
@@ -449,18 +456,57 @@ export function LibraryLists({
     searchQuery,
     activeType,
     viewMode,
-    folders,
+    library,
 }: ILibraryListsProps): JSX.Element {
     const $vocabulary = useVocabulary();
     const session = useSession();
-    const { filtered, librarySongIds, ...catalog } = useLibraryData({
-        data: initialData.library,
-        username: initialData.username,
-        filterMode,
-        searchQuery,
-    });
+    const { filtered: matching, librarySongIds } = library;
+    const folderState = useLibraryFoldersContext();
+    const folderId = folderState?.folderId ?? null;
 
     const searching = !!searchQuery.trim();
+
+    // A search looks everywhere. Otherwise only what is directly in the open
+    // folder, or at the top level, is listed next to the folders found there.
+    const locations = folderState?.locations;
+    const filtered = useMemo(() => {
+        if (searching || !locations) return matching;
+        const here = <T extends { publicId: string }>(items: T[]): T[] =>
+            items.filter(
+                (item) => (locations[item.publicId] ?? null) === folderId
+            );
+        return {
+            ...matching,
+            albums: here(matching.albums),
+            playlists: here(matching.playlists),
+            songs: here(matching.songs),
+            videos: here(matching.videos),
+            stations: here(matching.stations),
+        };
+    }, [searching, locations, matching, folderId]);
+    // "Play all" on the library page includes what is inside its folders.
+    const playable = folderId ? filtered : matching;
+    const query = searchQuery.trim().toLowerCase();
+    const folders = (folderState?.folders ?? []).filter((folder) =>
+        searching
+            ? folder.name.toLowerCase().includes(query)
+            : folder.parentPublicId === folderId
+    );
+    if (filterMode === EFilterMode.ASC || filterMode === EFilterMode.DESC)
+        folders.sort(
+            (a, b) =>
+                a.name.localeCompare(b.name) *
+                (filterMode === EFilterMode.ASC ? 1 : -1)
+        );
+    const folderCards = folders.map((folder) => (
+        <LibraryFolderCard key={folder.publicId} folder={folder} />
+    ));
+    const leading = (variant: "card" | "row"): JSX.Element => (
+        <>
+            {!folderId && <NewPlaylistButton variant={variant} />}
+            {folderCards}
+        </>
+    );
 
     // Keep the All view bounded too; the playback/search source remains complete.
     const listKey = `${filterMode}:${searchQuery}`;
@@ -477,10 +523,10 @@ export function LibraryLists({
     const isOffline = activeType === EContentType.Offline;
     const offline = useOfflineLibrary({
         enabled: isOffline,
-        songs: filtered.songs,
-        albums: filtered.albums,
-        playlists: filtered.playlists,
-        videos: filtered.videos,
+        songs: matching.songs,
+        albums: matching.albums,
+        playlists: matching.playlists,
+        videos: matching.videos,
     });
 
     // Incremental rendering for the lists that can grow very large (songs,
@@ -506,10 +552,11 @@ export function LibraryLists({
         filtered.playlists,
         filtered.videos,
         filtered.stations,
+        folders,
     ].some((items) => items.length > 0);
 
     const handlePlaySongs = async (): Promise<void> => {
-        const songs = filtered.songs;
+        const songs = playable.songs;
         if (songs.length === 0) return;
         rockIt.queueManager.setMedia(songs, "library-songs");
         rockIt.queueManager.setQueueMediaId(0);
@@ -517,7 +564,7 @@ export function LibraryLists({
     };
 
     const handlePlayVideos = async (): Promise<void> => {
-        const videos = filtered.videos;
+        const videos = playable.videos;
         if (videos.length === 0) return;
         rockIt.queueManager.setMedia(videos, "library-videos");
         rockIt.queueManager.setQueueMediaId(0);
@@ -525,9 +572,9 @@ export function LibraryLists({
     };
 
     const handlePlayAlbums = async (): Promise<void> => {
-        if (filtered.albums.length === 0) return;
+        if (playable.albums.length === 0) return;
         let hadFailures = false;
-        const albumSongs = await expandAlbumsToPlayable(filtered.albums, () => {
+        const albumSongs = await expandAlbumsToPlayable(playable.albums, () => {
             hadFailures = true;
         });
         if (hadFailures)
@@ -541,10 +588,10 @@ export function LibraryLists({
     };
 
     const handlePlayPlaylists = async (): Promise<void> => {
-        if (filtered.playlists.length === 0) return;
+        if (playable.playlists.length === 0) return;
         let hadFailures = false;
         const playlistSongs = await expandPlaylistsToPlayable(
-            filtered.playlists,
+            playable.playlists,
             () => {
                 hadFailures = true;
             }
@@ -559,23 +606,9 @@ export function LibraryLists({
         rockIt.mediaPlayerManager.play();
     };
 
-    if (
-        viewMode === EViewMode.Folders &&
-        activeType !== EContentType.Offline &&
-        activeType !== EContentType.Shared
-    )
-        return (
-            <LibraryFolders
-                control={folders}
-                library={filtered}
-                catalog={catalog}
-                filter={activeType}
-            />
-        );
-
     return (
         <section>
-            {!searching && (
+            {!searching && !folderId && (
                 <>
                     {/* Recommended by Rockit Section */}
                     <SectionHeader title={$vocabulary.FEATURED_LISTS} />
@@ -640,20 +673,28 @@ export function LibraryLists({
 
             {showAll && (!searching || hasGeneralMatches) && (
                 <>
-                    <SectionHeader
-                        title={$vocabulary.YOUR_ALBUMS_PLAYLISTS}
-                        rightElement={
-                            !searching ? (
-                                <div className="flex items-center gap-2">
-                                    <PlayLibraryButton />
-                                    <DownloadLibraryButton />
-                                </div>
-                            ) : undefined
-                        }
-                    />
+                    {!folderId && (
+                        <SectionHeader
+                            title={$vocabulary.YOUR_ALBUMS_PLAYLISTS}
+                            rightElement={
+                                !searching ? (
+                                    <div className="flex items-center gap-2">
+                                        <PlayLibraryButton />
+                                        <DownloadLibraryButton />
+                                    </div>
+                                ) : undefined
+                            }
+                        />
+                    )}
+                    {folderId &&
+                        !hasGeneralMatches &&
+                        !filtered.songs.length && (
+                            <EmptyState message={$vocabulary.NO_MEDIA_FOUND} />
+                        )}
 
                     {viewMode === EViewMode.List ? (
                         <SectionedAllList
+                            leading={leading("row")}
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
@@ -666,6 +707,7 @@ export function LibraryLists({
                         />
                     ) : viewMode === EViewMode.Masonry ? (
                         <SectionedAllMasonry
+                            leading={leading("card")}
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
@@ -678,6 +720,7 @@ export function LibraryLists({
                         />
                     ) : (
                         <SectionedAllGrid
+                            leading={leading("card")}
                             albums={filtered.albums.slice(0, allLimit)}
                             playlists={filtered.playlists.slice(0, allLimit)}
                             videos={filtered.videos.slice(0, allLimit)}
@@ -725,7 +768,7 @@ export function LibraryLists({
 
             {/* ── ALBUMS tab ────────────────────────────────────────────── */}
             {activeType === EContentType.Albums &&
-                (filtered.albums.length === 0 ? (
+                (filtered.albums.length + folders.length === 0 ? (
                     <EmptyState message={$vocabulary.NO_ALBUMS} />
                 ) : (
                     <>
@@ -740,18 +783,21 @@ export function LibraryLists({
                         />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
+                                {folderCards}
                                 {filtered.albums.map((al): JSX.Element => (
                                     <AlbumRow key={al.publicId} album={al} />
                                 ))}
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
+                                {folderCards}
                                 {filtered.albums.map((al): JSX.Element => (
                                     <AlbumCard key={al.publicId} album={al} />
                                 ))}
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
+                                {folderCards}
                                 {filtered.albums.map((al): JSX.Element => (
                                     <AlbumCard key={al.publicId} album={al} />
                                 ))}
@@ -762,7 +808,7 @@ export function LibraryLists({
 
             {/* ── PLAYLISTS tab ─────────────────────────────────────────── */}
             {activeType === EContentType.Playlists &&
-                (filtered.playlists.length === 0 ? (
+                (filtered.playlists.length + folders.length === 0 ? (
                     <EmptyState message={$vocabulary.NO_PLAYLISTS} />
                 ) : (
                     <>
@@ -779,7 +825,7 @@ export function LibraryLists({
                         />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
-                                <NewPlaylistButton variant="row" />
+                                {leading("row")}
                                 {filtered.playlists.map((pl): JSX.Element => (
                                     <PlaylistRow
                                         key={pl.publicId}
@@ -789,7 +835,7 @@ export function LibraryLists({
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
-                                <NewPlaylistButton variant="card" />
+                                {leading("card")}
                                 {filtered.playlists.map((pl): JSX.Element => (
                                     <PlaylistCard
                                         key={pl.publicId}
@@ -799,7 +845,7 @@ export function LibraryLists({
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
-                                <NewPlaylistButton variant="card" />
+                                {leading("card")}
                                 {filtered.playlists.map((pl): JSX.Element => (
                                     <PlaylistCard
                                         key={pl.publicId}
@@ -814,7 +860,7 @@ export function LibraryLists({
             {/* ── SONGS tab ─────────────────────────────────────────────── */}
             {activeType === EContentType.Songs &&
                 !searching &&
-                (filtered.songs.length === 0 ? (
+                (filtered.songs.length + folders.length === 0 ? (
                     <EmptyState message={$vocabulary.NO_SONGS} />
                 ) : (
                     <>
@@ -829,18 +875,21 @@ export function LibraryLists({
                         />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
+                                {folderCards}
                                 {songs.map((s): JSX.Element => (
                                     <SongRow key={s.publicId} song={s} />
                                 ))}
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
+                                {folderCards}
                                 {songs.map((s): JSX.Element => (
                                     <SongCard key={s.publicId} song={s} />
                                 ))}
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
+                                {folderCards}
                                 {songs.map((s): JSX.Element => (
                                     <SongCard key={s.publicId} song={s} />
                                 ))}
@@ -852,7 +901,7 @@ export function LibraryLists({
 
             {/* ── VIDEOS tab ────────────────────────────────────────────── */}
             {activeType === EContentType.Videos &&
-                (filtered.videos.length === 0 ? (
+                (filtered.videos.length + folders.length === 0 ? (
                     <EmptyState message={$vocabulary.NO_VIDEOS} />
                 ) : (
                     <>
@@ -867,18 +916,21 @@ export function LibraryLists({
                         />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
+                                {folderCards}
                                 {videos.map((v): JSX.Element => (
                                     <VideoRow key={v.publicId} video={v} />
                                 ))}
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
+                                {folderCards}
                                 {videos.map((v): JSX.Element => (
                                     <VideoCard key={v.publicId} video={v} />
                                 ))}
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
+                                {folderCards}
                                 {videos.map((v): JSX.Element => (
                                     <VideoCard key={v.publicId} video={v} />
                                 ))}
@@ -890,7 +942,7 @@ export function LibraryLists({
 
             {/* ── STATIONS tab ──────────────────────────────────────────── */}
             {activeType === EContentType.Stations &&
-                (filtered.stations.length === 0 ? (
+                (filtered.stations.length + folders.length === 0 ? (
                     <EmptyState message={$vocabulary.NO_STATIONS} />
                 ) : (
                     <>
@@ -899,6 +951,7 @@ export function LibraryLists({
                         />
                         {viewMode === EViewMode.List ? (
                             <div className={CHIP_GRID_CLASS}>
+                                {folderCards}
                                 {filtered.stations.map((st): JSX.Element => (
                                     <StationRow
                                         key={st.publicId}
@@ -908,6 +961,7 @@ export function LibraryLists({
                             </div>
                         ) : viewMode === EViewMode.Masonry ? (
                             <div className="masonry-grid px-4 pt-4 pb-4">
+                                {folderCards}
                                 {filtered.stations.map((st): JSX.Element => (
                                     <StationCard
                                         key={st.publicId}
@@ -917,6 +971,7 @@ export function LibraryLists({
                             </div>
                         ) : (
                             <div className={GRID_CLASS}>
+                                {folderCards}
                                 {filtered.stations.map((st): JSX.Element => (
                                     <StationCard
                                         key={st.publicId}

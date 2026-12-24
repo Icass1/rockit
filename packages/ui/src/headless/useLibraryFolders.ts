@@ -1,4 +1,10 @@
-import { useRef, useState } from "react";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import type {
     BaseHttp,
     HttpResult,
@@ -7,19 +13,37 @@ import type {
     LibraryMediasResponse,
 } from "@rockit/shared";
 
-type LibraryFoldersState = {
+export type LibraryFoldersState = {
     folders: LibraryFolderResponse[];
     /** The folder of each media, by public id. Media at the top level are left out. */
     locations: Readonly<Record<string, string>>;
 };
 
-// Changes made to a loaded library, kept with it so that coming back to a screen
-// that still holds the same response does not bring the old folders back.
-const states = new WeakMap<LibraryMediasResponse, LibraryFoldersState>();
+type LatestFolders = {
+    state: LibraryFoldersState;
+    /** The loaded libraries that `state` is at least as recent as. */
+    libraries: WeakSet<LibraryMediasResponse>;
+};
 
-function stateOf(library: LibraryMediasResponse): LibraryFoldersState {
-    const known = states.get(library);
-    if (known) return known;
+// The library and each folder are separate pages holding their own response. They
+// share the folders of the newest one, with the changes made since, so that going
+// back to a page does not bring the old folders back.
+let latest: LatestFolders | undefined;
+const listeners = new Set<() => void>();
+
+function setLatest(library: LibraryMediasResponse, state: LibraryFoldersState) {
+    const libraries = latest?.libraries ?? new WeakSet();
+    libraries.add(library);
+    latest = { state, libraries };
+    for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+function loadedState(library: LibraryMediasResponse): LibraryFoldersState {
     const locations: Record<string, string> = {};
     for (const { item, folderPublicId } of [
         ...library.albums,
@@ -29,9 +53,7 @@ function stateOf(library: LibraryMediasResponse): LibraryFoldersState {
         ...library.stations,
     ])
         if (folderPublicId) locations[item.publicId] = folderPublicId;
-    const state = { folders: library.folders, locations };
-    states.set(library, state);
-    return state;
+    return { folders: library.folders, locations };
 }
 
 function withLocation(
@@ -56,59 +78,53 @@ export function useLibraryFolders(
     >,
     library?: LibraryMediasResponse
 ) {
-    const pending = useRef<LibraryMediasResponse | undefined>(undefined);
-    const [status, setStatus] = useState<{
-        library?: LibraryMediasResponse;
-        saving: boolean;
-        error: boolean;
-    }>({ saving: false, error: false });
-    const current = status.library === library ? status : undefined;
-    // Rendered from React state: a compiled component does not see the map change.
-    const [changed, setChanged] = useState<{
-        library: LibraryMediasResponse;
-        state: LibraryFoldersState;
-    }>();
+    const shared = useSyncExternalStore(
+        subscribe,
+        () => latest,
+        () => undefined
+    );
+    const loaded = useMemo(() => library && loadedState(library), [library]);
+    const queue = useRef<Promise<unknown>>(Promise.resolve());
+    const [pending, setPending] = useState(0);
+    useEffect(() => {
+        if (library && loaded && !latest?.libraries.has(library))
+            setLatest(library, loaded);
+    }, [library, loaded]);
 
     function change(
         target: LibraryMediasResponse,
         apply: (state: LibraryFoldersState) => LibraryFoldersState
     ): void {
-        const state = apply(stateOf(target));
-        states.set(target, state);
-        setChanged({ library: target, state });
+        setLatest(target, apply(latest?.state ?? loadedState(target)));
     }
 
+    // Changes run one after another, so quick moves are never dropped.
     async function run<T>(
         request: () => Promise<HttpResult<T>>,
         apply: (state: LibraryFoldersState, result: T) => LibraryFoldersState
     ): Promise<boolean> {
-        if (!library || pending.current === library) return false;
-        pending.current = library;
-        setStatus({ library, saving: true, error: false });
-        let saved = false;
-        try {
-            const response = await request();
-            if (response.isOk()) {
+        if (!library) return false;
+        setPending((count) => count + 1);
+        const saved = queue.current.then(async () => {
+            try {
+                const response = await request();
+                if (!response.isOk()) return false;
                 change(library, (state) => apply(state, response.result));
-                saved = true;
+                return true;
+            } catch {
+                return false;
+            } finally {
+                setPending((count) => count - 1);
             }
-        } catch {
-            // Reported below like any other failed change.
-        }
-        if (pending.current === library) {
-            pending.current = undefined;
-            setStatus({ library, saving: false, error: !saved });
-        }
+        });
+        queue.current = saved;
         return saved;
     }
 
     return {
         state:
-            changed && changed.library === library
-                ? changed.state
-                : library && stateOf(library),
-        saving: current?.saving ?? false,
-        error: current?.error ?? false,
+            library && shared?.libraries.has(library) ? shared.state : loaded,
+        saving: pending > 0,
         createFolder: (folder: LibraryFolderRequest) =>
             run(
                 () => http.createLibraryFolder(folder),
@@ -122,13 +138,18 @@ export function useLibraryFolders(
             change: Partial<LibraryFolderRequest>
         ) =>
             run(
-                () =>
-                    http.updateLibraryFolder(folder.publicId, {
-                        name: folder.name,
-                        parentPublicId: folder.parentPublicId,
-                        color: folder.color,
+                () => {
+                    const { name, parentPublicId, color } =
+                        latest?.state.folders.find(
+                            (item) => item.publicId === folder.publicId
+                        ) ?? folder;
+                    return http.updateLibraryFolder(folder.publicId, {
+                        name,
+                        parentPublicId,
+                        color,
                         ...change,
-                    }),
+                    });
+                },
                 (state, updated) => ({
                     ...state,
                     folders: state.folders.map((item) =>

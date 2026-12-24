@@ -1,8 +1,8 @@
 import type { LibraryMediasResponse, UserStatsV2Response } from "@/dto";
-import type { LibraryFoldersControl } from "@rockit/ui/headless/useLibraryFolders";
 import { EContentType } from "@/models/enums/contentType";
 import { EFilterMode } from "@/models/enums/filterMode";
 import { EViewMode } from "@/models/enums/viewMode";
+import type { IUseLibraryDataReturn } from "@/models/interfaces/useLibraryData";
 
 export interface ILibraryInitialData {
     username: string;
@@ -16,5 +16,5 @@ export interface ILibraryListsProps {
     searchQuery: string;
     activeType: EContentType;
     viewMode: EViewMode;
-    folders: LibraryFoldersControl;
+    library: IUseLibraryDataReturn;
 }

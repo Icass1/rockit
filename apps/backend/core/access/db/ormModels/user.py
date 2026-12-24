@@ -29,9 +29,7 @@ class UserRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdated, T
     __tablename__ = "user"
     __table_args__ = (
         CheckConstraint("theme IN ('dark', 'light', 'system')", name="user_theme_check"),
-        CheckConstraint(
-            "library_view IN ('masonry', 'grid', 'folders')", name="user_library_view_check"
-        ),
+        CheckConstraint("library_view IN ('masonry', 'grid')", name="user_library_view_check"),
         CheckConstraint(
             "library_sort IN ('default', 'asc', 'desc', 'recent')", name="user_library_sort_check"
         ),

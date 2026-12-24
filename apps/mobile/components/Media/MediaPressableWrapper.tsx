@@ -32,6 +32,7 @@ import {
     Download,
     ExternalLink,
     FileArchive,
+    FolderInput,
     Globe,
     HardDriveDownload,
     Heart,
@@ -67,6 +68,7 @@ import { useTypedRouter } from "@/lib/useTypedRouter";
 import { useVocabulary } from "@/lib/vocabulary";
 import { webSocketManager } from "@/lib/webSocketManager";
 import EditMetadataModal from "@/components/EditMetadata/EditMetadataModal";
+import { useLibraryFoldersContext } from "@/components/Library/LibraryFoldersContext";
 import {
     canSelectForZip,
     useLibrarySelection,
@@ -100,6 +102,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     onPress,
 }: MediaCardProps) {
     const selection = useLibrarySelection();
+    const libraryFolders = useLibraryFoldersContext();
     const exportDownload = useExportDownload();
     const theme = useDesignTheme();
     const { show, hide } = useContextMenu();
@@ -296,6 +299,23 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                         });
                     },
                 });
+            }
+            if (!isSearchResult(media)) {
+                const item = {
+                    kind: "media" as const,
+                    publicId: media.publicId,
+                    name: media.name,
+                };
+                if (libraryFolders?.canMove(item))
+                    options.push({
+                        label: vocabulary.LIBRARY_MOVE_TO_FOLDER,
+                        icon: FolderInput,
+                        showArrow: true,
+                        onPress: () =>
+                            libraryFolders.showDestinations(item, () =>
+                                show(buildMainMenu(media))
+                            ),
+                    });
             }
             if (selection && !isSearchResult(media) && canSelectForZip(media))
                 options.push({
@@ -754,6 +774,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             listPublicId,
             vocabulary,
             selection,
+            libraryFolders,
             exportDownload,
             router,
             sources,

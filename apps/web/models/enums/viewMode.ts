@@ -3,5 +3,4 @@ export enum EViewMode {
     List,
     Map,
     Masonry,
-    Folders,
 }

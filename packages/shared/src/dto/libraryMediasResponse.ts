@@ -7,6 +7,7 @@ import { BasePlaylistWithoutMediasResponseSchema } from "./basePlaylistWithoutMe
 import { BaseSongWithAlbumResponseSchema } from "./baseSongWithAlbumResponse";
 import { BaseStationResponseSchema } from "./baseStationResponse";
 import { BaseVideoResponseSchema } from "./baseVideoResponse";
+import { LibraryFolderResponseSchema } from "./libraryFolderResponse";
 import { LibraryResponseItemSchema } from "./libraryResponseItem";
 
 export const LibraryMediasResponseSchema = z.object({
@@ -62,6 +63,7 @@ export const LibraryMediasResponseSchema = z.object({
                 ]),
             })
     ),
+    folders: z.array(z.lazy(() => LibraryFolderResponseSchema)).default([]),
 });
 
 export type LibraryMediasResponse = z.infer<typeof LibraryMediasResponseSchema>;

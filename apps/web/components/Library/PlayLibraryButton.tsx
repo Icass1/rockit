@@ -4,11 +4,17 @@ import { LoaderCircle, Pause, Shuffle } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
-export default function PlayLibraryButton(): JSX.Element {
+/** Plays the whole library, or one folder with everything inside it. */
+export default function PlayLibraryButton({
+    folderId,
+}: {
+    folderId?: string;
+}): JSX.Element {
+    const list = folderId ? "folder:" + folderId : "library";
     const $vocabulary = useVocabulary();
     const loading = useStore(rockIt.libraryPlaybackManager.loadingAtom);
     const playingLibrary =
-        useStore(rockIt.queueManager.currentListAtom) === "library";
+        useStore(rockIt.queueManager.currentListAtom) === list;
     const $playing = useStore(rockIt.mediaPlayerManager.playingAtom);
 
     const canPause = playingLibrary && $playing;
@@ -17,7 +23,7 @@ export default function PlayLibraryButton(): JSX.Element {
     const handleClick = (): void => {
         if (playingLibrary && $playing) rockIt.mediaPlayerManager.pause();
         else if (playingLibrary) rockIt.mediaPlayerManager.play();
-        else void rockIt.libraryPlaybackManager.playAsync();
+        else void rockIt.libraryPlaybackManager.playAsync(list, folderId);
     };
 
     return (

@@ -13,7 +13,7 @@ from core.enums.queueTypeEnum import QueueTypeEnum
 from core.enums.repeatModeEnum import RepeatModeEnum
 from core.framework.media.image import Image
 from core.framework.notification import Notification
-from core.framework.user.libraryOrganization import LibraryOrganization
+from core.framework.user.libraryFolders import LibraryFolders
 from core.framework.user.profileImage import (
     MAX_PROFILE_IMAGE_BYTES,
     upload_profile_image_async,
@@ -22,13 +22,15 @@ from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.insertQueueItemsRequest import InsertQueueItemsRequest
+from core.requests.libraryFolderRequest import LibraryFolderRequest
 from core.requests.likeMediaRequest import LikeMediaRequest
+from core.requests.moveLibraryMediaRequest import MoveLibraryMediaRequest
 from core.requests.moveQueueItemRequest import MoveQueueItemRequest
 from core.requests.notificationRequests import UpdateNotificationSubscriptionsRequest
 from core.requests.updateCrossfadeRequest import UpdateCrossfadeRequest
 from core.requests.updateDownloadSettingsRequest import UpdateDownloadSettingsRequest
 from core.requests.updateLangRequest import UpdateLangRequest
-from core.requests.updateLibraryOrganizationRequest import UpdateLibraryOrganizationRequest
+from core.requests.updateLibraryPreferencesRequest import UpdateLibraryPreferencesRequest
 from core.requests.updateListeningHeatmapRequest import UpdateListeningHeatmapRequest
 from core.requests.updateLoudnessNormalizationRequest import (
     UpdateLoudnessNormalizationRequest,
@@ -47,10 +49,10 @@ from core.responses.basePlaylistWithoutMediasResponse import (
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
+from core.responses.libraryFolderResponse import LibraryFolderResponse
 from core.responses.libraryMediasResponse import (
     LibraryMediasResponse,
 )
-from core.responses.libraryOrganizationResponse import LibraryOrganizationResponse
 from core.responses.likedMediaResponse import LikedMediaResponse
 from core.responses.notificationResponses import (
     NotificationEventResponse,
@@ -207,6 +209,9 @@ async def get_session(request: Request) -> SessionResponse:
         mobileStartInLibrary=a_result_user.result().mobile_start_in_library,
         autoAddToLibrary=a_result_user.result().auto_add_downloads_to_library,
         theme=a_result_user.result().theme,
+        libraryView=a_result_user.result().library_view,
+        librarySort=a_result_user.result().library_sort,
+        libraryFilter=a_result_user.result().library_filter,
     )
 
 
@@ -390,39 +395,88 @@ async def move_queue_item(
     return OkResponse()
 
 
-@router.get("/library/organization")
-async def get_library_organization(request: Request) -> LibraryOrganizationResponse:
+@router.post("/library/folders")
+async def create_library_folder(
+    request: Request, payload: LibraryFolderRequest
+) -> LibraryFolderResponse:
+    """Create a folder in the authenticated user's library."""
     user = AuthMiddleware.get_current_user(request=request)
     if user.is_not_ok():
-        logger.warning("Cannot read library organization: %s", user.info())
+        logger.error("Cannot identify library folder owner: %s", user.info())
         raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-    result = await LibraryOrganization.get(
+    result = await LibraryFolders.create_folder_async(
         session=DBSessionMiddleware.get_session(request=request),
         user_id=user.result().id,
+        name=payload.name,
+        parent_public_id=payload.parentPublicId,
+        color=payload.color,
     )
     if result.is_not_ok():
-        logger.warning("Cannot read library organization: %s", result.info())
+        logger.error("Cannot create library folder: %s", result.info())
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return result.result()
 
 
-@router.patch("/library/organization")
-async def save_library_organization(
-    request: Request, payload: UpdateLibraryOrganizationRequest
-) -> LibraryOrganizationResponse:
+@router.patch("/library/folders/{folder_public_id}")
+async def update_library_folder(
+    request: Request, folder_public_id: str, payload: LibraryFolderRequest
+) -> LibraryFolderResponse:
+    """Rename, recolour or move a folder of the authenticated user's library."""
     user = AuthMiddleware.get_current_user(request=request)
     if user.is_not_ok():
-        logger.warning("Cannot save library organization: %s", user.info())
+        logger.error("Cannot identify library folder owner: %s", user.info())
         raise HTTPException(status_code=user.get_http_code(), detail=user.message())
-    result = await LibraryOrganization.save(
+    result = await LibraryFolders.update_folder_async(
         session=DBSessionMiddleware.get_session(request=request),
         user_id=user.result().id,
-        state=payload,
+        public_id=folder_public_id,
+        name=payload.name,
+        parent_public_id=payload.parentPublicId,
+        color=payload.color,
     )
     if result.is_not_ok():
-        logger.warning("Cannot save library organization: %s", result.info())
+        logger.error("Cannot update library folder: %s", result.info())
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return result.result()
+
+
+@router.delete("/library/folders/{folder_public_id}")
+async def delete_library_folder(request: Request, folder_public_id: str) -> OkResponse:
+    """Delete an empty folder of the authenticated user's library."""
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.error("Cannot identify library folder owner: %s", user.info())
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await LibraryFolders.delete_folder_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user.result().id,
+        public_id=folder_public_id,
+    )
+    if result.is_not_ok():
+        logger.error("Cannot delete library folder: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
+
+
+@router.patch("/library/media/{media_public_id}/folder")
+async def move_library_media(
+    request: Request, media_public_id: str, payload: MoveLibraryMediaRequest
+) -> OkResponse:
+    """Move a saved media to a folder, or to the library's top level."""
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.error("Cannot identify library media owner: %s", user.info())
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await LibraryFolders.move_media_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user.result().id,
+        media_public_id=media_public_id,
+        folder_public_id=payload.folderPublicId,
+    )
+    if result.is_not_ok():
+        logger.error("Cannot move library media: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
 
 
 @router.get(path="/library/medias")
@@ -430,7 +484,7 @@ async def save_library_organization(
 async def get_user_library_medias(
     request: Request,
 ) -> LibraryMediasResponse:
-    """Get all albums in the user's library."""
+    """Get everything in the user's library, with its folders."""
 
     session: AsyncSession = DBSessionMiddleware.get_session(request)
 
@@ -451,6 +505,13 @@ async def get_user_library_medias(
             status_code=a_result_library_media.get_http_code(),
             detail=a_result_library_media.message(),
         )
+
+    folders = await LibraryFolders.get_folders_async(
+        session=session, user_id=a_result_user.result().id
+    )
+    if folders.is_not_ok():
+        logger.error("Error getting library folders. %s", folders.info())
+        raise HTTPException(status_code=folders.get_http_code(), detail=folders.message())
 
     library_media = a_result_library_media.result() or []
 
@@ -482,6 +543,7 @@ async def get_user_library_medias(
         videos=videos,
         stations=stations,
         shared=[],
+        folders=folders.result(),
     )
 
 
@@ -758,6 +820,28 @@ async def update_loudness_normalization(
     )
     if result.is_not_ok():
         logger.error("Cannot save loudness preference: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
+
+
+@router.post("/library-preferences")
+async def update_library_preferences(
+    request: Request, payload: UpdateLibraryPreferencesRequest
+) -> OkResponse:
+    """Persist how the authenticated user's library screen is shown."""
+    current_user = AuthMiddleware.get_current_user(request=request)
+    if current_user.is_not_ok():
+        logger.error("Cannot identify library preferences owner: %s", current_user.info())
+        raise HTTPException(status_code=current_user.get_http_code(), detail=current_user.message())
+    result = await User.update_library_preferences_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=current_user.result().id,
+        view=payload.view,
+        sort=payload.sort,
+        filter=payload.filter,
+    )
+    if result.is_not_ok():
+        logger.error("Cannot save library preferences: %s", result.info())
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return OkResponse()
 

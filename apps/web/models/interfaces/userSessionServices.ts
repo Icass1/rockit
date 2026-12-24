@@ -17,6 +17,7 @@ export interface UserSessionServices {
         | "updateListeningHeatmap"
         | "updateLoudnessNormalization"
         | "updateLang"
+        | "updateLibraryPreferences"
         | "updateTheme"
     >;
     webSocketManager: Pick<
@@ -42,7 +43,13 @@ export interface UserSessionServices {
 }
 
 export type UserPreferenceMutation =
-    "profile" | "download" | "heatmap" | "loudness" | "language" | "theme";
+    | "profile"
+    | "download"
+    | "heatmap"
+    | "loudness"
+    | "language"
+    | "theme"
+    | "library";
 export type UserSessionPatch = Partial<
     Pick<
         SessionResponse,
@@ -51,5 +58,8 @@ export type UserSessionPatch = Partial<
         | "showListeningHeatmap"
         | "normalizeLoudness"
         | "theme"
+        | "libraryView"
+        | "librarySort"
+        | "libraryFilter"
     >
 >;

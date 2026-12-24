@@ -1433,21 +1433,24 @@ test("shuffle switches a server queue only after the new order is saved", async 
 test("Folder playback includes descendants once and skips unrelated collections", async () => {
     const e = setup();
     const manager = new e.context.fixture.LibraryPlaybackManager();
-    const state = {
-        folders: [
-            { id: "nested", parentId: "child" },
-            { id: "child", parentId: "root" },
-        ],
-        locations: { one: "root", album: "nested", other: "outside" },
-    };
-    manager.toggleFolder("root", state);
+    manager.toggleFolder("root");
     e.take("getUserLibraryMedias").resolve(
         ok({
-            songs: [{ item: song("one") }, { item: song("outside") }],
+            folders: [
+                { publicId: "nested", parentPublicId: "child" },
+                { publicId: "child", parentPublicId: "root" },
+                { publicId: "outside", parentPublicId: null },
+            ],
+            songs: [
+                { item: song("one"), folderPublicId: "root" },
+                { item: song("loose"), folderPublicId: null },
+            ],
             videos: [],
             stations: [],
-            albums: [{ item: { publicId: "album" } }],
-            playlists: [{ item: { publicId: "other" } }],
+            albums: [{ item: { publicId: "album" }, folderPublicId: "nested" }],
+            playlists: [
+                { item: { publicId: "other" }, folderPublicId: "outside" },
+            ],
         })
     );
     await flush();
@@ -1467,7 +1470,7 @@ test("Folder playback includes descendants once and skips unrelated collections"
     e.runtime.mediaPlayerManager.togglePlayPauseOrSetMedia = () => {
         toggled = true;
     };
-    manager.toggleFolder("root", state);
+    manager.toggleFolder("root");
     assert.equal(toggled, true);
 });
 

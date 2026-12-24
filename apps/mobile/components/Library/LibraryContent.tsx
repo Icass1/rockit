@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { isSearchResult, type TMedia } from "@rockit/shared";
+import {
+    isSearchResult,
+    type LibraryFolderResponse,
+    type TMedia,
+} from "@rockit/shared";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import {
     FlatList,
@@ -9,23 +13,32 @@ import {
     View,
 } from "react-native";
 import { useVocabulary } from "@/lib/vocabulary";
+import LibraryFolderCard from "@/components/Library/LibraryFolderCard";
 import MediaCard from "@/components/Media/MediaCard";
 
 interface LibraryContentProps {
     extraData?: unknown;
     header?: ReactNode;
     footer?: ReactNode;
+    /** Listed before the media, as cards of the same size. */
+    folders: readonly LibraryFolderResponse[];
     items: TMedia[];
     mosaic?: boolean;
-    renderMedia?: (item: TMedia) => ReactNode;
+}
+
+type LibraryEntry = LibraryFolderResponse | TMedia;
+
+function entryKey(entry: LibraryEntry): string {
+    if (!("type" in entry)) return `folder-${entry.publicId}`;
+    return `${entry.type}-${isSearchResult(entry) ? entry.providerUrl : entry.publicId}`;
 }
 
 export default function LibraryContent({
     header,
     extraData,
     footer,
+    folders,
     items,
-    renderMedia,
     mosaic = false,
 }: LibraryContentProps) {
     const styles = useThemedStyles(createStyles);
@@ -42,20 +55,21 @@ export default function LibraryContent({
     const { vocabulary } = useVocabulary();
 
     const rows = useMemo(() => {
-        const result: TMedia[][] = [];
-        for (let index = 0; index < items.length; index += columns)
-            result.push(items.slice(index, index + columns));
+        const entries = [...folders, ...items];
+        const result: LibraryEntry[][] = [];
+        for (let index = 0; index < entries.length; index += columns)
+            result.push(entries.slice(index, index + columns));
         return result;
-    }, [items, columns]);
+    }, [folders, items, columns]);
 
     const renderItem = useCallback(
-        ({ item, index }: { item: TMedia[]; index: number }) => {
+        ({ item, index }: { item: LibraryEntry[]; index: number }) => {
             return (
                 <View style={styles.gridRow}>
-                    {item.map((media, column) => (
+                    {item.map((entry, column) => (
                         <View
                             testID="library-grid-item"
-                            key={`${media.type}-${isSearchResult(media) ? media.providerUrl : media.publicId}`}
+                            key={entryKey(entry)}
                             style={[
                                 styles.gridItemWrapper,
                                 {
@@ -63,22 +77,22 @@ export default function LibraryContent({
                                 },
                             ]}
                         >
-                            {renderMedia ? (
-                                renderMedia(media)
+                            {"type" in entry ? (
+                                <MediaCard media={entry} />
                             ) : (
-                                <MediaCard media={media} />
+                                <LibraryFolderCard folder={entry} />
                             )}
                         </View>
                     ))}
                 </View>
             );
         },
-        [styles, columns, renderMedia, mosaic]
+        [styles, columns, mosaic]
     );
 
     const keyExtractor = useCallback(
-        (item: TMedia[], index: number) =>
-            `${item[0].type}-${isSearchResult(item[0]) ? item[0].providerUrl : item[0].publicId}-${index}`,
+        (item: LibraryEntry[], index: number) =>
+            `${entryKey(item[0])}-${index}`,
         []
     );
 

@@ -118,6 +118,12 @@ from core.access.db.ormModels.streakForgivenDay import (
     StreakForgivenDayRow as StreakForgivenDayRow,
 )
 from core.access.db.ormModels.user import UserRow as UserRow
+from core.access.db.ormModels.user_library_folder import (
+    UserLibraryFolderRow as UserLibraryFolderRow,
+)
+from core.access.db.ormModels.user_library_folder_media import (
+    UserLibraryFolderMediaRow as UserLibraryFolderMediaRow,
+)
 from core.access.db.ormModels.user_library_media import (
     UserLibraryMediaRow as UserLibraryMediaRow,
 )

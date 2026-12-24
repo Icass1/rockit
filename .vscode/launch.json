@@ -20,7 +20,7 @@
             "console": "integratedTerminal"
         },
         {
-            "name": "Web (Next.js)",
+            "name": "Web (Dev)",
             "type": "node",
             "request": "launch",
             "cwd": "${workspaceFolder}/apps/web",
@@ -42,6 +42,13 @@
             },
             "restart": true,
             "webRoot": "${workspaceFolder}/apps/web"
+        },
+        {
+            "name": "Web (Production)",
+            "type": "node-terminal",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/apps/web",
+            "command": "pnpm next build && rm -rf .next/standalone/apps/web/public .next/standalone/apps/web/.next/static && cp -r public .next/standalone/apps/web/public && cp -r .next/static .next/standalone/apps/web/.next/static && node .next/standalone/apps/web/server.js"
         },
         {
             "name": "Mobile Web (Expo)",
@@ -79,14 +86,19 @@
             "name": "Backend + Web + Mobile",
             "configurations": [
                 "Backend (uvicorn)",
-                "Web (Next.js)",
+                "Web (Dev)",
                 "Mobile Web (Expo)"
             ],
             "stopAll": true
         },
         {
             "name": "Backend + Web",
-            "configurations": ["Backend (uvicorn)", "Web (Next.js)"],
+            "configurations": ["Backend (uvicorn)", "Web (Dev)"],
+            "stopAll": true
+        },
+        {
+            "name": "Backend + Web (Prod)",
+            "configurations": ["Backend (uvicorn)", "Web (Production)"],
             "stopAll": true
         },
         {

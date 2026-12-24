@@ -31,6 +31,9 @@ def test_session_includes_saved_download_preference(
         normalize_loudness=not enabled,
         mobile_start_in_library=enabled,
         theme="dark",
+        library_view="grid",
+        library_sort="recent",
+        library_filter="songs",
         auto_add_downloads_to_library=enabled,
     )
     monkeypatch.setattr(
@@ -45,6 +48,9 @@ def test_session_includes_saved_download_preference(
     assert response.json()["autoAddToLibrary"] is enabled
     assert response.json()["normalizeLoudness"] is (not enabled)
     assert response.json()["mobileStartInLibrary"] is enabled
+    assert response.json()["libraryView"] == "grid"
+    assert response.json()["librarySort"] == "recent"
+    assert response.json()["libraryFilter"] == "songs"
     assert response.json()["username"] == "listener"
 
 

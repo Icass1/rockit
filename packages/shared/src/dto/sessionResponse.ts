@@ -10,6 +10,29 @@ export const SessionResponseSchema = z.object({
     theme: z
         .union([z.literal("dark"), z.literal("light"), z.literal("system")])
         .default("dark"),
+    libraryView: z
+        .union([z.literal("masonry"), z.literal("grid")])
+        .default("masonry"),
+    librarySort: z
+        .union([
+            z.literal("default"),
+            z.literal("asc"),
+            z.literal("desc"),
+            z.literal("recent"),
+        ])
+        .default("default"),
+    libraryFilter: z
+        .union([
+            z.literal("all"),
+            z.literal("albums"),
+            z.literal("playlists"),
+            z.literal("songs"),
+            z.literal("videos"),
+            z.literal("stations"),
+            z.literal("shared"),
+            z.literal("offline"),
+        ])
+        .default("all"),
     username: z.string(),
     image: z.string(),
     admin: z.boolean(),

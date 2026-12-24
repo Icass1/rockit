@@ -5,12 +5,14 @@ import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
 
-export default function PlayLibraryButton() {
+/** Plays the whole library, or one folder with everything inside it. */
+export default function PlayLibraryButton({ folderId }: { folderId?: string }) {
+    const list = folderId ? "folder:" + folderId : "library";
     const styles = useThemedStyles(createStyles);
     const { vocabulary } = useVocabulary();
     const { libraryPlaybackManager, mediaPlayerManager, queueManager } = rockIt;
     const loading = useStore(libraryPlaybackManager.loadingAtom);
-    const playingLibrary = useStore(queueManager.currentListAtom) === "library";
+    const playingLibrary = useStore(queueManager.currentListAtom) === list;
     const playing = useStore(mediaPlayerManager.playingAtom);
     const canPause = playingLibrary && playing;
     const Icon = canPause ? Pause : Shuffle;
@@ -26,7 +28,7 @@ export default function PlayLibraryButton() {
             onPress={() => {
                 if (canPause) mediaPlayerManager.pause();
                 else if (playingLibrary) mediaPlayerManager.play();
-                else void libraryPlaybackManager.playAsync();
+                else void libraryPlaybackManager.playAsync(list, folderId);
             }}
             style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >

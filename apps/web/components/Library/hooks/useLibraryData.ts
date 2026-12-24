@@ -262,6 +262,7 @@ export function useLibraryData({
         ...filtered,
         librarySongIds: libraryData?.songs.map((song) => song.publicId) ?? [],
         filtered,
+        all: libraryData ?? EMPTY,
     };
 
     return result;

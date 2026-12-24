@@ -400,6 +400,10 @@ export {
 } from "./leaderboardResponse";
 export { LevelConfigSchema, type LevelConfig } from "./levelConfig";
 export {
+    LibraryFolderRequestSchema,
+    type LibraryFolderRequest,
+} from "./libraryFolderRequest";
+export {
     LibraryFolderResponseSchema,
     type LibraryFolderResponse,
 } from "./libraryFolderResponse";
@@ -415,10 +419,6 @@ export {
     LibraryMediasResponseSchema,
     type LibraryMediasResponse,
 } from "./libraryMediasResponse";
-export {
-    LibraryOrganizationResponseSchema,
-    type LibraryOrganizationResponse,
-} from "./libraryOrganizationResponse";
 export {
     LibraryResponseItemSchema,
     type LibraryResponseItem,
@@ -534,6 +534,10 @@ export {
     MetadataResponseSchema,
     type MetadataResponse,
 } from "./metadataResponse";
+export {
+    MoveLibraryMediaRequestSchema,
+    type MoveLibraryMediaRequest,
+} from "./moveLibraryMediaRequest";
 export {
     MoveQueueItemRequestSchema,
     type MoveQueueItemRequest,
@@ -973,9 +977,9 @@ export {
     type UpdateLangRequest,
 } from "./updateLangRequest";
 export {
-    UpdateLibraryOrganizationRequestSchema,
-    type UpdateLibraryOrganizationRequest,
-} from "./updateLibraryOrganizationRequest";
+    UpdateLibraryPreferencesRequestSchema,
+    type UpdateLibraryPreferencesRequest,
+} from "./updateLibraryPreferencesRequest";
 export {
     UpdateListeningHeatmapRequestSchema,
     type UpdateListeningHeatmapRequest,
@@ -1112,7 +1116,10 @@ export {
     type YoutubeVideoResponse,
 } from "./youtubeVideoResponse";
 export { HomeMixPeriodSchema, type HomeMixPeriod } from "./homeMixPeriod";
+export { LibraryFilterSchema, type LibraryFilter } from "./libraryFilter";
 export { LibrarySongSortSchema, type LibrarySongSort } from "./librarySongSort";
+export { LibrarySortSchema, type LibrarySort } from "./librarySort";
+export { LibraryViewSchema, type LibraryView } from "./libraryView";
 export {
     ListeningBadgeLeagueSchema,
     type ListeningBadgeLeague,

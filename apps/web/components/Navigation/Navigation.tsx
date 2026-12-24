@@ -17,6 +17,7 @@ import {
     Users,
 } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
+import { libraryFolderIdFromPath } from "@/lib/utils/libraryFolderUrl";
 import NavigationPins from "@/components/Navigation/NavigationPins";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
@@ -24,7 +25,11 @@ export default function Navigation(): JSX.Element {
     const [open, setOpen] = useState(false);
     const hoverTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     const $vocabulary = useVocabulary();
-    const activePage = usePathname();
+    const pathname = usePathname();
+    // Folder pages belong to the library.
+    const activePage = libraryFolderIdFromPath(pathname)
+        ? "/library"
+        : pathname;
     const $admin = useStore(rockIt.userManager.admin);
 
     const handleMouseEnter = (): void => {

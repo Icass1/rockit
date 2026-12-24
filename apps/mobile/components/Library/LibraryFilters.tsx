@@ -6,11 +6,14 @@ import { useVocabulary } from "@/lib/vocabulary";
 interface LibraryFiltersProps {
     activeType: ELibraryActiveType;
     onTypeChange: (type: ELibraryActiveType) => void;
+    /** Shared and offline media are not kept in folders. */
+    inFolder?: boolean;
 }
 
 export default function LibraryFilters({
     activeType,
     onTypeChange,
+    inFolder = false,
 }: LibraryFiltersProps) {
     const styles = useThemedStyles(createStyles);
     const { vocabulary } = useVocabulary();
@@ -25,6 +28,13 @@ export default function LibraryFilters({
         { key: ELibraryActiveType.Stations, label: vocabulary.RADIO_STATIONS },
         { key: ELibraryActiveType.Shared, label: vocabulary.SHARED_2_YOU },
     ];
+    const visible = inFolder
+        ? TABS.filter(
+              ({ key }) =>
+                  key !== ELibraryActiveType.Shared &&
+                  key !== ELibraryActiveType.Offline
+          )
+        : TABS;
 
     return (
         <View style={styles.container}>
@@ -33,7 +43,7 @@ export default function LibraryFilters({
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.scrollContent}
             >
-                {TABS.map((tab) => (
+                {visible.map((tab) => (
                     <Pressable
                         key={tab.key}
                         style={[

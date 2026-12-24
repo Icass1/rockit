@@ -42,6 +42,13 @@ export async function createFixtureBackend(port = 0) {
     let sentShares: dto.SharedMediaItem[] = [];
     let theme = "dark";
     let mobileStartInLibrary = false;
+    let libraryPreferences: dto.UpdateLibraryPreferencesRequest = {
+        view: "masonry",
+        sort: "default",
+        filter: "all",
+    };
+    let folders: dto.LibraryFolderResponse[] = [];
+    let mediaFolders: Record<string, string | null> = {};
     let likedMedia = new Set<string>();
     let lang = "en";
     let volume = 1;
@@ -123,6 +130,9 @@ export async function createFixtureBackend(port = 0) {
         volume,
         theme,
         mobileStartInLibrary,
+        libraryView: libraryPreferences.view,
+        librarySort: libraryPreferences.sort,
+        libraryFilter: libraryPreferences.filter,
         showListeningHeatmap: true,
         autoAddToLibrary: false,
     });
@@ -221,6 +231,13 @@ export async function createFixtureBackend(port = 0) {
             currentQueueMediaId = null;
             theme = "dark";
             mobileStartInLibrary = false;
+            libraryPreferences = {
+                view: "masonry",
+                sort: "default",
+                filter: "all",
+            };
+            folders = [];
+            mediaFolders = {};
             likedMedia = new Set();
             lang = "en";
             volume = 1;
@@ -860,6 +877,16 @@ export async function createFixtureBackend(port = 0) {
                 dto.UpdateCrossfadeRequestSchema.parse(body);
                 return send({}, dto.OkResponseSchema);
             }
+            const moved = /^\/user\/library\/media\/([^/]+)\/folder$/.exec(
+                path
+            );
+            if (moved) {
+                mediaFolders[moved[1]] =
+                    dto.MoveLibraryMediaRequestSchema.parse(
+                        body
+                    ).folderPublicId;
+                return send({}, dto.OkResponseSchema);
+            }
             if (path.startsWith("/user/library/media/"))
                 return send({}, dto.OkResponseSchema);
             if (path === "/radio/search")
@@ -868,6 +895,11 @@ export async function createFixtureBackend(port = 0) {
                 return send(session(), dto.SessionResponseSchema);
             if (path === "/user/theme") {
                 theme = dto.UpdateThemeRequestSchema.parse(body).theme;
+                return send({}, dto.OkResponseSchema);
+            }
+            if (path === "/user/library-preferences") {
+                libraryPreferences =
+                    dto.UpdateLibraryPreferencesRequestSchema.parse(body);
                 return send({}, dto.OkResponseSchema);
             }
             if (path === "/user/mobile-start-page") {
@@ -929,24 +961,60 @@ export async function createFixtureBackend(port = 0) {
                 response.end(archive);
                 return;
             }
-            if (path === "/user/library/organization" && method === "GET")
+            if (/^\/media\/collection\/[^/]+\/song-ids$/.test(path))
                 return send(
-                    { locations: {} },
-                    dto.LibraryOrganizationResponseSchema
+                    { songIds: [] },
+                    dto.CollectionSongIdsResponseSchema
                 );
+            if (path === "/user/library/folders") {
+                const folder = {
+                    ...dto.LibraryFolderRequestSchema.parse(body),
+                    publicId: `folder-${folders.length + 1}`,
+                };
+                folders = [...folders, folder];
+                return send(folder, dto.LibraryFolderResponseSchema);
+            }
+            if (path.startsWith("/user/library/folders/")) {
+                const publicId = path.slice("/user/library/folders/".length);
+                if (method === "DELETE") {
+                    folders = folders.filter(
+                        (folder) => folder.publicId !== publicId
+                    );
+                    return send({}, dto.OkResponseSchema);
+                }
+                const folder = {
+                    ...dto.LibraryFolderRequestSchema.parse(body),
+                    publicId,
+                };
+                folders = folders.map((item) =>
+                    item.publicId === publicId ? folder : item
+                );
+                return send(folder, dto.LibraryFolderResponseSchema);
+            }
             if (path === "/user/library/medias")
                 return send(
                     {
                         albums: [
-                            { item: album, addedAt: "2026-01-01T00:00:00Z" },
+                            {
+                                item: album,
+                                addedAt: "2026-01-01T00:00:00Z",
+                                folderPublicId:
+                                    mediaFolders[album.publicId] ?? null,
+                            },
                         ],
                         playlists: [
-                            { item: playlist, addedAt: "2026-01-01T00:00:00Z" },
+                            {
+                                item: playlist,
+                                addedAt: "2026-01-01T00:00:00Z",
+                                folderPublicId:
+                                    mediaFolders[playlist.publicId] ?? null,
+                            },
                         ],
                         songs: [],
                         videos: [],
                         stations: [],
                         shared: [],
+                        folders,
                     },
                     dto.LibraryMediasResponseSchema
                 );

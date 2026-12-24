@@ -1,4 +1,8 @@
-import { type QueueTypeMessage, type SessionResponse } from "@/dto";
+import {
+    type QueueTypeMessage,
+    type SessionResponse,
+    type UpdateLibraryPreferencesRequest,
+} from "@/dto";
 import { getRockIt } from "@/rockit/rockitRef";
 import { EQueueType } from "@/models/enums/queueType";
 import { ERepeatMode } from "@/models/enums/repeatMode";
@@ -136,6 +140,32 @@ export class BaseUserManager {
         )
             return false;
         this._session.set({ ...current, mobileStartInLibrary: startInLibrary });
+        return true;
+    }
+
+    /** Save how the library screen is shown on every device of the account. */
+    async setLibraryPreferencesAsync(
+        preferences: UpdateLibraryPreferencesRequest
+    ): Promise<boolean> {
+        const session = this._session.get();
+        if (!session) return false;
+        const revision = this._sessionRevision;
+        const result =
+            await getRockIt().http.updateLibraryPreferences(preferences);
+        const current = this._session.get();
+        if (
+            !result.isOk() ||
+            revision !== this._sessionRevision ||
+            !current ||
+            current.username !== session.username
+        )
+            return false;
+        this._session.set({
+            ...current,
+            libraryView: preferences.view,
+            librarySort: preferences.sort,
+            libraryFilter: preferences.filter,
+        });
         return true;
     }
 

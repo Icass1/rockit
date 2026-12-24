@@ -13,13 +13,16 @@ import {
     type ReactNode,
 } from "react";
 import Image from "next/image";
+import type { LibraryFolderResponse } from "@/dto";
 import { useStore } from "@nanostores/react";
 import type { TMediaWithSearch } from "@rockit/shared";
+import { LibraryFolderArtwork } from "@rockit/ui";
 import { Check, LoaderCircle, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import type {
     LibraryDragDropState,
-    LibraryDragMedia,
+    LibraryDragItem,
+    LibraryDropTarget,
 } from "@/models/interfaces/libraryDragDrop";
 import { rockIt } from "@/lib/rockit/rockIt";
 import {
@@ -27,8 +30,12 @@ import {
     dragThresholdReached,
     isLibraryDragSource,
 } from "@/lib/utils/libraryDragDrop";
+import { useLibraryFoldersContext } from "@/components/Library/LibraryFoldersContext";
 import { useLibrarySelection } from "@/components/Library/LibrarySelectionContext";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
+
+/** Drop key of the top level of the library, which has no folder id. */
+const TOP_LEVEL = "library";
 
 const DragContext = createContext<LibraryDragDropState | undefined>(undefined);
 
@@ -40,6 +47,7 @@ export function LibraryDragDropProvider({
     children: ReactNode;
 }): JSX.Element {
     const { selectionMode } = useLibrarySelection();
+    const library = useLibraryFoldersContext();
     const playlists = useStore(rockIt.playlistManager.playlistsAtom);
     const vocabulary = useVocabulary();
     const ownedIds = useMemo(
@@ -47,7 +55,7 @@ export function LibraryDragDropProvider({
         [playlists]
     );
     const [previewStart, setPreviewStart] = useState({ x: 0, y: 0 });
-    const [source, setSource] = useState<LibraryDragMedia | null>(null);
+    const [source, setSource] = useState<LibraryDragItem | null>(null);
     const [targetId, setTargetId] = useState<string | null>(null);
     const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
         new Set()
@@ -77,16 +85,34 @@ export function LibraryDragDropProvider({
         if (!active) cleanup.current?.();
     }, [active]);
 
-    const save = async (media: LibraryDragMedia, id: string): Promise<void> => {
+    const drop = async (
+        item: LibraryDragItem,
+        target: LibraryDropTarget
+    ): Promise<boolean> => {
+        if (target.kind === "folder")
+            return !!(await library?.move(
+                item,
+                target.key === TOP_LEVEL ? null : target.key
+            ));
+        return (
+            !!item.playlistMedia &&
+            rockIt.playlistManager.addLibraryMediaToOwnedPlaylist(
+                item.playlistMedia,
+                target.key
+            )
+        );
+    };
+
+    const save = async (
+        item: LibraryDragItem,
+        target: LibraryDropTarget
+    ): Promise<void> => {
+        const id = target.key;
         if (pending.current.has(id)) return;
         pending.current.add(id);
         setPendingIds(new Set(pending.current));
         try {
-            const ok =
-                await rockIt.playlistManager.addLibraryMediaToOwnedPlaylist(
-                    media,
-                    id
-                );
+            const ok = await drop(item, target);
             if (ok && mounted.current) {
                 setSuccessIds((current) => new Set([...current, id]));
                 const timer = setTimeout(() => {
@@ -107,7 +133,7 @@ export function LibraryDragDropProvider({
     };
 
     const start = (
-        media: LibraryDragMedia,
+        item: LibraryDragItem,
         event: PointerEvent<HTMLDivElement>
     ): void => {
         if (
@@ -137,19 +163,28 @@ export function LibraryDragDropProvider({
         const scrollStyle = scroll ? getComputedStyle(scroll) : null;
         const topInset = parseFloat(scrollStyle?.paddingTop ?? "0") || 0;
         const bottomInset = parseFloat(scrollStyle?.paddingBottom ?? "0") || 0;
-        const hit = (): string | null => {
+        const hit = (): LibraryDropTarget | null => {
             const node = document.elementFromPoint(
                 position.current.x,
                 position.current.y
             );
-            const id = node?.closest<HTMLElement>("[data-library-drop-target]")
-                ?.dataset.libraryDropTarget;
+            const dropped = node?.closest<HTMLElement>(
+                "[data-library-drop-target],[data-library-drop-folder]"
+            )?.dataset;
+            const folder = dropped?.libraryDropFolder;
+            if (folder)
+                return !pending.current.has(folder) &&
+                    library?.canMove(item, folder === TOP_LEVEL ? null : folder)
+                    ? { kind: "folder", key: folder }
+                    : null;
+            const id = dropped?.libraryDropTarget;
             return id &&
+                item.playlistMedia &&
                 !pending.current.has(id) &&
                 rockIt.playlistManager.playlistsAtom
                     .get()
                     .some((playlist) => playlist.publicId === id)
-                ? id
+                ? { kind: "playlist", key: id }
                 : null;
         };
         const finish = (): void => {
@@ -184,7 +219,7 @@ export function LibraryDragDropProvider({
                     );
                 }
             }
-            const next = hit();
+            const next = hit()?.key ?? null;
             if (next !== hovered) {
                 hovered = next;
                 setTargetId(next);
@@ -211,7 +246,7 @@ export function LibraryDragDropProvider({
                     document.body.classList.add("library-dnd-active");
                     suppressUntil.current = Infinity;
                     setPreviewStart({ x: move.clientX, y: move.clientY });
-                    setSource(media);
+                    setSource(item);
                     frame = requestAnimationFrame(tick);
                 }
                 if (dragging) move.preventDefault();
@@ -223,10 +258,10 @@ export function LibraryDragDropProvider({
             (up) => {
                 if (up.pointerId !== pointerId) return;
                 position.current = { x: up.clientX, y: up.clientY };
-                const id = dragging ? hit() : null;
+                const target = dragging ? hit() : null;
                 if (dragging) up.preventDefault();
                 finish();
-                if (id) void save(media, id);
+                if (target) void save(item, target);
             },
             options
         );
@@ -263,10 +298,21 @@ export function LibraryDragDropProvider({
         });
     };
 
-    const target = playlists.find((playlist) => playlist.publicId === targetId);
+    const targetName =
+        targetId === TOP_LEVEL
+            ? vocabulary.LIBRARY
+            : [...(library?.folders ?? []), ...playlists].find(
+                  (item) => item.publicId === targetId
+              )?.name;
+    const sourceFolder =
+        source?.kind === "folder"
+            ? library?.folders.find(
+                  (folder) => folder.publicId === source.publicId
+              )
+            : undefined;
     const announcement = source
-        ? target
-            ? vocabulary.LIBRARY_DROP_TARGET.replace("{playlist}", target.name)
+        ? targetName
+            ? vocabulary.LIBRARY_DROP_TARGET.replace("{playlist}", targetName)
             : vocabulary.LIBRARY_DRAGGING.replace("{media}", source.name)
         : "";
     return (
@@ -297,14 +343,25 @@ export function LibraryDragDropProvider({
                             transform: `translate3d(${previewStart.x + 14}px,${previewStart.y + 14}px,0)`,
                         }}
                     >
-                        <Image
-                            src={source.imageUrl || "/song-placeholder.png"}
-                            alt=""
-                            width={80}
-                            height={80}
-                            className="h-20 w-20 rounded-lg object-cover shadow-2xl"
-                            draggable={false}
-                        />
+                        {sourceFolder ? (
+                            <LibraryFolderArtwork
+                                covers={
+                                    library?.covers.get(
+                                        sourceFolder.publicId
+                                    ) ?? []
+                                }
+                                color={sourceFolder.color}
+                            />
+                        ) : (
+                            <Image
+                                src={source.imageUrl || "/song-placeholder.png"}
+                                alt=""
+                                width={80}
+                                height={80}
+                                className="h-20 w-20 rounded-lg object-cover shadow-2xl"
+                                draggable={false}
+                            />
+                        )}
                         {targetId && (
                             <span className="border-border-subtle bg-success-hover text-primary-foreground absolute -top-2 -right-2 flex h-8 w-8 items-center justify-center rounded-full border-2 shadow-lg">
                                 <Plus size={22} strokeWidth={3} />
@@ -317,40 +374,43 @@ export function LibraryDragDropProvider({
     );
 }
 
-export function LibraryDragDropSurface({
-    media,
-    className,
+/** Shared behaviour of everything that can be dragged or dropped on. */
+function DragSurface({
+    id,
+    item,
+    playlistId,
+    folderKey,
+    denied = false,
+    layout = "card",
+    className = "",
     children,
     onClickCapture,
-    layout = "card",
 }: {
-    media: TMediaWithSearch;
-    className?: string;
+    id: string | null;
+    /** What dragging the surface moves, if it can be dragged. */
+    item?: LibraryDragItem;
+    playlistId?: string;
+    folderKey?: string;
+    denied?: boolean;
     layout?: "card" | "row";
+    className?: string;
     children: ReactNode;
     onClickCapture?: MouseEventHandler<HTMLDivElement>;
 }): JSX.Element {
     const context = useContext(DragContext);
     const vocabulary = useVocabulary();
-    const id = "publicId" in media ? media.publicId : null;
-    const draggable = context?.enabled && isLibraryDragSource(media);
-    const owned =
-        context?.enabled &&
-        media.type === "playlist" &&
-        !!id &&
-        context.ownedIds.has(id);
+    const source = context?.enabled ? item : undefined;
     const over = !!id && context?.targetId === id;
     const busy = !!id && context?.pendingIds.has(id);
     const success = !!id && context?.successIds.has(id);
     return (
         <div
-            className={`library-dnd-surface ${draggable ? "library-dnd-source" : ""} ${className ?? ""}`}
+            className={`library-dnd-surface ${source ? "library-dnd-source" : ""} ${className}`}
             data-library-surface-layout={layout}
-            data-library-drop-target={owned ? id : undefined}
+            data-library-drop-target={context?.enabled ? playlistId : undefined}
+            data-library-drop-folder={context?.enabled ? folderKey : undefined}
             data-library-drop-denied={
-                context?.enabled && media.type === "playlist" && !owned
-                    ? "true"
-                    : undefined
+                context?.enabled && denied ? "true" : undefined
             }
             data-library-drop-state={
                 busy
@@ -362,15 +422,14 @@ export function LibraryDragDropSurface({
                         : undefined
             }
             data-library-dragging={
-                context?.source?.publicId === id ? "true" : undefined
+                !!id && context?.source?.publicId === id ? "true" : undefined
             }
             aria-busy={busy || undefined}
             onPointerDownCapture={(event) => {
-                if (draggable && isLibraryDragSource(media))
-                    context?.start(media, event);
+                if (source) context?.start(source, event);
             }}
             onDragStartCapture={(event) => {
-                if (draggable) event.preventDefault();
+                if (source) event.preventDefault();
             }}
             onClickCapture={(event) => {
                 if (context?.suppressClick()) {
@@ -402,11 +461,107 @@ export function LibraryDragDropSurface({
                     )}
                 </span>
             )}
-            {busy && (
+            {busy && playlistId && (
                 <span role="status" className="sr-only">
                     {vocabulary.LIBRARY_DROP_SAVING}
                 </span>
             )}
         </div>
+    );
+}
+
+export function LibraryDragDropSurface({
+    media,
+    className,
+    children,
+    onClickCapture,
+    layout,
+}: {
+    media: TMediaWithSearch;
+    className?: string;
+    layout?: "card" | "row";
+    children: ReactNode;
+    onClickCapture?: MouseEventHandler<HTMLDivElement>;
+}): JSX.Element {
+    const context = useContext(DragContext);
+    const library = useLibraryFoldersContext();
+    const id = "publicId" in media ? media.publicId : null;
+    const playlistMedia = isLibraryDragSource(media) ? media : undefined;
+    const base = {
+        kind: "media" as const,
+        publicId: id ?? "",
+        name: media.name,
+    };
+    // Media can move when some folder, or the top level, can take it.
+    const movable =
+        !!library &&
+        (library.canMove(base, null) ||
+            library.folders.some((folder) =>
+                library.canMove(base, folder.publicId)
+            ));
+    const owned =
+        media.type === "playlist" && !!id && !!context?.ownedIds.has(id);
+    return (
+        <DragSurface
+            id={id}
+            item={
+                playlistMedia || movable
+                    ? { ...base, imageUrl: media.imageUrl, playlistMedia }
+                    : undefined
+            }
+            playlistId={owned && id ? id : undefined}
+            denied={media.type === "playlist" && !owned}
+            layout={layout}
+            className={className}
+            onClickCapture={onClickCapture}
+        >
+            {children}
+        </DragSurface>
+    );
+}
+
+/** A folder card: it can be moved, and takes media and other folders. */
+export function LibraryFolderDragSurface({
+    folder,
+    className,
+    children,
+}: {
+    folder: LibraryFolderResponse;
+    className?: string;
+    children: ReactNode;
+}): JSX.Element {
+    const { publicId, name } = folder;
+    return (
+        <DragSurface
+            id={publicId}
+            item={{ kind: "folder", publicId, name }}
+            folderKey={publicId}
+            className={className}
+        >
+            {children}
+        </DragSurface>
+    );
+}
+
+/** A place that takes dropped items without being draggable itself. */
+export function LibraryFolderDropZone({
+    folderId,
+    className,
+    children,
+}: {
+    folderId: string | null;
+    className?: string;
+    children: ReactNode;
+}): JSX.Element {
+    const key = folderId ?? TOP_LEVEL;
+    return (
+        <DragSurface
+            id={key}
+            folderKey={key}
+            layout="row"
+            className={className}
+        >
+            {children}
+        </DragSurface>
     );
 }

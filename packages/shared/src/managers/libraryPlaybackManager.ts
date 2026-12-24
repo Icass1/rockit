@@ -1,7 +1,6 @@
 import { getRockIt } from "@/rockit/rockitRef";
 import { isStation, type TPlayableMedia } from "@/models/types/media";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
-import type { LibraryOrganizationResponse } from "../dto/libraryOrganizationResponse";
 
 export class LibraryPlaybackManager {
     private readonly loading = createAtom(false);
@@ -10,31 +9,18 @@ export class LibraryPlaybackManager {
         return this.loading.getReadonlyAtom();
     }
 
-    toggleFolder(id: string, state: LibraryOrganizationResponse): void {
+    /** Play or pause a library folder, with everything in its subfolders. */
+    toggleFolder(publicId: string): void {
         const { queueManager, mediaPlayerManager } = getRockIt();
-        const key = "folder:" + id;
+        const key = "folder:" + publicId;
         if (queueManager.currentListAtom.get() === key) {
             mediaPlayerManager.togglePlayPauseOrSetMedia();
             return;
         }
-        const ids = new Set([id]);
-        for (const parent of ids) {
-            for (const folder of state.folders) {
-                if (folder.parentId === parent) ids.add(folder.id);
-            }
-        }
-        const members = new Set(
-            Object.keys(state.locations).filter((item) =>
-                ids.has(state.locations[item])
-            )
-        );
-        void this.playAsync(key, members);
+        void this.playAsync(key, publicId);
     }
 
-    async playAsync(
-        key = "library",
-        members?: ReadonlySet<string>
-    ): Promise<void> {
+    async playAsync(key = "library", folderPublicId?: string): Promise<void> {
         if (this.loading.get()) return;
         this.loading.set(true);
         const { http, notificationManager, queueManager, vocabularyManager } =
@@ -54,11 +40,19 @@ export class LibraryPlaybackManager {
 
                         const { songs, videos, albums, playlists, stations } =
                             response.result;
-                        const included = ({
-                            item,
-                        }: {
-                            item: { publicId: string };
-                        }) => !members || members.has(item.publicId);
+                        const folders = new Set<string>(
+                            folderPublicId ? [folderPublicId] : []
+                        );
+                        for (const parent of folders)
+                            for (const folder of response.result.folders)
+                                if (folder.parentPublicId === parent)
+                                    folders.add(folder.publicId);
+                        const included = (entry: {
+                            folderPublicId: string | null;
+                        }) =>
+                            !folderPublicId ||
+                            (entry.folderPublicId !== null &&
+                                folders.has(entry.folderPublicId));
                         const collections = [
                             ...new Set(
                                 [...albums, ...playlists]
@@ -78,7 +72,7 @@ export class LibraryPlaybackManager {
                         const direct = [
                             ...songs,
                             ...videos,
-                            ...(members ? stations : []),
+                            ...(folderPublicId ? stations : []),
                         ].filter(included);
                         for (const { item } of direct) addPlayable(item);
 

@@ -48,7 +48,7 @@ function StandaloneTabBar({ onTabPress }: { onTabPress?: () => void }) {
 
     const route = segments.at(1) || "index";
     const activeTab =
-        route === "downloader"
+        route === "downloader" || route === "folder"
             ? "library"
             : route === "radio"
               ? "search"

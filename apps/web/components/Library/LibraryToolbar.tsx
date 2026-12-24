@@ -43,12 +43,14 @@ const SORT_ICONS = {
 export function LibraryToolbar({
     activeType,
     setActiveType,
+    visibleTypes,
     filterMode,
     cycleSortMode,
     viewMode,
     cycleView,
     searchQuery,
     setSearchQuery,
+    listed,
     onUpload,
 }: ILibraryToolbarProps): JSX.Element {
     const $vocabulary = useVocabulary();
@@ -71,14 +73,14 @@ export function LibraryToolbar({
                         {$vocabulary.LIBRARY_YOUR_MUSIC}
                     </h2>
                 )}
-                {openFolder && (
-                    <PlayLibraryButton folderId={openFolder.publicId} />
-                )}
+                <PlayLibraryButton
+                    activeType={activeType}
+                    folderId={folderId ?? null}
+                    searching={!!searchQuery.trim()}
+                    listed={listed}
+                />
                 {!folderId && activeType === EContentType.All && (
-                    <>
-                        <PlayLibraryButton />
-                        <DownloadLibraryButton />
-                    </>
+                    <DownloadLibraryButton />
                 )}
 
                 <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto md:flex-nowrap md:gap-1">
@@ -154,7 +156,7 @@ export function LibraryToolbar({
             <LibraryFilters
                 activeType={activeType}
                 setActiveType={setActiveType}
-                inFolder={!!folderId}
+                visibleTypes={visibleTypes}
             />
         </header>
     );

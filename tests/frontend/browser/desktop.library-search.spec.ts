@@ -19,6 +19,20 @@ const cards = (page: Page, name: string): Locator =>
     page
         .locator(".library-dnd-surface")
         .filter({ has: page.getByText(name, { exact: true }) });
+const tab = (page: Page, name: string): Locator =>
+    page.getByRole("button", { name, exact: true });
+const share = {
+    publicId: "share-1",
+    senderPublicId: "friend-1",
+    senderUsername: "Fixture Friend",
+    recipientPublicId: "fixture-user",
+    recipientUsername: "fixture",
+    mediaPublicId: "album-1",
+    mediaName: "Fixture Album",
+    mediaType: "album",
+    seen: false,
+    dateAdded: "2026-01-01T00:00:00Z",
+};
 /** The card among the results of the request. */
 const found = (page: Page, name: string): Locator =>
     more(page).locator(cards(page, name));
@@ -86,9 +100,11 @@ test("instant matches come first and the request adds any media", async ({
         await top(more(page))
     );
 
-    await page.getByRole("button", { name: "Videos", exact: true }).click();
-    await expect(found(page, "Playlist concert")).toBeVisible();
-    await expect(cards(page, "Playlist exclusive")).toHaveCount(0);
+    // A tab limits the request to its type.
+    await page.getByPlaceholder("Search in Library").fill("Fixture");
+    await expect(found(page, "Fixture track 001")).toBeVisible();
+    await page.getByRole("button", { name: "Albums", exact: true }).click();
+    await expect(more(page).getByText("Fixture track 001")).toHaveCount(0);
 });
 
 test("the shared tab lists any media friends sent", async ({
@@ -98,6 +114,9 @@ test("the shared tab lists any media friends sent", async ({
     const path = "/friends/share/inbox/medias";
     await request.post(backend + "/__fixture/fault", {
         data: { path, status: 503 },
+    });
+    await request.post(backend + "/__fixture/fault", {
+        data: { path: "/friends/share/inbox", body: { items: [share] } },
     });
     await page.goto(desktop + "/library");
     await page
@@ -118,9 +137,13 @@ test("the shared tab lists any media friends sent", async ({
     await expect(cards(page, "Playlist concert")).toBeVisible();
     await expect(link("/album/album-1")).toHaveCount(0);
 
+    // Once there is nothing shared the tab goes away, also when it was open.
+    await page.getByPlaceholder("Search in Library").fill("");
     await request.post(backend + "/__fixture/fault", {
-        data: { path, body: { medias: [] } },
+        data: { path: "/friends/share/inbox", body: { items: [] } },
     });
     await page.reload();
-    await expect(page.getByText("No shared media yet")).toBeVisible();
+    await expect(tab(page, "Albums")).toBeVisible();
+    await expect(tab(page, "Shared with you")).toHaveCount(0);
+    await expect(cards(page, "Playlist only")).toBeVisible();
 });

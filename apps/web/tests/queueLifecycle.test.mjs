@@ -1474,6 +1474,34 @@ test("Folder playback includes descendants once and skips unrelated collections"
     assert.equal(toggled, true);
 });
 
+test("Listed media plays with its collections, and stations only on their own", async () => {
+    const station = (id) => ({ ...song(id), type: "station" });
+    const e = setup();
+    const manager = new e.context.fixture.LibraryPlaybackManager();
+    const played = () =>
+        Array.from(e.queue.queue, ({ media }) => media.publicId).sort();
+    void manager.playMediasAsync("library:mixed", [
+        song("one"),
+        { publicId: "artist", type: "artist" },
+        { publicId: "album", type: "album" },
+        station("station"),
+        { ...song("missing"), downloaded: false },
+    ]);
+    await flush();
+    const request = e.take("resolveCollectionQueue");
+    assert.deepEqual(request.args, ["album"]);
+    request.resolve(
+        ok({ queue: [{ media: song("one") }, { media: song("two") }] })
+    );
+    await flush();
+    await flush();
+    assert.deepEqual(played(), ["one", "two"]);
+    assert.equal(e.queue.currentListAtom.get(), "library:mixed");
+
+    await manager.playMediasAsync("library:radio", [station("station")]);
+    assert.deepEqual(played(), ["station"]);
+});
+
 test("Chart hover and navigation share requests, allow retry and isolate accounts", async () => {
     const e = setup();
     let username = "one";

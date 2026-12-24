@@ -7,17 +7,18 @@ import { useVocabulary } from "@/components/providers/VocabularyProvider";
 export function LibraryFilters({
     activeType,
     setActiveType,
-    inFolder = false,
+    visibleTypes,
 }: {
     activeType: EContentType;
     setActiveType: (type: EContentType) => void;
-    /** Shared and offline media are not kept in folders. */
-    inFolder?: boolean;
+    /** The tabs that have something to show. */
+    visibleTypes: ReadonlySet<EContentType>;
 }): JSX.Element {
     const $vocabulary = useVocabulary();
 
     const pills: { key: EContentType; label: string }[] = [
         { key: EContentType.All, label: $vocabulary.ALL },
+        { key: EContentType.Folders, label: $vocabulary.LIBRARY_VIEW_FOLDERS },
         { key: EContentType.Albums, label: $vocabulary.ALBUMS },
         { key: EContentType.Playlists, label: $vocabulary.PLAYLISTS },
         { key: EContentType.Songs, label: $vocabulary.SONGS },
@@ -26,12 +27,7 @@ export function LibraryFilters({
         { key: EContentType.Shared, label: $vocabulary.SHARED_2_YOU },
         { key: EContentType.Offline, label: $vocabulary.OFFLINE },
     ];
-    const visible = inFolder
-        ? pills.filter(
-              ({ key }) =>
-                  key !== EContentType.Shared && key !== EContentType.Offline
-          )
-        : pills;
+    const visible = pills.filter(({ key }) => visibleTypes.has(key));
 
     return (
         <div

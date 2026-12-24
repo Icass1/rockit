@@ -1,12 +1,10 @@
 "use client";
 
 import type { JSX } from "react";
-import type { MediaTypeName } from "@/dto";
 import { EMediaContextLocation } from "@rockit/shared";
 import { LoaderCircle } from "lucide-react";
-import { EFilterMode } from "@/models/enums/filterMode";
 import { EViewMode } from "@/models/enums/viewMode";
-import { useLibraryMediaSearch } from "@/components/Library/hooks/useLibraryMediaSearch";
+import type { ILibraryView } from "@/models/interfaces/libraryView";
 import { LibraryMediaItem } from "@/components/Library/LibraryMediaItem";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
@@ -15,29 +13,21 @@ import { useVocabulary } from "@/components/providers/VocabularyProvider";
  * playlists. It sits below the instant matches and leaves out what they show.
  */
 export function LibraryMediaSearchResults({
-    query,
-    mediaType,
-    filterMode,
+    search,
+    medias,
     viewMode,
-    shownIds,
     libraryIds,
     hasInstantMatches,
 }: {
-    query: string;
-    /** Every type when it is missing. */
-    mediaType?: MediaTypeName;
-    filterMode: EFilterMode;
+    search: ILibraryView["search"];
+    /** What it found that is not listed above. */
+    medias: ILibraryView["found"];
     viewMode: EViewMode;
-    shownIds: ReadonlySet<string>;
     /** Media saved directly, which can be removed from the library. */
     libraryIds: ReadonlySet<string>;
     hasInstantMatches: boolean;
 }): JSX.Element {
     const vocabulary = useVocabulary();
-    const search = useLibraryMediaSearch(query, filterMode, mediaType);
-    const medias = search.items.filter(
-        (media) => !shownIds.has(media.publicId)
-    );
     const list = viewMode === EViewMode.List;
     const empty =
         !search.loading &&

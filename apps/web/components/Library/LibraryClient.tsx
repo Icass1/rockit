@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { usePathname } from "next/navigation";
+import { useStore } from "@nanostores/react";
 import { EEvent, type IMediaRemovedFromLibraryEvent } from "@rockit/shared";
 import { useLibraryFolders } from "@rockit/ui/headless/useLibraryFolders";
 import { useLibraryPreferences } from "@rockit/ui/headless/useLibraryPreferences";
@@ -14,11 +15,15 @@ import type { ILibraryInitialData } from "@/models/interfaces/library";
 import { Http } from "@/lib/api/browser";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { downloadMediaAsZip } from "@/lib/services/downloadZip";
+import { libraryFoldersTab } from "@/lib/stores/libraryFoldersTab";
 import { networkStatus } from "@/lib/stores/networkStatus";
 import { cycleEnum } from "@/lib/utils/cycleEnum";
+import { libraryFolderContents } from "@/lib/utils/libraryFolderContents";
 import { libraryFolderIdFromPath } from "@/lib/utils/libraryFolderUrl";
 import DropOverlay from "@/components/DropOverlay/DropOverlay";
 import { useLibraryData } from "@/components/Library/hooks/useLibraryData";
+import { useLibraryView } from "@/components/Library/hooks/useLibraryView";
+import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
 import { LibraryDragDropProvider } from "@/components/Library/LibraryDragDrop";
 import { LibraryFeatured } from "@/components/Library/LibraryFeatured";
 import { LibraryFoldersProvider } from "@/components/Library/LibraryFoldersContext";
@@ -30,6 +35,7 @@ import {
 } from "@/components/Library/LibrarySelectionContext";
 import { LibraryToolbar } from "@/components/Library/LibraryToolbar";
 import UploadModal from "@/components/Library/UploadModal";
+import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
@@ -196,16 +202,8 @@ export default function LibraryClient({
     };
     const filterMode = sorts.indexOf(preferences.sort) as EFilterMode;
     const folderId = libraryFolderIdFromPath(usePathname());
-    // Shared and offline media are not kept in folders.
-    const activeType =
-        folderId &&
-        (preferences.filter === "shared" || preferences.filter === "offline")
-            ? EContentType.All
-            : (filters.indexOf(preferences.filter) as EContentType);
     const [searchQuery, setSearchQuery] = useState("");
     const viewMode = views[preferences.view];
-    const setActiveType = (type: EContentType): void =>
-        update({ filter: filters[type] });
     const cycleView = (): void =>
         update({
             view: viewMode === EViewMode.Masonry ? "grid" : "masonry",
@@ -216,6 +214,72 @@ export default function LibraryClient({
         filterMode,
         searchQuery,
     });
+    const { sharingManager } = useRuntimeServices();
+    const shares = useStore(sharingManager.inboxAtom);
+    const sharesLoaded = useStore(sharingManager.inboxLoadedAtom);
+    const offlineIds = useOfflineLibrary(library.all);
+    const foldersTab = useStore(libraryFoldersTab);
+    const chosenType =
+        foldersTab === folderId
+            ? EContentType.Folders
+            : (filters.indexOf(preferences.filter) as EContentType);
+    const visibleTypes = useMemo(() => {
+        const contents = libraryFolderContents(
+            library.all,
+            folders.state,
+            folderId
+        );
+        const filled: [EContentType, boolean][] = [
+            [EContentType.All, true],
+            [
+                EContentType.Folders,
+                !!folders.state?.folders.some(
+                    (folder) => folder.parentPublicId === folderId
+                ),
+            ],
+            [EContentType.Albums, contents.albums.length > 0],
+            [EContentType.Playlists, contents.playlists.length > 0],
+            [EContentType.Songs, contents.songs.length > 0],
+            [EContentType.Videos, contents.videos.length > 0],
+            [EContentType.Stations, contents.stations.length > 0],
+            // Shared and offline media are not kept in folders.
+            [
+                EContentType.Shared,
+                !folderId &&
+                    // Do not leave the tab before knowing that it is empty.
+                    (shares.length > 0 ||
+                        (chosenType === EContentType.Shared && !sharesLoaded)),
+            ],
+            [EContentType.Offline, !folderId && offlineIds.size > 0],
+        ];
+        return new Set(filled.filter(([, some]) => some).map(([type]) => type));
+    }, [
+        library.all,
+        folders.state,
+        folderId,
+        shares,
+        sharesLoaded,
+        chosenType,
+        offlineIds,
+    ]);
+    const activeType = visibleTypes.has(chosenType)
+        ? chosenType
+        : EContentType.All;
+    const view = useLibraryView({
+        library,
+        folders: folders.state,
+        folderId,
+        activeType,
+        filterMode,
+        searchQuery,
+        offlineIds,
+    });
+    const setActiveType = (type: EContentType): void => {
+        const openFolders = type === EContentType.Folders;
+        libraryFoldersTab.set(openFolders ? folderId : undefined);
+        // A folder opened from the Folders tab shows everything inside it.
+        update({ filter: openFolders ? "all" : filters[type] });
+    };
     // Every folder is a page of its own, so it starts at the top without a search.
     const [searchedIn, setSearchedIn] = useState(folderId);
     if (searchedIn !== folderId) {
@@ -225,9 +289,8 @@ export default function LibraryClient({
     useEffect(() => {
         document.getElementById("main-scroll-container")?.scrollTo({ top: 0 });
     }, [folderId]);
-    const hasFolders =
-        activeType !== EContentType.Shared &&
-        activeType !== EContentType.Offline;
+    const showsFolders =
+        activeType === EContentType.All || activeType === EContentType.Folders;
     const [showUploadModal, setShowUploadModal] = useState(false);
     const $vocabulary = useVocabulary();
 
@@ -243,10 +306,10 @@ export default function LibraryClient({
                 onCreated={(): void => {
                     // Bring the new folder into sight.
                     setSearchQuery("");
-                    if (!hasFolders) setActiveType(EContentType.All);
+                    if (!showsFolders) setActiveType(EContentType.All);
                 }}
             >
-                <LibraryDragDropProvider enabled={hasFolders}>
+                <LibraryDragDropProvider enabled={showsFolders || !!folderId}>
                     <DropOverlay
                         enabled={!showUploadModal}
                         label={$vocabulary.ADD_TO_LIBRARY}
@@ -267,12 +330,14 @@ export default function LibraryClient({
                         <LibraryToolbar
                             activeType={activeType}
                             setActiveType={setActiveType}
+                            visibleTypes={visibleTypes}
                             filterMode={filterMode}
                             cycleSortMode={cycleSortMode}
                             viewMode={viewMode}
                             cycleView={cycleView}
                             searchQuery={searchQuery}
                             setSearchQuery={setSearchQuery}
+                            listed={view.listed}
                             onUpload={(): void => setShowUploadModal(true)}
                         />
                         <LibrarySelectionBar />
@@ -282,6 +347,7 @@ export default function LibraryClient({
                             activeType={activeType}
                             viewMode={viewMode}
                             library={library}
+                            view={view}
                         />
 
                         <UploadModal

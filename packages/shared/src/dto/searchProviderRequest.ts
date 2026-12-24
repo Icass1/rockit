@@ -9,10 +9,10 @@ export const SearchProviderRequestSchema = z.object({
     limit: z.number().default(15),
     mediaType: z
         .union([
-            z.literal("song"),
-            z.literal("album"),
             z.literal("artist"),
+            z.literal("album"),
             z.literal("playlist"),
+            z.literal("song"),
             z.literal("video"),
             z.literal("radio"),
         ])

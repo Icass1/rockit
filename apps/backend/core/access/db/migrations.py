@@ -212,6 +212,17 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE core.video ALTER COLUMN aspect_ratio SET NOT NULL",
         ),
     ),
+    # Older versions installed a trigger rejecting UPDATEs on tables without date_updated.
+    # It is no longer created, but upgraded databases still have it, and these tables are
+    # updated in place.
+    Migration(
+        version=29,
+        name="drop_legacy_no_update_triggers",
+        statements=(
+            "DROP TRIGGER IF EXISTS user_queue_no_update ON core.user_queue",
+            "DROP TRIGGER IF EXISTS listening_progress_no_update ON core.listening_progress",
+        ),
+    ),
 )
 
 

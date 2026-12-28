@@ -158,3 +158,41 @@ async def test_switching_shuffle_preserves_sorted_order_and_rerolls_the_queue(
                 )
             )
             assert user_state.one() == (mode.value, 1, 27000)
+
+
+async def test_migration_lets_upgraded_databases_reshuffle_the_queue(
+    queue_database: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with queue_database.begin() as conn:
+        for statement in (
+            "CREATE FUNCTION core.no_update() RETURNS trigger AS $$ BEGIN "
+            "RAISE EXCEPTION 'UPDATEs are not allowed on this table'; END; $$ LANGUAGE plpgsql",
+            "CREATE TRIGGER user_queue_no_update BEFORE UPDATE ON core.user_queue "
+            "FOR EACH ROW EXECUTE FUNCTION core.no_update()",
+            "INSERT INTO core.user_queue "
+            "(user_id, media_id, queue_id, sorted_index, random_index) "
+            "VALUES (42, 8, 1, 1, 1), (42, 9, 2, 2, 2)",
+        ):
+            await conn.execute(text(statement))
+
+    async with AsyncSession(queue_database) as session:
+        blocked = await UserQueueAccess.change_queue_type_async(
+            session=session, user_id=42, queue_type=QueueTypeEnum.RANDOM
+        )
+        assert blocked.is_not_ok()
+
+    migration = next(
+        item for item in migrations.MIGRATIONS if item.name == "drop_legacy_no_update_triggers"
+    )
+    monkeypatch.setattr(migrations, "MIGRATIONS", (migration,))
+    await migrations.apply_migrations_async(engine=queue_database)
+
+    async with AsyncSession(queue_database) as session:
+        result = await UserQueueAccess.change_queue_type_async(
+            session=session, user_id=42, queue_type=QueueTypeEnum.RANDOM
+        )
+        assert result.is_ok(), result.info()
+        indexes = await session.scalars(
+            text("SELECT random_index FROM core.user_queue ORDER BY random_index")
+        )
+        assert list(indexes) == [0, 1, 2]

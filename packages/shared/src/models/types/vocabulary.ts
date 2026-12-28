@@ -2563,4 +2563,7 @@ export interface Vocabulary {
     LIBRARY_ANGLE: string;
     LIBRARY_CUSTOM_COLOR: string;
     LIBRARY_COLOR_FORMAT: string;
+    LIBRARY_FOLDER_SHARING: string;
+    LIBRARY_REVOKE_LINK: string;
+    LIBRARY_LINK_DISABLED: string;
 }

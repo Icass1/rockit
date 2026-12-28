@@ -34,6 +34,8 @@ class UserLibraryFolderRow(
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     color: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
+    share_token: Mapped[str | None] = mapped_column(String(48), nullable=True, unique=True)
+
     def __init__(
         self,
         user_id: int,
@@ -41,6 +43,7 @@ class UserLibraryFolderRow(
         public_id: str | None = None,
         parent_id: int | None = None,
         color: str | None = None,
+        share_token: str | None = None,
         id: int | None = None,
     ) -> None:
         kwargs: dict[str, None | int | str] = {}
@@ -50,6 +53,7 @@ class UserLibraryFolderRow(
             kwargs["public_id"] = public_id
         kwargs["parent_id"] = parent_id
         kwargs["color"] = color
+        kwargs["share_token"] = share_token
         if id is not None:
             kwargs["id"] = id
         for k, v in kwargs.items():

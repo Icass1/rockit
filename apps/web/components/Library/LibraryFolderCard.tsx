@@ -1,6 +1,6 @@
 "use client";
 
-import type { JSX } from "react";
+import { useState, type JSX } from "react";
 import Link from "next/link";
 import type { LibraryFolderResponse } from "@/dto";
 import { LibraryFolderArtwork } from "@rockit/ui";
@@ -8,6 +8,7 @@ import {
     FolderOutput,
     Heart,
     Pencil,
+    Share2,
     SquareCheck,
     SquareDashed,
     Trash2,
@@ -15,6 +16,7 @@ import {
 import { rockIt } from "@/lib/rockit/rockIt";
 import { likeFolderSongs } from "@/lib/services/likeFolderSongs";
 import { libraryFolderUrl } from "@/lib/utils/libraryFolderUrl";
+import FolderShareDialog from "@/components/Library/FolderShareDialog";
 import { LibraryFolderDragSurface } from "@/components/Library/LibraryDragDrop";
 import { useLibraryFoldersContext } from "@/components/Library/LibraryFoldersContext";
 import { useLibrarySelection } from "@/components/Library/LibrarySelectionContext";
@@ -33,6 +35,7 @@ export function LibraryFolderCard({
     folder: LibraryFolderResponse;
 }): JSX.Element | null {
     const vocabulary = useVocabulary();
+    const [sharing, setSharing] = useState(false);
     const library = useLibraryFoldersContext();
     const { selectionMode, selectedFolders, toggleFolder } =
         useLibrarySelection();
@@ -93,6 +96,10 @@ export function LibraryFolderCard({
                     </div>
                 </ContextMenuTrigger>
                 <ContextMenuContent title={folder.name}>
+                    <ContextMenuOption onClick={() => setSharing(true)}>
+                        <Share2 className="size-5" />
+                        {vocabulary.SHARE}
+                    </ContextMenuOption>
                     <ContextMenuOption
                         onClick={() => library.editFolder(folder)}
                     >
@@ -143,6 +150,12 @@ export function LibraryFolderCard({
                     )}
                 </ContextMenuContent>
             </ContextMenu>
+            {sharing && (
+                <FolderShareDialog
+                    folder={folder}
+                    onClose={() => setSharing(false)}
+                />
+            )}
         </LibraryFolderDragSurface>
     );
 }

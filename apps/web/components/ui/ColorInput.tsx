@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type JSX } from "react";
 import { Input } from "@/components/ui/Input";
 
 function parseColor(text: string): string | undefined {
@@ -25,7 +25,7 @@ export function ColorInput({
     label: string;
     value: string;
     onChange: (color: string) => void;
-}) {
+}): JSX.Element {
     const [draft, setDraft] = useState<string>();
     const invalid = draft !== undefined && !parseColor(draft);
     return (
@@ -74,7 +74,7 @@ export function ColorSlider({
     max: number;
     onChange: (value: number) => void;
     unit: string;
-}) {
+}): JSX.Element {
     return (
         <label className="flex items-center gap-2 text-sm">
             {label}

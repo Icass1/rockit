@@ -1,4 +1,4 @@
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import delete, exists, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,51 @@ from result import Result, ResultCode
 
 
 class LibraryFolderAccess:
+    @staticmethod
+    @safe_async
+    async def set_link_async(
+        session: AsyncSession, folder: UserLibraryFolderRow, token: str | None
+    ) -> Result[bool]:
+        folder.share_token = token
+        await session.commit()
+        return Result[bool].ok(True)
+
+    @staticmethod
+    @safe_async
+    async def linked_folder_async(
+        session: AsyncSession, token: str
+    ) -> Result[UserLibraryFolderRow]:
+        folder = await session.scalar(
+            select(UserLibraryFolderRow).where(UserLibraryFolderRow.share_token == token)
+        )
+        if folder is None:
+            return Result(code=ResultCode.NOT_FOUND, message="Folder unavailable")
+        return Result[UserLibraryFolderRow].ok(folder)
+
+    @staticmethod
+    @safe_async
+    async def shared_contents_async(
+        session: AsyncSession, token: str, user_id: int
+    ) -> Result[dict[str, int]]:
+        """Only descend from a still-active link. Never expose parent or sibling folders."""
+        rows = await session.execute(
+            text("""
+            WITH RECURSIVE tree(id) AS (
+                SELECT id FROM core.user_library_folder
+                WHERE user_id = :owner AND share_token = :token
+                UNION
+                SELECT f.id FROM core.user_library_folder f
+                JOIN tree t ON t.id = f.parent_id WHERE f.user_id = :owner
+            )
+            SELECT m.public_id, m.media_type_key FROM tree t
+            JOIN core.user_library_folder_media l ON l.folder_id = t.id
+            JOIN core.media m ON m.id = l.media_id
+            WHERE l.user_id = :owner ORDER BY l.id
+        """),
+            {"token": token, "owner": user_id},
+        )
+        return Result[dict[str, int]].ok({r.public_id: r.media_type_key for r in rows})
+
     @staticmethod
     @safe_async
     async def lock_folders_async(session: AsyncSession, user_id: int) -> Result[bool]:

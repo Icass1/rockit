@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type JSX } from "react";
 import { libraryFolderColors } from "@rockit/ui";
 import { Palette } from "lucide-react";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -10,7 +10,7 @@ export default function FolderColorPicker({
 }: {
     value: string | null;
     onChange: (value: string) => void;
-}) {
+}): JSX.Element {
     const v = useVocabulary();
     const [first, middle, last, angle] = (
         value ?? libraryFolderColors[0]
@@ -22,7 +22,7 @@ export default function FolderColorPicker({
     const stops = middle ? [first, middle, last] : [first];
     const current = stops[index] ?? first;
     const opacity = current.length === 9 ? parseInt(current.slice(7), 16) : 255;
-    const update = (color: string) =>
+    const update = (color: string): void =>
         onChange(
             stops.map((stop, i) => (i === index ? color : stop)).join(":") +
                 (middle ? ":" + angle : "")

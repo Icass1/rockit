@@ -262,3 +262,38 @@ async def test_batch_move_and_dissolve_promote_only_direct_children(database: As
         database, OWNER_ID, ["media-1", "media-2"], child.publicId
     )
     assert restored.is_ok(), restored.info()
+
+
+async def test_folder_link_checks_friendship_and_revocation(database: AsyncSession) -> None:
+    await _save_media(database)
+    parent = await _create(database, "Parent")
+    child = await _create(database, "Child", parent.publicId)
+    outside = await _create(database, "Other")
+    for media, folder in [("media-1", child), ("media-2", outside)]:
+        moved = await LibraryFolders.move_media_async(database, OWNER_ID, media, folder.publicId)
+        assert moved.is_ok()
+    denied = await LibraryFolders.set_link_async(database, OTHER_ID, parent.publicId, True)
+    assert denied.is_not_ok()
+    created = await LibraryFolders.set_link_async(database, OWNER_ID, parent.publicId, True)
+    assert created.is_ok(), created.info()
+    token = created.result().token
+    assert token
+    ids = await LibraryFolderAccess.shared_contents_async(database, token, OWNER_ID)
+    assert ids.is_ok() and set(ids.result()) == {"media-1"}
+    assert (await LibraryFolders.shared_async(database, OTHER_ID, token)).get_http_code() == 404
+    await database.execute(
+        insert(shared_metadata.tables["core.friend_status_enum"]), dict(key=2, value="Accepted")
+    )
+    await database.execute(
+        insert(shared_metadata.tables["core.user_friend"]),
+        [dict(user_id=a, friend_user_id=b, status_key=2) for a, b in [(1, 2), (2, 1)]],
+    )
+    await database.commit()
+    shared = await LibraryFolders.shared_async(database, OTHER_ID, token)
+    assert shared.is_ok(), shared.info()
+    assert shared.result().name == "Parent"
+    revoked = await LibraryFolders.set_link_async(database, OWNER_ID, parent.publicId, False)
+    assert revoked.is_ok()
+    assert (await LibraryFolders.shared_async(database, OTHER_ID, token)).get_http_code() == 404
+    renewed = await LibraryFolders.set_link_async(database, OWNER_ID, parent.publicId, True)
+    assert renewed.is_ok() and renewed.result().token != token

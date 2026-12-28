@@ -1,8 +1,16 @@
+from secrets import token_urlsafe
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.user_library_folder import UserLibraryFolderRow
+from core.access.friend.friendAccess import FriendAccess
 from core.access.libraryFolderAccess import LibraryFolderAccess
+from core.framework.contentRating import ContentRatings
+from core.framework.media.mediaBatch import MediaBatch
+from core.responses.friend.sharedMediasResponse import SharedMediasResponse
+from core.responses.libraryFolderLinkResponse import LibraryFolderLinkResponse
 from core.responses.libraryFolderResponse import LibraryFolderResponse
+from core.responses.sharedFolderResponse import SharedFolderResponse
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -24,6 +32,54 @@ def _response(
 
 
 class LibraryFolders:
+    @staticmethod
+    async def set_link_async(
+        session: AsyncSession, user_id: int, public_id: str, enabled: bool
+    ) -> Result[LibraryFolderLinkResponse]:
+        locked = await LibraryFolders._lock_async(session=session, user_id=user_id)
+        if locked.is_not_ok():
+            return Result[LibraryFolderLinkResponse].from_result(locked)
+        found = LibraryFolders._find(locked.result(), public_id)
+        if found.is_not_ok():
+            return Result[LibraryFolderLinkResponse].from_result(found)
+        folder = found.result()
+        token = (folder.share_token or token_urlsafe(32)) if enabled else None
+        saved = await LibraryFolderAccess.set_link_async(session, folder, token)
+        if saved.is_not_ok():
+            logger.error("Cannot save library folder link")
+            return Result[LibraryFolderLinkResponse].from_result(saved)
+        return Result[LibraryFolderLinkResponse].ok(LibraryFolderLinkResponse(token=token))
+
+    @staticmethod
+    async def shared_async(
+        session: AsyncSession, user_id: int, token: str
+    ) -> Result[SharedFolderResponse]:
+        found = await LibraryFolderAccess.linked_folder_async(session, token)
+        if found.is_not_ok():
+            return Result[SharedFolderResponse].from_result(found)
+        folder = found.result()
+        if folder.user_id != user_id:
+            allowed = await FriendAccess.are_friends_async(session, user_id, folder.user_id)
+            if allowed.is_not_ok():
+                return Result[SharedFolderResponse].from_result(allowed)
+            if not allowed.result():
+                logger.warning("Denied access to a shared folder")
+                return Result(code=ResultCode.NOT_FOUND, message="Folder unavailable")
+        ids = await LibraryFolderAccess.shared_contents_async(session, token, folder.user_id)
+        if ids.is_not_ok():
+            return Result[SharedFolderResponse].from_result(ids)
+        medias = await MediaBatch.hydrate_async(session, user_id, ids.result())
+        if medias.is_not_ok():
+            return Result[SharedFolderResponse].from_result(medias)
+        return await ContentRatings.enrich_async(
+            session=session,
+            response=SharedFolderResponse(
+                name=folder.name,
+                color=folder.color,
+                contents=SharedMediasResponse(medias=medias.result()),
+            ),
+        )
+
     @staticmethod
     async def get_folders_async(
         session: AsyncSession, user_id: int

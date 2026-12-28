@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type JSX } from "react";
 import { useStore } from "@nanostores/react";
 import { libraryFolderPath } from "@rockit/ui/headless/libraryFolderTree";
 import { FolderInput, ListPlus, Shuffle } from "lucide-react";
@@ -15,7 +15,11 @@ const action =
     "hover:bg-accent grid size-9 place-items-center rounded-full disabled:opacity-40";
 const choice =
     "hover:bg-accent block w-full rounded-lg px-3 py-2 text-left break-words";
-export default function SelectionActions({ items }: { items: TMedia[] }) {
+export default function SelectionActions({
+    items,
+}: {
+    items: TMedia[];
+}): JSX.Element {
     const v = useVocabulary();
     const library = useLibraryFoldersContext();
     const { selectedFolders, clearSelection, toggleSelection } =
@@ -42,7 +46,7 @@ export default function SelectionActions({ items }: { items: TMedia[] }) {
                   )
               )
             : [];
-    const choose = async (id: string | null) => {
+    const choose = async (id: string | null): Promise<void> => {
         if (busy || !library) return;
         setBusy(true);
         try {

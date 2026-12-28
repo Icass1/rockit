@@ -22,6 +22,7 @@ from core.framework.user.user import User
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.insertQueueItemsRequest import InsertQueueItemsRequest
+from core.requests.libraryFolderLinkRequest import LibraryFolderLinkRequest
 from core.requests.libraryFolderRequest import LibraryFolderRequest
 from core.requests.libraryFolderSelectionRequest import LibraryFolderSelectionRequest
 from core.requests.likeMediaRequest import LikeMediaRequest
@@ -50,6 +51,7 @@ from core.responses.basePlaylistWithoutMediasResponse import (
 from core.responses.baseSongWithAlbumResponse import BaseSongWithAlbumResponse
 from core.responses.baseStationResponse import BaseStationResponse
 from core.responses.baseVideoResponse import BaseVideoResponse
+from core.responses.libraryFolderLinkResponse import LibraryFolderLinkResponse
 from core.responses.libraryFolderResponse import LibraryFolderResponse
 from core.responses.libraryMediasResponse import (
     LibraryMediasResponse,
@@ -63,6 +65,7 @@ from core.responses.okResponse import OkResponse
 from core.responses.queueResponse import QueueResponse
 from core.responses.queueTypeMessage import QueueTypeMessage
 from core.responses.sessionResponse import SessionResponse
+from core.responses.sharedFolderResponse import SharedFolderResponse
 from core.responses.userSettingsResponse import UserSettingsResponse
 from core.types.libraryMediaTypes import LibraryResponseItem
 from core.utils.timeIt import time_it
@@ -437,6 +440,37 @@ async def update_library_folder(
     )
     if result.is_not_ok():
         logger.error("Cannot update library folder: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
+
+
+@router.patch("/library/folders/{folder_public_id}/link")
+async def set_library_folder_link(
+    request: Request, folder_public_id: str, payload: LibraryFolderLinkRequest
+) -> LibraryFolderLinkResponse:
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await LibraryFolders.set_link_async(
+        DBSessionMiddleware.get_session(request=request),
+        user.result().id,
+        folder_public_id,
+        payload.enabled,
+    )
+    if result.is_not_ok():
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
+
+
+@router.get("/library/shared-folder/{token}")
+async def get_shared_folder(request: Request, token: str) -> SharedFolderResponse:
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await LibraryFolders.shared_async(
+        DBSessionMiddleware.get_session(request=request), user.result().id, token
+    )
+    if result.is_not_ok():
         raise HTTPException(status_code=result.get_http_code(), detail=result.message())
     return result.result()
 

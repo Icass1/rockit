@@ -217,6 +217,14 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
         name="library_folder_gradients",
         statements=("ALTER TABLE core.user_library_folder ALTER COLUMN color TYPE VARCHAR(40)",),
     ),
+    Migration(
+        version=30,
+        name="library_folder_friend_links",
+        statements=(
+            "ALTER TABLE core.user_library_folder "
+            "ADD COLUMN IF NOT EXISTS share_token VARCHAR(48) UNIQUE",
+        ),
+    ),
 )
 
 

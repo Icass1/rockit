@@ -1715,6 +1715,18 @@ export class BaseHttp {
         );
     }
 
+    static async setLibraryFolderLink(
+        folderPublicId: string,
+        payload: dto.LibraryFolderLinkRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}/link`,
+            dto.LibraryFolderLinkRequestSchema,
+            dto.LibraryFolderLinkResponseSchema,
+            payload
+        );
+    }
+
     static async addMediaToLibrary(mediaPublicId: string) {
         return this.apiGetAsync(
             `/user/library/media/${encodeURIComponent(mediaPublicId)}`,
@@ -1766,6 +1778,13 @@ export class BaseHttp {
         return this.apiGetAsync(
             `/user/library/medias/search${queryString ? `?${queryString}` : ""}`,
             dto.LibraryMediaSearchResponseSchema
+        );
+    }
+
+    static async getSharedFolder(token: string) {
+        return this.apiGetAsync(
+            `/user/library/shared-folder/${encodeURIComponent(token)}`,
+            dto.SharedFolderResponseSchema
         );
     }
 

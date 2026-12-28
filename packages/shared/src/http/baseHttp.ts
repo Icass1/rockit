@@ -1669,6 +1669,17 @@ export class BaseHttp {
         );
     }
 
+    static async moveLibrarySelection(
+        payload: dto.LibraryFolderSelectionRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/folder-selection`,
+            dto.LibraryFolderSelectionRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
     static async createLibraryFolder(payload: dto.LibraryFolderRequest) {
         return this.apiPostAsync(
             `/user/library/folders`,
@@ -1694,6 +1705,13 @@ export class BaseHttp {
             dto.LibraryFolderRequestSchema,
             dto.LibraryFolderResponseSchema,
             payload
+        );
+    }
+
+    static async dissolveLibraryFolder(folderPublicId: string) {
+        return this.apiDeleteAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}/group`,
+            dto.OkResponseSchema
         );
     }
 

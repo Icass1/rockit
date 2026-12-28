@@ -222,3 +222,43 @@ async def test_migration_moves_the_json_document_to_tables(
             "AND table_name = 'user' AND column_name = 'library_organization'"
         )
     )
+
+
+async def test_batch_move_and_dissolve_promote_only_direct_children(database: AsyncSession) -> None:
+    await _save_media(database)
+    parent = await _create(database, "Parent")
+    group = await _create(database, "Group", parent.publicId)
+    child = await _create(database, "Child", group.publicId)
+    moved = await LibraryFolders.move_selection_async(
+        database, OWNER_ID, ["media-1", "media-2", "media-1"], group.publicId
+    )
+    assert moved.is_ok(), moved.info()
+    rejected = await LibraryFolders.move_selection_async(
+        database, OWNER_ID, ["media-2", "unknown"], None
+    )
+    assert rejected.is_not_ok()
+    denied = await LibraryFolders.delete_folder_async(
+        database, OTHER_ID, group.publicId, dissolve=True
+    )
+    assert denied.is_not_ok()
+    assert await _locations(database) == {1: group.publicId, 2: group.publicId}
+    released = await LibraryFolders.delete_folder_async(
+        database, OWNER_ID, group.publicId, dissolve=True
+    )
+    assert released.is_ok(), released.info()
+    assert await _locations(database) == {1: parent.publicId, 2: parent.publicId}
+    folders = await LibraryFolders.get_folders_async(database, OWNER_ID)
+    assert folders.is_ok()
+    assert {f.publicId: f.parentPublicId for f in folders.result()} == {
+        parent.publicId: None,
+        child.publicId: parent.publicId,
+    }
+    released = await LibraryFolders.delete_folder_async(
+        database, OWNER_ID, parent.publicId, dissolve=True
+    )
+    assert released.is_ok()
+    assert await _locations(database) == {}
+    restored = await LibraryFolders.move_selection_async(
+        database, OWNER_ID, ["media-1", "media-2"], child.publicId
+    )
+    assert restored.is_ok(), restored.info()

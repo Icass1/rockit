@@ -32,7 +32,7 @@ class UserLibraryFolderRow(
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("core.user.id"), nullable=False)
     parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
-    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    color: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
     def __init__(
         self,

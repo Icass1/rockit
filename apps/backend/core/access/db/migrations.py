@@ -212,6 +212,11 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE core.video ALTER COLUMN aspect_ratio SET NOT NULL",
         ),
     ),
+    Migration(
+        version=29,
+        name="library_folder_gradients",
+        statements=("ALTER TABLE core.user_library_folder ALTER COLUMN color TYPE VARCHAR(40)",),
+    ),
 )
 
 

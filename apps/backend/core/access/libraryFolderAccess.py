@@ -1,4 +1,4 @@
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,44 +96,57 @@ class LibraryFolderAccess:
     async def delete_folder_async(
         session: AsyncSession, folder: UserLibraryFolderRow
     ) -> Result[bool]:
+        # Promote only direct children. Descendants stay in their own subfolders.
+        await session.execute(
+            update(UserLibraryFolderRow)
+            .where(
+                UserLibraryFolderRow.user_id == folder.user_id,
+                UserLibraryFolderRow.parent_id == folder.id,
+            )
+            .values(parent_id=folder.parent_id)
+        )
+        links = UserLibraryFolderMediaRow
+        owned = (links.user_id == folder.user_id, links.folder_id == folder.id)
+        if folder.parent_id is None:
+            await session.execute(delete(links).where(*owned))
+        else:
+            await session.execute(update(links).where(*owned).values(folder_id=folder.parent_id))
         await session.delete(instance=folder)
         await session.commit()
         return Result[bool].ok(result=True)
 
     @staticmethod
     @safe_async
-    async def get_library_media_id_async(
-        session: AsyncSession, user_id: int, media_public_id: str
-    ) -> Result[int]:
-        """Get the id of a media saved in the user's library."""
-        media_id = await session.scalar(
-            select(UserLibraryMediaRow.media_id)
-            .join(CoreMediaRow, CoreMediaRow.id == UserLibraryMediaRow.media_id)
-            .where(
-                UserLibraryMediaRow.user_id == user_id, CoreMediaRow.public_id == media_public_id
+    async def move_selection_async(
+        session: AsyncSession, user_id: int, public_ids: list[str], folder_id: int | None
+    ) -> Result[bool]:
+        ids = list(
+            await session.scalars(
+                select(UserLibraryMediaRow.media_id)
+                .join(CoreMediaRow, CoreMediaRow.id == UserLibraryMediaRow.media_id)
+                .where(
+                    UserLibraryMediaRow.user_id == user_id, CoreMediaRow.public_id.in_(public_ids)
+                )
             )
         )
-        if media_id is None:
+        if len(ids) != len(public_ids):
             return Result(code=ResultCode.NOT_FOUND, message="Media not found in user library")
-        return Result[int].ok(result=media_id)
-
-    @staticmethod
-    @safe_async
-    async def move_media_async(
-        session: AsyncSession, user_id: int, media_id: int, folder_id: int | None
-    ) -> Result[bool]:
-        """Put a library media in a folder, or at the top level when there is none."""
         if folder_id is None:
             await session.execute(
                 delete(UserLibraryFolderMediaRow).where(
                     UserLibraryFolderMediaRow.user_id == user_id,
-                    UserLibraryFolderMediaRow.media_id == media_id,
+                    UserLibraryFolderMediaRow.media_id.in_(ids),
                 )
             )
         else:
             await session.execute(
                 insert(UserLibraryFolderMediaRow)
-                .values(user_id=user_id, media_id=media_id, folder_id=folder_id)
+                .values(
+                    [
+                        dict(user_id=user_id, media_id=media_id, folder_id=folder_id)
+                        for media_id in ids
+                    ]
+                )
                 .on_conflict_do_update(
                     constraint="uq_user_library_folder_media", set_={"folder_id": folder_id}
                 )

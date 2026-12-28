@@ -408,6 +408,10 @@ export {
     type LibraryFolderResponse,
 } from "./libraryFolderResponse";
 export {
+    LibraryFolderSelectionRequestSchema,
+    type LibraryFolderSelectionRequest,
+} from "./libraryFolderSelectionRequest";
+export {
     LibraryMediaAddedMessageSchema,
     type LibraryMediaAddedMessage,
 } from "./libraryMediaAddedMessage";

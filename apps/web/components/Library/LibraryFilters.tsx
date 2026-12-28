@@ -31,7 +31,7 @@ export function LibraryFilters({
 
     return (
         <div
-            className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5"
+            className="flex max-w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5"
             style={{ scrollbarWidth: "none" }}
         >
             {visible.map(({ key, label }): JSX.Element => (

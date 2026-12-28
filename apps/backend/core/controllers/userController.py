@@ -23,6 +23,7 @@ from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.insertQueueItemsRequest import InsertQueueItemsRequest
 from core.requests.libraryFolderRequest import LibraryFolderRequest
+from core.requests.libraryFolderSelectionRequest import LibraryFolderSelectionRequest
 from core.requests.likeMediaRequest import LikeMediaRequest
 from core.requests.moveLibraryMediaRequest import MoveLibraryMediaRequest
 from core.requests.moveQueueItemRequest import MoveQueueItemRequest
@@ -442,7 +443,16 @@ async def update_library_folder(
 
 @router.delete("/library/folders/{folder_public_id}")
 async def delete_library_folder(request: Request, folder_public_id: str) -> OkResponse:
-    """Delete an empty folder of the authenticated user's library."""
+    return await _remove_folder(request, folder_public_id, dissolve=False)
+
+
+@router.delete("/library/folders/{folder_public_id}/group")
+async def dissolve_library_folder(request: Request, folder_public_id: str) -> OkResponse:
+    """Promote contents one level without removing any library entries."""
+    return await _remove_folder(request, folder_public_id, dissolve=True)
+
+
+async def _remove_folder(request: Request, folder_public_id: str, dissolve: bool) -> OkResponse:
     user = AuthMiddleware.get_current_user(request=request)
     if user.is_not_ok():
         logger.error("Cannot identify library folder owner: %s", user.info())
@@ -451,6 +461,7 @@ async def delete_library_folder(request: Request, folder_public_id: str) -> OkRe
         session=DBSessionMiddleware.get_session(request=request),
         user_id=user.result().id,
         public_id=folder_public_id,
+        dissolve=dissolve,
     )
     if result.is_not_ok():
         logger.error("Cannot delete library folder: %s", result.info())
@@ -471,6 +482,27 @@ async def move_library_media(
         session=DBSessionMiddleware.get_session(request=request),
         user_id=user.result().id,
         media_public_id=media_public_id,
+        folder_public_id=payload.folderPublicId,
+    )
+    if result.is_not_ok():
+        logger.error("Cannot move library media: %s", result.info())
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return OkResponse()
+
+
+@router.patch("/library/folder-selection")
+async def move_library_selection(
+    request: Request, payload: LibraryFolderSelectionRequest
+) -> OkResponse:
+    """Move selected library items to a folder, or to the library's top level."""
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.error("Cannot identify library media owner: %s", user.info())
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await LibraryFolders.move_selection_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user.result().id,
+        media_public_ids=payload.mediaPublicIds,
         folder_public_id=payload.folderPublicId,
     )
     if result.is_not_ok():

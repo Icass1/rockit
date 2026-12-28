@@ -937,6 +937,26 @@ img {
         scale: 1.07;
     }
 }
+/* Rows that give the play button its space only while it is shown. The negative
+   margin cancels the row's gap-2, and the disc stays pinned to the row's end. */
+.play-reveal > .play-end {
+    width: 44px;
+    justify-content: end;
+    transition:
+        width 300ms cubic-bezier(0.2, 0.65, 0.25, 1),
+        margin-inline-start 300ms cubic-bezier(0.2, 0.65, 0.25, 1);
+}
+@media (hover: hover) {
+    .play-reveal:not(
+            :hover,
+            :focus-within,
+            :has(.play-disc[aria-pressed="true"])
+        )
+        > .play-end {
+        width: 0;
+        margin-inline-start: -0.5rem;
+    }
+}
 @media (hover: none) {
     .play-disc {
         opacity: 1;
@@ -949,6 +969,7 @@ img {
     .play-collection > img:not(.absolute),
     .play-collection > :is([role="img"], [aria-hidden="true"]):first-child,
     .play-disc,
+    .play-reveal > .play-end,
     .play-veil,
     .play-veil svg,
     .play-corner {

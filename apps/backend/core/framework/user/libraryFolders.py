@@ -1,8 +1,16 @@
+from secrets import token_urlsafe
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.user_library_folder import UserLibraryFolderRow
+from core.access.friend.friendAccess import FriendAccess
 from core.access.libraryFolderAccess import LibraryFolderAccess
+from core.framework.contentRating import ContentRatings
+from core.framework.media.mediaBatch import MediaBatch
+from core.responses.friend.sharedMediasResponse import SharedMediasResponse
+from core.responses.libraryFolderLinkResponse import LibraryFolderLinkResponse
 from core.responses.libraryFolderResponse import LibraryFolderResponse
+from core.responses.sharedFolderResponse import SharedFolderResponse
 from logger import getLogger
 from result import Result, ResultCode
 
@@ -24,6 +32,54 @@ def _response(
 
 
 class LibraryFolders:
+    @staticmethod
+    async def set_link_async(
+        session: AsyncSession, user_id: int, public_id: str, enabled: bool
+    ) -> Result[LibraryFolderLinkResponse]:
+        locked = await LibraryFolders._lock_async(session=session, user_id=user_id)
+        if locked.is_not_ok():
+            return Result[LibraryFolderLinkResponse].from_result(locked)
+        found = LibraryFolders._find(locked.result(), public_id)
+        if found.is_not_ok():
+            return Result[LibraryFolderLinkResponse].from_result(found)
+        folder = found.result()
+        token = (folder.share_token or token_urlsafe(32)) if enabled else None
+        saved = await LibraryFolderAccess.set_link_async(session, folder, token)
+        if saved.is_not_ok():
+            logger.error("Cannot save library folder link")
+            return Result[LibraryFolderLinkResponse].from_result(saved)
+        return Result[LibraryFolderLinkResponse].ok(LibraryFolderLinkResponse(token=token))
+
+    @staticmethod
+    async def shared_async(
+        session: AsyncSession, user_id: int, token: str
+    ) -> Result[SharedFolderResponse]:
+        found = await LibraryFolderAccess.linked_folder_async(session, token)
+        if found.is_not_ok():
+            return Result[SharedFolderResponse].from_result(found)
+        folder = found.result()
+        if folder.user_id != user_id:
+            allowed = await FriendAccess.are_friends_async(session, user_id, folder.user_id)
+            if allowed.is_not_ok():
+                return Result[SharedFolderResponse].from_result(allowed)
+            if not allowed.result():
+                logger.warning("Denied access to a shared folder")
+                return Result(code=ResultCode.NOT_FOUND, message="Folder unavailable")
+        ids = await LibraryFolderAccess.shared_contents_async(session, token, folder.user_id)
+        if ids.is_not_ok():
+            return Result[SharedFolderResponse].from_result(ids)
+        medias = await MediaBatch.hydrate_async(session, user_id, ids.result())
+        if medias.is_not_ok():
+            return Result[SharedFolderResponse].from_result(medias)
+        return await ContentRatings.enrich_async(
+            session=session,
+            response=SharedFolderResponse(
+                name=folder.name,
+                color=folder.color,
+                contents=SharedMediasResponse(medias=medias.result()),
+            ),
+        )
+
     @staticmethod
     async def get_folders_async(
         session: AsyncSession, user_id: int
@@ -113,9 +169,9 @@ class LibraryFolders:
 
     @staticmethod
     async def delete_folder_async(
-        session: AsyncSession, user_id: int, public_id: str
+        session: AsyncSession, user_id: int, public_id: str, dissolve: bool = False
     ) -> Result[bool]:
-        """Delete a folder that holds neither media nor subfolders."""
+        """Only release a non-empty folder when explicitly requested."""
         locked = await LibraryFolders._lock_async(session=session, user_id=user_id)
         if locked.is_not_ok():
             return Result[bool].from_result(result=locked)
@@ -128,7 +184,9 @@ class LibraryFolders:
         if has_media.is_not_ok():
             logger.error("Cannot check library folder contents: %s", has_media.info())
             return has_media
-        if has_media.result() or any(item.parent_id == folder.id for item in folders.values()):
+        if not dissolve and (
+            has_media.result() or any(item.parent_id == folder.id for item in folders.values())
+        ):
             logger.warning("Rejected deleting a library folder that is not empty")
             return Result(code=ResultCode.ALREADY_EXISTS, message="Library folder is not empty")
         deleted = await LibraryFolderAccess.delete_folder_async(session=session, folder=folder)
@@ -140,7 +198,17 @@ class LibraryFolders:
     async def move_media_async(
         session: AsyncSession, user_id: int, media_public_id: str, folder_public_id: str | None
     ) -> Result[bool]:
-        """Move a library media to a folder, or to the top level when there is none."""
+        return await LibraryFolders.move_selection_async(
+            session, user_id, [media_public_id], folder_public_id
+        )
+
+    @staticmethod
+    async def move_selection_async(
+        session: AsyncSession,
+        user_id: int,
+        media_public_ids: list[str],
+        folder_public_id: str | None,
+    ) -> Result[bool]:
         locked = await LibraryFolders._lock_async(session=session, user_id=user_id)
         if locked.is_not_ok():
             return Result[bool].from_result(result=locked)
@@ -150,14 +218,11 @@ class LibraryFolders:
             if folder.is_not_ok():
                 return Result[bool].from_result(result=folder)
             folder_id = folder.result().id
-        media = await LibraryFolderAccess.get_library_media_id_async(
-            session=session, user_id=user_id, media_public_id=media_public_id
-        )
-        if media.is_not_ok():
-            logger.warning("Cannot move library media: %s", media.info())
-            return Result[bool].from_result(result=media)
-        moved = await LibraryFolderAccess.move_media_async(
-            session=session, user_id=user_id, media_id=media.result(), folder_id=folder_id
+        moved = await LibraryFolderAccess.move_selection_async(
+            session=session,
+            user_id=user_id,
+            public_ids=list(dict.fromkeys(media_public_ids)),
+            folder_id=folder_id,
         )
         if moved.is_not_ok():
             logger.error("Cannot move library media: %s", moved.info())

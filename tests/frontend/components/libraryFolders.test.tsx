@@ -42,9 +42,36 @@ const http = () => ({
     updateLibraryFolder: vi.fn(),
     deleteLibraryFolder: vi.fn(),
     moveLibraryMedia: vi.fn(),
+    moveLibrarySelection: vi.fn(),
+    dissolveLibraryFolder: vi.fn(),
 });
 
 describe("library folders", () => {
+    it("promotes a batch and its sibling folders when ungrouping", async () => {
+        const api = http();
+        api.moveLibrarySelection.mockResolvedValue(ok({}));
+        api.dissolveLibraryFolder.mockResolvedValue(ok({}));
+        const data = library();
+        data.folders.push({
+            publicId: "child",
+            parentPublicId: "live",
+            color: null,
+            name: "Child",
+        });
+        const { result } = renderHook(() => useLibraryFolders(api, data));
+        await act(() => result.current.moveSelection(["one", "two"], "live"));
+        expect(result.current.state?.locations).toEqual({
+            one: "live",
+            two: "live",
+        });
+        await act(() => result.current.deleteFolder("live", true));
+        expect(api.dissolveLibraryFolder).toHaveBeenCalledWith("live");
+        expect(result.current.state?.locations).toEqual({});
+        expect(result.current.state?.folders).toEqual([
+            { ...data.folders[1], parentPublicId: null },
+        ]);
+    });
+
     it("keeps moves when a screen comes back with the same response", async () => {
         const api = http();
         api.moveLibraryMedia.mockResolvedValue(ok({}));

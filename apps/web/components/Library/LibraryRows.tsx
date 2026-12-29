@@ -21,7 +21,7 @@ import { videoAspectRatio } from "@/lib/utils/videoAspectRatio";
 import Artists from "@/components/Artists/Artists";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
 import {
-    isZippable,
+    isSelectable,
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
@@ -43,9 +43,7 @@ function SelectableRow({
     const { selectionMode, isSelected, toggleSelection } =
         useLibrarySelection();
 
-    // Stations and artists cannot be packaged into a ZIP, so they stay
-    // clickable and show no checkbox while selecting.
-    const selectable = selectionMode && isZippable(media);
+    const selectable = selectionMode && isSelectable(media);
 
     return (
         <LibraryDragDropSurface

@@ -18,6 +18,7 @@ interface PlayerTopBarProps {
     onRelated?: () => void;
     onBookmarkPress?: () => void;
     media?: TMedia; // current media object for context menu
+    children?: React.ReactNode;
     onHeightChange?: (height: number) => void;
 }
 
@@ -30,6 +31,7 @@ export default function PlayerTopBar({
     onRelated,
     onBookmarkPress,
     media,
+    children,
     onHeightChange,
 }: PlayerTopBarProps) {
     const { vocabulary } = useVocabulary();
@@ -52,7 +54,7 @@ export default function PlayerTopBar({
     return (
         <View
             testID="player-top-bar"
-            style={styles.container}
+            style={[styles.container, !!children && { paddingVertical: 0 }]}
             onLayout={({ nativeEvent }) =>
                 onHeightChange?.(nativeEvent.layout.height)
             }
@@ -67,12 +69,14 @@ export default function PlayerTopBar({
                 <ChevronDown size={28} color={theme.legacy.white} />
             </Pressable>
 
+            {children}
             {media && (
                 <MediaPressableWrapper
                     media={media}
                     allMedia={[media]}
                     extraOptions={extraOptions}
                     menuOnly
+                    showTimestampCopyLink
                 >
                     <MoreHorizontal size={22} color={theme.legacy.white} />
                 </MediaPressableWrapper>

@@ -12,6 +12,7 @@ import {
     useWindowDimensions,
     View,
 } from "react-native";
+import { useLandscape } from "@/hooks/useLandscape";
 import { useVocabulary } from "@/lib/vocabulary";
 import LibraryFolderCard from "@/components/Library/LibraryFolderCard";
 import MediaCard from "@/components/Media/MediaCard";
@@ -41,6 +42,7 @@ export default function LibraryContent({
     items,
     mosaic = false,
 }: LibraryContentProps) {
+    const landscape = useLandscape();
     const styles = useThemedStyles(createStyles);
     const theme = useDesignTheme();
     const { width } = useWindowDimensions();
@@ -111,7 +113,10 @@ export default function LibraryContent({
             ListEmptyComponent={
                 <Text style={styles.emptyText}>{vocabulary.NO_RESULTS}</Text>
             }
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+                styles.listContent,
+                landscape && { paddingTop: 52 },
+            ]}
             showsVerticalScrollIndicator={false}
             initialNumToRender={10}
             maxToRenderPerBatch={10}

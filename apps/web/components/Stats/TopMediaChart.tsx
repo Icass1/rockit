@@ -127,7 +127,7 @@ export default function TopMediaChart({
                         ) : (
                             <div
                                 key={item.publicId}
-                                className="play-target flex min-w-0 items-center gap-2"
+                                className="play-target play-reveal flex min-w-0 items-center gap-2"
                             >
                                 <Link href={item.href} className={className}>
                                     {body}

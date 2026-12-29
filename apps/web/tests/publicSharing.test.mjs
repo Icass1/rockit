@@ -3,9 +3,14 @@ import test from "node:test";
 import vm from "node:vm";
 import { build } from "esbuild";
 
+const sharedLinks = new URL(
+    "../../../packages/shared/src/utils/publicMediaLink.ts",
+    import.meta.url
+).pathname;
 const { outputFiles } = await build({
     stdin: {
-        contents: "export * from './lib/services/publicSharing';",
+        contents:
+            "export * from './lib/services/publicSharing'; export * from '@rockit/shared';",
         resolveDir: new URL("../", import.meta.url).pathname,
     },
     bundle: true,
@@ -22,6 +27,10 @@ const { outputFiles } = await build({
                     { filter: /^@\/lib\/rockit\/rockIt$/ },
                     () => ({ path: "runtime", namespace: "test" })
                 );
+                // Bundle only the link module instead of the whole shared barrel.
+                builder.onResolve({ filter: /^@rockit\/shared$/ }, () => ({
+                    path: sharedLinks,
+                }));
                 builder.onLoad({ filter: /.*/, namespace: "test" }, () => ({
                     contents: "export const rockIt = globalThis.runtime;",
                 }));
@@ -82,6 +91,12 @@ function fixture() {
     vm.runInContext(outputFiles[0].text, context);
     return {
         ...context.sharing,
+        openPublicMediaLink: (publicId, isCurrent, timestamp) =>
+            context.sharing.openPublicMediaLink(
+                runtime,
+                { publicId, timestamp },
+                isCurrent
+            ),
         calls,
         resolve,
         runtime,

@@ -2555,4 +2555,15 @@ export interface Vocabulary {
     LIBRARY_FOLDER_COLOR: string;
     LIBRARY_YOUR_MUSIC: string;
     LIBRARY_COLLECTION_RESULTS: string;
+    LIBRARY_DISSOLVE: string;
+    LIBRARY_DISSOLVE_CONFIRM: string;
+    LIBRARY_EDIT_FOLDER: string;
+    LIBRARY_GRADIENT: string;
+    LIBRARY_OPACITY: string;
+    LIBRARY_ANGLE: string;
+    LIBRARY_CUSTOM_COLOR: string;
+    LIBRARY_COLOR_FORMAT: string;
+    LIBRARY_FOLDER_SHARING: string;
+    LIBRARY_REVOKE_LINK: string;
+    LIBRARY_LINK_DISABLED: string;
 }

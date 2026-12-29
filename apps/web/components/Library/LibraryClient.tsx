@@ -26,22 +26,43 @@ import { useLibraryView } from "@/components/Library/hooks/useLibraryView";
 import { useOfflineLibrary } from "@/components/Library/hooks/useOfflineLibrary";
 import { LibraryDragDropProvider } from "@/components/Library/LibraryDragDrop";
 import { LibraryFeatured } from "@/components/Library/LibraryFeatured";
-import { LibraryFoldersProvider } from "@/components/Library/LibraryFoldersContext";
+import {
+    LibraryFoldersProvider,
+    useLibraryFoldersContext,
+} from "@/components/Library/LibraryFoldersContext";
 import { LibraryHeading } from "@/components/Library/LibraryHeading";
 import { LibraryLists } from "@/components/Library/LibraryLists";
 import {
+    isZippable,
     LibrarySelectionProvider,
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
 import { LibraryToolbar } from "@/components/Library/LibraryToolbar";
+import SelectionActions from "@/components/Library/SelectionActions";
 import UploadModal from "@/components/Library/UploadModal";
 import { useRuntimeServices } from "@/components/providers/RuntimeProvider";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 function LibrarySelectionBar(): JSX.Element {
-    const { selectionMode, selectedMedia, clearSelection } =
+    const { selectionMode, selectedMedia, selectedFolders, clearSelection } =
         useLibrarySelection();
+    const library = useLibraryFoldersContext();
+    const count = selectedMedia.length + selectedFolders.length;
+    const items = useMemo(
+        () => [
+            ...new Map(
+                [
+                    ...selectedMedia,
+                    ...selectedFolders.flatMap(
+                        (id) => library?.contents(id) ?? []
+                    ),
+                ].map((item) => [item.publicId, item])
+            ).values(),
+        ],
+        [library, selectedFolders, selectedMedia]
+    );
+    const files = items.filter(isZippable);
     const $vocabulary = useVocabulary();
     const [downloading, setDownloading] = useState(false);
 
@@ -52,7 +73,7 @@ function LibrarySelectionBar(): JSX.Element {
 
         setDownloading(true);
         try {
-            await downloadMediaAsZip(selectedMedia, "Library");
+            await downloadMediaAsZip(files, "Library");
         } finally {
             setDownloading(false);
         }
@@ -61,7 +82,7 @@ function LibrarySelectionBar(): JSX.Element {
     const downloadButton = (
         <button
             type="button"
-            disabled={downloading || selectedMedia.length === 0}
+            disabled={downloading || files.length === 0}
             onClick={(): void => {
                 void downloadSelection();
             }}
@@ -90,11 +111,12 @@ function LibrarySelectionBar(): JSX.Element {
         <>
             {/* Mobile: in-flow full-width bar (keeps working selection on mobile) */}
             {selectionMode && (
-                <div className="bg-muted mb-3 flex items-center justify-between rounded-lg px-3 py-2 md:hidden">
+                <div className="bg-muted mb-3 flex flex-wrap items-center justify-between rounded-lg px-3 py-2 md:hidden">
                     <span className="text-foreground-strong text-sm font-medium">
-                        {selectedMedia.length} {$vocabulary.LIBRARY_SELECTED}
+                        {count} {$vocabulary.LIBRARY_SELECTED}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SelectionActions items={items} />
                         {downloadButton}
                         {cancelButton}
                     </div>
@@ -113,9 +135,9 @@ function LibrarySelectionBar(): JSX.Element {
                     >
                         <div className="bg-muted/95 flex items-center gap-3 rounded-xl px-3 py-2 shadow-xl backdrop-blur-md">
                             <span className="text-foreground-strong pl-1 text-sm font-medium whitespace-nowrap">
-                                {selectedMedia.length}{" "}
-                                {$vocabulary.LIBRARY_SELECTED}
+                                {count} {$vocabulary.LIBRARY_SELECTED}
                             </span>
+                            <SelectionActions items={items} />
                             {downloadButton}
                             {cancelButton}
                         </div>

@@ -8,6 +8,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useLandscape } from "@/hooks/useLandscape";
 import { Http } from "@/lib/http";
 import useFetch from "@/lib/useFetch";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -30,6 +31,7 @@ export default function Header({ showNotifications = false }: HeaderProps) {
     const streak = data?.currentStreak ?? 0;
     const showStreak = showNotifications && streak > 0;
     const streakLabel = streak.toLocaleString(lang);
+    const landscape = useLandscape();
     const sideStyle = showStreak ? styles.withStreak : undefined;
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
@@ -42,7 +44,12 @@ export default function Header({ showNotifications = false }: HeaderProps) {
                 locations={[0, 0.6, 1]}
                 style={styles.gradient}
             />
-            <View style={styles.content}>
+            <View
+                style={[
+                    styles.content,
+                    landscape && { height: 44, paddingVertical: 0 },
+                ]}
+            >
                 <View style={[styles.presence, sideStyle]}>
                     <OnlinePresence
                         count={onlineUsers}
@@ -54,7 +61,7 @@ export default function Header({ showNotifications = false }: HeaderProps) {
                     testID="rockit-header-logo"
                     accessibilityLabel="RockIt!"
                     source={require("@/assets/images/logo-banner.png")}
-                    style={styles.logo}
+                    style={[styles.logo, landscape && { height: 36 }]}
                     contentFit="contain"
                 />
                 <View style={[styles.actionSlot, sideStyle]}>

@@ -17,18 +17,31 @@ const TABS: {
 interface PlayerTabsBarProps {
     activeTab: PlayerTab;
     onTabPress: (tab: PlayerTab) => void;
+    compact?: boolean;
     insetBottom: number;
 }
 
 export default function PlayerTabsBar({
     activeTab,
     onTabPress,
+    compact,
     insetBottom,
 }: PlayerTabsBarProps) {
     const { vocabulary } = useVocabulary();
     const styles = useThemedStyles(createStyles);
     return (
-        <View style={[styles.container, { paddingBottom: insetBottom }]}>
+        <View
+            style={[
+                styles.container,
+                compact && {
+                    flex: 1,
+                    maxWidth: 440,
+                    paddingTop: 0,
+                    paddingHorizontal: 4,
+                },
+                { paddingBottom: insetBottom },
+            ]}
+        >
             {TABS.map((tab) => {
                 const isActive = activeTab === tab.key;
                 return (
@@ -44,8 +57,10 @@ export default function PlayerTabsBar({
                         onPress={() => onTabPress(tab.key)}
                     >
                         <Text
+                            numberOfLines={compact ? 1 : undefined}
                             style={[
                                 styles.tabLabel,
+                                compact && { fontSize: 14 },
                                 isActive && styles.tabLabelActive,
                             ]}
                         >

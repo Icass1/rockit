@@ -21,6 +21,7 @@ import { LockScreenManager } from "@/lib/managers/lockScreenManager";
 import { MediaPlayerManager } from "@/lib/managers/mediaPlayerManager";
 import { PlayerUIManager } from "@/lib/managers/playerUIManager";
 import { QueueManager } from "@/lib/managers/queueManager";
+import { SharedMediaLinkManager } from "@/lib/managers/sharedMediaLinkManager";
 import { userManager } from "@/lib/managers/userManager";
 import { vocabularyManager } from "@/lib/managers/vocabularyManager";
 import { toasterManager } from "@/lib/toasterManager";
@@ -101,6 +102,7 @@ class RockIt {
     mediaPlayerManager = new MediaPlayerManager();
     playerUIManager = new PlayerUIManager(playerArtworkPreference);
     lockScreenManager = new LockScreenManager();
+    sharedMediaLinkManager = new SharedMediaLinkManager(() => this);
     http = Http;
 
     private _initialized = false;
@@ -151,6 +153,7 @@ class RockIt {
     stop(): void {
         this._generation++;
         this._initializing = undefined;
+        this.sharedMediaLinkManager.stop();
         this.friendManager.stop();
         this.sharingManager.stop();
         this.navigationPinsManager.stop();

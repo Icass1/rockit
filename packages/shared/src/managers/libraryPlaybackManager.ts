@@ -1,6 +1,9 @@
-import type { SharedMediasResponse } from "@/dto";
 import { getRockIt } from "@/rockit/rockitRef";
-import { isStation, type TPlayableMedia } from "@/models/types/media";
+import {
+    isStation,
+    type TMedia,
+    type TPlayableMedia,
+} from "@/models/types/media";
 import { createAtom, type ReadonlyAtom } from "@/lib/store";
 
 export class LibraryPlaybackManager {
@@ -62,7 +65,7 @@ export class LibraryPlaybackManager {
     /** Play the given media, with what is inside its albums and playlists. */
     async playMediasAsync(
         key: string,
-        medias: readonly SharedMediasResponse["medias"][number][]
+        medias: readonly TMedia[]
     ): Promise<void> {
         const playable: TPlayableMedia[] = [];
         const collections: string[] = [];

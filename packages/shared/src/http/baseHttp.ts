@@ -1669,6 +1669,17 @@ export class BaseHttp {
         );
     }
 
+    static async moveLibrarySelection(
+        payload: dto.LibraryFolderSelectionRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/folder-selection`,
+            dto.LibraryFolderSelectionRequestSchema,
+            dto.OkResponseSchema,
+            payload
+        );
+    }
+
     static async createLibraryFolder(payload: dto.LibraryFolderRequest) {
         return this.apiPostAsync(
             `/user/library/folders`,
@@ -1693,6 +1704,25 @@ export class BaseHttp {
             `/user/library/folders/${encodeURIComponent(folderPublicId)}`,
             dto.LibraryFolderRequestSchema,
             dto.LibraryFolderResponseSchema,
+            payload
+        );
+    }
+
+    static async dissolveLibraryFolder(folderPublicId: string) {
+        return this.apiDeleteAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}/group`,
+            dto.OkResponseSchema
+        );
+    }
+
+    static async setLibraryFolderLink(
+        folderPublicId: string,
+        payload: dto.LibraryFolderLinkRequest
+    ) {
+        return this.apiPatchBodyAsync(
+            `/user/library/folders/${encodeURIComponent(folderPublicId)}/link`,
+            dto.LibraryFolderLinkRequestSchema,
+            dto.LibraryFolderLinkResponseSchema,
             payload
         );
     }
@@ -1748,6 +1778,13 @@ export class BaseHttp {
         return this.apiGetAsync(
             `/user/library/medias/search${queryString ? `?${queryString}` : ""}`,
             dto.LibraryMediaSearchResponseSchema
+        );
+    }
+
+    static async getSharedFolder(token: string) {
+        return this.apiGetAsync(
+            `/user/library/shared-folder/${encodeURIComponent(token)}`,
+            dto.SharedFolderResponseSchema
         );
     }
 

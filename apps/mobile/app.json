@@ -24,6 +24,35 @@
             },
             "icon": "./assets/images/android-icon.png",
             "predictiveBackGestureEnabled": false,
+            "intentFilters": [
+                {
+                    "action": "VIEW",
+                    "autoVerify": true,
+                    "data": [
+                        {
+                            "scheme": "https",
+                            "host": "rockit.rockhosting.org",
+                            "path": "/"
+                        },
+                        {
+                            "scheme": "https",
+                            "host": "rockit.rockhosting.org",
+                            "pathPrefix": "/album/"
+                        },
+                        {
+                            "scheme": "https",
+                            "host": "rockit.rockhosting.org",
+                            "pathPrefix": "/playlist/"
+                        },
+                        {
+                            "scheme": "https",
+                            "host": "rockit.rockhosting.org",
+                            "pathPrefix": "/artist/"
+                        }
+                    ],
+                    "category": ["BROWSABLE", "DEFAULT"]
+                }
+            ],
             "package": "com.rockit.mobile",
             "permissions": [
                 "android.permission.BLUETOOTH",

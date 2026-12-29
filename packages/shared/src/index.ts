@@ -181,3 +181,13 @@ export { exportFilename, resolveExportIds } from "@/utils/downloadExport";
 export * from "@/lib/friendListeningComparison";
 export * from "@/lib/homeMix";
 export { getSpotifyChartTitle, spotifyChartKeys } from "@/lib/spotifyCharts";
+
+export {
+    openPublicMediaLink,
+    parsePublicMediaTimestamp,
+    publicMediaPath,
+} from "@/utils/publicMediaLink";
+export type {
+    PublicMediaLink,
+    PublicMediaLinkHost,
+} from "@/models/interfaces/publicMediaLink";

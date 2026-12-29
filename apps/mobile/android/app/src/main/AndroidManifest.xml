@@ -66,6 +66,15 @@
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="mobile"/>
       </intent-filter>
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="https" android:host="rockit.rockhosting.org" android:path="/"/>
+        <data android:scheme="https" android:host="rockit.rockhosting.org" android:pathPrefix="/album/"/>
+        <data android:scheme="https" android:host="rockit.rockhosting.org" android:pathPrefix="/playlist/"/>
+        <data android:scheme="https" android:host="rockit.rockhosting.org" android:pathPrefix="/artist/"/>
+      </intent-filter>
     </activity>
   </application>
 </manifest>

@@ -27,6 +27,7 @@ import {
     SafeAreaProvider,
     useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { useIsGuest } from "@/hooks/useIsGuest";
 import { useMediaFullscreen } from "@/lib/hooks/useMediaFullscreen";
 import { usePlayer, usePlayerTime } from "@/lib/PlayerContext";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -84,6 +85,7 @@ function FullscreenMediaContent({
     const theme = useDesignTheme();
     const styles = useThemedStyles(createStyles);
     useMediaFullscreen(onClose);
+    const guest = useIsGuest();
     const {
         currentMedia,
         hasVideo,
@@ -228,20 +230,22 @@ function FullscreenMediaContent({
                         <Text style={styles.title} numberOfLines={1}>
                             {currentMedia?.name}
                         </Text>
-                        <Pressable
-                            style={styles.button}
-                            accessibilityRole="button"
-                            accessibilityLabel={vocabulary.BOOKMARKS}
-                            onPress={() => {
-                                cancelPendingTap();
-                                onBookmarksChange(true);
-                            }}
-                        >
-                            <Bookmark
-                                size={24}
-                                color={theme.colors["on-media"]}
-                            />
-                        </Pressable>
+                        {!guest && (
+                            <Pressable
+                                style={styles.button}
+                                accessibilityRole="button"
+                                accessibilityLabel={vocabulary.BOOKMARKS}
+                                onPress={() => {
+                                    cancelPendingTap();
+                                    onBookmarksChange(true);
+                                }}
+                            >
+                                <Bookmark
+                                    size={24}
+                                    color={theme.colors["on-media"]}
+                                />
+                            </Pressable>
+                        )}
                         <Pressable
                             style={styles.button}
                             onPress={onClose}

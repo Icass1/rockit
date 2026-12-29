@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react";
 import { useStore } from "@nanostores/react";
 import type { Vocabulary } from "@rockit/shared";
 import {
@@ -37,6 +43,7 @@ import { SheetProvider } from "@/lib/SheetContext";
 import { logSheetDebug } from "@/lib/sheetDebug";
 import { useVocabulary } from "@/lib/vocabulary";
 import ShareMediaComposer from "@/components/Friends/ShareMediaComposer";
+import GuestShell from "@/components/layout/GuestShell";
 import Header from "@/components/layout/Header";
 import { FullPlayer, MiniPlayer } from "@/components/Player";
 
@@ -189,7 +196,33 @@ function AppLayoutContent() {
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const theme = useDesignTheme();
-    useSharedMediaLink(ready);
+    const [guest, setGuest] = useState(false);
+    useSharedMediaLink(ready, guest);
+
+    const openLogin = useCallback(
+        () => router.replace("/(auth)/login"),
+        [router]
+    );
+
+    useEffect(() => {
+        // Guests only have the player; every other page needs an account.
+        if (guest && pathname !== "/" && pathname !== "/login") openLogin();
+    }, [guest, pathname, openLogin]);
+
+    useEffect(() => {
+        if (!guest) return;
+        // Once this shell is gone, keep its media and position for the next one.
+        return () => {
+            const media = rockIt.queueManager.currentMedia;
+            const timestamp = rockIt.mediaPlayerManager.currentTimeAtom.get();
+            rockIt.stop();
+            if (media)
+                rockIt.sharedMediaLinkManager.receive({
+                    publicId: media.publicId,
+                    timestamp,
+                });
+        };
+    }, [guest]);
 
     useEffect(() => {
         pathnameRef.current = pathname;
@@ -200,7 +233,16 @@ function AppLayoutContent() {
         void getSession()
             .then(async (session) => {
                 if (cancelled) return;
-                if (!session) {
+                if (
+                    !session &&
+                    pathnameRef.current === "/" &&
+                    rockIt.sharedMediaLinkManager.pendingAtom.get()
+                ) {
+                    await rockIt.initGuest();
+                    if (cancelled) return;
+                    setGuest(true);
+                    setReady(true);
+                } else if (!session) {
                     rockIt.stop();
                     router.replace("/(auth)/login");
                 } else {
@@ -258,6 +300,8 @@ function AppLayoutContent() {
                 )}
             </View>
         );
+
+    if (guest) return <GuestShell onLogin={openLogin} />;
 
     return <AppLayoutInner safeBottom={safeBottom} vocabulary={vocabulary} />;
 }

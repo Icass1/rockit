@@ -107,21 +107,45 @@ class RockIt {
 
     private _initialized = false;
     private _username?: string;
+    private _guest = false;
     private _generation = 0;
     private _initializing?: Promise<void>;
 
     async init(session?: SessionResponse): Promise<void> {
-        if (session && this._username && session.username !== this._username)
+        if (
+            session &&
+            (this._guest ||
+                (this._username && session.username !== this._username))
+        )
             this.stop();
         if (session) {
             this.userManager.seedSession(session);
             this._username = session.username;
         }
+        return this.startAsync();
+    }
+
+    /** Start only the local queue and player, for shared links without an account. */
+    async initGuest(): Promise<void> {
+        this.stop();
+        this._guest = true;
+        return this.startAsync();
+    }
+
+    private async startAsync(): Promise<void> {
         if (this._initialized) return;
         if (this._initializing) return this._initializing;
         const generation = this._generation;
         const initialize = async () => {
             this.playerUIManager.initializeArtworkMode();
+            if (this._guest) {
+                this.mediaPlayerManager.init();
+                await this.queueManager.init();
+                if (generation !== this._generation) return;
+                this.lockScreenManager.init();
+                this._initialized = true;
+                return;
+            }
             this.friendManager.start();
             this.sharingManager.start();
             this.navigationPinsManager.start();
@@ -154,6 +178,8 @@ class RockIt {
         this._generation++;
         this._initializing = undefined;
         this.sharedMediaLinkManager.stop();
+        // The next shell opens the player itself; it must not start open.
+        this.playerUIManager.hide();
         this.friendManager.stop();
         this.sharingManager.stop();
         this.navigationPinsManager.stop();
@@ -170,6 +196,7 @@ class RockIt {
         this.mediaManager.likedMediaAtom.set([]);
         this._initialized = false;
         this._username = undefined;
+        this._guest = false;
     }
 }
 

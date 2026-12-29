@@ -13,6 +13,7 @@ import {
     useWindowDimensions,
     View,
 } from "react-native";
+import { useIsGuest } from "@/hooks/useIsGuest";
 import { useLandscape } from "@/hooks/useLandscape";
 import { Http } from "@/lib/http";
 import { usePlayer } from "@/lib/PlayerContext";
@@ -27,6 +28,7 @@ export default function PlayerLyrics() {
     const { width, height, fontScale } = useWindowDimensions();
     const { currentMedia, seekTo, isPlayerVisible } = usePlayer();
     const { vocabulary } = useVocabulary();
+    const guest = useIsGuest();
     const [continuous, setContinuous] = useLyricHighlightPreference();
 
     const [fetchedLyrics, setLyrics] =
@@ -153,7 +155,7 @@ export default function PlayerLyrics() {
 
             {!loading &&
                 (!lyrics || lyrics.lines.length === 0) &&
-                (currentMedia?.type === "song" ? (
+                (!guest && currentMedia?.type === "song" ? (
                     <LyricsMissing
                         key={currentMedia.publicId}
                         mediaPublicId={currentMedia.publicId}

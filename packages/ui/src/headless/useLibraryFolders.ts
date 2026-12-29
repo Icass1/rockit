@@ -75,6 +75,8 @@ export function useLibraryFolders(
         | "updateLibraryFolder"
         | "deleteLibraryFolder"
         | "moveLibraryMedia"
+        | "moveLibrarySelection"
+        | "dissolveLibraryFolder"
     >,
     library?: LibraryMediasResponse
 ) {
@@ -157,15 +159,52 @@ export function useLibraryFolders(
                     ),
                 })
             ),
-        deleteFolder: (publicId: string) =>
+        deleteFolder: (publicId: string, dissolve = false) =>
             run(
-                () => http.deleteLibraryFolder(publicId),
-                (state) => ({
-                    ...state,
-                    folders: state.folders.filter(
-                        (item) => item.publicId !== publicId
-                    ),
-                })
+                () =>
+                    dissolve
+                        ? http.dissolveLibraryFolder(publicId)
+                        : http.deleteLibraryFolder(publicId),
+                (state) => {
+                    const parentPublicId =
+                        state.folders.find((f) => f.publicId === publicId)
+                            ?.parentPublicId ?? null;
+                    const locations = { ...state.locations };
+                    for (const [id, parent] of Object.entries(locations))
+                        if (parent === publicId) {
+                            if (parentPublicId) locations[id] = parentPublicId;
+                            else delete locations[id];
+                        }
+                    return {
+                        locations,
+                        folders: state.folders
+                            .filter((f) => f.publicId !== publicId)
+                            .map((f) =>
+                                f.parentPublicId === publicId
+                                    ? { ...f, parentPublicId }
+                                    : f
+                            ),
+                    };
+                }
+            ),
+        moveSelection: (
+            mediaPublicIds: string[],
+            folderPublicId: string | null
+        ) =>
+            run(
+                () =>
+                    http.moveLibrarySelection({
+                        mediaPublicIds,
+                        folderPublicId,
+                    }),
+                (state) => {
+                    const locations = { ...state.locations };
+                    for (const id of mediaPublicIds) {
+                        if (folderPublicId) locations[id] = folderPublicId;
+                        else delete locations[id];
+                    }
+                    return { ...state, locations };
+                }
             ),
         moveMedia: (mediaPublicId: string, folderPublicId: string | null) =>
             run(

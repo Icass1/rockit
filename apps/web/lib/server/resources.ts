@@ -54,3 +54,7 @@ export const getFeaturedListAsync = cache(
         }
     }
 );
+
+export const getSharedFolder = cache(async (token: string) =>
+    requireResult(await ServerHttp.getSharedFolder(token))
+);

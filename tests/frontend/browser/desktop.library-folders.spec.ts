@@ -185,8 +185,8 @@ test("the context menu moves, renames and deletes", async ({ page }) => {
     await expect(
         page.getByRole("button", { name: "Delete empty folder" })
     ).toHaveCount(0);
-    await page.getByRole("button", { name: "Rename folder" }).click();
-    const dialog = page.getByRole("dialog", { name: "Rename folder" });
+    await page.getByRole("button", { name: "Edit folder" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit folder" });
     await dialog.getByRole("textbox").fill("Concerts");
     await dialog.getByRole("button", { name: "Folder color 3" }).click();
     await dialog.getByRole("button", { name: "Save" }).click();

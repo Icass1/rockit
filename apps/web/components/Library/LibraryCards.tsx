@@ -25,7 +25,7 @@ import Artists from "@/components/Artists/Artists";
 import { DownloadStatusIcon } from "@/components/DownloadStatusIcon/DownloadStatusIcon";
 import { LibraryDragDropSurface } from "@/components/Library/LibraryDragDrop";
 import {
-    isZippable,
+    isSelectable,
     useLibrarySelection,
 } from "@/components/Library/LibrarySelectionContext";
 import MediaContextMenu from "@/components/MediaContextMenu/MediaContextMenu";
@@ -119,9 +119,7 @@ function LibraryCard({
     const { selectionMode, isSelected, toggleSelection } =
         useLibrarySelection();
 
-    // Stations and artists cannot be packaged into a ZIP, so they keep
-    // navigating normally and show no checkbox while selecting.
-    const selectable = selectionMode && isZippable(media);
+    const selectable = selectionMode && isSelectable(media);
 
     const toggleSelectionHere = (): void => {
         if ("publicId" in media) toggleSelection(media);

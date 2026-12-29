@@ -400,6 +400,14 @@ export {
 } from "./leaderboardResponse";
 export { LevelConfigSchema, type LevelConfig } from "./levelConfig";
 export {
+    LibraryFolderLinkRequestSchema,
+    type LibraryFolderLinkRequest,
+} from "./libraryFolderLinkRequest";
+export {
+    LibraryFolderLinkResponseSchema,
+    type LibraryFolderLinkResponse,
+} from "./libraryFolderLinkResponse";
+export {
     LibraryFolderRequestSchema,
     type LibraryFolderRequest,
 } from "./libraryFolderRequest";
@@ -407,6 +415,10 @@ export {
     LibraryFolderResponseSchema,
     type LibraryFolderResponse,
 } from "./libraryFolderResponse";
+export {
+    LibraryFolderSelectionRequestSchema,
+    type LibraryFolderSelectionRequest,
+} from "./libraryFolderSelectionRequest";
 export {
     LibraryMediaAddedMessageSchema,
     type LibraryMediaAddedMessage,
@@ -754,6 +766,10 @@ export {
     ShareMediaRequestSchema,
     type ShareMediaRequest,
 } from "./shareMediaRequest";
+export {
+    SharedFolderResponseSchema,
+    type SharedFolderResponse,
+} from "./sharedFolderResponse";
 export {
     SharedMediaInboxResponseSchema,
     type SharedMediaInboxResponse,

@@ -1,4 +1,4 @@
-import type { LibraryFolderResponse } from "@/dto";
+import type { LibraryFolderResponse, LibraryMediaSearchResponse } from "@/dto";
 
 /** A media or a folder of the library that can go inside a folder. */
 export interface LibraryMovableItem {
@@ -17,6 +17,11 @@ export interface LibraryFoldersState {
     canMove: (item: LibraryMovableItem, destination: string | null) => boolean;
     move: (
         item: LibraryMovableItem,
+        destination: string | null
+    ) => Promise<boolean>;
+    contents: (id: string) => LibraryMediaSearchResponse["medias"];
+    moveSelection: (
+        ids: string[],
         destination: string | null
     ) => Promise<boolean>;
     isEmpty: (folder: LibraryFolderResponse) => boolean;

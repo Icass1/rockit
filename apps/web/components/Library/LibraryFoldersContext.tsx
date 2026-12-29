@@ -16,6 +16,10 @@ import type { LibraryFoldersControl } from "@rockit/ui/headless/useLibraryFolder
 import type { LibraryFoldersState } from "@/models/interfaces/libraryFolders";
 import type { TFilteredLibrary } from "@/models/interfaces/useLibraryData";
 import { rockIt } from "@/lib/rockit/rockIt";
+import {
+    libraryFolderContents,
+    libraryMedias,
+} from "@/lib/utils/libraryFolderContents";
 import { libraryFolderUrl } from "@/lib/utils/libraryFolderUrl";
 import LibraryFolderDialog from "@/components/Library/LibraryFolderDialog";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
@@ -85,6 +89,12 @@ export function LibraryFoldersProvider({
         folders,
         locations,
         covers,
+        contents: (id) =>
+            libraryMedias(
+                libraryFolderContents(library, { folders, locations }, id)
+            ),
+        moveSelection: async (ids, destination) =>
+            reportFailure(await control.moveSelection(ids, destination)),
         canMove: (item, destination) => {
             if (item.kind === "media")
                 return (
@@ -116,7 +126,10 @@ export function LibraryFoldersProvider({
             !Object.values(locations).includes(publicId),
         deleteFolder: async (folder) => {
             const deleted = reportFailure(
-                await control.deleteFolder(folder.publicId)
+                await control.deleteFolder(
+                    folder.publicId,
+                    !value.isEmpty(folder)
+                )
             );
             if (deleted && folder.publicId === folderId)
                 router.replace(libraryFolderUrl(folder.parentPublicId));
@@ -142,7 +155,7 @@ export function LibraryFoldersProvider({
                         const created = await control.createFolder({
                             name,
                             parentPublicId: parentId,
-                            color: null,
+                            color,
                         });
                         if (created) onCreated();
                         return created;

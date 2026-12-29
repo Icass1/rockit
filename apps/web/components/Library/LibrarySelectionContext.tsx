@@ -9,11 +9,13 @@ import {
     type ReactNode,
 } from "react";
 import { isDownloadable, isList, isSearchResult } from "@rockit/shared";
-import type { TMediaWithSearch } from "@/models/types/media";
+import type { TMedia, TMediaWithSearch } from "@/models/types/media";
 
 interface LibrarySelectionContextValue {
     selectionMode: boolean;
-    selectedMedia: TMediaWithSearch[];
+    selectedMedia: TMedia[];
+    selectedFolders: string[];
+    toggleFolder: (id: string) => void;
     isSelected: (publicId: string) => boolean;
     toggleSelection: (media: TMediaWithSearch) => void;
     enterSelectionMode: () => void;
@@ -24,11 +26,10 @@ const LibrarySelectionContext = createContext<
     LibrarySelectionContextValue | undefined
 >(undefined);
 
-/**
- * Songs, videos, albums and playlists are the only types that resolve to files
- * the backend can put inside a ZIP. Radio stations and artists have nothing
- * downloadable behind them, so they must not be selectable.
- */
+export function isSelectable(media: TMediaWithSearch): media is TMedia {
+    return !isSearchResult(media) && media.type !== "artist";
+}
+
 export function isZippable(media: TMediaWithSearch): boolean {
     if (isSearchResult(media)) return false;
     return isDownloadable(media) || isList(media);
@@ -44,17 +45,25 @@ export function LibrarySelectionProvider({
     children: ReactNode;
 }): JSX.Element {
     const [selectionMode, setSelectionMode] = useState(false);
-    const [selectedMedia, setSelectedMedia] = useState<TMediaWithSearch[]>([]);
+    const [selectedMedia, setSelectedMedia] = useState<TMedia[]>([]);
+    const [selectedFolders, setFolders] = useState<string[]>([]);
 
     const value = useMemo<LibrarySelectionContextValue>(
         () => ({
             selectionMode,
             selectedMedia,
+            selectedFolders,
+            toggleFolder: (id) =>
+                setFolders((ids) =>
+                    ids.includes(id)
+                        ? ids.filter((item) => item !== id)
+                        : [...ids, id]
+                ),
             isSelected: (publicId: string): boolean =>
                 selectedMedia.some((media) => getPublicId(media) === publicId),
             toggleSelection: (media: TMediaWithSearch): void => {
                 const publicId = getPublicId(media);
-                if (!publicId || !isZippable(media)) return;
+                if (!publicId || !isSelectable(media)) return;
                 setSelectedMedia((current) =>
                     current.some((item) => getPublicId(item) === publicId)
                         ? current.filter(
@@ -66,10 +75,11 @@ export function LibrarySelectionProvider({
             enterSelectionMode: (): void => setSelectionMode(true),
             clearSelection: (): void => {
                 setSelectedMedia([]);
+                setFolders([]);
                 setSelectionMode(false);
             },
         }),
-        [selectionMode, selectedMedia]
+        [selectionMode, selectedMedia, selectedFolders]
     );
 
     return (

@@ -1,8 +1,8 @@
 "use client";
 
-import { withAlpha } from "@rockit/theme";
-import { Folder } from "@rockit/ui/icons";
+import { useId } from "react";
 import { Image, View } from "@rockit/ui/runtime";
+import { Defs, LinearGradient, Rect, Stop, Svg } from "@rockit/ui/streakSvg";
 import { useDesignTheme } from "@rockit/ui/theme";
 
 export const libraryFolderColors = [
@@ -43,6 +43,16 @@ function FolderPart({
     height: number;
 }) {
     const theme = useDesignTheme();
+    const id = "folder" + useId().replace(/:/g, "");
+    const [first, middle, last, angle] = tint.split(":");
+    const radians = (Number(angle ?? 90) * Math.PI) / 180;
+    const dx = Math.sin(radians),
+        dy = -Math.cos(radians);
+    const length = Math.abs(dx * width) + Math.abs(dy * height);
+    const x = (dx * length) / width / 2,
+        y = (dy * length) / height / 2;
+    const alpha = (hex: string) =>
+        strength * (hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1);
     return (
         <View
             style={{
@@ -56,13 +66,42 @@ function FolderPart({
                 backgroundColor: theme.colors.background,
             }}
         >
-            <View
-                style={{
-                    width: "100%",
-                    height: "100%",
-                    backgroundColor: withAlpha(tint, strength),
-                }}
-            />
+            {middle ? (
+                <Svg width="100%" height="100%">
+                    <Defs>
+                        <LinearGradient
+                            id={id}
+                            x1={0.5 - x}
+                            y1={0.5 - y}
+                            x2={0.5 + x}
+                            y2={0.5 + y}
+                        >
+                            {[first, middle, last].map((hex, i) => (
+                                <Stop
+                                    key={i}
+                                    offset={i / 2}
+                                    stopColor={hex.slice(0, 7)}
+                                    stopOpacity={alpha(hex)}
+                                />
+                            ))}
+                        </LinearGradient>
+                    </Defs>
+                    <Rect
+                        width="100%"
+                        height="100%"
+                        fill={"url(#" + id + ")"}
+                    />
+                </Svg>
+            ) : (
+                <View
+                    style={{
+                        width: "100%",
+                        height: "100%",
+                        backgroundColor: first.slice(0, 7),
+                        opacity: alpha(first),
+                    }}
+                />
+            )}
         </View>
     );
 }
@@ -90,73 +129,60 @@ export function LibraryFolderArtwork({
                 borderRadius: theme.radius.md,
             }}
         >
-            {shown.length === 0 ? (
-                <View
-                    style={{
-                        flex: 1,
-                        alignItems: "center",
-                        justifyContent: "center",
-                    }}
-                >
-                    <Folder size="45%" color={tint} fill={tint} />
-                </View>
-            ) : (
-                <>
-                    <FolderPart
-                        tint={tint}
-                        strength={0.6}
-                        left={7}
-                        top={9}
-                        width={36}
-                        height={14}
-                    />
-                    <FolderPart
-                        tint={tint}
-                        strength={0.6}
-                        left={7}
-                        top={15}
-                        width={86}
-                        height={74}
-                    />
-                    {shown
-                        .map((uri, index) => (
-                            <View
-                                key={uri}
-                                style={{
-                                    position: "absolute",
-                                    left: `${offsets[index]}%`,
-                                    top: `${20 + (index % 2) * 3}%`,
-                                    width: `${COVER_SIZE}%`,
-                                    height: `${COVER_SIZE}%`,
-                                    overflow: "hidden",
-                                    borderRadius: theme.radius.sm,
-                                    backgroundColor: theme.colors.background,
-                                    transform: [
-                                        {
-                                            rotate: `${(index - (shown.length - 1) / 2) * 4}deg`,
-                                        },
-                                    ],
-                                }}
-                            >
-                                <Image
-                                    source={{ uri }}
-                                    resizeMode="cover"
-                                    style={{ width: "100%", height: "100%" }}
-                                />
-                            </View>
-                        ))
-                        // The first cover is drawn last, in front of the others.
-                        .reverse()}
-                    <FolderPart
-                        tint={tint}
-                        strength={0.92}
-                        left={4}
-                        top={52}
-                        width={92}
-                        height={39}
-                    />
-                </>
-            )}
+            <FolderPart
+                tint={tint}
+                strength={0.6}
+                left={7}
+                top={9}
+                width={36}
+                height={14}
+            />
+            <FolderPart
+                tint={tint}
+                strength={0.6}
+                left={7}
+                top={15}
+                width={86}
+                height={74}
+            />
+            {shown
+                .map((uri, index) => (
+                    <View
+                        key={uri}
+                        style={{
+                            position: "absolute",
+                            left: `${offsets[index]}%`,
+                            top: `${20 + (index % 2) * 3}%`,
+                            width: `${COVER_SIZE}%`,
+                            height: `${COVER_SIZE}%`,
+                            overflow: "hidden",
+                            borderRadius: theme.radius.sm,
+                            backgroundColor: theme.colors.background,
+                            transform: [
+                                {
+                                    rotate: `${(index - (shown.length - 1) / 2) * 4}deg`,
+                                },
+                            ],
+                        }}
+                    >
+                        <Image
+                            alt=""
+                            source={{ uri }}
+                            resizeMode="cover"
+                            style={{ width: "100%", height: "100%" }}
+                        />
+                    </View>
+                ))
+                // The first cover is drawn last, in front of the others.
+                .reverse()}
+            <FolderPart
+                tint={tint}
+                strength={0.92}
+                left={4}
+                top={52}
+                width={92}
+                height={39}
+            />
         </View>
     );
 }

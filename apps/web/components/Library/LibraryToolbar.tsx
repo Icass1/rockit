@@ -83,6 +83,11 @@ export function LibraryToolbar({
                     <DownloadLibraryButton />
                 )}
 
+                <LibraryFilters
+                    activeType={activeType}
+                    setActiveType={setActiveType}
+                    visibleTypes={visibleTypes}
+                />
                 <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto md:flex-nowrap md:gap-1">
                     {!selectionMode && (
                         <button
@@ -120,7 +125,7 @@ export function LibraryToolbar({
                             onClick={(): void =>
                                 library?.editFolder(openFolder)
                             }
-                            title={$vocabulary.LIBRARY_RENAME_FOLDER}
+                            title={$vocabulary.LIBRARY_EDIT_FOLDER}
                             className={BUTTON_CLASS}
                         >
                             <Pencil />
@@ -153,11 +158,6 @@ export function LibraryToolbar({
                     />
                 </div>
             </div>
-            <LibraryFilters
-                activeType={activeType}
-                setActiveType={setActiveType}
-                visibleTypes={visibleTypes}
-            />
         </header>
     );
 }

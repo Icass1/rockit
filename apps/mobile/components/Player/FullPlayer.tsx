@@ -17,6 +17,7 @@ import Animated, {
     withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLandscape } from "@/hooks/useLandscape";
 import { useOfflineArtwork } from "@/hooks/useOfflineArtwork";
 import { usePlayer } from "@/lib/PlayerContext";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -53,14 +54,17 @@ export default function FullPlayer() {
     );
 
     const insets = useSafeAreaInsets();
-    const containerHeight = SCREEN_HEIGHT - theme.layout.tabBar - insets.bottom;
+    const landscape = useLandscape();
+    const containerHeight = landscape
+        ? SCREEN_HEIGHT
+        : SCREEN_HEIGHT - theme.layout.tabBar - insets.bottom;
     const contentTop =
         insets.top + theme.layout.mobileHeaderHeight + theme.spacing.sm;
     const [viewportHeight, setViewportHeight] = useState(containerHeight);
     const [topBarHeight, setTopBarHeight] = useState(
         theme.layout.touchTarget + theme.spacing.lg
     );
-    const landscape = width > SCREEN_HEIGHT;
+
     const translateY = useSharedValue(SCREEN_HEIGHT + 10);
     const isHiding = useSharedValue(false);
     const [keepMounted, setKeepMounted] = useState(false);
@@ -159,11 +163,87 @@ export default function FullPlayer() {
 
     if (!isPlayerVisible && !keepMounted) return null;
 
+    const inline =
+        landscape &&
+        (activeTab === "queue" ||
+            activeTab === "lyrics" ||
+            activeTab === "related");
+    const usableWidth = width - insets.left - insets.right;
+    const playerWidth = inline
+        ? Math.max(284, usableWidth * (hasVideo ? 0.54 : 0.46))
+        : usableWidth;
+    const tabs = (
+        <PlayerTabsBar
+            activeTab={activeTab}
+            onTabPress={handleTabPress}
+            compact={landscape}
+            insetBottom={landscape ? 0 : theme.spacing.md}
+        />
+    );
+    const topBar = (
+        <PlayerTopBar
+            title={currentMedia?.name ?? ""}
+            onClose={handleHide}
+            onSettings={() =>
+                setActiveTab((prev) =>
+                    prev === "crossfade" ? null : "crossfade"
+                )
+            }
+            onBookmarkPress={handleBookmarkPress}
+            media={currentMedia}
+            onHeightChange={setTopBarHeight}
+        >
+            {landscape ? tabs : null}
+        </PlayerTopBar>
+    );
+    const media = (
+        <PlayerMediaInfo
+            landscapeWidth={landscape ? playerWidth : undefined}
+            split={landscape && !inline}
+            availableHeight={
+                landscape
+                    ? SCREEN_HEIGHT - insets.top - insets.bottom - 44
+                    : viewportHeight -
+                      contentTop -
+                      topBarHeight -
+                      theme.spacing.lg
+            }
+            currentMedia={currentMedia}
+            isPlaying={isPlaying}
+            artworkVisible={
+                isPlayerVisible &&
+                (activeTab === null || inline) &&
+                !isMediaFullscreen
+            }
+            onSeek={seekTo}
+
+            hasVideo={!!hasVideo}
+            canToggleAudioOnly={canToggleAudioOnly}
+            audioOnly={audioOnly}
+            onToggleAudioOnly={toggleAudioOnly}
+            isMediaFullscreen={!!isMediaFullscreen}
+            onMediaFullscreen={() => setMediaFullscreen(true)}
+        />
+    );
+    const panel = (
+        <PlayerTabsPanel
+            inline={inline}
+            activeTab={activeTab}
+            onClose={handleTabPanelClose}
+        />
+    );
     return (
         <Animated.View
             style={[
                 styles.container,
                 { height: containerHeight },
+                landscape && {
+                    zIndex: 1100,
+                    paddingTop: insets.top,
+                    paddingBottom: insets.bottom,
+                    paddingLeft: insets.left,
+                    paddingRight: insets.right,
+                },
                 animatedStyle,
             ]}
         >
@@ -176,74 +256,40 @@ export default function FullPlayer() {
             />
             <View style={styles.overlay} pointerEvents="none" />
 
-            {/* Main content wrapped in pan gesture detector */}
-            <GestureDetector gesture={panGesture}>
-                <ScrollView
-                    style={styles.gestureContent}
-                    onLayout={({ nativeEvent }) =>
-                        setViewportHeight(nativeEvent.layout.height)
-                    }
-                    contentContainerStyle={{ flexGrow: 1 }}
-                    showsVerticalScrollIndicator={false}
-                >
-                    <Animated.View
-                        style={[
-                            styles.inner,
-                            {
-                                paddingTop: contentTop,
-                                paddingBottom: theme.spacing.lg,
-                            },
-                        ]}
-                    >
-                        <PlayerTopBar
-                            title={currentMedia?.name ?? ""}
-                            onClose={handleHide}
-                            onSettings={() =>
-                                setActiveTab((prev) =>
-                                    prev === "crossfade" ? null : "crossfade"
-                                )
+            {landscape && topBar}
+            <View style={[styles.inner, landscape && { flexDirection: "row" }]}>
+                {landscape ? (
+                    <View style={{ width: playerWidth }}>{media}</View>
+                ) : (
+                    <GestureDetector gesture={panGesture}>
+                        <ScrollView
+                            style={styles.gestureContent}
+                            onLayout={({ nativeEvent }) =>
+                                setViewportHeight(nativeEvent.layout.height)
                             }
-                            onBookmarkPress={handleBookmarkPress}
-                            media={currentMedia}
-                            onHeightChange={setTopBarHeight}
-                        />
-                        <PlayerMediaInfo
-                            availableHeight={
-                                viewportHeight -
-                                contentTop -
-                                topBarHeight -
-                                theme.spacing.lg
-                            }
-                            currentMedia={currentMedia}
-                            isPlaying={isPlaying}
-                            artworkVisible={
-                                isPlayerVisible &&
-                                activeTab === null &&
-                                !isMediaFullscreen
-                            }
-                            onSeek={seekTo}
+                            contentContainerStyle={{ flexGrow: 1 }}
+                            showsVerticalScrollIndicator={false}
+                        >
+                            <Animated.View
+                                style={[
+                                    styles.inner,
+                                    {
+                                        paddingTop: contentTop,
+                                        paddingBottom: theme.spacing.lg,
+                                    },
+                                ]}
+                            >
+                                {topBar}
+                                {media}
+                            </Animated.View>
+                        </ScrollView>
+                    </GestureDetector>
+                )}
 
-                            hasVideo={!!hasVideo}
-                            canToggleAudioOnly={canToggleAudioOnly}
-                            audioOnly={audioOnly}
-                            onToggleAudioOnly={toggleAudioOnly}
-                            isMediaFullscreen={!!isMediaFullscreen}
-                            onMediaFullscreen={() => setMediaFullscreen(true)}
-                        />
-                    </Animated.View>
-                </ScrollView>
-            </GestureDetector>
+                {!landscape && tabs}
 
-            <PlayerTabsBar
-                activeTab={activeTab}
-                onTabPress={handleTabPress}
-                insetBottom={theme.spacing.md}
-            />
-
-            <PlayerTabsPanel
-                activeTab={activeTab}
-                onClose={handleTabPanelClose}
-            />
+                {panel}
+            </View>
             {isMediaFullscreen && (
                 <FullscreenMediaPlayer onClose={closeMediaFullscreen} />
             )}

@@ -6,6 +6,7 @@ import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { useLyricWordHighlights } from "@rockit/ui/headless/useLyricWordHighlights";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
+import { useLandscape } from "@/hooks/useLandscape";
 import { useVocabulary } from "@/lib/vocabulary";
 import HighlightedLyricWord from "@/components/Player/HighlightedLyricWord";
 import LyricLine from "@/components/Player/LyricLine";
@@ -59,6 +60,7 @@ export default function PlayerLyricsScroll({
     seekTo: (seconds: number) => Promise<void>;
     continuous: boolean;
 }) {
+    const landscape = useLandscape();
     const styles = useThemedStyles(createStyles);
     const theme = useDesignTheme();
     const { vocabulary } = useVocabulary();
@@ -168,7 +170,14 @@ export default function PlayerLyricsScroll({
                             if (index === currentIndex) centerActiveLine(false);
                         }}
                         onPress={() => goToLine(index)}
-                        style={styles.lyricLine}
+                        style={[
+                            styles.lyricLine,
+                            landscape && {
+                                fontSize: 17,
+                                lineHeight: 23,
+                                marginBottom: 6,
+                            },
+                        ]}
                     >
                         {currentIndex === index && line.words?.length ? (
                             <ActiveLyricWords

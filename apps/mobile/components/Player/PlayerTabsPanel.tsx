@@ -17,11 +17,13 @@ import PlayerRelated from "@/components/Player/PlayerRelated";
 import CrossfadeSettings from "@/components/Settings/CrossfadeSettings";
 
 interface PlayerTabsPanelProps {
+    inline?: boolean;
     activeTab: PlayerTab;
     onClose: () => void;
 }
 
 export default function PlayerTabsPanel({
+    inline,
     activeTab,
     onClose,
 }: PlayerTabsPanelProps) {
@@ -37,10 +39,10 @@ export default function PlayerTabsPanel({
     const { show, hide } = useContextMenu();
     const showQueueMenu = useCallback(
         (config: ContextMenuConfig) => {
-            close();
+            if (!inline) close();
             show(config);
         },
-        [close, show]
+        [close, show, inline]
     );
     const hasOpenSheet = useRef(false);
     const content = useMemo(() => {
@@ -67,7 +69,7 @@ export default function PlayerTabsPanel({
             activeTab,
             hasContent: !!content,
         });
-        if (!activeTab || !content) {
+        if (inline || !activeTab || !content) {
             if (hasOpenSheet.current) {
                 hasOpenSheet.current = false;
                 close();
@@ -91,12 +93,15 @@ export default function PlayerTabsPanel({
             snapPoints: [`${theme.layout.playerPanelPercent}%`],
             onClose: () => {
                 // Dismissal already closed the sheet before clearing the tab.
-                hasOpenSheet.current = false;
-                onClose();
+                if (hasOpenSheet.current) {
+                    hasOpenSheet.current = false;
+                    onClose();
+                }
             },
             debugLabel: `player-${activeTab}`,
         });
     }, [
+        inline,
         activeTab,
         close,
         content,
@@ -107,7 +112,9 @@ export default function PlayerTabsPanel({
         theme.layout.playerPanelPercent,
     ]);
 
-    return null;
+    return inline ? (
+        <View style={{ flex: 1, minWidth: 0 }}>{content}</View>
+    ) : null;
 }
 
 const createStyles = (theme: DesignTheme) =>

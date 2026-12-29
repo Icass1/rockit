@@ -25,6 +25,7 @@ import {
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLandscape } from "@/hooks/useLandscape";
 import { useVersionCheck } from "@/hooks/useVersionCheck";
 import { ContextMenuProvider } from "@/lib/ContextMenuContext";
 import { ModalProvider } from "@/lib/ModalContext";
@@ -39,7 +40,8 @@ import Header from "@/components/layout/Header";
 import { FullPlayer, MiniPlayer } from "@/components/Player";
 
 function StandaloneTabBar({ onTabPress }: { onTabPress?: () => void }) {
-    const { bottom: safeBottom } = useSafeAreaInsets();
+    const { bottom: safeBottom, left, top } = useSafeAreaInsets();
+    const landscape = useLandscape();
     const { vocabulary } = useVocabulary();
     const theme = useDesignTheme();
     const styles = useThemedStyles(createStyles);
@@ -95,13 +97,25 @@ function StandaloneTabBar({ onTabPress }: { onTabPress?: () => void }) {
                 position: "absolute",
                 bottom: 0,
                 left: 0,
-                right: 0,
+                right: landscape ? undefined : 0,
+                top: landscape ? 0 : undefined,
+                paddingLeft: landscape ? left : 0,
+                paddingTop: landscape ? top : 0,
                 backgroundColor: theme.legacy.bgCard,
                 paddingBottom: safeBottom,
                 zIndex: 1000,
             }}
         >
-            <View style={styles.tabBar}>
+            <View
+                style={[
+                    styles.tabBar,
+                    landscape && {
+                        flexDirection: "column",
+                        width: railWidth,
+                        height: "100%",
+                    },
+                ]}
+            >
                 {tabs.map((tab) => {
                     const isFocused = activeTab === tab.name;
                     return (
@@ -246,6 +260,7 @@ function AppLayoutContent() {
 }
 
 // Inner component that runs inside PlayerProvider so usePlayer works correctly
+const railWidth = 56;
 function AppLayoutInner({
     safeBottom,
     vocabulary,
@@ -253,6 +268,10 @@ function AppLayoutInner({
     safeBottom: number;
     vocabulary: Vocabulary;
 }) {
+    const landscape = useLandscape();
+    const insets = useSafeAreaInsets();
+    const left = landscape ? railWidth + insets.left : 0;
+    const right = landscape ? insets.right : 0;
     const { hidePlayer, currentMedia } = usePlayer();
     const pendingSelection = useStore(rockIt.queueManager.pendingSelectionAtom);
     const theme = useDesignTheme();
@@ -261,12 +280,14 @@ function AppLayoutInner({
             <View
                 style={{
                     flex: 1,
+                    marginLeft: left,
+                    marginRight: right,
                     marginBottom:
-                        theme.layout.tabBar +
+                        (landscape ? 0 : theme.layout.tabBar) +
                         safeBottom +
                         (currentMedia || pendingSelection
                             ? theme.layout.miniPlayerHeight +
-                              theme.layout.miniPlayerGap
+                              (landscape ? 0 : theme.layout.miniPlayerGap)
                             : 0),
                 }}
             >
@@ -348,12 +369,12 @@ function AppLayoutInner({
             <View
                 style={{
                     position: "absolute",
-                    left: 0,
-                    right: 0,
+                    left,
+                    right,
                     bottom:
-                        theme.layout.tabBar +
+                        (landscape ? 0 : theme.layout.tabBar) +
                         safeBottom +
-                        theme.layout.miniPlayerGap,
+                        (landscape ? 0 : theme.layout.miniPlayerGap),
                     zIndex: 400,
                 }}
             >
@@ -364,8 +385,8 @@ function AppLayoutInner({
                 style={{
                     position: "absolute",
                     top: 0,
-                    left: 0,
-                    right: 0,
+                    left,
+                    right,
                     zIndex: 1000,
                     pointerEvents: "box-none",
                 }}

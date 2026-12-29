@@ -16,6 +16,7 @@ import {
 import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useHomeData } from "@/hooks/useHomeData";
+import { useLandscape } from "@/hooks/useLandscape";
 import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
 import FeaturedCarousel from "@/components/Home/FeaturedCarousel";
@@ -60,6 +61,8 @@ function useFadeIn(delay: number = 0) {
 export default function HomeScreen() {
     const theme = useDesignTheme();
     const styles = useThemedStyles(createStyles);
+    const landscape = useLandscape();
+    const content = [styles.content, landscape && { paddingTop: 48 }];
     const { vocabulary, isLoading } = useVocabulary();
     const { data, loading, error } = useHomeData();
 
@@ -81,7 +84,7 @@ export default function HomeScreen() {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
                 {!isLoading && (
-                    <View style={styles.content}>
+                    <View style={content}>
                         <HomeHeader />
                     </View>
                 )}
@@ -112,7 +115,7 @@ export default function HomeScreen() {
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScrollView
                 style={styles.scrollView}
-                contentContainerStyle={styles.content}
+                contentContainerStyle={content}
                 showsVerticalScrollIndicator={false}
             >
                 <Animated.View style={section0}>

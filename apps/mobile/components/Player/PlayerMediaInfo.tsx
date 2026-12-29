@@ -26,6 +26,8 @@ import PlayerProgress from "@/components/Player/PlayerProgress";
 import VideoSurface from "@/components/Player/VideoSurface";
 
 interface PlayerMediaInfoProps {
+    landscapeWidth?: number;
+    split?: boolean;
     availableHeight: number;
     currentMedia: TQueueMedia | undefined;
     isPlaying: boolean;
@@ -40,6 +42,8 @@ interface PlayerMediaInfoProps {
 }
 
 export default function PlayerMediaInfo({
+    landscapeWidth,
+    split,
     availableHeight,
     currentMedia,
     isPlaying,
@@ -56,24 +60,63 @@ export default function PlayerMediaInfo({
     const theme = useDesignTheme();
     const [detailsHeight, setDetailsHeight] = useState(0);
     const { width, height } = useWindowDimensions();
-    const COVER_SIZE = Math.min(
-        width - theme.spacing.xl * 2,
-        theme.layout.playerArtworkMax,
-        Math.max(theme.layout.artistArtwork, availableHeight - detailsHeight),
-        width > height ? height * 0.4 : theme.layout.playerArtworkMax
-    );
+    const compact = !!landscapeWidth;
+    const artWidth = landscapeWidth
+        ? split
+            ? (landscapeWidth - theme.spacing.lg * 2) * 0.46
+            : landscapeWidth - theme.spacing.lg * 2
+        : 0;
+    const ratio = hasVideo ? 16 / 9 : 1;
+    const COVER_SIZE = compact
+        ? Math.max(
+              0,
+              Math.min(
+                  artWidth / ratio,
+                  availableHeight - (split ? 0 : detailsHeight || 168) - 8
+              )
+          )
+        : Math.min(
+              width - theme.spacing.xl * 2,
+              theme.layout.playerArtworkMax,
+              Math.max(
+                  theme.layout.artistArtwork,
+                  availableHeight - detailsHeight
+              ),
+              width > height ? height * 0.4 : theme.layout.playerArtworkMax
+          );
     const styles = useThemedStyles(createStyles);
     const vocabulary = useStore(rockIt.vocabularyManager.vocabularyAtom);
     return (
-        <View style={styles.container}>
+        <View
+            style={[
+                styles.container,
+                split && {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                },
+            ]}
+        >
             {/* Album artwork / video */}
-            <View style={[styles.coverContainer, { height: COVER_SIZE }]}>
-                <View style={{ width: COVER_SIZE }}>
+            <View
+                style={[
+                    styles.coverContainer,
+                    split && { width: artWidth },
+                    { height: COVER_SIZE },
+                ]}
+            >
+                <View
+                    style={{ width: compact ? COVER_SIZE * ratio : COVER_SIZE }}
+                >
                     {hasVideo && !isMediaFullscreen ? (
                         <View
                             style={[
                                 styles.videoContainer,
-                                { width: COVER_SIZE },
+                                {
+                                    width: compact
+                                        ? COVER_SIZE * ratio
+                                        : COVER_SIZE,
+                                },
                             ]}
                         >
                             <VideoSurface
@@ -156,14 +199,18 @@ export default function PlayerMediaInfo({
             </View>
 
             <View
+                style={split ? { flex: 1 } : undefined}
                 onLayout={({ nativeEvent }) =>
                     setDetailsHeight(nativeEvent.layout.height)
                 }
             >
                 {/* Title / artist / like button */}
-                <View style={styles.infoRow}>
+                <View style={[styles.infoRow, compact && { paddingTop: 0 }]}>
                     <View style={styles.infoText}>
-                        <Text style={styles.title} numberOfLines={1}>
+                        <Text
+                            style={[styles.title, compact && { fontSize: 17 }]}
+                            numberOfLines={1}
+                        >
                             {currentMedia?.name ?? ""}
                         </Text>
                         {currentMedia && (
@@ -183,11 +230,13 @@ export default function PlayerMediaInfo({
                                 />
                             </>
                         )}
-                        <Text style={styles.subSubTitle} numberOfLines={1}>
-                            {currentMedia && (
-                                <MediaSubSubTitle media={currentMedia} />
-                            )}
-                        </Text>
+                        {!compact && (
+                            <Text style={styles.subSubTitle} numberOfLines={1}>
+                                {currentMedia && (
+                                    <MediaSubSubTitle media={currentMedia} />
+                                )}
+                            </Text>
+                        )}
                     </View>
 
                     {/* Like button – hand + flame animation */}
@@ -199,12 +248,22 @@ export default function PlayerMediaInfo({
                 </View>
 
                 {/* Progress slider */}
-                <View style={styles.progressContainer}>
+                <View
+                    style={[
+                        styles.progressContainer,
+                        compact && { paddingTop: 0 },
+                    ]}
+                >
                     <PlayerProgress onSeek={onSeek} />
                 </View>
 
                 {/* Playback controls */}
-                <View style={styles.controlsContainer}>
+                <View
+                    style={[
+                        styles.controlsContainer,
+                        compact && { paddingTop: 0 },
+                    ]}
+                >
                     <PlayerControls />
                 </View>
             </View>

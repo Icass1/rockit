@@ -13,6 +13,7 @@ import {
     useWindowDimensions,
     View,
 } from "react-native";
+import { useLandscape } from "@/hooks/useLandscape";
 import { Http } from "@/lib/http";
 import { usePlayer } from "@/lib/PlayerContext";
 import { rockIt } from "@/lib/rockit/rockIt";
@@ -21,6 +22,7 @@ import LyricsMissing from "@/components/Player/LyricsMissing";
 import PlayerLyricsScroll from "@/components/Player/PlayerLyricsScroll";
 
 export default function PlayerLyrics() {
+    const landscape = useLandscape();
     const styles = useThemedStyles(createStyles);
     const { width, height, fontScale } = useWindowDimensions();
     const { currentMedia, seekTo, isPlayerVisible } = usePlayer();
@@ -76,7 +78,7 @@ export default function PlayerLyrics() {
 
     return (
         <View style={styles.container}>
-            <View style={styles.header}>
+            <View style={[styles.header, landscape && { paddingVertical: 4 }]}>
                 <View style={styles.headerRow}>
                     <Text style={styles.headerTitle}>{vocabulary.LYRICS}</Text>
                     {hasTimedWords && (
@@ -130,7 +132,7 @@ export default function PlayerLyrics() {
                         {vocabulary.LYRICS_SOURCE_PENDING}
                     </Text>
                 )}
-                {currentMedia && (
+                {!landscape && currentMedia && (
                     <Text style={styles.headerSubtitle} numberOfLines={1}>
                         {currentMedia.name}
                         {" · "}

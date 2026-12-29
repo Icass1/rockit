@@ -168,6 +168,38 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     const buildMainMenu = useCallback(
         (media: TMedia | BaseSearchResultsItem): ContextMenuConfig => {
             const options: ContextMenuOption[] = [];
+            const linkOptions: ContextMenuOption[] = [];
+            if (!isSearchResult(media)) {
+                linkOptions.push({
+                    label: vocabulary.SHARING_COPY_LINK,
+                    icon: Link,
+                    onPress: () => {
+                        hide();
+                        void copyPublicMediaLink(media);
+                    },
+                });
+                if (
+                    showTimestampCopyLink &&
+                    (media.type === "song" || media.type === "video")
+                ) {
+                    linkOptions.push({
+                        label: vocabulary.SHARING_COPY_LINK_AT_CURRENT_TIME,
+                        icon: Link,
+                        onPress: () => {
+                            hide();
+                            void copyPublicMediaLinkAtCurrentTime(media);
+                        },
+                    });
+                }
+            }
+            if (!rockIt.userManager.loggedInAtom.get())
+                // Every other action changes or reads account data.
+                return {
+                    imageUrl: media.imageUrl,
+                    title: media.name,
+                    subtitle: getMediaSubtitle(media),
+                    options: linkOptions,
+                };
             if (isSearchResult(media) && sources && sources.length > 1) {
                 options.push({
                     label: `${vocabulary.SEARCH_CHOOSE_SOURCE} · ${media.provider}`,
@@ -696,29 +728,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                 });
             }
 
-            if (!isSearchResult(media)) {
-                options.push({
-                    label: vocabulary.SHARING_COPY_LINK,
-                    icon: Link,
-                    onPress: () => {
-                        hide();
-                        void copyPublicMediaLink(media);
-                    },
-                });
-                if (
-                    showTimestampCopyLink &&
-                    (media.type === "song" || media.type === "video")
-                ) {
-                    options.push({
-                        label: vocabulary.SHARING_COPY_LINK_AT_CURRENT_TIME,
-                        icon: Link,
-                        onPress: () => {
-                            hide();
-                            void copyPublicMediaLinkAtCurrentTime(media);
-                        },
-                    });
-                }
-            }
+            options.push(...linkOptions);
 
             if (
                 !isSearchResult(media) &&

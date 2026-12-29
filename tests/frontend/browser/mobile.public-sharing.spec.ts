@@ -14,7 +14,7 @@ test.beforeEach(async ({ request }) => {
     await request.post(backend + "/__fixture/reset");
 });
 
-async function expectPlayerAt(page: Page, time: string) {
+async function expectPlayerAt(page: Page, time: string | RegExp) {
     const player = page.getByTestId("player-top-bar");
     await expect(player).toBeInViewport();
     await expect(page.getByText(time, { exact: true }).first()).toBeVisible();
@@ -48,12 +48,79 @@ test("shared links open the player paused at their timestamp and do not replay o
     expect(errors).toEqual([]);
 });
 
-test("a shared link survives login", async ({ page }) => {
+test("guests play shared links without an account and keep them when signing in", async ({
+    page,
+    request,
+}) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(`${mobile}/?media=song-2&t=12`);
+    await expectPlayerAt(page, "0:12");
+    await expect(page).toHaveURL(`${mobile}/?media=song-2&t=12`);
+    await expect(page.getByTestId("login-username")).toHaveCount(0);
+
+    // Nothing that needs an account is requested or offered.
+    const { calls } = await (
+        await request.get(backend + "/__fixture/calls")
+    ).json();
+    expect(
+        calls
+            .map((call: { path: string }) => call.path)
+            .filter((path: string) =>
+                /^\/(user\/(?!session)|friends|notifications|bookmark|recommendation)/.test(
+                    path
+                )
+            )
+    ).toEqual([]);
+    for (const name of ["Related", "Like"])
+        await expect(
+            page.getByRole("button", { name, exact: true })
+        ).toHaveCount(0);
+    await page
+        .getByTestId("player-top-bar")
+        .locator('[tabindex="0"]')
+        .last()
+        .click();
+    await expect(page.getByText("Copy link", { exact: true })).toBeVisible();
+    await expect(page.getByText("Bookmarks", { exact: true })).toHaveCount(0);
+
+    await page.reload();
+    await expectPlayerAt(page, "0:12");
+    await page
+        .getByRole("button", { name: "Play", exact: true })
+        .first()
+        .click();
+    await expect(
+        page.getByRole("button", { name: "Pause", exact: true }).first()
+    ).toBeVisible();
+    await expect(page.getByText("0:14", { exact: true }).first()).toBeVisible();
+    await page
+        .getByRole("button", { name: "Pause", exact: true })
+        .first()
+        .click();
+
+    await page.getByRole("button", { name: "Log in", exact: true }).click();
     await page.getByTestId("login-username").fill("fixture");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
-    await expectPlayerAt(page, "0:12");
+    await expect(page.getByTestId("navigation-library")).toBeVisible();
+    // Playback may advance another second before the pause.
+    await expectPlayerAt(page, /^0:1[4-6]$/);
+    expect(errors).toEqual([]);
+});
+
+test("guests still sign in when no media is shared or the link is unavailable", async ({
+    page,
+}) => {
+    await page.goto(mobile + "/");
+    await expect(page.getByTestId("login-username")).toBeVisible();
+    await page.goto(mobile + "/library");
+    await expect(page.getByTestId("login-username")).toBeVisible();
+    await page.goto(mobile + "/?media=missing");
+    await expect(page.getByTestId("guest-shell")).toBeVisible();
+    await expect(page.getByTestId("player-top-bar")).toHaveCount(0);
+    await page.getByRole("button", { name: "Log in", exact: true }).click();
+    await expect(page.getByTestId("login-username")).toBeVisible();
 });
 
 test("a shared link takes precedence over starting on the library", async ({

@@ -15,6 +15,17 @@ export class QueueManager extends BaseQueueManager {
         this.offlineRequest++;
         super.stop();
     }
+    /** Guests keep a local queue; there is no account queue to load. */
+    protected override async _refreshQueueAsync(
+        updateCurrentMedia = true
+    ): Promise<boolean> {
+        if (!getRockIt().userManager.loggedInAtom.get()) return true;
+        return super._refreshQueueAsync(updateCurrentMedia);
+    }
+    override async loadAutoplaySuggestionsAsync(): Promise<void> {
+        if (getRockIt().userManager.loggedInAtom.get())
+            await super.loadAutoplaySuggestionsAsync();
+    }
     override async playCollection(
         publicId: string,
         startPublicId?: string,

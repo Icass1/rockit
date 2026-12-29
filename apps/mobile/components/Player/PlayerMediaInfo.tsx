@@ -16,6 +16,7 @@ import {
     useWindowDimensions,
     View,
 } from "react-native";
+import { useIsGuest } from "@/hooks/useIsGuest";
 import { rockIt } from "@/lib/rockit/rockIt";
 import MediaSubSubTitle from "@/components/MediaSubSubTitle";
 import MediaSubTitle from "@/components/MediaSubTitle";
@@ -57,6 +58,7 @@ export default function PlayerMediaInfo({
     onMediaFullscreen,
 }: PlayerMediaInfoProps) {
     const vinylMode = useStore(rockIt.playerUIManager.vinylModeAtom);
+    const guest = useIsGuest();
     const theme = useDesignTheme();
     const [detailsHeight, setDetailsHeight] = useState(0);
     const { width, height } = useWindowDimensions();
@@ -240,7 +242,7 @@ export default function PlayerMediaInfo({
                     </View>
 
                     {/* Like button – hand + flame animation */}
-                    {currentMedia?.publicId && (
+                    {!guest && currentMedia?.publicId && (
                         <MobileLikeButton
                             mediaPublicId={currentMedia.publicId}
                         />

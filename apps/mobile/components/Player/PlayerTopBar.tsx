@@ -2,6 +2,7 @@ import { TMedia } from "@rockit/shared";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Bookmark, ChevronDown, MoreHorizontal } from "@rockit/ui/icons";
 import { Pressable, StyleSheet, View } from "react-native";
+import { useIsGuest } from "@/hooks/useIsGuest";
 import {
     useContextMenu,
     type ContextMenuOption,
@@ -38,9 +39,10 @@ export default function PlayerTopBar({
     const theme = useDesignTheme();
     const styles = useThemedStyles(createStyles);
     const { hide } = useContextMenu();
+    const guest = useIsGuest();
     const extraOptions: ContextMenuOption[] = [];
 
-    if (onBookmarkPress && media) {
+    if (!guest && onBookmarkPress && media) {
         extraOptions.push({
             label: vocabulary.BOOKMARKS,
             icon: Bookmark,

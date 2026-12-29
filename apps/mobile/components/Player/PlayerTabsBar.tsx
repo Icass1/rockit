@@ -2,6 +2,7 @@ import type { Vocabulary } from "@rockit/shared";
 import { withAlpha } from "@rockit/theme";
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useIsGuest } from "@/hooks/useIsGuest";
 import { useVocabulary } from "@/lib/vocabulary";
 import type { PlayerTab } from "@/components/Player/FullPlayer";
 
@@ -29,6 +30,9 @@ export default function PlayerTabsBar({
 }: PlayerTabsBarProps) {
     const { vocabulary } = useVocabulary();
     const styles = useThemedStyles(createStyles);
+    const guest = useIsGuest();
+    // Recommendations start downloads, which need an account.
+    const tabs = guest ? TABS.filter((tab) => tab.key !== "related") : TABS;
     return (
         <View
             style={[
@@ -42,7 +46,7 @@ export default function PlayerTabsBar({
                 { paddingBottom: insetBottom },
             ]}
         >
-            {TABS.map((tab) => {
+            {tabs.map((tab) => {
                 const isActive = activeTab === tab.key;
                 return (
                     <Pressable

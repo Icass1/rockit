@@ -2,6 +2,10 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import useHandlePlay from "@/callbacks/handlePlay";
 import { capabilities } from "@/platform/capabilities";
 import {
+    copyPublicMediaLink,
+    copyPublicMediaLinkAtCurrentTime,
+} from "@/services/publicSharing";
+import {
     BaseSearchResultsItem,
     copyFeaturedCollectionToPlaylist,
     downloadCollectionOffline,
@@ -37,6 +41,7 @@ import {
     HardDriveDownload,
     Heart,
     Info,
+    Link,
     ListEnd,
     ListMinus,
     ListStart,
@@ -85,6 +90,7 @@ interface MediaCardProps {
     listPublicId?: string;
     menuOnly?: boolean;
     openInitially?: boolean;
+    showTimestampCopyLink?: boolean;
     renderTrigger?: (open: () => void) => React.ReactNode;
     onPress?: () => void;
 }
@@ -99,6 +105,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
     menuOnly,
     renderTrigger,
     openInitially,
+    showTimestampCopyLink,
     onPress,
 }: MediaCardProps) {
     const selection = useLibrarySelection();
@@ -689,6 +696,30 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                 });
             }
 
+            if (!isSearchResult(media)) {
+                options.push({
+                    label: vocabulary.SHARING_COPY_LINK,
+                    icon: Link,
+                    onPress: () => {
+                        hide();
+                        void copyPublicMediaLink(media);
+                    },
+                });
+                if (
+                    showTimestampCopyLink &&
+                    (media.type === "song" || media.type === "video")
+                ) {
+                    options.push({
+                        label: vocabulary.SHARING_COPY_LINK_AT_CURRENT_TIME,
+                        icon: Link,
+                        onPress: () => {
+                            hide();
+                            void copyPublicMediaLinkAtCurrentTime(media);
+                        },
+                    });
+                }
+            }
+
             if (
                 !isSearchResult(media) &&
                 !isFeaturedCollectionId(media.publicId)
@@ -778,6 +809,7 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
             exportDownload,
             router,
             sources,
+            showTimestampCopyLink,
         ]
     );
 

@@ -26,6 +26,7 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLandscape } from "@/hooks/useLandscape";
+import { useSharedMediaLink } from "@/hooks/useSharedMediaLink";
 import { useVersionCheck } from "@/hooks/useVersionCheck";
 import { ContextMenuProvider } from "@/lib/ContextMenuContext";
 import { ModalProvider } from "@/lib/ModalContext";
@@ -188,6 +189,7 @@ function AppLayoutContent() {
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const theme = useDesignTheme();
+    useSharedMediaLink(ready);
 
     useEffect(() => {
         pathnameRef.current = pathname;
@@ -207,7 +209,8 @@ function AppLayoutContent() {
                     // Deep links keep their destination.
                     if (
                         session.mobileStartInLibrary &&
-                        pathnameRef.current === "/"
+                        pathnameRef.current === "/" &&
+                        !rockIt.sharedMediaLinkManager.pendingAtom.get()
                     ) {
                         setOpeningLibrary(true);
                         router.navigate("/(app)/library");

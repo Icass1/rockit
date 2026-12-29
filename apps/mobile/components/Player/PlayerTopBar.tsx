@@ -76,6 +76,7 @@ export default function PlayerTopBar({
                     allMedia={[media]}
                     extraOptions={extraOptions}
                     menuOnly
+                    showTimestampCopyLink
                 >
                     <MoreHorizontal size={22} color={theme.legacy.white} />
                 </MediaPressableWrapper>

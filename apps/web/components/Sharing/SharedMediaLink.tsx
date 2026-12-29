@@ -2,10 +2,8 @@
 
 import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-    openPublicMediaLink,
-    parsePublicMediaTimestamp,
-} from "@/lib/services/publicSharing";
+import { openPublicMediaLink, parsePublicMediaTimestamp } from "@rockit/shared";
+import { rockIt } from "@/lib/rockit/rockIt";
 
 export default function SharedMediaLink(): null {
     const params = useSearchParams();
@@ -14,7 +12,7 @@ export default function SharedMediaLink(): null {
     useEffect(() => {
         if (!publicId) return;
         let active = true;
-        void openPublicMediaLink(publicId, () => active, timestamp);
+        void openPublicMediaLink(rockIt, { publicId, timestamp }, () => active);
         return () => {
             active = false;
         };

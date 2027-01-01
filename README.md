@@ -135,6 +135,7 @@ Run each application in a separate terminal:
 
 ```sh
 pnpm dev:backend
+pnpm dev:downloader # without it, downloads stay queued
 ```
 
 ```sh

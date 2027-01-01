@@ -2,17 +2,19 @@ import asyncio
 import json
 import os
 import subprocess
+import threading
 from datetime import UTC, datetime
 from typing import Any
 
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from constants import TEMP_PATH
 from core.access.db import db_context
 from core.access.db.ormModels.downloadStatus import DownloadStatusRow
 from core.access.downloadAccess import DownloadAccess
 from core.enums.downloadStatusEnum import DownloadStatusEnum
+from core.framework.downloader.liveAudio import LiveAudio
 from core.framework.websocket.webSocketManager import ws_manager
 from logger import getLogger
 from result import Result, ResultCode
@@ -211,6 +213,7 @@ async def _download_with_candidates_async(
     base_opts: dict[str, Any],
     output_path: str,
     filename: str,
+    live: LiveAudio | None = None,
 ) -> tuple[bool, str | None, YtdlpFailureEnum, str]:
     """Walk the candidate videos, running the full strategy ladder on each.
 
@@ -234,6 +237,7 @@ async def _download_with_candidates_async(
             base_opts=base_opts,
             output_path=output_path,
             filename=filename,
+            live=live,
         )
 
         if succeeded:
@@ -337,6 +341,7 @@ async def _download_with_strategies_async(
     base_opts: dict[str, Any],
     output_path: str,
     filename: str,
+    live: LiveAudio | None = None,
 ) -> tuple[bool, YtdlpFailureEnum, str]:
     """Try HD on every client before accepting a source available only in SD."""
 
@@ -348,6 +353,7 @@ async def _download_with_strategies_async(
             base_opts=hd_opts,
             output_path=output_path,
             filename=filename,
+            live=live,
         )
         if result[0] or result[1] != YtdlpFailureEnum.FORMAT_UNAVAILABLE:
             return result
@@ -360,6 +366,7 @@ async def _download_with_strategies_async(
         base_opts=base_opts,
         output_path=output_path,
         filename=filename,
+        live=live,
     )
 
 
@@ -368,6 +375,7 @@ async def _download_with_strategy_pass_async(
     base_opts: dict[str, Any],
     output_path: str,
     filename: str,
+    live: LiveAudio | None = None,
 ) -> tuple[bool, YtdlpFailureEnum, str]:
     """Try each extraction strategy in turn until one of them downloads the media.
 
@@ -396,6 +404,9 @@ async def _download_with_strategy_pass_async(
             f"using strategy '{strategy.name}'"
         )
 
+        if live is not None:
+            await live.abort_attempt_async()
+            live.begin_attempt()
         try:
             code = await loop.run_in_executor(
                 None,
@@ -441,6 +452,8 @@ async def _download_with_strategy_pass_async(
             continue
 
         logger.info(f"Strategy '{strategy.name}' succeeded for {youtube_url}")
+        if live is not None:
+            live.finish()
         return True, YtdlpFailureEnum.UNKNOWN, ""
 
     if transfer_failure is not None:
@@ -510,7 +523,7 @@ class YouTubeDownloader:
         cooldown: float = youtube_gate.cooldown_remaining()
         if cooldown > 0:
             # YouTube is currently rate limiting us. Fail fast with a retryable
-            # code so the downloads manager re-queues this instead of spending a
+            # code so the download worker re-queues this instead of spending a
             # worker slot on an attempt that is going to be rejected anyway.
             logger.warning(
                 f"Skipping download of {youtube_url}: YouTube cooldown active "
@@ -548,8 +561,14 @@ class YouTubeDownloader:
         expected_ext = format_type
 
         loop: asyncio.AbstractEventLoop = asyncio.get_event_loop()
+        live = LiveAudio(download_id=download_id)
+        stopped = threading.Event()
 
         def progress_hook(d: dict[str, Any]) -> None:
+            if stopped.is_set():
+                # Cancelling the task does not reach yt-dlp's thread by itself.
+                raise DownloadCancelled("Download was cancelled")
+            live.on_progress(d)
             status: str | None = d.get("status")
             if status == "downloading":
                 total_bytes: float = float(d.get("total_bytes") or d.get("total_bytes_estimate", 0))
@@ -623,6 +642,7 @@ class YouTubeDownloader:
                 base_opts=ydl_opts,
                 output_path=output_path,
                 filename=filename,
+                live=live,
             )
 
             if not succeeded:
@@ -692,3 +712,6 @@ class YouTubeDownloader:
                 failure_kind=classify_ytdlp_error(error=e),
                 failure_message=sanitize_ytdlp_message(message=str(e)),
             )
+        finally:
+            stopped.set()
+            await live.abort_attempt_async()

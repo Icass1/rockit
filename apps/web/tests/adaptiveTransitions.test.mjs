@@ -207,6 +207,8 @@ function setup({
     }));
     const queue = {
         queue: items,
+        queueAtom: { listen: () => () => {} },
+        currentMediaAtom: { listen: () => () => {} },
         currentQueueMediaId: 1,
         currentMedia: items[0].media,
         get currentQueueItem() {
@@ -528,6 +530,7 @@ test("videos retain native background audio when transitions are enabled", async
     e.queue.currentMedia = {
         type: "video",
         publicId: "video",
+        downloaded: true,
         audioUrl: "https://test/audio",
         videoUrl: "https://test/video",
         duration_ms: 60000,
@@ -540,7 +543,7 @@ test("videos retain native background audio when transitions are enabled", async
     e.player.pause();
 });
 
-test("file errors wait before skipping unavailable songs and stop a failed-file loop", async () => {
+test("file errors wait before skipping, also to missing songs, and stop a failed-file loop", async () => {
     const e = setup();
     e.queue.queueIdentity = {};
     e.queue.lastNavigationDirection = 1;
@@ -558,13 +561,17 @@ test("file errors wait before skipping unavailable songs and stop a failed-file 
     await e.advanceTime(59_999);
     assert.deepEqual(played, []);
     await e.advanceTime(1);
-    assert.deepEqual(played, [3]);
+    // The player downloads a missing song when its turn comes.
+    assert.deepEqual(played, [2]);
     assert.equal(e.timers.size, timerCount);
     e.player._handleMediaError();
-    assert.deepEqual(played, [3]);
+    await e.advanceTime(60_000);
+    assert.deepEqual(played, [2, 3]);
+    e.player._handleMediaError();
+    assert.deepEqual(played, [2, 3]);
     assert.equal(pauses, 1);
 });
-test("backward error navigation waits before skipping unavailable songs in the correct direction", async () => {
+test("backward error navigation waits before skipping in the correct direction", async () => {
     const e = setup();
     e.queue.queueIdentity = {};
     e.queue.lastNavigationDirection = -1;
@@ -578,7 +585,7 @@ test("backward error navigation waits before skipping unavailable songs in the c
     assert.deepEqual(played, []);
     assert.equal(e.queue.currentQueueMediaId, 3);
     await e.advanceTime(1);
-    assert.deepEqual(played, [1]);
+    assert.deepEqual(played, [2]);
 });
 
 for (const action of [
@@ -1282,6 +1289,7 @@ test("a late playing event from the inactive media kind cannot add a second audi
     e.queue.currentMedia = {
         type: "video",
         publicId: "video",
+        downloaded: true,
         videoUrl: "https://test/video",
     };
     e.player._playRequested = true;
@@ -1518,6 +1526,7 @@ test("videos are normalized by their own measured loudness", async () => {
     e.queue.currentMedia = {
         type: "video",
         publicId: "video",
+        downloaded: true,
         videoUrl: "https://test/video",
         duration_ms: 60000,
         loudness: { integratedLufs: -10, truePeakDbtp: -0.5 },

@@ -171,19 +171,10 @@ def describe_measurement(measurement: AudioLoudnessRow | None) -> MediaLoudnessI
 class LoudnessScanner:
     """Background worker that keeps every stored song's measurement current."""
 
-    def __init__(self) -> None:
-        self._wake = asyncio.Event()
-
-    async def wake_async(self) -> None:
-        """Look for new work now instead of at the next idle check."""
-        self._wake.set()
-
     async def run_async(self) -> None:
         """Measure files until cancelled; errors pause the loop instead of ending it."""
         logger.info("Loudness scanner started.")
         while True:
-            # Cleared before the pass, so a wake during a measurement is not lost.
-            self._wake.clear()
             try:
                 scanned = await self.scan_once_async()
             except asyncio.CancelledError:
@@ -195,10 +186,7 @@ class LoudnessScanner:
             if scanned.is_not_ok():
                 await asyncio.sleep(ERROR_SECONDS)
             elif not scanned.result():
-                try:
-                    await asyncio.wait_for(self._wake.wait(), timeout=IDLE_SECONDS)
-                except TimeoutError:
-                    pass
+                await asyncio.sleep(IDLE_SECONDS)
 
     async def scan_once_async(self) -> Result[bool]:
         """Measure at most one file. The result says whether there was a file to measure."""

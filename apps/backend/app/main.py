@@ -12,7 +12,6 @@ from app.timedFastAPI import TimedFastAPI
 from config import settings
 from core.access.db import db_context
 from core.framework import providers
-from core.framework.downloader import downloads_manager
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.middlewares.requestLogMiddleware import RequestLogMiddleware
 from logger import getLogger
@@ -53,9 +52,10 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         if health.is_not_ok():
             logger.error(f"Provider {provider.get_name()} is not ready: {health.message()}")
 
-    download_task = asyncio.create_task(
-        downloads_manager.download_manager(), name="Download Manager"
-    )
+    # Downloads run in the downloader service (app/downloader.py), which has no WebSockets.
+    from core.framework.websocket.userMessageRelay import UserMessageRelay
+
+    relay_task = asyncio.create_task(UserMessageRelay.run_async(), name="Downloader Messages")
     # asyncio.create_task(telegram_bot_task(), name="Rockit Telegram Bot")
     from core.framework.audio.loudness import loudness_scanner
     from spotifyScrapper.framework.spotifyCharts import SpotifyCharts
@@ -77,7 +77,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
         await shutdown_bounds()
         await sync_hub.stop_async()
-        for task in (download_task, loudness_task, spotify_charts_task, uptime_task):
+        for task in (relay_task, loudness_task, spotify_charts_task, uptime_task):
             if task is None:
                 continue
             task.cancel()

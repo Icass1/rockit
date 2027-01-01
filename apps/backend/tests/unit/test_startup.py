@@ -7,11 +7,9 @@ import pytest
 
 import core
 from app import main
-from core.framework.downloader import downloads_manager as _downloads_manager
 from core.framework.storage import Storage
+from core.framework.websocket.userMessageRelay import UserMessageRelay
 from core.framework.websocket.webSocketManager import ws_manager
-
-downloads_manager = _downloads_manager
 
 
 @pytest.mark.asyncio
@@ -45,7 +43,7 @@ async def test_startup_initializes_shared_services_and_closes_workers(
     monkeypatch.setattr(core, "add_initial_content_async", seed)
     monkeypatch.setattr(main.db_context, "wait_for_session_local_async", wait)
     monkeypatch.setattr(main.providers, "get_providers", list[object])
-    monkeypatch.setattr(downloads_manager, "download_manager", worker)
+    monkeypatch.setattr(UserMessageRelay, "run_async", worker)
     monkeypatch.setattr(ws_manager, "active_connections", {1: [socket]})
     async with main.lifespan(main.app):
         await asyncio.sleep(0)

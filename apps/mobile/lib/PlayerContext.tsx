@@ -3,7 +3,6 @@ import { useStore } from "@nanostores/react";
 import {
     EQueueType,
     ERepeatMode,
-    isDownloadable,
     isVideo,
     type QueueMediaItem,
     type TQueueMedia,
@@ -61,24 +60,6 @@ interface PlayerContextType {
     hidePlayer: () => void;
 }
 
-/**
- * A media that hasn't been downloaded has no playable source. Attempting to
- * play it would fall through to the queue's skip-to-next logic and start a
- * different (previous) track, so we reject it up-front and warn the user.
- */
-function isPlayableSource(
-    media: TQueueMedia,
-    services: typeof rockIt
-): boolean {
-    if (isDownloadable(media) && media.downloaded !== true) {
-        services.notificationManager.notifyWarn(
-            services.vocabularyManager.vocabulary.MEDIA_NOT_DOWNLOADED
-        );
-        return false;
-    }
-    return true;
-}
-
 const PlayerServices = createContext<typeof rockIt | null>(null);
 
 export function PlayerProvider({
@@ -120,7 +101,9 @@ export function usePlayer(): PlayerContextType {
     const currentIndex = queueItems.findIndex(
         (i) => i.queueMediaId === currentQueueMediaId
     );
-    const hasVideo = currentMedia ? isVideo(currentMedia) && !audioOnly : false;
+    const hasVideo = currentMedia
+        ? isVideo(currentMedia) && currentMedia.downloaded && !audioOnly
+        : false;
     const canToggleAudioOnly =
         services.mediaPlayerManager.canPlayAudioOnly(currentMedia);
 
@@ -133,7 +116,7 @@ export function usePlayer(): PlayerContextType {
             const item = services.queueManager.queue.find(
                 (item) => item.queueMediaId === id
             );
-            if (!item || !isPlayableSource(item.media, services)) return;
+            if (!item) return;
             services.queueManager.setQueueMediaId(id);
             services.mediaPlayerManager.play();
         },
@@ -154,7 +137,6 @@ export function usePlayer(): PlayerContextType {
         toggleAudioOnly: () => services.mediaPlayerManager.toggleAudioOnly(),
 
         playMedia: async (media, newQueue) => {
-            if (!isPlayableSource(media, services)) return;
             services.queueManager.setMedia(newQueue, media.publicId);
             const idx = newQueue.findIndex(
                 (m) => m.publicId === media.publicId
@@ -163,7 +145,6 @@ export function usePlayer(): PlayerContextType {
             services.mediaPlayerManager.play();
         },
         playNext: async (media, newQueue) => {
-            if (!isPlayableSource(media, services)) return;
             services.queueManager.setMedia(newQueue, media.publicId);
             const idx = newQueue.findIndex(
                 (m) => m.publicId === media.publicId

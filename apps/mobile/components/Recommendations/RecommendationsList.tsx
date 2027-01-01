@@ -89,27 +89,8 @@ export default function RecommendationsList({
         });
     };
 
-    const handleSongPress = async (song: BaseSongWithAlbumResponse) => {
-        if (!isDownloadable(song) || song.downloaded) {
-            rockIt.queueManager.addMediaNext(song);
-            return;
-        }
-        if (downloadingKeys.has(song.publicId)) return;
-
-        setDownloadingKeys((prev) => new Set(prev).add(song.publicId));
-        toasterManager.notifyInfo($vocabulary.DOWNLOAD_STARTED);
-        const response = await Http.startDownload({
-            replaceExisting: false,
-            ids: [song.publicId],
-            title: song.name,
-        });
-        releaseKey(song.publicId);
-
-        if (response.isOk()) {
-            toasterManager.notifySuccess($vocabulary.MEDIA_ADDED_TO_LIBRARY);
-        } else {
-            toasterManager.notifyError($vocabulary.ERROR_STARTING_DOWNLOAD);
-        }
+    const handleSongPress = (song: BaseSongWithAlbumResponse) => {
+        rockIt.queueManager.addMediaNext(song);
     };
 
     const handleDiscoverPress = async (item: BaseSearchResultsItem) => {

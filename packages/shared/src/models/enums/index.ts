@@ -2,6 +2,7 @@
 // Do not modify this file manually.
 export { BookmarkModeEnum } from "./bookmarkModeEnum";
 export { DownloadStatusEnum } from "./downloadStatusEnum";
+export { DownloadStreamStatusEnum } from "./downloadStreamStatusEnum";
 export { MediaTypeEnum } from "./mediaTypeEnum";
 export { PlatformEnum } from "./platformEnum";
 export { PlaylistContributorRoleEnum } from "./playlistContributorRoleEnum";

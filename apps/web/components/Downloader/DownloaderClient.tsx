@@ -72,7 +72,10 @@ export default function DownloaderClient(): JSX.Element {
                 <h1 className="text-foreground-strong text-2xl font-bold">
                     {v.DOWNLOADS}
                 </h1>
-                <DownloadInputBar onSubmit={startDownload} />
+                <DownloadInputBar
+                    onSubmit={startDownload}
+                    onPlay={(url) => rockIt.queueManager.playUrlAsync(url)}
+                />
                 <DownloadLibrarySetting />
             </header>
             <DownloadStats totals={totals} />

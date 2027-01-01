@@ -11,20 +11,79 @@ Upstream references:
 - [bgutil provider setup and verification](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)
 - [JavaScript challenge solver setup](https://github.com/yt-dlp/yt-dlp/wiki/EJS)
 
+## The downloader service
+
+Downloads run in their own process, `python -m app.downloader` (`pnpm
+dev:downloader`, or the `downloader` Compose service). It shares the backend's
+image, configuration, database and bucket, and nothing else connects the two.
+
+- The backend writes tasks to `core.download` and notifies the channel the
+  downloader listens on. The downloader also checks the table every 5 seconds,
+  so a lost notification only delays a task.
+- It claims up to `DOWNLOAD_THREADS` tasks (`FOR UPDATE SKIP LOCKED`), skips the
+  ones whose file already exists, and otherwise searches for the song, downloads
+  it and updates the status. What somebody asked to play goes first, newest
+  first, and has up to four slots of its own.
+- A claim is a 60-second lease that is renewed while the download runs. When a
+  downloader dies, another one or the restarted one takes its tasks over.
+- Progress is stored with the download and relayed through PostgreSQL to the
+  backend, which sends it to the user's WebSockets.
+
+Several downloaders can run at once. `DOWNLOAD_THREADS`, request spacing and the
+block cooldown apply to each of them separately, so together they make more
+requests to YouTube.
+
+### Playing while it downloads
+
+`POST /downloader/stream` queues a song or video first and returns its download.
+`GET /downloader/stream/{id}` waits a few seconds for it to become `live` or
+`complete`. `GET /downloader/stream/{id}/audio` is the address for the player.
+
+While yt-dlp is downloading, ffmpeg converts what has arrived to MP3. The
+downloader stores it in the bucket in numbered parts and the backend sends them
+in order as one response. This audio plays forward only. Once the download is
+complete, the same address serves the finished file with byte ranges, and the
+players load it again when the user seeks. Parts are removed after 12 hours.
+
+A video is heard first and shows its cover: its sound is downloaded before its
+picture, and the players switch to the picture once the file is complete. Videos
+that YouTube only offers with both combined become audible as they arrive.
+
+The players do this for any song or video in the queue that is not stored yet,
+and ask for the next one as soon as the current one plays, so skipping to it is
+quick. Merely showing or restoring a queue downloads nothing.
+
+To start quickly, the first attempt for a listener does not wait for the request
+spacing or yt-dlp's sleeps, and uses the song's own YouTube Music recording
+without comparing alternatives when that recording is acceptable. Retries and all
+other downloads keep the delays, and the delays return for everyone after YouTube
+blocks a request. What remains is mostly yt-dlp's extraction.
+
+The audio address needs no session, since media elements cannot always send
+one. Like a public file address, its random id is what protects it.
+
 ## Deploying
 
-Compose explicitly connects the backend to `http://pot-provider:4416`. The
+The downloader and the backend must be updated together. Downloads left unfinished
+by earlier restarts are resumed by the new service. To drop them
+instead, run this before it starts for the first time:
+
+```sql
+UPDATE core.download SET status_key = 8 WHERE status_key NOT IN (3, 4, 8);
+```
+
+Compose explicitly connects the backend and the downloader to `http://pot-provider:4416`. The
 provider stays on the internal Compose network, without a published host port.
 Standalone installations must set `YTDLP_POT_PROVIDER_URL` themselves.
 
 Keep the Python plugin and sidecar pinned together. This deployment uses:
 
-| Component | Version |
-| --- | --- |
-| yt-dlp | 2026.11.23 |
-| bgutil plugin and sidecar | 2.0.2 |
-| yt-dlp-ejs | 0.8.0 |
-| JavaScript runtime | Node.js 22 or newer |
+| Component                 | Version             |
+| ------------------------- | ------------------- |
+| yt-dlp                    | 2026.11.23          |
+| bgutil plugin and sidecar | 2.0.2               |
+| yt-dlp-ejs                | 0.8.0               |
+| JavaScript runtime        | Node.js 22 or newer |
 
 EJS is installed in the image rather than fetched from GitHub during downloads.
 MP3 and MP4 jobs use the same runtime configuration. MP4 format selection still
@@ -40,17 +99,17 @@ version. See the [upstream fix](https://github.com/yt-dlp/yt-dlp/pull/18124).
 Build and recreate the services together:
 
 ```sh
-ROCKIT_BUILD_REVISION="$(git rev-parse HEAD)" docker compose build backend
+ROCKIT_BUILD_REVISION="$(git rev-parse HEAD)" docker compose build backend downloader
 docker compose pull pot-provider
-docker compose up -d pot-provider backend
-docker compose logs --since=5m backend pot-provider
+docker compose up -d pot-provider backend downloader
+docker compose logs --since=5m downloader pot-provider
 ```
 
 Startup diagnostics report the image revision, installed versions, Node version,
 plugin discovery failures, sidecar reachability and major-version mismatches.
 `unknown` for the revision means the build argument was omitted. Readiness is
 checked again before downloads, with a 60-second cache so recovery does not
-require a backend restart. Missing runtime/plugin packages and incompatible
+require a restart. Missing runtime/plugin packages and incompatible
 provider major versions require operator action and do not automatically retry.
 An unreachable provider is transient and retries with ordinary backoff.
 
@@ -136,15 +195,15 @@ a format-unavailable failure instead of becoming an unknown transfer error.
 When all clients run out of formats, another candidate upload may be tried
 before scheduling a retry. This does not increment the global block streak.
 
-| Failure | Handling |
-| --- | --- |
-| Media HTTP 403 | Fresh extraction through another client/candidate; long backoff if exhausted |
-| HTTP 429 | Stop the client ladder; long backoff and record a global throttle |
-| Explicit bot challenge | Try alternatives; record a block if all candidates fail |
-| Private/removed/restricted video | Do not retry as a network failure |
-| Missing runtime/plugin or incompatible provider | Fail with configuration error; repair deployment |
-| Provider outage, network or conversion error | Ordinary retry policy |
-| No matching format or incomplete SD catalogue | Try another client/candidate; do not infer a global IP block |
+| Failure                                         | Handling                                                                     |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| Media HTTP 403                                  | Fresh extraction through another client/candidate; long backoff if exhausted |
+| HTTP 429                                        | Stop the client ladder; long backoff and record a global throttle            |
+| Explicit bot challenge                          | Try alternatives; record a block if all candidates fail                      |
+| Private/removed/restricted video                | Do not retry as a network failure                                            |
+| Missing runtime/plugin or incompatible provider | Fail with configuration error; repair deployment                             |
+| Provider outage, network or conversion error    | Ordinary retry policy                                                        |
+| No matching format or incomplete SD catalogue   | Try another client/candidate; do not infer a global IP block                 |
 
 YouTube and Spotify wrappers preserve these result codes for the scheduler.
 Ordinary retry delays are 30s, 2m, 10m, 30m. Rate-limited retries use 5m, 30m,
@@ -155,16 +214,16 @@ are removed. Missing final output is a failure, never a successful partial file.
 
 ## Configuration
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `YTDLP_POT_PROVIDER_URL` | Compose: `http://pot-provider:4416`; standalone: unset | Token provider URL |
-| `YTDLP_COOKIES_FILE` | unset | Optional Netscape cookies file for authenticated fallback |
-| `YTDLP_PROXIES` | unset | Optional comma-separated proxy URLs |
-| `YTDLP_SOURCE_ADDRESS` | unset | Local source address |
-| `YTDLP_RATE_LIMIT_BYTES` | 0 | Optional throughput cap; 0 disables |
-| `YOUTUBE_MIN_REQUEST_INTERVAL_SECONDS` | 3 | Minimum spacing between extraction starts |
-| `YOUTUBE_BLOCK_THRESHOLD` | 5 | Exhausted challenges/throttles before cooldown |
-| `YOUTUBE_COOLDOWN_SECONDS` | 900 | Shared cooldown duration |
+| Variable                               | Default                                                | Purpose                                                                              |
+| -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `YTDLP_POT_PROVIDER_URL`               | Compose: `http://pot-provider:4416`; standalone: unset | Token provider URL                                                                   |
+| `YTDLP_COOKIES_FILE`                   | unset                                                  | Optional Netscape cookies file for authenticated fallback                            |
+| `YTDLP_PROXIES`                        | unset                                                  | Optional comma-separated proxy URLs                                                  |
+| `YTDLP_SOURCE_ADDRESS`                 | unset                                                  | Local source address                                                                 |
+| `YTDLP_RATE_LIMIT_BYTES`               | 0                                                      | Optional throughput cap; 0 disables                                                  |
+| `YOUTUBE_MIN_REQUEST_INTERVAL_SECONDS` | 3                                                      | Minimum spacing between extraction starts; not applied to somebody waiting to listen |
+| `YOUTUBE_BLOCK_THRESHOLD`              | 5                                                      | Exhausted challenges/throttles before cooldown                                       |
+| `YOUTUBE_COOLDOWN_SECONDS`             | 900                                                    | Shared cooldown duration                                                             |
 
 If verified token-backed transfers still receive 403s, compare the same versions,
 video and options from another network to isolate egress-related behavior.
@@ -172,4 +231,5 @@ Neither tokens, cookies nor proxies guarantee success. Cookies are not required
 for the default strategy. Keep any optional credentials out of logs and PRs.
 
 To roll back, restore the previous backend image and its matching provider image
-together. Recreate both services and repeat readiness checks.
+together and stop the downloader, since older backends download by themselves.
+Recreate the services and repeat readiness checks.

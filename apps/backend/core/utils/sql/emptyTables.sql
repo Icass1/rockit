@@ -8,6 +8,7 @@ TRUNCATE TABLE
     core.download_group,
     core.download,
     core.download_status,
+    core.download_stream,
     core.error
 RESTART IDENTITY CASCADE;
 

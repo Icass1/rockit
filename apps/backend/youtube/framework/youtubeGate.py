@@ -8,6 +8,7 @@ from constants import (
     YOUTUBE_MIN_REQUEST_INTERVAL_SECONDS,
     YTDLP_PROXIES,
 )
+from core.framework.downloader.listener import listener_waiting
 from logger import getLogger
 
 logger = getLogger(__name__)
@@ -57,7 +58,15 @@ class YoutubeGate:
         return YOUTUBE_MIN_REQUEST_INTERVAL_SECONDS * multiplier
 
     async def pace_async(self) -> None:
-        """Wait until this process is allowed to hit YouTube again."""
+        """Wait until this process is allowed to hit YouTube again.
+
+        One request for a waiting listener goes out at once, as from any other player, unless
+        YouTube has recently refused us. Bulk downloads still keep their distance from it.
+        """
+
+        if listener_waiting.get() and self._consecutive_blocks == 0:
+            self._last_request_at = time.monotonic()
+            return
 
         async with self._lock:
             interval: float = self._current_interval()

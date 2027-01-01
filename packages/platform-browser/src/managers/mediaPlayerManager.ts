@@ -13,6 +13,7 @@ import {
     createAtom,
     getMediaAlbum,
     getMediaAudioUrl,
+    getMediaDuration,
     getMediaVideoUrl,
     getRockIt,
     isSong,
@@ -83,16 +84,17 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
     }
 
     private _publishDuration(): void {
-        const el = this._el(
-            this._effectiveKind(getRockIt().queueManager.currentMedia)
-        );
+        const media = getRockIt().queueManager.currentMedia;
+        const el = this._el(this._effectiveKind(media));
+        if (!el || el.readyState < 1 || !(el.duration > 0)) {
+            this._durationAtom.set(0);
+            return;
+        }
+        // A song that is still downloading has no length of its own yet.
         this._durationAtom.set(
-            el &&
-                el.readyState >= 1 &&
-                Number.isFinite(el.duration) &&
-                el.duration > 0
+            Number.isFinite(el.duration)
                 ? el.duration
-                : 0
+                : (getMediaDuration(media) ?? 0)
         );
     }
 
@@ -1166,6 +1168,8 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
         const playbackId = this._playbackId;
         if (!next || !this._preloadAudio) return;
         if (!isSong(next.media) && !isVideo(next.media)) return;
+        // Not on the server yet; it is being prepared there instead.
+        if (!next.media.downloaded) return;
 
         let uri: string | undefined;
         if (isSong(next.media)) {

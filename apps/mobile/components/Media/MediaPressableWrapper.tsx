@@ -226,6 +226,17 @@ const MediaPressableWrapper = memo(function MediaPressableWrapper({
                 !media.downloaded &&
                 media.providerUrl
             ) {
+                if (media.type !== "album")
+                    options.push({
+                        label: vocabulary.DOWNLOAD_AND_PLAY,
+                        icon: Play,
+                        onPress: () => {
+                            hide();
+                            void rockIt.queueManager.playUrlAsync(
+                                media.providerUrl
+                            );
+                        },
+                    });
                 const download = async (addToLibrary: boolean) => {
                     const pending = pendingSearchDownloads.current;
                     if (pending.has(media.providerUrl)) return;

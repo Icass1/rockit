@@ -18,7 +18,6 @@ import {
     Search,
 } from "lucide-react";
 import type { ArtistCatalogState } from "@/models/artistCatalog";
-import { rockIt } from "@/lib/rockit/rockIt";
 import {
     artistDiscographyEntries,
     artistSearchUrl,
@@ -552,15 +551,10 @@ function MetadataCatalog({
                         <button
                             key={item.id}
                             className="artist-metadata-row"
-                            aria-label={`${song.downloaded ? v.ARTIST_PLAY : v.ARTIST_DOWNLOAD}: ${item.title}`}
+                            aria-label={`${v.ARTIST_PLAY}: ${item.title}`}
                             onClick={() =>
-                                song.downloaded
-                                    ? toggleCurrent(song.publicId) ||
-                                      playArtistSongs(songs, song.publicId)
-                                    : void rockIt.downloaderManager.downloadMediaAsync(
-                                          [song.publicId],
-                                          song.name
-                                      )
+                                toggleCurrent(song.publicId) ||
+                                playArtistSongs(songs, song.publicId)
                             }
                         >
                             {content}

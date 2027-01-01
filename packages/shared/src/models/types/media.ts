@@ -18,6 +18,8 @@ export type TPlayableMedia =
     | BaseVideoResponse
     | BaseStationResponse;
 
+export type TDownloadableMedia = Exclude<TPlayableMedia, BaseStationResponse>;
+
 export type TQueueMedia =
     | BaseSongWithAlbumResponse
     | BaseSongWithoutAlbumResponse

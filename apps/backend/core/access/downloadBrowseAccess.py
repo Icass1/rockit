@@ -336,7 +336,14 @@ class DownloadBrowseAccess:
         await session.execute(
             update(DownloadRow)
             .where(DownloadRow.id.in_(download_ids))
-            .values(status_key=1, retry_count=0, date_ended=None)
+            .values(
+                status_key=1,
+                retry_count=0,
+                date_ended=None,
+                replace_existing=True,
+                play_requested=False,
+                available_at=None,
+            )
         )
         group.status_key = 1
         group.date_ended = None

@@ -147,32 +147,9 @@ export default function PlayerRelated() {
         }
     };
 
-    /** A song can be in the database without its audio file having been
-     * fetched yet — queueing that plays nothing, so download it instead. */
-    const handleSongPress = async (song: BaseSongWithAlbumResponse) => {
-        if (!isDownloadable(song) || song.downloaded) {
-            addToQueueNext(song);
-            return;
-        }
-
-        if (downloadingKeys.has(song.publicId)) return;
-
-        setDownloadingKeys((prev) => new Set(prev).add(song.publicId));
-        toasterManager.notifyInfo($vocabulary.DOWNLOAD_STARTED);
-
-        const response = await Http.startDownload({
-            replaceExisting: false,
-            ids: [song.publicId],
-            title: song.name,
-        });
-
-        releaseKey(song.publicId);
-
-        if (response.isOk()) {
-            toasterManager.notifySuccess($vocabulary.MEDIA_ADDED_TO_LIBRARY);
-        } else {
-            toasterManager.notifyError($vocabulary.ERROR_STARTING_DOWNLOAD);
-        }
+    /** A song without an audio file is downloaded when its turn comes. */
+    const handleSongPress = (song: BaseSongWithAlbumResponse) => {
+        addToQueueNext(song);
     };
 
     if (loading) {

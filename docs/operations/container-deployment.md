@@ -1,6 +1,7 @@
 # Container deployment
 
-> Downloads also run a `pot-provider` sidecar that mints YouTube
+> Downloads run in the `downloader` service, from the backend's image, with a
+> `pot-provider` sidecar that mints YouTube
 > proof-of-origin tokens. See [YOUTUBE_DOWNLOADS.md](../backend/youtube-downloads.md).
 
 ## Prerequisites

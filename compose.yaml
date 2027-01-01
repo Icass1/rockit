@@ -24,6 +24,32 @@ services:
         depends_on:
             - pot-provider
 
+    # Takes the songs and videos the backend puts in core.download, downloads
+    # them and reports their progress. Waits for the backend's migrations.
+    downloader:
+        container_name: rockit-beta-downloader
+        env_file:
+            - .env.production
+        build:
+            context: .
+            dockerfile: apps/backend/Dockerfile
+            args:
+                ROCKIT_VERSION: ${ROCKIT_VERSION:-2.0.0}
+                ROCKIT_BUILD_REVISION: ${ROCKIT_BUILD_REVISION:-unknown}
+        command: ["python", "-m", "app.downloader"]
+        environment:
+            YTDLP_POT_PROVIDER_URL: http://pot-provider:4416
+        restart: unless-stopped
+        volumes:
+            - ./temp:/app/temp
+            - ./logs:/app/logs
+        networks:
+            - rockit-beta
+            - postgres_postgres-network
+        depends_on:
+            - pot-provider
+            - backend
+
     # Mints YouTube proof-of-origin tokens for yt-dlp. Without it the backend
     # falls back to the PO-token-free clients, which work but cover fewer
     # videos. Not exposed outside the compose network.

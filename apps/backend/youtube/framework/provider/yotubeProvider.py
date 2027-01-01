@@ -30,11 +30,15 @@ logger: Logger = getLogger(__name__)
 
 YOUTUBE_URL_PATTERNS: list[UrlPattern] = [
     UrlPattern(
-        pattern=re.compile(r"https?://(?:www\.)?youtube\.com/watch\?v=([a-zA-Z0-9_-]{11})"),
+        pattern=re.compile(
+            r"https?://(?:(?:www|m)\.)?youtube\.com/watch\?(?:[^#]*&)?v=([a-zA-Z0-9_-]{11})"
+        ),
         path_template="/youtube/video/{}",
     ),
     UrlPattern(
-        pattern=re.compile(r"https?://(?:www\.)?youtube\.com/shorts/([a-zA-Z0-9_-]{11})"),
+        pattern=re.compile(
+            r"https?://(?:(?:www|m)\.)?youtube\.com/(?:shorts|live)/([a-zA-Z0-9_-]{11})"
+        ),
         path_template="/youtube/video/{}",
     ),
     UrlPattern(

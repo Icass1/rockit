@@ -277,6 +277,10 @@ export {
     type DownloadProgressMessage,
 } from "./downloadProgressMessage";
 export {
+    DownloadStreamResponseSchema,
+    type DownloadStreamResponse,
+} from "./downloadStreamResponse";
+export {
     DownloadTotalsResponseSchema,
     type DownloadTotalsResponse,
 } from "./downloadTotalsResponse";
@@ -867,6 +871,14 @@ export {
     StartFromSearchRequestSchema,
     type StartFromSearchRequest,
 } from "./startFromSearchRequest";
+export {
+    StartStreamRequestSchema,
+    type StartStreamRequest,
+} from "./startStreamRequest";
+export {
+    StartStreamResponseSchema,
+    type StartStreamResponse,
+} from "./startStreamResponse";
 export {
     StartUploadResponseSchema,
     type StartUploadResponse,

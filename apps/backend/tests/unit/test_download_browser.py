@@ -9,9 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.downloadAccess import DownloadAccess
 from core.access.downloadBrowseAccess import DownloadBrowseAccess
+from core.access.downloadQueueAccess import DownloadQueueAccess
 from core.enums.downloadStatusEnum import DownloadStatusEnum
 from core.framework import providers
-from core.framework.downloader import downloads_manager
 from core.framework.downloader.deferredDownload import DeferredDownload
 from core.framework.downloader.downloadBrowser import DownloadBrowser
 from core.framework.downloader.downloader import Downloader
@@ -123,7 +123,7 @@ class GroupActionFixture:
     clear: AsyncMock
     reset: AsyncMock
     hide: AsyncMock
-    queue: Mock
+    notify: AsyncMock
     store: FakeObjectStore
     provider_clear: AsyncMock
 
@@ -159,11 +159,11 @@ def group_action(
     clear = AsyncMock(return_value=ok(["song.mp3"]))
     reset = AsyncMock(return_value=ok(True))
     hide = AsyncMock(return_value=ok(True))
-    queue = Mock()
+    notify = AsyncMock(return_value=ok(True))
     monkeypatch.setattr(DownloadBrowseAccess, "clear_files_async", clear)
     monkeypatch.setattr(DownloadBrowseAccess, "reset_group_async", reset)
     monkeypatch.setattr(DownloadAccess, "mark_download_group_seen", hide)
-    monkeypatch.setattr(downloads_manager, "add_download", queue)
+    monkeypatch.setattr(DownloadQueueAccess, "notify_async", notify)
     object_store.objects["song.mp3"] = b"audio"
     return GroupActionFixture(
         group=group,
@@ -172,7 +172,7 @@ def group_action(
         clear=clear,
         reset=reset,
         hide=hide,
-        queue=queue,
+        notify=notify,
         store=object_store,
         provider_clear=provider.clear_files_async,
     )
@@ -195,7 +195,7 @@ async def test_group_actions_are_atomic_batches_and_preserve_source_context(
         assert "song.mp3" not in fixture.store.objects
         assert list(fixture.store.objects.values()) == [b"audio"]
         fixture.hide.assert_awaited_once_with(session=session, group=fixture.group)
-        fixture.queue.assert_not_called()
+        fixture.notify.assert_not_awaited()
     else:
         fixture.clear.assert_not_awaited()
         fixture.provider_clear.assert_not_awaited()
@@ -203,11 +203,7 @@ async def test_group_actions_are_atomic_batches_and_preserve_source_context(
         fixture.reset.assert_awaited_once_with(
             session=session, group=fixture.group, download_ids=[12]
         )
-        queued = fixture.queue.call_args.args[0]
-        assert isinstance(queued, DeferredDownload)
-        assert queued.public_id == "song" and queued.download_group_id == 10
-        assert queued.provider_id == 2 and queued.user_id == 1
-        assert queued.replace_existing is True
+        fixture.notify.assert_awaited_once_with(session=session)
 
 
 @pytest.mark.parametrize("status", [1, 2, 5, 6, 7])
@@ -223,7 +219,7 @@ async def test_active_group_actions_do_not_touch_files_or_queue(
     )
     assert result.code() == ResultCode.BAD_REQUEST
     group_action.clear.assert_not_awaited()
-    group_action.queue.assert_not_called()
+    group_action.notify.assert_not_awaited()
 
 
 @pytest.mark.parametrize("status", [1, 2, 5, 6, 7])
@@ -233,12 +229,6 @@ async def test_cancel_and_delete_a_stale_group_preserves_audio(
     session = AsyncMock(spec=AsyncSession)
     group_action.row.status_key = status
 
-    def assert_committed(*, download_ids: set[int]) -> None:
-        assert download_ids == {12}
-        session.commit.assert_awaited_once()
-
-    stop_workers = Mock(side_effect=assert_committed)
-    monkeypatch.setattr(downloads_manager, "cancel_downloads", stop_workers)
     update_group = AsyncMock(return_value=ok(group_action.group))
     monkeypatch.setattr(DownloadAccess, "update_download_group_completion", update_group)
     unavailable_provider = Mock(return_value=None)
@@ -250,7 +240,7 @@ async def test_cancel_and_delete_a_stale_group_preserves_audio(
     assert cancelled.is_ok()
     assert group_action.row.status_key == DownloadStatusEnum.CANCELLED.value
     assert isinstance(group_action.row.date_ended, datetime)
-    stop_workers.assert_called_once_with(download_ids={12})
+    group_action.notify.assert_awaited_once_with(session=session)
     update_group.assert_awaited_once_with(session=session, download_group_id=10)
 
     deleted = await DownloadBrowser.group_action_async(
@@ -279,8 +269,8 @@ async def test_cancel_item_checks_ownership_and_is_repeatable(
     monkeypatch.setattr(
         DownloadAccess, "update_download_group_completion", AsyncMock(return_value=ok(True))
     )
-    stop_workers = Mock()
-    monkeypatch.setattr(downloads_manager, "cancel_downloads", stop_workers)
+    notify = AsyncMock(return_value=ok(True))
+    monkeypatch.setattr(DownloadQueueAccess, "notify_async", notify)
 
     forbidden = await Downloader.cancel_download_async(
         session=session, user_id=2, public_id="download"
@@ -296,7 +286,7 @@ async def test_cancel_item_checks_ownership_and_is_repeatable(
         assert cancelled.is_ok()
     assert download.status_key == DownloadStatusEnum.CANCELLED.value
     session.commit.assert_awaited_once()
-    stop_workers.assert_called_once_with(download_ids={2})
+    notify.assert_awaited_once_with(session=session)
 
 
 async def test_another_active_group_prevents_file_changes(
@@ -315,7 +305,7 @@ async def test_another_active_group_prevents_file_changes(
     group_action.clear.assert_not_awaited()
 
 
-async def test_failed_group_commit_restores_files_and_does_not_queue(
+async def test_failed_group_commit_restores_files(
     group_action: GroupActionFixture,
 ) -> None:
     session = AsyncMock(spec=AsyncSession)
@@ -326,7 +316,6 @@ async def test_failed_group_commit_restores_files_and_does_not_queue(
     assert result.is_not_ok()
     session.rollback.assert_awaited_once()
     assert group_action.store.objects["song.mp3"] == b"audio"
-    group_action.queue.assert_not_called()
 
 
 async def test_deferred_download_prepares_only_inside_worker(
@@ -429,7 +418,7 @@ async def test_library_group_saves_source_or_all_legacy_tracks_without_changing_
         public_ids=[source_public_id] if source_public_id else ["song", "song-two"],
     )
     group_action.clear.assert_not_awaited()
-    group_action.queue.assert_not_called()
+    group_action.notify.assert_not_awaited()
     assert group_action.store.objects["song.mp3"] == b"audio"
 
 
@@ -469,4 +458,4 @@ async def test_group_action_rejects_provider_without_download_management(
     )
     assert result.code() == ResultCode.BAD_REQUEST
     group_action.clear.assert_not_awaited()
-    group_action.queue.assert_not_called()
+    group_action.notify.assert_not_awaited()

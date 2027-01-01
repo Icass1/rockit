@@ -122,6 +122,7 @@ From the repository root:
 ```sh
 uv sync --project apps/backend --locked --dev
 pnpm dev:backend
+pnpm dev:downloader # without it, downloads stay queued
 uv run --project apps/backend python -m apps.backend models
 ```
 

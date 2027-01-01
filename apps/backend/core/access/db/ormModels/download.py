@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.access.db.base import CoreBase
@@ -25,6 +25,13 @@ class DownloadRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdate
     __tablename__ = "download"
     __table_args__ = (
         Index("ix_download_browse", "download_group_id", "seen", "id"),
+        # Unfinished rows are the downloader's work queue.
+        Index(
+            "ix_download_queue",
+            text("play_requested DESC"),
+            "id",
+            postgresql_where=text("status_key NOT IN (3, 4, 8)"),
+        ),
         {"schema": "core", "extend_existing": True},
     )
 
@@ -41,6 +48,20 @@ class DownloadRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdate
     )
 
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    # Download again even when a stored file exists.
+    replace_existing: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    # Someone is waiting to hear this: run it first and publish its audio while it downloads.
+    play_requested: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    # A retry is not claimed before this time.
+    available_at: Mapped[datetime | None] = mapped_column(TZAwareTimestamp, nullable=True)
+    # The downloader process running this row. An expired lease makes it claimable again.
+    worker_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(TZAwareTimestamp, nullable=True)
 
     date_started: Mapped[datetime] = mapped_column(TZAwareTimestamp, nullable=False)
     date_ended: Mapped[datetime | None] = mapped_column(TZAwareTimestamp, nullable=True)
@@ -61,6 +82,11 @@ class DownloadRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdate
         status_key: int = 1,
         seen: bool = False,
         retry_count: int = 0,
+        replace_existing: bool = False,
+        play_requested: bool = False,
+        available_at: datetime | None = None,
+        worker_id: str | None = None,
+        lease_expires_at: datetime | None = None,
         date_ended: datetime | None = None,
         id: int | None = None,
     ) -> None:
@@ -73,6 +99,11 @@ class DownloadRow(CoreBase, TableAutoincrementId, TablePublicId, TableDateUpdate
         kwargs["status_key"] = status_key
         kwargs["seen"] = seen
         kwargs["retry_count"] = retry_count
+        kwargs["replace_existing"] = replace_existing
+        kwargs["play_requested"] = play_requested
+        kwargs["available_at"] = available_at
+        kwargs["worker_id"] = worker_id
+        kwargs["lease_expires_at"] = lease_expires_at
         kwargs["date_ended"] = date_ended
         if id is not None:
             kwargs["id"] = id

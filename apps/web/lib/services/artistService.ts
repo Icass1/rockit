@@ -26,7 +26,11 @@ export function playArtistSongs(
     songs: BaseSongWithAlbumResponse[],
     selected?: string
 ): void {
-    const playable = songs.filter((song) => song.downloaded && song.audioUrl);
+    // Choosing a song plays it even if it must be downloaded first; playing the
+    // artist as a whole sticks to what is already here.
+    const playable = selected
+        ? songs
+        : songs.filter((song) => song.downloaded && song.audioUrl);
     if (!playable.length) return;
     rockIt.queueManager.setCurrentList(undefined);
     rockIt.queueManager.setMedia(playable, "");

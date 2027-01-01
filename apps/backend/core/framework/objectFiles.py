@@ -132,6 +132,32 @@ class ObjectFiles:
         )
 
     @staticmethod
+    async def put_bytes_async(key: str, data: bytes, content_type: str) -> None:
+        """Store a small temporary object without a database row."""
+        await asyncio.to_thread(
+            get_s3_client().put_object,
+            Bucket=settings.S3_BUCKET,
+            Key=ObjectFiles._prefixed_key(key),
+            Body=data,
+            ContentType=content_type,
+        )
+
+    @staticmethod
+    async def get_bytes_async(key: str, first: int = 0, last: int | None = None) -> bytes:
+        """Read a small object, or the inclusive byte range of a larger one, into memory."""
+
+        def read() -> bytes:
+            arguments: dict[str, Any] = {
+                "Bucket": settings.S3_BUCKET,
+                "Key": ObjectFiles._prefixed_key(key),
+            }
+            if last is not None:
+                arguments["Range"] = f"bytes={first}-{last}"
+            return get_s3_client().get_object(**arguments)["Body"].read()
+
+        return await asyncio.to_thread(read)
+
+    @staticmethod
     async def backup_async(key: str) -> str | None:
         """Retain the old download in S3 when deleting or retrying a group."""
         key = ObjectFiles._prefixed_key(key)

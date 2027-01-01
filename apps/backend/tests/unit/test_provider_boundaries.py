@@ -2,7 +2,7 @@
 
 import ast
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select
@@ -13,7 +13,6 @@ from core.access.db.shared_metadata import shared_metadata
 from core.access.downloadBrowseAccess import DownloadBrowseAccess
 from core.access.mediaFiles import MediaFiles
 from core.framework import providers
-from core.framework.downloader.downloadsManager import DownloadsManager
 from core.framework.media.media import Media
 from core.framework.models.media import MediaModel
 from core.framework.provider.baseMediaProvider import BaseMediaProvider
@@ -132,23 +131,6 @@ async def test_missing_or_read_only_playlist_provider_is_handled(
     monkeypatch.setattr(providers, "_providers", [provider])
     result = await providers.add_media_to_playlist_async(session, "list", 9, "song")
     assert result.code() == ResultCode.NOT_IMPLEMENTED
-
-
-async def test_provider_controls_concurrency_without_a_known_name(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    provider = Mock(spec=BaseMediaProvider)
-    provider.get_name.return_value = "New source"
-    provider.download_concurrency_limit.return_value = 1
-    monkeypatch.setattr(providers, "find_provider", Mock(return_value=provider))
-    manager = DownloadsManager()
-    get_semaphore = (
-        manager._get_provider_semaphore  # pyright: ignore[reportPrivateUsage]
-    )
-    semaphore = get_semaphore(501)
-    await semaphore.acquire()
-    assert semaphore.locked()
-    semaphore.release()
 
 
 async def test_cleared_files_are_reported_to_each_provider_once(

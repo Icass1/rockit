@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any, Protocol, cast
 
@@ -37,6 +38,9 @@ class WebSocketManager:
         self.playback_owners: dict[int, WebSocket] = {}
         self.active_connections: dict[int, set[WebSocket]] = {}
         self.user_playback_states: dict[int, UserPlaybackState] = {}
+        # Set in processes without sockets, such as the downloader, to hand every user
+        # message to the backend instead of dropping it.
+        self.relay: Callable[[int, str], Awaitable[None]] | None = None
 
     async def close_all_async(self, timeout_seconds: float = 2.0) -> int:
         """Close every connected client during application shutdown."""
@@ -253,7 +257,7 @@ class WebSocketManager:
         message: BaseModel | dict[str, object],
         exclude_websocket: WebSocket | None = None,
     ) -> None:
-        if user_id not in self.active_connections:
+        if self.relay is None and user_id not in self.active_connections:
             return
 
         if isinstance(message, dict):
@@ -261,13 +265,25 @@ class WebSocketManager:
         else:
             message_str: str = message.model_dump_json()
 
+        if self.relay is not None:
+            await self.relay(user_id, message_str)
+            return
+
+        await self.send_text_to_user_async(
+            user_id=user_id, text=message_str, exclude_websocket=exclude_websocket
+        )
+
+    async def send_text_to_user_async(
+        self, user_id: int, text: str, exclude_websocket: WebSocket | None = None
+    ) -> None:
+        """Send an already serialized message to every connection of a user."""
         disconnected: set[WebSocket] = set()
 
-        for websocket in tuple(self.active_connections[user_id]):
+        for websocket in tuple(self.active_connections.get(user_id, ())):
             if exclude_websocket and websocket == exclude_websocket:
                 continue
             try:
-                await websocket.send_text(message_str)
+                await websocket.send_text(text)
             except Exception as e:
                 logger.error(f"Error sending to websocket: {e}")
                 disconnected.add(websocket)

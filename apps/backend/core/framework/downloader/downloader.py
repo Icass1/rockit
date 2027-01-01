@@ -10,13 +10,12 @@ from core.access.db.ormModels.downloadGroup import DownloadGroupRow
 from core.access.db.ormModels.downloadStatus import DownloadStatusRow
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.downloadAccess import DownloadAccess
+from core.access.downloadQueueAccess import DownloadQueueAccess
 from core.access.downloadReuseAccess import DownloadReuseAccess
 from core.access.mediaAccess import MediaAccess
 from core.enums.downloadStatusEnum import TERMINAL_DOWNLOAD_STATUS_KEYS, DownloadStatusEnum
 from core.enums.mediaTypeEnum import MediaTypeEnum
 from core.framework import providers
-from core.framework.downloader import downloads_manager
-from core.framework.downloader.deferredDownload import DeferredDownload
 from core.framework.media.coreMedia import CoreMedia
 from core.framework.media.media import Media
 from core.framework.models.media import MediaModel
@@ -92,8 +91,8 @@ class Downloader:
         session: AsyncSession,
         public_ids: list[str],
         group: DownloadGroupRow,
-        user_id: int,
         replace_existing: bool = False,
+        play_requested: bool = False,
     ) -> Result[bool]:
         """Queue replacements explicitly, otherwise reuse available files in the new group."""
         unique_ids = list(dict.fromkeys(public_ids))
@@ -122,34 +121,26 @@ class Downloader:
                 logger.warning("Requested download provider is unavailable")
                 return Result(code=ResultCode.NOT_FOUND, message="Download provider unavailable")
         created = await DownloadReuseAccess.create_group_items_async(
-            session=session, group=group, candidates=candidates, existing_ids=existing
+            session=session,
+            group=group,
+            candidates=candidates,
+            existing_ids=existing,
+            replace_existing=replace_existing,
+            play_requested=play_requested,
         )
         if created.is_not_ok():
             logger.error(f"Error creating source download records: {created.info()}")
             return Result(code=created.code(), message=created.message())
-        # Workers use a different session; persist records before making them runnable.
+        notified = await DownloadQueueAccess.notify_async(session=session)
+        if notified.is_not_ok():
+            # The downloader also polls, so the downloads only start a little later.
+            logger.error(f"Could not wake the downloader: {notified.info()}")
         try:
             await session.commit()
         except Exception as error:
             await session.rollback()
             logger.error(f"Error saving reusable download group: {error}", exc_info=True)
             return Result(code=ResultCode.GENERAL_ERROR, message="Could not save download group")
-        by_media_id = {candidate.id: candidate for candidate in candidates}
-        for row in created.result():
-            if row.status_key == DownloadStatusEnum.COMPLETED.value:
-                continue
-            candidate = by_media_id[row.media_id]
-            task = DeferredDownload(
-                public_id=candidate.public_id,
-                download_id=row.id,
-                download_group_id=group.id,
-                user_id=user_id,
-            )
-            task.replace_existing = replace_existing
-            task.provider_id = candidate.provider_id
-            task.title = candidate.name or candidate.public_id
-            task.artist = candidate.provider
-            downloads_manager.add_download(task)
         return Result(code=ResultCode.OK, message="OK", result=True)
 
     @staticmethod
@@ -160,9 +151,10 @@ class Downloader:
         public_ids: list[str],
         add_to_library: bool = False,
         replace_existing: bool = False,
+        play_requested: bool = False,
     ) -> Result[StartDownloadResponse]:
         """
-        Create a download group, queue a BaseDownload per media, and return the group's
+        Create a download group with a queued download per media, and return the group's
         public_id.
         """
 
@@ -211,8 +203,8 @@ class Downloader:
             session=session,
             public_ids=resolved_ids,
             group=group,
-            user_id=user_id,
             replace_existing=replace_existing,
+            play_requested=play_requested,
         )
         if queued.is_not_ok():
             logger.error(f"Error preparing download group: {queued.info()}")
@@ -439,21 +431,15 @@ class Downloader:
         if provider is None:
             return Result(code=ResultCode.NOT_FOUND, message="Provider not found")
 
-        base_download = DeferredDownload(
-            public_id=media.public_id,
-            download_id=download_row.id,
-            download_group_id=download_row.download_group_id,
-            user_id=user_id,
-        )
-        base_download.provider_id = media.provider_id
-        base_download.replace_existing = True
+        notified = await DownloadQueueAccess.notify_async(session=session)
+        if notified.is_not_ok():
+            logger.error(f"Could not wake the downloader: {notified.info()}")
         try:
             await session.commit()
         except Exception as error:
             await session.rollback()
             logger.error(f"Could not save download retry: {error}", exc_info=True)
             return Result(code=ResultCode.GENERAL_ERROR, message="Could not save download retry")
-        downloads_manager.add_download(base_download)
 
         return Result(code=ResultCode.OK, message="OK", result=True)
 
@@ -658,22 +644,24 @@ class Downloader:
     async def cancel_download_rows_async(
         session: AsyncSession, group_id: int, downloads: list[DownloadRow]
     ) -> Result[bool]:
-        """Persist cancellation for the locked rows before stopping local workers."""
+        """Persist cancellation for the locked rows; the downloader then stops working on them."""
         now = datetime.now(UTC)
-        cancelled: set[int] = set()
+        cancelled = False
         for download in downloads:
             if download.status_key not in TERMINAL_DOWNLOAD_STATUS_KEYS:
                 download.status_key = DownloadStatusEnum.CANCELLED.value
                 download.date_ended = now
-                cancelled.add(download.id)
+                cancelled = True
         if cancelled:
+            notified = await DownloadQueueAccess.notify_async(session=session)
+            if notified.is_not_ok():
+                logger.error(f"Could not wake the downloader: {notified.info()}")
             try:
                 await session.commit()
             except Exception as error:
                 await session.rollback()
                 logger.error(f"Could not save download cancellations: {error}", exc_info=True)
                 return Result(code=ResultCode.GENERAL_ERROR, message="Could not cancel downloads")
-            downloads_manager.cancel_downloads(download_ids=cancelled)
             updated = await DownloadAccess.update_download_group_completion(
                 session=session, download_group_id=group_id
             )

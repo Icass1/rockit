@@ -1,6 +1,7 @@
 import { loudnessNormalizationFactor } from "@/audio/loudnessNormalization";
 import { resolveNextOnEnd, resolveOnMediaError } from "@/audio/queueLogic";
 import { getRockIt } from "@/rockit/rockitRef";
+import { getLiveStreamId } from "@/utils/liveStream";
 import { EQueueAction } from "@/models/enums/queueAction";
 import { ERepeatMode } from "@/models/enums/repeatMode";
 import type { PlaybackPosition } from "@/models/interfaces/playbackPosition";
@@ -91,6 +92,9 @@ export abstract class BaseMediaPlayerManager {
     // reading a platform-specific `.src`.
     protected _loadedAudioUri?: string;
     protected _loadedVideoUri?: string;
+    // The live source that was loaded again after its download had finished.
+    private _completeStreamId?: string;
+    private _liveSeekRequest = 0;
 
     // ===== Platform primitives (subclass overrides — throw by default) =====
 
@@ -531,11 +535,60 @@ export abstract class BaseMediaPlayerManager {
         );
     }
 
+    /** Whether the loaded song may still have been downloading when it was loaded. */
+    private _isGrowingSource(): boolean {
+        const streamId = getLiveStreamId(this._loadedAudioUri);
+        return streamId !== undefined && streamId !== this._completeStreamId;
+    }
+
+    /**
+     * A song that is still downloading only plays forward. Once the download has
+     * finished the same address serves the whole file, so load it again to seek.
+     */
+    private async _seekGrowingSourceAsync(
+        time: number,
+        sendMessage: boolean
+    ): Promise<void> {
+        const streamId = getLiveStreamId(this._loadedAudioUri);
+        if (streamId === undefined) return;
+        const playbackId = this._playbackId;
+        const generation = this._workGeneration;
+        const request = ++this._liveSeekRequest;
+        const stream = await getRockIt().http.waitForStream(streamId);
+        if (
+            request !== this._liveSeekRequest ||
+            generation !== this._workGeneration ||
+            playbackId !== this._playbackId
+        )
+            return;
+        const complete = stream.isOk() && stream.result.status === "complete";
+        if (!complete && time > 0) {
+            this._currentTimeAtom.set(this.getNativePosition("audio"));
+            return;
+        }
+        const queueId = getRockIt().queueManager.currentQueueMediaId;
+        if (complete) this._completeStreamId = streamId;
+        this._playbackId = "";
+        await this.setMedia();
+        if (
+            request !== this._liveSeekRequest ||
+            generation !== this._workGeneration ||
+            queueId !== getRockIt().queueManager.currentQueueMediaId
+        )
+            return;
+        if (complete) this.setCurrentTime(time, sendMessage);
+        if (this._playRequested) this.play();
+    }
+
     setCurrentTime(time: number, sendMessage: boolean = true): void {
         const currentMedia = getRockIt().queueManager.currentMedia;
         if (!currentMedia) return;
 
         time = this._clampQueueTime(time);
+        if (this._isGrowingSource()) {
+            void this._seekGrowingSourceAsync(time, sendMessage);
+            return;
+        }
         this._endedPlaybackId = undefined;
         this._lastTime = time;
         this._startBookmarkPending = time <= 0;
@@ -555,6 +608,10 @@ export abstract class BaseMediaPlayerManager {
         if (!currentMedia) return;
 
         time = this._clampQueueTime(time);
+        if (this._isGrowingSource()) {
+            void this._seekGrowingSourceAsync(time, true);
+            return;
+        }
         this._endedPlaybackId = undefined;
         this._lastTime = time;
         this._startBookmarkPending = time <= 0;

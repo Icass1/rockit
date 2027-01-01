@@ -62,8 +62,8 @@ async def test_playlist_download_preserves_root_and_saves_root_once(
         session=session,
         public_ids=["song-a", "song-b"],
         group=group,
-        user_id=7,
         replace_existing=replace_existing,
+        play_requested=False,
     )
 
 

@@ -5,11 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.access.db.ormModels.media import CoreMediaRow
 from core.access.downloadAccess import DownloadAccess
 from core.access.downloadBrowseAccess import DownloadBrowseAccess
+from core.access.downloadQueueAccess import DownloadQueueAccess
 from core.enums.downloadStatusEnum import TERMINAL_DOWNLOAD_STATUS_KEYS, DownloadStatusEnum
 from core.enums.mediaTypeEnum import MEDIA_TYPE_NAMES
 from core.framework import providers
-from core.framework.downloader import downloads_manager
-from core.framework.downloader.deferredDownload import DeferredDownload
 from core.framework.downloader.downloader import Downloader
 from core.framework.media.image import Image
 from core.framework.objectFiles import ObjectFiles
@@ -323,6 +322,10 @@ class DownloadBrowser:
             if saved.is_not_ok():
                 logger.error(f"Could not save group action: {saved.info()}")
                 raise RuntimeError(saved.message())
+            if action == "retry":
+                notified = await DownloadQueueAccess.notify_async(session=session)
+                if notified.is_not_ok():
+                    logger.error(f"Could not wake the downloader: {notified.info()}")
             await session.commit()
         except Exception as error:
             await session.rollback()
@@ -341,15 +344,4 @@ class DownloadBrowser:
                 await ObjectFiles.delete_async(key)
             except Exception:
                 logger.exception("Could not remove superseded S3 object: %s", key)
-        if action == "retry":
-            for row, media in rows:
-                task = DeferredDownload(
-                    public_id=media.public_id,
-                    download_id=row.id,
-                    download_group_id=group.id,
-                    user_id=user_id,
-                )
-                task.replace_existing = True
-                task.provider_id = media.provider_id
-                downloads_manager.add_download(task)
         return Result(code=ResultCode.OK, message="OK", result=True)

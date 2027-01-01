@@ -59,7 +59,7 @@ export default function QuickSelectionsSong({
                         {!$song.downloaded && (
                             <Download
                                 className="text-primary h-4 w-4 shrink-0"
-                                aria-label={$vocabulary.CLICK_TO_DOWNLOAD}
+                                aria-label={$vocabulary.DOWNLOAD_AND_PLAY}
                             />
                         )}
                         <OfflineIndicator

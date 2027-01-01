@@ -185,6 +185,7 @@ function setup({ seed = page(), playing = false, web = false } = {}) {
             vocabulary: {
                 ERROR_GETTING_QUEUE: "queue failure",
                 DOWNLOAD_STARTED: "download started",
+                ERROR_STARTING_DOWNLOAD: "could not start",
             },
         },
         http: new Proxy(
@@ -797,6 +798,62 @@ test("recommendation selection cannot start a download or play from a stale song
     }
 });
 
+test("a missing song plays as soon as its download can be heard", async () => {
+    const e = setup();
+    await e.queue.init();
+    const pending = e.queue.playRecommendedMediaAsync(song("missing"), [
+        song("before"),
+        song("missing"),
+        { ...song("other"), downloaded: false },
+    ]);
+    e.take("getSong").resolve(ok({ ...song("missing"), downloaded: false }));
+    await flush();
+    e.take("startStream").resolve(ok({ downloadPublicId: "download" }));
+    await flush();
+    assert.equal(e.queue.pendingSelectionAtom.get().publicId, "missing");
+    e.take("waitForStream").resolve(ok({ status: "preparing" }));
+    await flush();
+    assert.equal(e.calls.plays, 0);
+    e.take("waitForStream").resolve(ok({ status: "live" }));
+    await pending;
+    assert.equal(e.calls.plays, 1);
+    assert.equal(e.queue.currentMedia.publicId, "missing");
+    assert.match(
+        e.queue.currentMedia.audioUrl,
+        /\/downloader\/stream\/download\/audio$/
+    );
+    assert.equal(e.queue.queue.length, 2);
+    assert.deepEqual(e.errors, ["download started"]);
+    e.queue.stop();
+});
+
+test("a failed or abandoned live download leaves the queue alone", async () => {
+    for (const interrupted of [false, true]) {
+        const e = setup();
+        await e.queue.init();
+        const pending = e.queue.playRecommendedMediaAsync(song("missing"));
+        e.take("getSong").resolve(
+            ok({ ...song("missing"), downloaded: false })
+        );
+        await flush();
+        e.take("startStream").resolve(ok({ downloadPublicId: "download" }));
+        await flush();
+        const wait = e.take("waitForStream");
+        if (interrupted) e.queue.setQueueMediaId(1);
+        wait.resolve(ok({ status: interrupted ? "live" : "failed" }));
+        await pending;
+        assert.equal(e.calls.plays, 0);
+        assert.deepEqual(
+            e.errors,
+            interrupted
+                ? ["download started"]
+                : ["download started", "could not start"]
+        );
+        assert.notEqual(e.queue.currentMedia.publicId, "missing");
+        e.queue.stop();
+    }
+});
+
 test("stale download acknowledgements cannot show success or error in another lifecycle", async () => {
     for (const kind of ["recommendation", "autoplay", "discover"]) {
         for (const result of [ok({}), fail()]) {
@@ -820,9 +877,11 @@ test("stale download acknowledgements cannot show success or error in another li
                 await flush();
             }
             const read = e.take(
-                kind === "discover"
-                    ? "startDownloadFromSearch"
-                    : "startDownload"
+                {
+                    recommendation: "startStream",
+                    autoplay: "startDownload",
+                    discover: "startDownloadFromSearch",
+                }[kind]
             );
             e.queue.stop();
             await e.queue.init();

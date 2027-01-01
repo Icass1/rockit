@@ -9,6 +9,7 @@ export * from "@/environment";
 export * from "@/dto";
 export * from "@/utils/dateUtils";
 export * from "@/utils/mediaInfo";
+export * from "@/utils/liveStream";
 export * from "@/utils/filterUtils";
 export { groupSearchResults } from "@/utils/searchResultGroups";
 export type { SearchResultGroup } from "@/models/interfaces/searchResultGroup";

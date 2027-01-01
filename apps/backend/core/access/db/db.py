@@ -52,6 +52,9 @@ from core.access.db.ormModels.downloadGroup import (
 from core.access.db.ormModels.downloadStatus import (
     DownloadStatusRow as DownloadStatusRow,
 )
+from core.access.db.ormModels.downloadStream import (
+    DownloadStreamRow as DownloadStreamRow,
+)
 from core.access.db.ormModels.error import ErrorRow as ErrorRow
 from core.access.db.ormModels.externalRecommendationCache import (
     ExternalRecommendationCacheRow as ExternalRecommendationCacheRow,

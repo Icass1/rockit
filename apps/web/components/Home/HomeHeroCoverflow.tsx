@@ -110,7 +110,7 @@ function CoverflowCardComponent({
                     onClick={handlePlay}
                     aria-label={
                         !song.downloaded
-                            ? $vocabulary.CLICK_TO_DOWNLOAD
+                            ? $vocabulary.DOWNLOAD_AND_PLAY
                             : isThisPlaying
                               ? $vocabulary.PAUSE_SONG_NAME.replace(
                                     "{name}",

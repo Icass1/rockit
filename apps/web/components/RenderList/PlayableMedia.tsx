@@ -62,7 +62,9 @@ export function PlayableMedia({
         rockIt.webSocketManager.sendMediaClicked({
             mediaPublicId: $media.publicId,
         });
-        if (isDownloadable($media) && $media.downloaded !== true) {
+        if (isSong($media) && $media.downloaded !== true) {
+            void rockIt.queueManager.playRecommendedMediaAsync($media);
+        } else if (isDownloadable($media) && $media.downloaded !== true) {
             rockIt.downloaderManager.downloadMediaAsync(
                 [$media.publicId],
                 $media.name
@@ -137,7 +139,9 @@ export function PlayableMedia({
                     </div>
                     {!downloaded && (
                         <p className="border-foreground-strong bg-backdrop text-foreground-strong absolute top-1/2 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 rounded-md border px-2 py-1 text-sm font-semibold group-hover:block">
-                            {$vocabulary.CLICK_TO_DOWNLOAD}
+                            {isSong($media)
+                                ? $vocabulary.DOWNLOAD_AND_PLAY
+                                : $vocabulary.CLICK_TO_DOWNLOAD}
                         </p>
                     )}
                 </div>

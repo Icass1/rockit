@@ -6,7 +6,6 @@ import {
     type BaseAlbumWithSongsResponse,
     type BaseSearchResultsItem,
     type BaseSongWithAlbumResponse,
-    type BaseVideoResponse,
     type CurrentMediaMessage,
     type CurrentQueueMessageRequestItem,
     type DownloadProgressMessage,
@@ -15,6 +14,7 @@ import {
 } from "@/dto";
 import { getRockIt } from "@/rockit/rockitRef";
 import { shuffle } from "@/utils/arrayTools";
+import { getLiveStreamUrl } from "@/utils/liveStream";
 import { EQueueType } from "@/models/enums/queueType";
 import { ERepeatMode } from "@/models/enums/repeatMode";
 import type { ListenTogetherQueueSnapshot } from "@/models/interfaces/listeningQueueSnapshot";
@@ -24,6 +24,7 @@ import {
     isPlayable,
     isQueueable,
     isStation,
+    type TDownloadableMedia,
     type TListMedia,
     type TPlayableMedia,
     type TQueueMedia,
@@ -44,6 +45,8 @@ import {
  * user, bookmark). Ported from the canonical web implementation.
  */
 const AUTOPLAY_LOAD_DELAY_MS = 700;
+/** When no audio has arrived by then, the download continues without playing. */
+const LIVE_START_TIMEOUT_MS = 120_000;
 /** Refresh suggestions when the current song is within this many positions of
  * the queue's end — earlier positions never consume them. */
 const AUTOPLAY_NEAR_END_OFFSET = 2;
@@ -1772,11 +1775,11 @@ export class BaseQueueManager {
 
     // #region: Autoplay
 
-    /** Explicit Home/queue selection: missing audio is downloaded on demand,
-     * never as a side effect of rendering a recommendation. */
+    /** Explicit selection: a missing song plays while it is being downloaded,
+     * a missing video is only downloaded. Never a side effect of rendering. */
     async playRecommendedMediaAsync(
-        song: BaseSongWithAlbumResponse | BaseVideoResponse,
-        songs: (BaseSongWithAlbumResponse | BaseVideoResponse)[] = [song],
+        song: TDownloadableMedia,
+        songs: TQueueMedia[] = [song],
         options?: { preserveOrder: boolean }
     ): Promise<void> {
         const isCurrent = this._beginPlaybackSelection();
@@ -1798,7 +1801,17 @@ export class BaseQueueManager {
                 getRockIt().notificationManager.notifyError(fresh.message);
                 return;
             }
-            if (!fresh.result.downloaded) {
+            let playable = fresh.result;
+            if (!playable.downloaded && playable.type === "song") {
+                const live = await this._startLiveSongAsync(
+                    playable,
+                    isCurrent
+                );
+                if (!live) return;
+                playable = live;
+            }
+            if (!playable.downloaded) {
+                // A video's picture and sound are only joined at the end.
                 const started = await getRockIt().http.startDownload({
                     replaceExisting: false,
                     ids: [song.publicId],
@@ -1819,9 +1832,9 @@ export class BaseQueueManager {
             this.setMedia(
                 songs
                     .map((entry) =>
-                        entry.publicId === song.publicId ? fresh.result : entry
+                        entry.publicId === song.publicId ? playable : entry
                     )
-                    .filter((entry) => entry.downloaded),
+                    .filter((entry) => isStation(entry) || entry.downloaded),
                 "recommendations",
                 true,
                 undefined,
@@ -1832,6 +1845,43 @@ export class BaseQueueManager {
         } finally {
             if (isCurrent()) this._pendingSelectionAtom.set(undefined);
         }
+    }
+
+    /** Download a song and return it as soon as its first seconds can be heard. */
+    private async _startLiveSongAsync(
+        song: BaseSongWithAlbumResponse,
+        isCurrent: () => boolean
+    ): Promise<BaseSongWithAlbumResponse | undefined> {
+        const { http, notificationManager, vocabularyManager } = getRockIt();
+        const started = await http.startStream({
+            mediaPublicId: song.publicId,
+        });
+        if (!isCurrent()) return undefined;
+        if (!started.isOk()) {
+            notificationManager.notifyError(started.message);
+            return undefined;
+        }
+        notificationManager.notifyInfo(
+            vocabularyManager.vocabulary.DOWNLOAD_STARTED
+        );
+        const { downloadPublicId } = started.result;
+        const deadline = Date.now() + LIVE_START_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+            // The server answers when the audio is ready or after a few seconds.
+            const stream = await http.waitForStream(downloadPublicId);
+            if (!isCurrent()) return undefined;
+            if (!stream.isOk() || stream.result.status === "failed") break;
+            if (stream.result.status === "preparing") continue;
+            return {
+                ...song,
+                downloaded: true,
+                audioUrl: getLiveStreamUrl(downloadPublicId),
+            };
+        }
+        notificationManager.notifyError(
+            vocabularyManager.vocabulary.ERROR_STARTING_DOWNLOAD
+        );
+        return undefined;
     }
 
     // Hover, direct play and navigation share the same request within a session.

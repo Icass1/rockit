@@ -31,6 +31,10 @@ class FakeObjectStore:
             data = data[int(start) : int(end) + 1]
         return {"Body": io.BytesIO(data)}
 
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes, ContentType: str) -> dict[str, str]:
+        self.objects[Key] = Body
+        return {}
+
     def upload_file(
         self, Filename: str, Bucket: str, Key: str, ExtraArgs: dict[str, str] | None = None
     ) -> None:

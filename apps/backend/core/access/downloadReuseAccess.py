@@ -64,6 +64,8 @@ class DownloadReuseAccess:
         group: DownloadGroupRow,
         candidates: list[DownloadCandidate],
         existing_ids: set[int],
+        replace_existing: bool = False,
+        play_requested: bool = False,
     ) -> Result[list[DownloadRow]]:
         """Give each source its own records, marking reused files complete without queueing."""
         now = datetime.now(UTC)
@@ -75,6 +77,8 @@ class DownloadReuseAccess:
                 date_started=now,
                 status_key=3 if candidate.id in existing_ids else 1,
                 date_ended=now if candidate.id in existing_ids else None,
+                replace_existing=replace_existing,
+                play_requested=play_requested,
             )
             for candidate in candidates
         ]

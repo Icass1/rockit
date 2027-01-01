@@ -109,6 +109,8 @@ for module in modules_sorted:
         logger.exception(msg=f"{module} doesn't have an schemas variable declared")
 
 
+ATTACH_RETRY_SECONDS = 2.0
+
 SET_UPDATED_TIMESTAMP_STMT = """
 CREATE OR REPLACE FUNCTION core.set_updated_timestamp()
 RETURNS trigger AS $$
@@ -244,11 +246,7 @@ class Database:
         await apply_migrations_async(self.engine)
 
         # Now set SessionLocal AFTER tables are created
-        self.SessionLocal = async_sessionmaker(
-            bind=self.engine, class_=ResilientAsyncSession, expire_on_commit=False
-        )
-
-        logger.info("SessionLocal initialized.")
+        self._create_session_local()
 
         # Check schemas (run sync for simplicity during init)
         for mapper in CoreBase.registry.mappers:
@@ -257,6 +255,29 @@ class Database:
         for table in CoreBase.metadata.tables.values():
             if not any(mapper.class_.__table__ is table for mapper in CoreBase.registry.mappers):
                 await self.check_table_schema_async(table)
+
+    def _create_session_local(self) -> None:
+        self.SessionLocal = async_sessionmaker(
+            bind=self.engine, class_=ResilientAsyncSession, expire_on_commit=False
+        )
+        logger.info("SessionLocal initialized.")
+
+    async def attach_async(self) -> None:
+        """Use a database that the backend creates and migrates, waiting until it has.
+
+        For processes beside the backend: only one of them may change the schema.
+        """
+        from core.access.db.migrations import is_current_async
+
+        while True:
+            try:
+                if await is_current_async(self.engine):
+                    break
+                logger.info("Waiting for the backend to migrate the database...")
+            except (DBAPIError, OSError) as e:
+                logger.warning(f"Database is not available yet. ({e})")
+            await asyncio.sleep(ATTACH_RETRY_SECONDS)
+        self._create_session_local()
 
     async def create_schemas(self) -> None:
         """TODO"""

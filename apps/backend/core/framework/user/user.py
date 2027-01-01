@@ -33,7 +33,6 @@ from core.enums.skipDirectionEnum import SkipDirectionEnum
 from core.framework.contentRating import ContentRatings
 from core.framework.media.coreMedia import CoreMedia
 from core.framework.models.queue import QueueItem
-from core.framework.websocket.sendToUser import SendToUser
 from core.models.libraryPreferences import LibraryFilter, LibrarySort, LibraryView
 from core.models.queueTimeBounds import QueueTimeBounds
 from core.models.themePreference import ThemePreference
@@ -263,6 +262,9 @@ class User:
         session: AsyncSession, user_id: int, public_ids: list[str]
     ) -> Result[bool]:
         """Save download roots (including whole playlists) with bounded DB queries."""
+        # The WebSocket package imports this module.
+        from core.framework.websocket.sendToUser import SendToUser
+
         found = await MediaAccess.get_medias_from_public_ids_async(
             session=session, public_ids=public_ids, media_type_keys=None
         )
@@ -291,6 +293,8 @@ class User:
         session: AsyncSession, user_id: int, media_public_id: str
     ) -> Result[UserLibraryMediaRow]:
         """Add any media to user's library by public_id."""
+        # The WebSocket package imports this module.
+        from core.framework.websocket.sendToUser import SendToUser
 
         a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
             session=session,
@@ -320,6 +324,8 @@ class User:
         session: AsyncSession, user_id: int, media_public_id: str
     ) -> Result[bool]:
         """Remove media from user's library by public_id."""
+        # The WebSocket package imports this module.
+        from core.framework.websocket.sendToUser import SendToUser
 
         a_result_media: Result[CoreMediaRow] = await MediaAccess.get_media_from_public_id_async(
             session=session,

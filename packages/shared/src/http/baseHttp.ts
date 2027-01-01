@@ -644,6 +644,26 @@ export class BaseHttp {
         );
     }
 
+    static async startStream(payload: dto.StartStreamRequest) {
+        return this.apiPostAsync(
+            `/downloader/stream`,
+            dto.StartStreamRequestSchema,
+            dto.StartStreamResponseSchema,
+            payload
+        );
+    }
+
+    static async waitForStream(downloadPublicId: string) {
+        return this.apiGetAsync(
+            `/downloader/stream/${encodeURIComponent(downloadPublicId)}`,
+            dto.DownloadStreamResponseSchema
+        );
+    }
+
+    static getStreamAudioURL(downloadPublicId: string) {
+        return `/downloader/stream/${encodeURIComponent(downloadPublicId)}/audio`;
+    }
+
     static async getFeaturedLastMonth() {
         return this.apiGetAsync(
             `/featured/last-month`,

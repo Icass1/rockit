@@ -25,7 +25,6 @@ from core.access.db.ormModels.media import CoreMediaRow
 from core.access.db.shared_metadata import shared_metadata
 from core.access.downloadBrowseAccess import DownloadBrowseAccess
 from core.framework import providers
-from core.framework.downloader.baseDownload import BaseDownload
 from core.framework.downloader.downloadBrowser import DownloadBrowser
 from core.framework.downloader.downloader import Downloader
 from core.responses.downloadBrowseResponse import (
@@ -309,7 +308,6 @@ async def main() -> None:
             from unittest.mock import AsyncMock, patch
 
             from core.access.downloadAccess import DownloadAccess
-            from core.framework.downloader import downloads_manager
             from core.framework.objectFiles import ObjectFiles
 
             with tempfile.TemporaryDirectory(prefix="rockit-reuse-") as folder:
@@ -335,7 +333,6 @@ async def main() -> None:
                 def source_exists(key: str) -> bool:
                     return Path(folder, key).is_file()
 
-                queued: list[BaseDownload] = []
                 with (
                     patch.object(
                         ObjectFiles,
@@ -343,17 +340,11 @@ async def main() -> None:
                         new=AsyncMock(side_effect=source_exists),
                     ),
                     patch.object(providers, "find_media_provider", return_value=object()),
-                    patch.object(
-                        downloads_manager,
-                        "add_download",
-                        side_effect=queued.append,
-                    ),
                 ):
                     started = await Downloader._queue_downloads_async(  # pyright: ignore[reportPrivateUsage]
                         session=session,
                         public_ids=[f"{prefix}-song-0", f"{prefix}-song-1"],
                         group=imported.result(),
-                        user_id=user_id,
                     )
                     assert started.is_ok(), started.message()
                 reused_rows = (
@@ -368,7 +359,6 @@ async def main() -> None:
                     .all()
                 )
                 assert [row.status_key for row in reused_rows] == [3, 1]
-                assert [task.public_id for task in queued] == [f"{prefix}-song-1"]
                 assert imported.result().source_public_id == prefix + "-album"
                 assert imported.result().success == 1 and imported.result().date_ended is None
                 assert Path(folder, "already-downloaded.mp3").read_bytes() == b"existing audio"
@@ -384,27 +374,19 @@ async def main() -> None:
                     source_public_id=prefix + "-album",
                 )
                 assert complete.is_ok()
-                queued.clear()
                 with (
                     patch.object(
                         ObjectFiles,
                         "exists_async",
                         new=AsyncMock(side_effect=source_exists),
                     ),
-                    patch.object(
-                        downloads_manager,
-                        "add_download",
-                        side_effect=queued.append,
-                    ),
                 ):
                     reused = await Downloader._queue_downloads_async(  # pyright: ignore[reportPrivateUsage]
                         session=session,
                         public_ids=[f"{prefix}-song-0", f"{prefix}-song-1"],
                         group=complete.result(),
-                        user_id=user_id,
                     )
                 assert reused.is_ok(), reused.message()
-                assert queued == []
                 assert (
                     complete.result().status_key == 3
                     and complete.result().success == 2

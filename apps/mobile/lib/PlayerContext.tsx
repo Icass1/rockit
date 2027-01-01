@@ -4,6 +4,7 @@ import {
     EQueueType,
     ERepeatMode,
     isDownloadable,
+    isSong,
     isVideo,
     type QueueMediaItem,
     type TQueueMedia,
@@ -62,7 +63,8 @@ interface PlayerContextType {
 }
 
 /**
- * A media that hasn't been downloaded has no playable source. Attempting to
+ * A media that hasn't been downloaded has no playable source, except a song
+ * that playMedia starts while it is being downloaded. Attempting to
  * play it would fall through to the queue's skip-to-next logic and start a
  * different (previous) track, so we reject it up-front and warn the user.
  */
@@ -154,6 +156,11 @@ export function usePlayer(): PlayerContextType {
         toggleAudioOnly: () => services.mediaPlayerManager.toggleAudioOnly(),
 
         playMedia: async (media, newQueue) => {
+            if (isSong(media) && !media.downloaded)
+                return services.queueManager.playRecommendedMediaAsync(
+                    media,
+                    newQueue
+                );
             if (!isPlayableSource(media, services)) return;
             services.queueManager.setMedia(newQueue, media.publicId);
             const idx = newQueue.findIndex(

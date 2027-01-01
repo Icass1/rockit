@@ -1,6 +1,7 @@
 import {
     BaseMediaPlayerManager,
     createAtom,
+    getLiveStreamId,
     getMediaAudioUrl,
     getMediaDuration,
     getMediaVideoUrl,
@@ -352,8 +353,13 @@ export class MediaPlayerManager extends BaseMediaPlayerManager {
             this._seededRemoteUri = undefined;
         }
 
-        // Seed the cache only when playing straight from the remote URL.
-        if (remoteUri && resolvedUri === remoteUri) {
+        // Seed the cache only when playing straight from the remote URL. A song
+        // that is still downloading has no complete file to keep yet.
+        if (
+            remoteUri &&
+            resolvedUri === remoteUri &&
+            getLiveStreamId(remoteUri) === undefined
+        ) {
             void mediaCacheManager.downloadToCache(remoteUri, media.publicId);
             this._seededRemoteUri = remoteUri;
         }

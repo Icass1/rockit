@@ -1,4 +1,5 @@
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
@@ -27,11 +28,17 @@ class ProviderAccess:
     async def add_provider(
         session: AsyncSession, name: str, module: str, disabled: bool = False
     ) -> Result[ProviderRow]:
+        """Register a provider, or return it when another process was faster."""
         try:
-            provider = ProviderRow(name=name, module=module, disabled=disabled)
-            session.add(provider)
+            await session.execute(
+                insert(ProviderRow)
+                .values(name=name, module=module, disabled=disabled)
+                .on_conflict_do_nothing()
+            )
             await session.commit()
-            await session.refresh(provider)
+            provider = (
+                await session.execute(select(ProviderRow).where(ProviderRow.module == module))
+            ).scalar_one()
 
             return Result(code=ResultCode.OK, message="OK", result=provider)
         except Exception as e:

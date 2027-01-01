@@ -11,9 +11,55 @@ Upstream references:
 - [bgutil provider setup and verification](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)
 - [JavaScript challenge solver setup](https://github.com/yt-dlp/yt-dlp/wiki/EJS)
 
+## The downloader service
+
+Downloads run in their own process, `python -m app.downloader` (`pnpm
+dev:downloader`, or the `downloader` Compose service). It shares the backend's
+image, configuration, database and bucket, and nothing else connects the two.
+
+- The backend writes tasks to `core.download` and notifies the channel the
+  downloader listens on. The downloader also checks the table every 5 seconds,
+  so a lost notification only delays a task.
+- It claims up to `DOWNLOAD_THREADS` tasks (`FOR UPDATE SKIP LOCKED`), skips the
+  ones whose file already exists, and otherwise searches for the song, downloads
+  it and updates the status. A song somebody asked to play goes first and may
+  use one slot more.
+- A claim is a 60-second lease that is renewed while the download runs. When a
+  downloader dies, another one or the restarted one takes its tasks over.
+- Progress is stored with the download and relayed through PostgreSQL to the
+  backend, which sends it to the user's WebSockets.
+
+Several downloaders can run at once. `DOWNLOAD_THREADS`, request spacing and the
+block cooldown apply to each of them separately, so together they make more
+requests to YouTube.
+
+### Playing a song while it downloads
+
+`POST /downloader/stream` queues a song first and returns its download.
+`GET /downloader/stream/{id}` waits a few seconds for it to become `live` or
+`complete`. `GET /downloader/stream/{id}/audio` is the address for the player.
+
+While yt-dlp is downloading, ffmpeg converts what has arrived to MP3. The
+downloader stores it in the bucket in numbered parts and the backend sends them
+in order as one response. This audio plays forward only. Once the download is
+complete, the same address serves the finished file with byte ranges, and the
+players load it again when the user seeks. Parts are removed after 12 hours.
+
+Only songs can be played this way; a video's picture and sound are joined at the
+end. The audio address needs no session, since media elements cannot always send
+one. Like a public file address, its random id is what protects it.
+
 ## Deploying
 
-Compose explicitly connects the backend to `http://pot-provider:4416`. The
+The downloader and the backend must be updated together. Downloads left unfinished
+by earlier restarts are resumed by the new service. To drop them
+instead, run this before it starts for the first time:
+
+```sql
+UPDATE core.download SET status_key = 8 WHERE status_key NOT IN (3, 4, 8);
+```
+
+Compose explicitly connects the backend and the downloader to `http://pot-provider:4416`. The
 provider stays on the internal Compose network, without a published host port.
 Standalone installations must set `YTDLP_POT_PROVIDER_URL` themselves.
 
@@ -40,17 +86,17 @@ version. See the [upstream fix](https://github.com/yt-dlp/yt-dlp/pull/18124).
 Build and recreate the services together:
 
 ```sh
-ROCKIT_BUILD_REVISION="$(git rev-parse HEAD)" docker compose build backend
+ROCKIT_BUILD_REVISION="$(git rev-parse HEAD)" docker compose build backend downloader
 docker compose pull pot-provider
-docker compose up -d pot-provider backend
-docker compose logs --since=5m backend pot-provider
+docker compose up -d pot-provider backend downloader
+docker compose logs --since=5m downloader pot-provider
 ```
 
 Startup diagnostics report the image revision, installed versions, Node version,
 plugin discovery failures, sidecar reachability and major-version mismatches.
 `unknown` for the revision means the build argument was omitted. Readiness is
 checked again before downloads, with a 60-second cache so recovery does not
-require a backend restart. Missing runtime/plugin packages and incompatible
+require a restart. Missing runtime/plugin packages and incompatible
 provider major versions require operator action and do not automatically retry.
 An unreachable provider is transient and retries with ordinary backoff.
 
@@ -172,4 +218,5 @@ Neither tokens, cookies nor proxies guarantee success. Cookies are not required
 for the default strategy. Keep any optional credentials out of logs and PRs.
 
 To roll back, restore the previous backend image and its matching provider image
-together. Recreate both services and repeat readiness checks.
+together and stop the downloader, since older backends download by themselves.
+Recreate the services and repeat readiness checks.

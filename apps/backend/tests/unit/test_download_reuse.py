@@ -8,9 +8,9 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.downloadGroup import DownloadGroupRow
+from core.access.downloadQueueAccess import DownloadQueueAccess
 from core.access.downloadReuseAccess import DownloadReuseAccess
 from core.framework import providers
-from core.framework.downloader import downloads_manager
 from core.framework.downloader.deferredDownload import DeferredDownload
 from core.framework.downloader.downloader import Downloader
 from core.framework.models.downloadCandidate import DownloadCandidate
@@ -86,28 +86,28 @@ async def test_new_source_group_only_queues_missing_files(
             ]
         )
     )
-    queue = Mock()
+    notify = AsyncMock(return_value=ok(True))
     monkeypatch.setattr(DownloadReuseAccess, "candidates_async", load)
     monkeypatch.setattr(DownloadReuseAccess, "create_group_items_async", create)
     monkeypatch.setattr(DownloadFiles, "existing_ids_async", AsyncMock(return_value=reused))
     monkeypatch.setattr(providers, "find_media_provider", Mock(return_value=Mock()))
-    monkeypatch.setattr(downloads_manager, "add_download", queue)
+    monkeypatch.setattr(DownloadQueueAccess, "notify_async", notify)
     group = make_group()
     session = AsyncMock(spec=AsyncSession)
     result = await Downloader._queue_downloads_async(  # pyright: ignore[reportPrivateUsage]
-        session=session, public_ids=["a", "b", "a"], group=group, user_id=7
+        session=session, public_ids=["a", "b", "a"], group=group, play_requested=True
     )
     assert result.is_ok()
     load.assert_awaited_once_with(session=session, public_ids=["a", "b"])
     create.assert_awaited_once_with(
-        session=session, group=group, candidates=candidates, existing_ids=reused
+        session=session,
+        group=group,
+        candidates=candidates,
+        existing_ids=reused,
+        replace_existing=False,
+        play_requested=True,
     )
-    tasks = [call.args[0] for call in queue.call_args_list]
-    assert [task.public_id for task in tasks] == [
-        c.public_id for c in candidates if c.id not in reused
-    ]
-    assert all(task.download_group_id == 5 and task.user_id == 7 for task in tasks)
-    assert all(isinstance(task, DeferredDownload) for task in tasks)
+    notify.assert_awaited_once_with(session=session)
     session.commit.assert_awaited_once()
 
 
@@ -137,16 +137,15 @@ async def test_missing_metadata_does_not_silently_create_an_incomplete_playlist(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(DownloadReuseAccess, "candidates_async", AsyncMock(return_value=ok([])))
-    queue = Mock()
-    monkeypatch.setattr(downloads_manager, "add_download", queue)
+    create = AsyncMock()
+    monkeypatch.setattr(DownloadReuseAccess, "create_group_items_async", create)
     result = await Downloader._queue_downloads_async(  # pyright: ignore[reportPrivateUsage]
         session=AsyncMock(spec=AsyncSession),
         public_ids=["missing"],
         group=make_group(),
-        user_id=7,
     )
     assert result.code() == ResultCode.NOT_FOUND
-    queue.assert_not_called()
+    create.assert_not_awaited()
 
 
 async def test_commit_failure_does_not_make_downloads_runnable(
@@ -163,18 +162,14 @@ async def test_commit_failure_does_not_make_downloads_runnable(
     )
     monkeypatch.setattr(DownloadFiles, "existing_ids_async", AsyncMock(return_value=set()))
     monkeypatch.setattr(providers, "find_media_provider", Mock(return_value=Mock()))
-    queue = Mock()
-    monkeypatch.setattr(downloads_manager, "add_download", queue)
     session = AsyncMock(spec=AsyncSession)
     session.commit.side_effect = RuntimeError("Database unavailable")
     result = await Downloader._queue_downloads_async(  # pyright: ignore[reportPrivateUsage]
         session=session,
         public_ids=["song"],
         group=make_group(),
-        user_id=7,
     )
     assert result.is_not_ok()
-    queue.assert_not_called()
     session.rollback.assert_awaited_once()
 
 
@@ -245,20 +240,21 @@ async def test_replacement_group_queues_existing_files_without_testing_or_deleti
     exists = AsyncMock(return_value={1})
     monkeypatch.setattr(DownloadFiles, "existing_ids_async", exists)
     monkeypatch.setattr(providers, "find_media_provider", Mock(return_value=Mock()))
-    queue = Mock()
-    monkeypatch.setattr(downloads_manager, "add_download", queue)
     group = make_group()
     session = AsyncMock(spec=AsyncSession)
     result = await Downloader._queue_downloads_async(  # pyright: ignore[reportPrivateUsage]
-        session=session, public_ids=["song"], group=group, user_id=7, replace_existing=True
+        session=session, public_ids=["song"], group=group, replace_existing=True
     )
     assert result.is_ok()
     exists.assert_not_awaited()
     create.assert_awaited_once_with(
-        session=session, group=group, candidates=[candidate], existing_ids=set()
+        session=session,
+        group=group,
+        candidates=[candidate],
+        existing_ids=set(),
+        replace_existing=True,
+        play_requested=False,
     )
-    queued = queue.call_args.args[0]
-    assert isinstance(queued, DeferredDownload) and queued.replace_existing
     session.commit.assert_awaited_once()
 
 
@@ -336,7 +332,7 @@ async def test_replacement_keeps_old_file_until_new_reference_is_committed(
 
 @pytest.mark.parametrize("status", [3, 4])
 @pytest.mark.parametrize("commit_fails", [False, True])
-async def test_individual_retry_preserves_file_and_queues_a_forced_worker_after_commit(
+async def test_individual_retry_preserves_file_and_returns_it_to_the_queue(
     monkeypatch: pytest.MonkeyPatch,
     status: int,
     commit_fails: bool,
@@ -351,7 +347,8 @@ async def test_individual_retry_preserves_file_and_queues_a_forced_worker_after_
     monkeypatch.setattr(
         DownloadAccess, "get_download_by_media_public_id", AsyncMock(return_value=ok(row))
     )
-    monkeypatch.setattr(DownloadAccess, "reset_download_for_retry", AsyncMock(return_value=ok(row)))
+    reset = AsyncMock(return_value=ok(row))
+    monkeypatch.setattr(DownloadAccess, "reset_download_for_retry", reset)
     monkeypatch.setattr(MediaAccess, "get_media_from_id_async", AsyncMock(return_value=ok(media)))
     delete = AsyncMock()
     monkeypatch.setattr(Media, "delete_media_file_async", delete)
@@ -362,24 +359,16 @@ async def test_individual_retry_preserves_file_and_queues_a_forced_worker_after_
         session.commit.side_effect = RuntimeError("Database unavailable")
     object_store.objects["old.mp3"] = b"previous audio"
 
-    def enqueue(task: DeferredDownload) -> None:
-        session.commit.assert_awaited_once()
-        assert task.replace_existing
-        assert task.public_id == "song" and task.provider_id == 2
-        assert task.download_id == 10 and task.download_group_id == 5 and task.user_id == 7
-
-    queue = Mock(side_effect=enqueue)
-    monkeypatch.setattr(downloads_manager, "add_download", queue)
+    notify = AsyncMock(return_value=ok(True))
+    monkeypatch.setattr(DownloadQueueAccess, "notify_async", notify)
     result = await Downloader.retry_download_async(session=session, user_id=7, public_id="song")
     assert result.is_ok() == (not commit_fails)
     assert object_store.objects["old.mp3"] == b"previous audio"
     delete.assert_not_awaited()
     provider.start_download_async.assert_not_awaited()
-    if commit_fails:
-        queue.assert_not_called()
-        session.rollback.assert_awaited_once()
-    else:
-        queue.assert_called_once()
+    reset.assert_awaited_once_with(session=session, download_id=10)
+    notify.assert_awaited_once_with(session=session)
+    assert session.rollback.await_count == commit_fails
 
 
 @pytest.mark.parametrize("provider", ["spotify", "spotify_scrapper", "youtube", "youtube_music"])

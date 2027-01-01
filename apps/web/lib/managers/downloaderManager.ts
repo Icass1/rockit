@@ -670,11 +670,18 @@ export class DownloaderManager {
             return;
         }
 
+        const media = result.result.data;
+        if (media.type === "song") {
+            // Joins the download that was just started and plays it meanwhile.
+            await rockIt.queueManager.playRecommendedMediaAsync(media);
+            return;
+        }
+
         rockIt.notificationManager.notifySuccess(
             rockIt.vocabularyManager.vocabulary.DOWNLOAD_STARTED
         );
 
-        const publicId = result.result.data.publicId;
+        const publicId = media.publicId;
 
         const handleDownloaded = (data: IMediaDownloadedEvent): void => {
             if (data.publicId !== publicId) return;

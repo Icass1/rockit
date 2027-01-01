@@ -66,6 +66,7 @@ Use Python 3.12 and the pnpm version pinned in `package.json`. From the root:
 uv sync --project apps/backend --locked --dev
 pnpm install --frozen-lockfile
 pnpm dev:backend
+pnpm dev:downloader # without it, downloads stay queued
 pnpm dev:web
 pnpm dev:mobile
 ```

@@ -41,10 +41,7 @@ function KnownSongCard({
 
     const handleClick = useCallback((): void => {
         if (!downloaded) {
-            rockIt.downloaderManager.downloadMediaAsync(
-                [$song.publicId],
-                $song.name
-            );
+            void rockIt.queueManager.playRecommendedMediaAsync($song, queue);
             return;
         }
 
@@ -68,7 +65,7 @@ function KnownSongCard({
                 imageUrl={$song.imageUrl}
                 artistNames={$song.artists.map((a): string => a.name)}
                 dimmed={!downloaded}
-                hint={!downloaded ? $vocabulary.CLICK_TO_DOWNLOAD : undefined}
+                hint={!downloaded ? $vocabulary.DOWNLOAD_AND_PLAY : undefined}
                 onClick={handleClick}
             />
         </MediaContextMenu>

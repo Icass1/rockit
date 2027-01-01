@@ -23,6 +23,7 @@
         "mobile:submit:ios": "cd apps/mobile && pnpm submit:ios",
         "prettier": "pnpm exec prettier --write \"**/*.{ts,tsx}\"",
         "dev:backend": "pnpm --filter @app/backend dev",
+        "dev:downloader": "pnpm --filter @app/backend dev:downloader",
         "check:backend": "bash scripts/check-backend.sh",
         "check:frontend": "bash scripts/check-frontend.sh",
         "check": "bash scripts/check-all.sh",

@@ -2,25 +2,30 @@ from logging import Logger
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 
 from core.access.db.ormModels.user import UserRow
 from core.framework.downloader.downloadBrowser import DownloadBrowser
 from core.framework.downloader.downloader import Downloader
+from core.framework.downloader.downloadPlayback import DownloadPlayback
 from core.middlewares.authMiddleware import AuthMiddleware
 from core.middlewares.dbSessionMiddleware import DBSessionMiddleware
 from core.requests.addFromUrlRequest import AddFromUrlRequest
 from core.requests.startDownloadRequest import StartDownloadRequest
 from core.requests.startFromSearchRequest import StartFromSearchRequest
+from core.requests.startStreamRequest import StartStreamRequest
 from core.responses.downloadBrowseResponse import (
     DownloadBrowseResponse,
     DownloadItemsPageResponse,
 )
 from core.responses.downloadsResponse import DownloadsResponse
+from core.responses.downloadStreamResponse import DownloadStreamResponse
 from core.responses.okResponse import OkResponse
 from core.responses.startDownloadFromUrlResponse import (
     StartDownloadFromUrlResponse,
 )
 from core.responses.startDownloadResponse import StartDownloadResponse
+from core.responses.startStreamResponse import StartStreamResponse
 from logger import getLogger
 from result import Result
 
@@ -30,6 +35,7 @@ router = APIRouter(
     dependencies=[Depends(dependency=AuthMiddleware.auth_dependency)],
     tags=["Core", "Download"],
 )
+public_router = APIRouter(prefix="/downloader", tags=["Core", "Download"])
 
 
 @router.post("/start-downloads")
@@ -129,6 +135,51 @@ async def start_download_from_search(
         raise HTTPException(status_code=a_result.get_http_code(), detail=a_result.message())
 
     return a_result.result()
+
+
+@router.post("/stream")
+async def start_stream(request: Request, payload: StartStreamRequest) -> StartStreamResponse:
+    """Play a song that is not stored yet: download it first and hear it meanwhile."""
+    user = AuthMiddleware.get_current_user(request=request)
+    if user.is_not_ok():
+        logger.error(f"Error authenticating live playback. {user.info()}")
+        raise HTTPException(status_code=user.get_http_code(), detail=user.message())
+    result = await DownloadPlayback.start_async(
+        session=DBSessionMiddleware.get_session(request=request),
+        user_id=user.result().id,
+        media_public_id=payload.mediaPublicId,
+        add_to_library=user.result().auto_add_downloads_to_library,
+    )
+    if result.is_not_ok():
+        logger.error(f"Error starting live playback. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
+
+
+@router.get("/stream/{download_public_id}")
+async def wait_for_stream(download_public_id: str) -> DownloadStreamResponse:
+    """Wait a moment for the audio to become playable; ask again while it is preparing."""
+    result = await DownloadPlayback.wait_ready_async(download_public_id=download_public_id)
+    if result.is_not_ok():
+        logger.error(f"Error preparing live playback. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
+
+
+@public_router.get("/stream/{download_public_id}/audio")
+async def get_stream_audio(request: Request, download_public_id: str) -> StreamingResponse:
+    """Play a download while it is running.
+
+    Media players send no credentials, so like the stored files in the public bucket this is
+    protected by an unguessable id only.
+    """
+    result = await DownloadPlayback.response_async(
+        download_public_id=download_public_id, range_header=request.headers.get("range")
+    )
+    if result.is_not_ok():
+        logger.error(f"Error playing a running download. {result.info()}")
+        raise HTTPException(status_code=result.get_http_code(), detail=result.message())
+    return result.result()
 
 
 @router.get("/downloads")

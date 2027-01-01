@@ -196,27 +196,9 @@ class DownloadAccess:
 
         download.status_key = status_key
         download.date_ended = datetime.now(UTC)
+        download.worker_id = None
+        download.lease_expires_at = None
         await session.commit()
-        return Result(code=ResultCode.OK, message="OK", result=download)
-
-    @staticmethod
-    @safe_async
-    async def update_download_status(
-        session: AsyncSession,
-        download_id: int,
-        status_key: int,
-    ) -> Result[DownloadRow]:
-        """Update the status_key of a download row."""
-
-        result = await session.execute(select(DownloadRow).where(DownloadRow.id == download_id))
-        download: DownloadRow | None = result.scalar_one_or_none()
-        if download is None:
-            return Result(
-                code=ResultCode.GENERAL_ERROR,
-                message=f"Download {download_id} not found",
-            )
-
-        download.status_key = status_key
         return Result(code=ResultCode.OK, message="OK", result=download)
 
     @staticmethod
@@ -350,31 +332,11 @@ class DownloadAccess:
 
     @staticmethod
     @safe_async
-    async def increment_retry_count(
-        session: AsyncSession,
-        download_id: int,
-    ) -> Result[int]:
-        """Increment the retry_count for a download and return the new count."""
-
-        result = await session.execute(select(DownloadRow).where(DownloadRow.id == download_id))
-        download: DownloadRow | None = result.scalar_one_or_none()
-        if download is None:
-            return Result(
-                code=ResultCode.NOT_FOUND,
-                message=f"Download {download_id} not found",
-            )
-
-        download.retry_count += 1
-        await session.flush()
-        return Result(code=ResultCode.OK, message="OK", result=download.retry_count)
-
-    @staticmethod
-    @safe_async
     async def reset_download_for_retry(
         session: AsyncSession,
         download_id: int,
     ) -> Result[DownloadRow]:
-        """Reset a download row to PENDING status with retry_count=0."""
+        """Return a finished download to the queue, replacing its stored file."""
 
         result = await session.execute(select(DownloadRow).where(DownloadRow.id == download_id))
         download: DownloadRow | None = result.scalar_one_or_none()
@@ -387,6 +349,9 @@ class DownloadAccess:
         download.status_key = DownloadStatusEnum.PENDING.value
         download.retry_count = 0
         download.date_ended = None
+        download.replace_existing = True
+        download.play_requested = False
+        download.available_at = None
         return Result(code=ResultCode.OK, message="OK", result=download)
 
     @staticmethod
@@ -447,20 +412,6 @@ class DownloadAccess:
         if download is None:
             return Result(code=ResultCode.NOT_FOUND, message="Download not found")
         return Result(code=ResultCode.OK, message="OK", result=download)
-
-    @staticmethod
-    @safe_async
-    async def get_download_status_key_async(
-        session: AsyncSession, download_id: int, lock: bool = False
-    ) -> Result[int]:
-        """Read the current worker state, optionally locking it before finalization."""
-        stmt = select(DownloadRow.status_key).where(DownloadRow.id == download_id)
-        if lock:
-            stmt = stmt.with_for_update()
-        status = await session.scalar(stmt)
-        if status is None:
-            return Result(code=ResultCode.NOT_FOUND, message="Download not found")
-        return Result(code=ResultCode.OK, message="OK", result=status)
 
     @staticmethod
     @safe_async

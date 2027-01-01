@@ -225,6 +225,21 @@ _CORE_MIGRATIONS: tuple[Migration, ...] = (
             "ADD COLUMN IF NOT EXISTS share_token VARCHAR(48) UNIQUE",
         ),
     ),
+    # core.download becomes the work queue of the separate downloader service.
+    Migration(
+        version=31,
+        name="download_work_queue",
+        statements=(
+            "ALTER TABLE core.download "
+            "ADD COLUMN IF NOT EXISTS replace_existing BOOLEAN NOT NULL DEFAULT FALSE, "
+            "ADD COLUMN IF NOT EXISTS play_requested BOOLEAN NOT NULL DEFAULT FALSE, "
+            "ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ, "
+            "ADD COLUMN IF NOT EXISTS worker_id VARCHAR(32), "
+            "ADD COLUMN IF NOT EXISTS lease_expires_at TIMESTAMPTZ",
+            "CREATE INDEX IF NOT EXISTS ix_download_queue "
+            "ON core.download (play_requested DESC, id) WHERE status_key NOT IN (3, 4, 8)",
+        ),
+    ),
 )
 
 
@@ -310,3 +325,12 @@ async def apply_migrations_async(engine: AsyncEngine) -> None:
                 ),
                 {"version": migration.version, "name": migration.name},
             )
+
+
+async def is_current_async(engine: AsyncEngine) -> bool:
+    """Whether the backend has applied every migration this code knows."""
+    async with engine.connect() as conn:
+        if await conn.scalar(text("SELECT to_regclass('core.database_migrations')")) is None:
+            return False
+        applied = await conn.scalars(text("SELECT version FROM core.database_migrations"))
+        return {migration.version for migration in MIGRATIONS} <= set(applied.all())

@@ -75,6 +75,7 @@ export default function PlayerUIMain({
                 container &&
                 $isPlayerUIVisible &&
                 isVideo(currentMedia) &&
+                currentMedia.downloaded &&
                 !$audioOnly
             ) {
                 rockIt.mediaPlayerManager.attachVideoToContainer(container);
@@ -161,7 +162,7 @@ export default function PlayerUIMain({
                     }}
                     onClick={handleClick}
                 >
-                    {$audioOnly ? (
+                    {$audioOnly || !currentMedia.downloaded ? (
                         <Image
                             src={coverSrc}
                             fill

@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, exists, or_, select, text, update
+from sqlalchemy import and_, case, exists, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.access.db.ormModels.download import DownloadRow
@@ -37,7 +37,7 @@ class DownloadQueueAccess:
     ) -> Result[list[ClaimedDownload]]:
         """Take the next runnable download, or none, skipping rows being claimed elsewhere.
 
-        Downloads someone wants to hear come first, then the oldest. A download whose
+        Downloads someone wants to hear come first, newest first, then the oldest. A download whose
         worker stopped renewing its lease counts as one more attempt.
         """
         now = datetime.now(UTC)
@@ -61,7 +61,11 @@ class DownloadQueueAccess:
                     ),
                 ),
             )
-            .order_by(DownloadRow.play_requested.desc(), DownloadRow.id)
+            .order_by(
+                DownloadRow.play_requested.desc(),
+                # After skipping several songs, the last one is the one being waited for.
+                case((DownloadRow.play_requested, -DownloadRow.id), else_=DownloadRow.id),
+            )
             .limit(1)
             .with_for_update(of=DownloadRow, skip_locked=True)
         )

@@ -1,14 +1,17 @@
 "use client";
 
 import { useState, type JSX } from "react";
+import { Play } from "lucide-react";
 import { useVocabulary } from "@/components/providers/VocabularyProvider";
 
 interface DownloadInputBarProps {
     onSubmit: (url: string) => Promise<void>;
+    onPlay: (url: string) => Promise<boolean>;
 }
 
 export default function DownloadInputBar({
     onSubmit,
+    onPlay,
 }: DownloadInputBarProps): JSX.Element {
     const $vocabulary = useVocabulary();
     const [url, setUrl] = useState("");
@@ -34,6 +37,17 @@ export default function DownloadInputBar({
         }
     };
 
+    const handlePlay = async (): Promise<void> => {
+        if (!url.trim()) return;
+        setIsDownloading(true);
+        setError(null);
+        try {
+            if (await onPlay(url.trim())) setUrl("");
+        } finally {
+            setIsDownloading(false);
+        }
+    };
+
     return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <form onSubmit={handleSubmit} className="min-w-0 flex-1">
@@ -43,8 +57,18 @@ export default function DownloadInputBar({
                         value={url}
                         onChange={(e): void => setUrl(e.target.value)}
                         placeholder={$vocabulary.DOWNLOAD_URL_PLACEHOLDER}
-                        className="border-border-strong bg-muted/50 text-foreground-strong placeholder-muted-foreground focus:border-primary focus:ring-primary block w-full rounded-md border px-4 py-2 text-sm focus:ring-2"
+                        className="border-border-strong bg-muted/50 text-foreground-strong placeholder-muted-foreground focus:border-primary focus:ring-primary block w-full rounded-md border py-2 pr-22 pl-4 text-sm focus:ring-2"
                     />
+                    <button
+                        type="button"
+                        disabled={isDownloading || !url.trim()}
+                        onClick={(): void => void handlePlay()}
+                        aria-label={$vocabulary.DOWNLOAD_AND_PLAY}
+                        title={$vocabulary.DOWNLOAD_AND_PLAY}
+                        className="bg-primary text-primary-foreground hover:bg-primary/90 absolute top-1/2 right-12 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md disabled:opacity-50"
+                    >
+                        <Play className="h-4 w-4 fill-current" />
+                    </button>
                     <button
                         type="submit"
                         disabled={isDownloading}

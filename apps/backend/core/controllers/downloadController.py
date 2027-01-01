@@ -139,7 +139,7 @@ async def start_download_from_search(
 
 @router.post("/stream")
 async def start_stream(request: Request, payload: StartStreamRequest) -> StartStreamResponse:
-    """Play a song that is not stored yet: download it first and hear it meanwhile."""
+    """Play a song or video that is not stored yet: download it first and hear it meanwhile."""
     user = AuthMiddleware.get_current_user(request=request)
     if user.is_not_ok():
         logger.error(f"Error authenticating live playback. {user.info()}")

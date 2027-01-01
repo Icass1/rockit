@@ -19,6 +19,7 @@ from core.enums.downloadStatusEnum import DownloadStatusEnum
 from core.framework import providers
 from core.framework.contentRating import ContentRatings
 from core.framework.downloader.deferredDownload import DeferredDownload
+from core.framework.downloader.listener import listener_waiting
 from core.framework.downloader.liveAudio import part_key
 from core.framework.models.claimedDownload import ClaimedDownload
 from core.framework.notification import Notification
@@ -40,6 +41,9 @@ RETRY_DELAYS_SECONDS: list[float] = [30.0, 120.0, 600.0, 1800.0]
 # deepens the block. Use a longer backoff for quota and throttling failures.
 RATE_LIMIT_RETRY_DELAYS_SECONDS: list[float] = [300.0, 1800.0, 3600.0, 7200.0]
 
+# One song playing, the next one being prepared, and room for skipping ahead.
+MAX_LISTENER_DOWNLOADS: int = 4
+
 # A crashed worker's downloads become claimable once its lease runs out.
 LEASE_SECONDS: float = 60.0
 # Notifications wake the worker at once; polling finds due retries and expired leases.
@@ -57,8 +61,8 @@ class DownloadWorker:
         self._running: dict[int, tuple[ClaimedDownload, asyncio.Task[None]]] = {}
         # Downloads already writing their outcome; they no longer need or show a lease.
         self._finishing: set[int] = set()
-        # The one download allowed beyond the limits because somebody is waiting to hear it.
-        self._extra_id: int | None = None
+        # Downloads allowed beyond the limits because somebody is waiting to hear them.
+        self._extra_ids: set[int] = set()
         self._wake: asyncio.Event = asyncio.Event()
 
     async def run_async(self) -> None:
@@ -100,9 +104,10 @@ class DownloadWorker:
         while len(self._running) < self._max_downloads:
             if not await self._claim_async(play_only=False):
                 break
-        if self._extra_id is None:
+        while len(self._extra_ids) < MAX_LISTENER_DOWNLOADS:
             # Whoever pressed play must not wait behind a long playlist.
-            await self._claim_async(play_only=True)
+            if not await self._claim_async(play_only=True):
+                break
 
     async def wait_idle_async(self) -> None:
         """Wait for the downloads running now."""
@@ -146,7 +151,7 @@ class DownloadWorker:
             # Cancelled and retried faster than this worker noticed the cancellation.
             await self._cancel_async(download_ids={claim.download_id})
             if play_only:
-                self._extra_id = claim.download_id
+                self._extra_ids.add(claim.download_id)
             logger.info(f"Starting download: {claim.media_public_id}")
             task = asyncio.create_task(
                 self._run_async(claim=claim), name=f"Download {claim.media_public_id}"
@@ -160,8 +165,7 @@ class DownloadWorker:
         if running is not None and running[1] is task:
             del self._running[claim.download_id]
             self._finishing.discard(claim.download_id)
-            if self._extra_id == claim.download_id:
-                self._extra_id = None
+            self._extra_ids.discard(claim.download_id)
         self._wake.set()
 
     async def _renew_async(self) -> bool:
@@ -194,6 +198,8 @@ class DownloadWorker:
             await asyncio.sleep(0)
 
     async def _run_async(self, claim: ClaimedDownload) -> None:
+        # A retry takes its time: the quick way has just failed, and nobody waits that long.
+        listener_waiting.set(claim.play_requested and claim.retry_count == 0)
         try:
             async with db_context.session_scope_async() as session:
                 await self._download_async(session=session, claim=claim)

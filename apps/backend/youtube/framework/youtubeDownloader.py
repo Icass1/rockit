@@ -561,16 +561,14 @@ class YouTubeDownloader:
         expected_ext = format_type
 
         loop: asyncio.AbstractEventLoop = asyncio.get_event_loop()
-        # A video only becomes playable once its picture and sound are merged.
-        live = LiveAudio(download_id=download_id) if format_type == "mp3" else None
+        live = LiveAudio(download_id=download_id)
         stopped = threading.Event()
 
         def progress_hook(d: dict[str, Any]) -> None:
             if stopped.is_set():
                 # Cancelling the task does not reach yt-dlp's thread by itself.
                 raise DownloadCancelled("Download was cancelled")
-            if live is not None:
-                live.on_progress(d)
+            live.on_progress(d)
             status: str | None = d.get("status")
             if status == "downloading":
                 total_bytes: float = float(d.get("total_bytes") or d.get("total_bytes_estimate", 0))
@@ -716,5 +714,4 @@ class YouTubeDownloader:
             )
         finally:
             stopped.set()
-            if live is not None:
-                await live.abort_attempt_async()
+            await live.abort_attempt_async()

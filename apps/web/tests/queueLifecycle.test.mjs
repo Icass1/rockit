@@ -798,90 +798,79 @@ test("recommendation selection cannot start a download or play from a stale song
     }
 });
 
-test("a missing song plays as soon as its download can be heard", async () => {
+test("a missing song is selected together with its whole list", async () => {
     const e = setup();
     await e.queue.init();
+    const other = { ...song("other"), downloaded: false };
     const pending = e.queue.playRecommendedMediaAsync(song("missing"), [
         song("before"),
         song("missing"),
-        { ...song("other"), downloaded: false },
+        other,
     ]);
     e.take("getSong").resolve(ok({ ...song("missing"), downloaded: false }));
-    await flush();
-    e.take("startStream").resolve(ok({ downloadPublicId: "download" }));
-    await flush();
-    assert.equal(e.queue.pendingSelectionAtom.get().publicId, "missing");
-    e.take("waitForStream").resolve(ok({ status: "preparing" }));
-    await flush();
-    assert.equal(e.calls.plays, 0);
-    e.take("waitForStream").resolve(ok({ status: "live" }));
     await pending;
     assert.equal(e.calls.plays, 1);
     assert.equal(e.queue.currentMedia.publicId, "missing");
-    assert.match(
-        e.queue.currentMedia.audioUrl,
-        /\/downloader\/stream\/download\/audio$/
-    );
-    assert.equal(e.queue.queue.length, 2);
-    assert.deepEqual(e.errors, ["download started"]);
+    assert.equal(e.queue.currentMedia.downloaded, false);
+    assert.equal(e.queue.queue.length, 3);
+    // Skipping reaches the next song although it is missing too.
+    assert.equal(e.queue.peekNextQueueItem().media.publicId, "other");
+    e.queue.skipForward();
+    assert.equal(e.queue.currentMedia.publicId, "other");
+    assert.deepEqual(e.errors, []);
     e.queue.stop();
 });
 
-test("a failed or abandoned live download leaves the queue alone", async () => {
-    for (const interrupted of [false, true]) {
+test("a link plays what it points to without waiting for its download", async () => {
+    for (const type of ["song", "video"]) {
         const e = setup();
         await e.queue.init();
-        const pending = e.queue.playRecommendedMediaAsync(song("missing"));
-        e.take("getSong").resolve(
-            ok({ ...song("missing"), downloaded: false })
+        const pending = e.queue.playUrlAsync("https://youtu.be/x");
+        const added = e.take("addFromUrlAsync");
+        assert.equal(added.args[0].url, "https://youtu.be/x");
+        added.resolve(
+            ok({ data: { ...song("linked"), type, downloaded: false } })
         );
-        await flush();
-        e.take("startStream").resolve(ok({ downloadPublicId: "download" }));
-        await flush();
-        const wait = e.take("waitForStream");
-        if (interrupted) e.queue.setQueueMediaId(1);
-        wait.resolve(ok({ status: interrupted ? "live" : "failed" }));
-        await pending;
-        assert.equal(e.calls.plays, 0);
-        assert.deepEqual(
-            e.errors,
-            interrupted
-                ? ["download started"]
-                : ["download started", "could not start"]
-        );
-        assert.notEqual(e.queue.currentMedia.publicId, "missing");
+        assert.equal(await pending, true);
+        assert.equal(e.queue.currentMedia.publicId, "linked");
+        assert.equal(e.calls.plays, 1);
         e.queue.stop();
     }
+
+    const broken = setup();
+    await broken.queue.init();
+    const before = broken.queue.currentMedia;
+    const pending = broken.queue.playUrlAsync("https://youtu.be/x");
+    broken.take("addFromUrlAsync").resolve(fail());
+    assert.equal(await pending, false);
+    assert.equal(broken.queue.currentMedia, before);
+    assert.equal(broken.errors.length, 1);
+    broken.queue.stop();
+
+    const late = setup();
+    await late.queue.init();
+    const overtaken = late.queue.playUrlAsync("https://youtu.be/x");
+    late.queue.setQueueMediaId(1);
+    late.take("addFromUrlAsync").resolve(ok({ data: song("linked") }));
+    await overtaken;
+    assert.notEqual(late.queue.currentMedia.publicId, "linked");
+    late.queue.stop();
 });
 
 test("stale download acknowledgements cannot show success or error in another lifecycle", async () => {
-    for (const kind of ["recommendation", "autoplay", "discover"]) {
-        for (const result of [ok({}), fail()]) {
+    for (const kind of ["link", "discover"]) {
+        for (const result of [ok({ data: song("late") }), fail()]) {
             const e = setup();
             await e.queue.init();
             const pending =
-                kind === "recommendation"
-                    ? e.queue.playRecommendedMediaAsync(song("missing"))
-                    : e.queue.playAutoplayRecommendationAsync(
-                          kind === "autoplay"
-                              ? { kind: "song", song: song("missing") }
-                              : {
-                                    kind: "discover",
-                                    item: { name: "missing", artists: [] },
-                                }
-                      );
-            if (kind !== "discover") {
-                e.take("getSong").resolve(
-                    ok({ ...song("missing"), downloaded: false })
-                );
-                await flush();
-            }
+                kind === "link"
+                    ? e.queue.playUrlAsync("https://youtu.be/x")
+                    : e.queue.playAutoplayRecommendationAsync({
+                          kind: "discover",
+                          item: { name: "missing", artists: [] },
+                      });
             const read = e.take(
-                {
-                    recommendation: "startStream",
-                    autoplay: "startDownload",
-                    discover: "startDownloadFromSearch",
-                }[kind]
+                kind === "link" ? "addFromUrlAsync" : "startDownloadFromSearch"
             );
             e.queue.stop();
             await e.queue.init();
@@ -936,17 +925,12 @@ test("current recommendation actions still insert playable songs and report down
             );
             await flush();
         }
-        if (kind === "song") await acceptInsert(e, [song("new")]);
-        if (kind !== "song")
-            e.take(
-                kind === "discover"
-                    ? "startDownloadFromSearch"
-                    : "startDownload"
-            ).resolve(ok({}));
+        if (kind === "discover")
+            e.take("startDownloadFromSearch").resolve(ok({}));
+        else await acceptInsert(e, [song("new")]);
         await pending;
-        if (kind === "song")
-            assert.equal(e.queue.queue[1].media.publicId, "new");
-        else assert.equal(e.errors[0], "download started");
+        if (kind === "discover") assert.equal(e.errors[0], "download started");
+        else assert.equal(e.queue.queue[1].media.publicId, "new");
         e.queue.stop();
     }
 });

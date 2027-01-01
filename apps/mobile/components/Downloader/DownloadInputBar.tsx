@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { useDesignTheme, useThemedStyles, type DesignTheme } from "@rockit/ui";
-import { Download } from "@rockit/ui/icons";
+import { Download, Play } from "@rockit/ui/icons";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useVocabulary } from "@/lib/vocabulary";
 
 interface DownloadInputBarProps {
     onSubmit: (url: string) => Promise<unknown>;
+    onPlay: (url: string) => Promise<boolean>;
 }
 
-export default function DownloadInputBar({ onSubmit }: DownloadInputBarProps) {
+export default function DownloadInputBar({
+    onSubmit,
+    onPlay,
+}: DownloadInputBarProps) {
     const { vocabulary } = useVocabulary();
     const theme = useDesignTheme();
     const styles = useThemedStyles(createStyles);
@@ -22,6 +26,17 @@ export default function DownloadInputBar({ onSubmit }: DownloadInputBarProps) {
         try {
             await onSubmit(trimmed);
             setUrl("");
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handlePlay = async () => {
+        const trimmed = url.trim();
+        if (!trimmed || submitting) return;
+        setSubmitting(true);
+        try {
+            if (await onPlay(trimmed)) setUrl("");
         } finally {
             setSubmitting(false);
         }
@@ -42,6 +57,19 @@ export default function DownloadInputBar({ onSubmit }: DownloadInputBarProps) {
                 keyboardType="url"
                 returnKeyType="send"
             />
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={vocabulary.DOWNLOAD_AND_PLAY}
+                style={({ pressed }) => [
+                    styles.button,
+                    pressed && styles.buttonPressed,
+                    (!url.trim() || submitting) && styles.buttonDisabled,
+                ]}
+                onPress={handlePlay}
+                disabled={!url.trim() || submitting}
+            >
+                <Play size={20} color={theme.legacy.white} />
+            </Pressable>
             <Pressable
                 style={({ pressed }) => [
                     styles.button,

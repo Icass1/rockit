@@ -1,4 +1,4 @@
-"""Hear a song while the downloader service is still fetching it.
+"""Hear a song or video while the downloader service is still fetching it.
 
 The downloader stores the encoded audio as numbered parts (see liveAudio.py). One
 response plays them back to back and waits for the ones that are still to come.
@@ -50,14 +50,20 @@ _FAILED = (
 )
 
 
+def _media_type(path: str) -> str:
+    return "video/mp4" if path.endswith(".mp4") else "audio/mpeg"
+
+
 class DownloadPlayback:
     @staticmethod
     async def start_async(
         session: AsyncSession, user_id: int, media_public_id: str, add_to_library: bool
     ) -> Result[StartStreamResponse]:
-        """Download a song ahead of everything else, making its audio available meanwhile."""
+        """Download a song or video ahead of everything else, with its audio available meanwhile."""
         media = await MediaAccess.get_media_from_public_id_async(
-            session=session, public_id=media_public_id, media_type_keys=[MediaTypeEnum.SONG]
+            session=session,
+            public_id=media_public_id,
+            media_type_keys=[MediaTypeEnum.SONG, MediaTypeEnum.VIDEO],
         )
         if media.is_not_ok():
             logger.error(f"Song to play is unavailable. {media.info()}")
@@ -155,7 +161,7 @@ class DownloadPlayback:
                 return Result(code=ResultCode.NOT_FOUND, message="Downloaded file unavailable")
             # Only a finished file has a length, and with it positions to seek to.
             return await ObjectFiles.stream_async(
-                key=path, range_header=range_header, media_type="audio/mpeg"
+                key=path, range_header=range_header, media_type=_media_type(path=path)
             )
         return Result(
             code=ResultCode.OK,
@@ -251,6 +257,9 @@ class DownloadPlayback:
         path = await DownloadPlayback._final_path_async(media_public_id=state.media_public_id)
         if path is None:
             raise RuntimeError("Downloaded file unavailable")
+        if _media_type(path=path) != "audio/mpeg":
+            # A video's file is encoded differently, so the sound cannot go on from there.
+            raise RuntimeError("Live audio ended early; the finished video is available")
         size = int((await asyncio.to_thread(ObjectFiles.metadata, path))["ContentLength"])
         while offset < size:
             data = await ObjectFiles.get_bytes_async(

@@ -107,9 +107,12 @@ async def test_a_listener_passes_the_queue_and_the_provider_limit(provider: Fake
     await enqueue([songs[2]], play_requested=True)
     await enqueue([songs[3]], play_requested=True)
     await worker.run_once_async()
-    await worker.run_once_async()
     await asyncio.sleep(0.1)
-    assert provider.started == [songs[0], songs[2]]
+    # Whoever skipped ahead waits for the newest one; the provider's limit still holds the rest.
+    assert provider.started[0] == songs[0]
+    assert sorted(provider.started[1:]) == sorted(songs[2:])
+    claims = [claim.media_public_id for claim, _ in worker._running.values()]  # pyright: ignore[reportPrivateUsage]
+    assert claims == [songs[0], songs[3], songs[2]]
     await worker.stop_async()
 
 

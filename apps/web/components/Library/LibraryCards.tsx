@@ -1,6 +1,6 @@
 "use client";
 
-import { CSSProperties, JSX, ReactNode, useRef, useState } from "react";
+import { CSSProperties, JSX, ReactNode, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -148,12 +148,7 @@ function LibraryCard({
         <PlaybackArt
             id={media.publicId}
             video={isVideo}
-            disabled={
-                !!href ||
-                selectable ||
-                ((media.type === "video" || media.type === "song") &&
-                    !media.downloaded)
-            }
+            disabled={!!href || selectable}
         >
             <div
                 className="play-collection relative overflow-hidden rounded-md"
@@ -414,14 +409,9 @@ export function VideoCard({
     location?: EMediaContextLocation;
 }): JSX.Element {
     const $video = useMedia(_video);
-    const openMenuRef = useRef<(x: number, y: number) => void>(undefined);
     const downloaded = !isDownloadable($video) || $video.downloaded;
 
-    const handleClick = (e: React.MouseEvent): void => {
-        if (!downloaded) {
-            openMenuRef.current?.(e.clientX, e.clientY);
-            return;
-        }
+    const handleClick = (): void => {
         rockIt.queueManager.setMedia([$video], $video.publicId);
         rockIt.queueManager.moveToMedia($video.publicId);
         rockIt.mediaPlayerManager.play();
@@ -460,14 +450,9 @@ export function SongCard({
     location?: EMediaContextLocation;
 }): JSX.Element {
     const $song = useMedia(_song);
-    const openMenuRef = useRef<(x: number, y: number) => void>(undefined);
     const downloaded = !isDownloadable($song) || $song.downloaded;
 
-    const handleClick = (e: React.MouseEvent): void => {
-        if (!downloaded) {
-            openMenuRef.current?.(e.clientX, e.clientY);
-            return;
-        }
+    const handleClick = (): void => {
         rockIt.queueManager.setMedia([$song], $song.publicId);
         rockIt.queueManager.moveToMedia($song.publicId);
         rockIt.mediaPlayerManager.play();

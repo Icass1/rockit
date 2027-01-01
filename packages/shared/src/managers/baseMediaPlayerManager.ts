@@ -1,7 +1,7 @@
 import { loudnessNormalizationFactor } from "@/audio/loudnessNormalization";
 import { resolveNextOnEnd, resolveOnMediaError } from "@/audio/queueLogic";
 import { getRockIt } from "@/rockit/rockitRef";
-import { getLiveStreamId } from "@/utils/liveStream";
+import { getLiveStreamId, getLiveStreamUrl } from "@/utils/liveStream";
 import { EQueueAction } from "@/models/enums/queueAction";
 import { ERepeatMode } from "@/models/enums/repeatMode";
 import type { PlaybackPosition } from "@/models/interfaces/playbackPosition";
@@ -9,8 +9,7 @@ import {
     getMediaAudioUrl,
     getMediaDuration,
     getMediaVideoUrl,
-    isSong,
-    isStation,
+    isDownloadable,
     isVideo,
     type TPlayableMedia,
 } from "@/models/types/media";
@@ -27,8 +26,16 @@ import {
 
 const WS_TIME_SYNC_INTERVAL_MS = 1000;
 const MEDIA_ERROR_SKIP_DELAY_MS = 60_000;
+/** A download that cannot start will not recover by waiting for the connection. */
+const DOWNLOAD_ERROR_SKIP_DELAY_MS = 3_000;
+/** When no audio has arrived by then, move on; the download itself continues. */
+const LIVE_START_TIMEOUT_MS = 120_000;
 
 export type TMediaKind = "audio" | "video";
+
+function isMissing(media: TPlayableMedia): boolean {
+    return isDownloadable(media) && !media.downloaded;
+}
 
 /**
  * Shared media-player orchestration ported from the canonical web
@@ -95,6 +102,11 @@ export abstract class BaseMediaPlayerManager {
     // The live source that was loaded again after its download had finished.
     private _completeStreamId?: string;
     private _liveSeekRequest = 0;
+    // The video whose sound is playing while its picture is still being downloaded.
+    private _soundOnlyVideoId?: string;
+    private _preparedMediaId?: string;
+    // Ends the wait for a download as soon as something else is played.
+    private _abandonLiveWait?: () => void;
 
     // ===== Platform primitives (subclass overrides — throw by default) =====
 
@@ -174,6 +186,7 @@ export abstract class BaseMediaPlayerManager {
         }
         this._failedQueueItems.clear();
         this._playingAtom.set(true);
+        this._prepareNextDownload();
         this._onPlayingStarted();
     };
     protected onNativePaused = (): void => this._playingAtom.set(false);
@@ -202,6 +215,11 @@ export abstract class BaseMediaPlayerManager {
      * exposes an audio source. Everything non-video plays as "audio".
      */
     protected _effectiveKind(media: TPlayableMedia | undefined): TMediaKind {
+        if (
+            media &&
+            (isMissing(media) || this._soundOnlyVideoId === media.publicId)
+        )
+            return "audio";
         if (
             media &&
             isVideo(media) &&
@@ -264,7 +282,8 @@ export abstract class BaseMediaPlayerManager {
                 !this._pendingPlaybackId
             ) {
                 const media = getRockIt().queueManager.currentMedia;
-                this.playNative(this._effectiveKind(media));
+                if (media?.publicId === this._playbackMediaId)
+                    this.playNative(this._effectiveKind(media));
             }
         };
         const onCurrentTime: WebSocketMessageHandler<
@@ -320,6 +339,16 @@ export abstract class BaseMediaPlayerManager {
                 if (isCurrent()) this.refreshLoudnessNormalization();
             }
         );
+        const unsubscribeQueue = getRockIt().queueManager.queueAtom.listen(
+            (): void => {
+                if (isCurrent() && this._playingAtom.get())
+                    this._prepareNextDownload();
+            }
+        );
+        const unsubscribeMedia =
+            getRockIt().queueManager.currentMediaAtom.listen((media): void => {
+                if (isCurrent() && media) void this._showPictureAsync(media);
+            });
         if (this._resumeMediaAfterRestart) {
             const resume = this._pendingMediaResume;
             void Promise.resolve()
@@ -345,6 +374,8 @@ export abstract class BaseMediaPlayerManager {
             socket.offMessage(EWebSocketMessage.CurrentTime, onCurrentTime);
             unsubscribeResume();
             unsubscribeSession();
+            unsubscribeQueue();
+            unsubscribeMedia();
         };
     }
 
@@ -409,51 +440,29 @@ export abstract class BaseMediaPlayerManager {
             this._playbackConfirmed = false;
             this._sendCurrentMedia(currentMedia);
         }
-        if (isStation(currentMedia)) {
-            void this._playAudio();
-        } else if (this._effectiveKind(currentMedia) === "video") {
-            void this._playVideo();
-        } else if (isSong(currentMedia) || isVideo(currentMedia)) {
-            void this._playAudio();
-        }
+        void this._playLoadedAsync();
     }
 
-    protected async _playAudio(): Promise<void> {
+    private async _playLoadedAsync(): Promise<void> {
         const generation = this._workGeneration;
-        const media = getRockIt().queueManager.currentMedia;
-        const queueId = getRockIt().queueManager.currentQueueMediaId;
+        const { queueManager, webSocketManager } = getRockIt();
+        const mediaId = queueManager.currentMedia?.publicId;
+        const queueId = queueManager.currentQueueMediaId;
         await this.setMedia();
+        // A finished download replaces the queue entry, so compare its ID. That
+        // can also change which player it needs, so choose it only now.
+        const media = queueManager.currentMedia;
         if (
             generation === this._workGeneration &&
             !this._loadingPlayback &&
             this._syncOwner &&
-            (this._playbackConfirmed ||
-                !getRockIt().webSocketManager.isConnected) &&
+            (this._playbackConfirmed || !webSocketManager.isConnected) &&
             this._playRequested &&
-            getRockIt().queueManager.currentMedia === media &&
-            getRockIt().queueManager.currentQueueMediaId === queueId &&
-            this._effectiveKind(media) === "audio"
+            media?.publicId === mediaId &&
+            this._playbackMediaId === mediaId &&
+            queueManager.currentQueueMediaId === queueId
         )
-            this.playNative("audio");
-    }
-
-    protected async _playVideo(): Promise<void> {
-        const generation = this._workGeneration;
-        const media = getRockIt().queueManager.currentMedia;
-        const queueId = getRockIt().queueManager.currentQueueMediaId;
-        await this.setMedia();
-        if (
-            generation === this._workGeneration &&
-            !this._loadingPlayback &&
-            this._syncOwner &&
-            (this._playbackConfirmed ||
-                !getRockIt().webSocketManager.isConnected) &&
-            this._playRequested &&
-            getRockIt().queueManager.currentMedia === media &&
-            getRockIt().queueManager.currentQueueMediaId === queueId &&
-            this._effectiveKind(media) === "video"
-        )
-            this.playNative("video");
+            this.playNative(this._effectiveKind(media));
     }
 
     pause(): void {
@@ -535,14 +544,14 @@ export abstract class BaseMediaPlayerManager {
         );
     }
 
-    /** Whether the loaded song may still have been downloading when it was loaded. */
+    /** Whether the loaded audio may still have been downloading when it was loaded. */
     private _isGrowingSource(): boolean {
         const streamId = getLiveStreamId(this._loadedAudioUri);
         return streamId !== undefined && streamId !== this._completeStreamId;
     }
 
     /**
-     * A song that is still downloading only plays forward. Once the download has
+     * Media that is still downloading only plays forward. Once the download has
      * finished the same address serves the whole file, so load it again to seek.
      */
     private async _seekGrowingSourceAsync(
@@ -566,18 +575,20 @@ export abstract class BaseMediaPlayerManager {
             this._currentTimeAtom.set(this.getNativePosition("audio"));
             return;
         }
-        const queueId = getRockIt().queueManager.currentQueueMediaId;
-        if (complete) this._completeStreamId = streamId;
-        this._playbackId = "";
-        await this.setMedia();
-        if (
-            request !== this._liveSeekRequest ||
-            generation !== this._workGeneration ||
-            queueId !== getRockIt().queueManager.currentQueueMediaId
-        )
-            return;
-        if (complete) this.setCurrentTime(time, sendMessage);
-        if (this._playRequested) this.play();
+        if (complete) {
+            this._completeStreamId = streamId;
+            const media = getRockIt().queueManager.currentMedia;
+            if (media && isMissing(media))
+                await getRockIt().queueManager.refreshDownloadedMediaAsync(
+                    media.publicId
+                );
+            if (
+                request !== this._liveSeekRequest ||
+                playbackId !== this._playbackId
+            )
+                return;
+        }
+        await this._reloadAtAsync(complete ? time : 0, sendMessage);
     }
 
     setCurrentTime(time: number, sendMessage: boolean = true): void {
@@ -680,7 +691,11 @@ export abstract class BaseMediaPlayerManager {
         const currentMedia = getRockIt().queueManager.currentMedia;
 
         // Nothing is loaded that would be affected — just record the preference.
-        if (!currentMedia || !isVideo(currentMedia)) {
+        if (
+            !currentMedia ||
+            !isVideo(currentMedia) ||
+            isMissing(currentMedia)
+        ) {
             this._audioOnlyAtom.set(enabled);
             return;
         }
@@ -728,6 +743,7 @@ export abstract class BaseMediaPlayerManager {
             return;
         }
 
+        this._abandonLiveWait?.();
         this._loadingPlayback = true;
         const requested = this._playRequested;
         const pending = this._pendingPlaybackId;
@@ -811,9 +827,26 @@ export abstract class BaseMediaPlayerManager {
         startAt: number,
         isCurrent: () => boolean
     ): Promise<void> {
-        const kind = this._effectiveKind(media);
+        this._soundOnlyVideoId = undefined;
         try {
-            const uri = await this.resolveMediaUriAsync(media, kind);
+            let liveUri: string | undefined;
+            if (isMissing(media)) {
+                if (!this._playRequested || !this._syncOwner) {
+                    // Looking at the queue is no reason to download; playing is.
+                    this._playbackMediaId = "";
+                    return;
+                }
+                liveUri = await this._openLiveAsync(media, isCurrent);
+                if (!liveUri || !isCurrent()) return;
+                // It may have been complete already, and the queue refreshed.
+                media = getRockIt().queueManager.currentMedia ?? media;
+                if (isMissing(media)) {
+                    if (isVideo(media)) this._soundOnlyVideoId = media.publicId;
+                } else liveUri = undefined;
+            }
+            const kind = this._effectiveKind(media);
+            const uri =
+                liveUri ?? (await this.resolveMediaUriAsync(media, kind));
             if (!uri || !isCurrent()) return;
             if (kind === "audio") this._clearVideo();
             else this._clearAudio();
@@ -835,6 +868,111 @@ export abstract class BaseMediaPlayerManager {
                 this._pendingMediaResume = undefined;
             }
         }
+    }
+
+    /**
+     * Ask the server for missing media and wait until it can be heard. Returns
+     * the address of the audio, which is served while it is being downloaded.
+     */
+    private async _openLiveAsync(
+        media: TPlayableMedia,
+        isCurrent: () => boolean
+    ): Promise<string | undefined> {
+        const { http, queueManager } = getRockIt();
+        this._loadingAtom.set(true);
+        this._clearVideo();
+        this._clearAudio();
+        // The next load waits for this one, so skipping must not wait for the server.
+        const abandoned = new Promise<undefined>((resolve) => {
+            this._abandonLiveWait = (): void => resolve(undefined);
+        });
+        const started = await Promise.race([
+            http.startStream({ mediaPublicId: media.publicId }),
+            abandoned,
+        ]);
+        const deadline = Date.now() + LIVE_START_TIMEOUT_MS;
+        while (started?.isOk() && isCurrent() && Date.now() < deadline) {
+            const { downloadPublicId } = started.result;
+            // The server answers when the audio is ready or after a few seconds.
+            const stream = await Promise.race([
+                http.waitForStream(downloadPublicId),
+                abandoned,
+            ]);
+            if (!stream?.isOk() || stream.result.status === "failed") break;
+            if (stream.result.status === "preparing") continue;
+            if (stream.result.status === "complete") {
+                this._completeStreamId = downloadPublicId;
+                await queueManager.refreshDownloadedMediaAsync(media.publicId);
+            }
+            return getLiveStreamUrl(downloadPublicId);
+        }
+        if (isCurrent()) this._handleDownloadError();
+        return undefined;
+    }
+
+    /** Move on from media that could not be downloaded; playing it again retries. */
+    private _handleDownloadError(): void {
+        const { notificationManager, userManager, vocabularyManager } =
+            getRockIt();
+        notificationManager.notifyError(
+            vocabularyManager.vocabulary.ERROR_STARTING_DOWNLOAD
+        );
+        // Repeating a download that fails would only ask for it again and again.
+        if (userManager.repeatModeAtom.get() === ERepeatMode.ONE) this.pause();
+        else this._handleMediaError(DOWNLOAD_ERROR_SKIP_DELAY_MS);
+        this._playbackMediaId = "";
+    }
+
+    /** Start downloading what comes next, so that skipping to it is instant. */
+    private _prepareNextDownload(): void {
+        if (!this._syncOwner) return;
+        const { http, queueManager } = getRockIt();
+        const next = queueManager.peekNextQueueItem();
+        if (
+            !next ||
+            next.queueMediaId === queueManager.currentQueueMediaId ||
+            !isMissing(next.media) ||
+            next.media.publicId === this._preparedMediaId
+        )
+            return;
+        const mediaId = next.media.publicId;
+        this._preparedMediaId = mediaId;
+        void http.startStream({ mediaPublicId: mediaId }).then((started) => {
+            // Playing it later asks again and reports what is wrong.
+            if (!started.isOk() && this._preparedMediaId === mediaId)
+                this._preparedMediaId = undefined;
+        });
+    }
+
+    /** Continue a video with its picture once its download has finished. */
+    private async _showPictureAsync(media: TPlayableMedia): Promise<void> {
+        if (
+            isMissing(media) ||
+            !this._syncOwner ||
+            this._loadingPlayback ||
+            media.publicId !== this._soundOnlyVideoId ||
+            this._audioOnlyAtom.get()
+        )
+            return;
+        await this._reloadAtAsync(this.getNativePosition("audio"), false);
+    }
+
+    /** Load the current media again and continue from the given position. */
+    private async _reloadAtAsync(
+        time: number,
+        sendMessage: boolean
+    ): Promise<void> {
+        const generation = this._workGeneration;
+        const queueId = getRockIt().queueManager.currentQueueMediaId;
+        this._playbackId = "";
+        await this.setMedia();
+        if (
+            generation !== this._workGeneration ||
+            queueId !== getRockIt().queueManager.currentQueueMediaId
+        )
+            return;
+        if (time > 0) this.setCurrentTime(time, sendMessage);
+        if (this._playRequested) this.play();
     }
 
     protected _clearVideo(): void {
@@ -1060,7 +1198,7 @@ export abstract class BaseMediaPlayerManager {
         this._errorTimer = undefined;
     }
 
-    protected _handleMediaError(): void {
+    protected _handleMediaError(skipDelayMs = MEDIA_ERROR_SKIP_DELAY_MS): void {
         this._cancelErrorRetry();
         const generation = this._workGeneration;
         const request = this._errorRequest;
@@ -1082,14 +1220,12 @@ export abstract class BaseMediaPlayerManager {
         }
         if (currentId !== null) this._failedQueueItems.add(currentId);
         // Keep the failed current item as the traversal anchor. Exclude previous
-        // failures and known unavailable entries so an error cascade is bounded.
+        // failures so an error cascade is bounded.
         const queueItems = queue
             .filter(
                 (item) =>
                     item.queueMediaId === currentId ||
-                    (!this._failedQueueItems.has(item.queueMediaId) &&
-                        (isStation(item.media) ||
-                            item.media.downloaded !== false))
+                    !this._failedQueueItems.has(item.queueMediaId)
             )
             .map((item) => ({
                 publicId: item.media.publicId,
@@ -1151,7 +1287,7 @@ export abstract class BaseMediaPlayerManager {
                 this._errorTimer = undefined;
                 queueManager.setQueueMediaId(nextId, direction);
                 this.play();
-            }, MEDIA_ERROR_SKIP_DELAY_MS);
+            }, skipDelayMs);
         } else {
             this.pause();
         }

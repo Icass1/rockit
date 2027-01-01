@@ -1,6 +1,7 @@
 import { useThemedStyles, type DesignTheme } from "@rockit/ui";
 import { StyleSheet, Text, View } from "react-native";
 import { useDownloads } from "@/hooks/useDownloads";
+import { rockIt } from "@/lib/rockit/rockIt";
 import { useVocabulary } from "@/lib/vocabulary";
 import {
     DownloadEmptyState,
@@ -43,7 +44,10 @@ export default function DownloaderScreen() {
                     </Text>
                 </View>
 
-                <DownloadInputBar onSubmit={startDownload} />
+                <DownloadInputBar
+                    onSubmit={startDownload}
+                    onPlay={(url) => rockIt.queueManager.playUrlAsync(url)}
+                />
 
                 {total > 0 && (
                     <StatsPills

@@ -321,29 +321,18 @@ export default function ArtistClient({
                                     <button
                                         className="play-target artist-track"
                                         onClick={() =>
-                                            song.downloaded
-                                                ? toggleCurrent(
-                                                      song.publicId
-                                                  ) ||
-                                                  playArtistSongs(
-                                                      songs,
-                                                      song.publicId
-                                                  )
-                                                : void rockIt.downloaderManager.downloadMediaAsync(
-                                                      [song.publicId],
-                                                      song.name
-                                                  )
+                                            toggleCurrent(song.publicId) ||
+                                            playArtistSongs(
+                                                songs,
+                                                song.publicId
+                                            )
                                         }
-                                        aria-label={`${song.downloaded ? v.ARTIST_PLAY : v.ARTIST_DOWNLOAD}: ${song.name}`}
+                                        aria-label={`${v.ARTIST_PLAY}: ${song.name}`}
                                     >
                                         <span className="artist-track-number">
                                             {index + 1}
                                         </span>
-                                        <PlaybackArt
-                                            chip
-                                            id={song.publicId}
-                                            disabled={!song.downloaded}
-                                        >
+                                        <PlaybackArt chip id={song.publicId}>
                                             <Image
                                                 src={
                                                     song.imageUrl ||

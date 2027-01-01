@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 from requests import Response, Session
 from ytmusicapi import YTMusic
 
+from core.framework.downloader.listener import listener_waiting
 from logger import getLogger
 from result import Result, ResultCode
 from youtube.framework.youtubeGate import youtube_gate
@@ -322,6 +323,13 @@ class YoutubeSearch:
                 logger.warning(
                     "Could not verify stored song URL; searching catalogue", exc_info=True
                 )
+        if listener_waiting.get() and preferred and preferred.score >= _MINIMUM_ACCEPTABLE_SCORE:
+            # Proven to be the recording; looking for alternatives would only delay it.
+            return Result(
+                code=ResultCode.OK,
+                message="OK",
+                result=[f"https://music.youtube.com/watch?v={preferred.video_id}"],
+            )
         result = await YoutubeSearch._search_ytmusic_async(song=song)
         candidates: dict[str, YoutubeCandidate] = {}
         if preferred and preferred.score >= _MINIMUM_ACCEPTABLE_SCORE:

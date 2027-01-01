@@ -63,7 +63,10 @@ class LiveAudio:
     def on_progress(self, progress: dict[str, Any]) -> None:
         """Follow the file named by a yt-dlp progress event. Called from its thread."""
         attempt = self._attempt
-        if attempt is None or attempt.closed:
+        if attempt is None or attempt.closed or attempt.finished:
+            return
+        # A video's picture can come as a file of its own; only follow one with sound.
+        if progress.get("info_dict", {}).get("acodec") == "none":
             return
         if progress.get("status") == "finished":
             attempt.finished = True

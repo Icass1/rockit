@@ -38,7 +38,7 @@ export function QueueMedia({
             onClick={onClick}
             className={`play-target group flex cursor-grab items-center gap-x-2 rounded p-2 transition-colors active:cursor-grabbing ${
                 isCurrent ? "bg-accent/40" : "md:hover:bg-hover/40"
-            } ${isDownloadable(media.media) && !media.media.downloaded && "pointer-events-none opacity-50"}`}
+            } ${isDownloadable(media.media) && !media.media.downloaded && "opacity-50"}`}
         >
             <div className="flex cursor-grab items-center active:cursor-grabbing">
                 <GripVertical

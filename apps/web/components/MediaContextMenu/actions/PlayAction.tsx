@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { isDownloadable, isQueueable, isSearchResult } from "@rockit/shared";
+import { isQueueable, isSearchResult } from "@rockit/shared";
 import { Play } from "lucide-react";
 import { rockIt } from "@/lib/rockit/rockIt";
 import type { ActionComponentProps } from "@/components/MediaContextMenu/actions/ActionProps";
@@ -47,14 +47,8 @@ export default function PlayAction({
         }
     };
 
-    const disablePlay =
-        !onPlay &&
-        !isSearchResult(media) &&
-        isDownloadable(media) &&
-        !media.downloaded;
-
     return (
-        <ContextMenuOption onClick={play} disable={disablePlay || loading}>
+        <ContextMenuOption onClick={play} disable={loading}>
             <Play className="h-5 w-5" />
             {vocabulary.PLAY}
         </ContextMenuOption>

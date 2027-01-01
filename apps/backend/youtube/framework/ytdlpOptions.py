@@ -1,6 +1,7 @@
 from typing import Any
 
 from constants import YTDLP_RATE_LIMIT_BYTES
+from core.framework.downloader.listener import listener_waiting
 from youtube.utils.ytdlpLog import YtdlpLogger
 
 
@@ -29,6 +30,10 @@ def _build_pacing_opts() -> dict[str, Any]:
         # client we claim to be, which is exactly what bot detection looks for.
     }
 
+    if listener_waiting.get():
+        for delay in ("sleep_interval_requests", "sleep_interval", "max_sleep_interval"):
+            del opts[delay]
+
     if YTDLP_RATE_LIMIT_BYTES > 0:
         opts["ratelimit"] = YTDLP_RATE_LIMIT_BYTES
 
@@ -41,7 +46,16 @@ def video_format_selector(minimum_height: int = 0) -> str:
     height_filter = "[height<=1080]"
     if minimum_height > 0:
         height_filter += f"[height>={minimum_height}]"
+    sound_first = ""
+    if listener_waiting.get() and minimum_height > 0:
+        # Formats are downloaded in this order, and only the sound can be heard early.
+        # Needs separate streams, so without them the ordinary preferences apply.
+        sound_first = (
+            f"bestaudio[acodec^=mp4a]+bestvideo{height_filter}[vcodec^=avc1]/"
+            f"bestaudio+bestvideo{height_filter}[vcodec^=avc1]/"
+        )
     return (
+        f"{sound_first}"
         f"bestvideo*{height_filter}[vcodec^=avc1]+bestaudio[acodec^=mp4a]/"
         f"bestvideo*{height_filter}[vcodec^=avc1]+bestaudio/"
         f"best{height_filter}[ext=mp4]"

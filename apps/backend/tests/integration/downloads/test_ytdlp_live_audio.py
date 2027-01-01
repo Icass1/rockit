@@ -13,6 +13,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from core.access.db import db_context
+from core.access.downloadStreamAccess import DownloadStreamAccess
+from core.enums.downloadStatusEnum import DownloadStatusEnum
 from core.framework.downloader.baseDownload import BaseDownload
 from core.framework.downloader.downloadPlayback import DownloadPlayback
 from core.framework.downloader.downloadWorker import DownloadWorker
@@ -83,6 +85,63 @@ def server(tmp_path: Path) -> Iterator[SlowServer]:
     thread.join()
 
 
+class VideoServer(ThreadingHTTPServer):
+    """Offers a video like YouTube does, with its picture and sound apart."""
+
+    files: dict[str, bytes] = {}
+    requested: list[str] = []
+
+
+class _VideoHandler(BaseHTTPRequestHandler):
+    server: VideoServer  # pyright: ignore[reportIncompatibleVariableOverride]
+
+    def do_GET(self) -> None:  # noqa: N802
+        name = self.path.strip("/")
+        data = self.server.files[name]
+        self.send_response(200)
+        is_manifest = name.endswith(".mpd")
+        self.send_header("Content-Type", "application/dash+xml" if is_manifest else "video/mp4")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        if not is_manifest:
+            self.server.requested.append(name)
+            time.sleep(0.1)
+        self.wfile.write(data)
+
+    do_HEAD = do_GET  # noqa: N815
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+@pytest.fixture
+def video_server(tmp_path: Path) -> Iterator[VideoServer]:
+    folder = tmp_path / "dash"
+    folder.mkdir()
+    # fmt: off
+    subprocess.run(
+        ["ffmpeg", "-v", "error",
+         "-f", "lavfi", "-i", f"color=c=blue:s=1280x720:r=10:d={SECONDS}",
+         "-f", "lavfi", "-i", f"anoisesrc=d={SECONDS}:c=pink:r=48000",
+         "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-c:a", "aac",
+         "-f", "dash", "-seg_duration", "1", "-init_seg_name", "init-$RepresentationID$.m4s",
+         "-media_seg_name", "part-$RepresentationID$-$Number$.m4s", str(folder / "video.mpd")],
+        check=True,
+    )
+    # fmt: on
+    slow = VideoServer(("127.0.0.1", 0), _VideoHandler)
+    slow.files = {path.name: path.read_bytes() for path in folder.iterdir()}
+    slow.requested = []
+    thread = threading.Thread(target=slow.serve_forever, daemon=True)
+    thread.start()
+    yield slow
+    slow.shutdown()
+    slow.server_close()
+    thread.join()
+
+
 @pytest.fixture
 def source(
     provider: FakeProvider, server: SlowServer, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -113,6 +172,59 @@ def source(
 
     provider.transfer = transfer
     return provider
+
+
+async def test_a_video_is_heard_before_its_picture_arrives(
+    source: FakeProvider, video_server: VideoServer
+) -> None:
+    async def transfer(download: BaseDownload) -> bytes:
+        result = await YouTubeDownloader.download_as_mp4_async(
+            youtube_url=f"http://127.0.0.1:{video_server.server_port}/video.mpd",
+            download_id=download.download_id,
+            user_id=download.user_id,
+            public_id=download.public_id,
+            title="Video",
+            artist="Artist",
+            filename=f"video-{download.download_id}",
+        )
+        assert result.is_ok(), result.info()
+        path = result.result()["filepath"]
+        streams = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
+                path,
+            ],
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout.split()
+        assert sorted(streams) == ["audio", "video"]
+        return Path(path).read_bytes()
+
+    source.transfer = transfer
+    worker, download_id = await start(await create_song(1))
+    async with asyncio.timeout(20):
+        ready = await DownloadPlayback.wait_ready_async(download_public_id=download_id)
+    assert ready.result().status == "live"
+    assert not [name for name in video_server.requested if name.startswith("part-0")]
+    heard = bytearray()
+    async with asyncio.timeout(30):
+        async for data in DownloadPlayback.audio_async(download_public_id=download_id):
+            heard += data
+    await worker.wait_idle_async()
+    assert [name for name in video_server.requested if name.startswith("part-0")]
+    assert len(heard) == pytest.approx(SECONDS * 24_000, rel=0.02)
+    async with db_context.session_scope_async() as session:
+        state = await DownloadStreamAccess.state_async(
+            session=session, download_public_id=download_id
+        )
+    assert state.result().status_key == DownloadStatusEnum.COMPLETED.value
 
 
 def healthy() -> object:
